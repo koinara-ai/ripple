@@ -30,4 +30,13 @@ describe('The Herdr delivery hints', () => {
 
     expect(hints.hintFor('builder').isNone()).toBe(true);
   });
+  it("keeps the pane and leaves the socket to Herdr's default when none is sent", () => {
+    const hints = new HerdrHints();
+
+    hints.record('builder', request({ 'Ripple-Herdr-Pane': 'w1:p2', 'Ripple-Herdr-Socket': '' }));
+
+    const hint = hints.hintFor('builder').getOrThrow();
+    expect(hint.pane).toBe('w1:p2');
+    expect(hint.socket.isNone()).toBe(true);
+  });
 });

@@ -10,9 +10,10 @@ export class HerdrHints {
     if (pane === null || pane === '') {
       return;
     }
+    const socket = headers.get('Ripple-Herdr-Socket');
     this.latest = Maybe.some({
       pane,
-      socket: Maybe.fromNullable(headers.get('Ripple-Herdr-Socket')),
+      socket: socket === '' ? Maybe.none() : Maybe.fromNullable(socket),
     });
   }
 
