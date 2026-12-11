@@ -301,3 +301,29 @@ describe('Waiting for news', () => {
     });
   }
 });
+
+describe('Stopping the daemon while agents wait', () => {
+  it('ends every wait with the no-news result, in both protocol eras, and exits 0', async () => {
+    const daemon = await startDaemon();
+    const register = async (name: string) =>
+      (await runRipple(['agent', 'add', name], operatorEnvironment(daemon))).stdout.trim();
+    const sessions = [
+      await connectAgent(daemon, await register('modern-stopped'), 'modern'),
+      await connectAgent(daemon, await register('legacy-stopped'), 'legacy'),
+    ];
+    const waits = sessions.map((session) =>
+      session.callTool({ name: 'wait', arguments: { timeout_seconds: 600 } }),
+    );
+    await Bun.sleep(300);
+
+    const exitCode = await daemon.stop();
+
+    const results = await Promise.all(waits);
+    expect(results.map(textOf)).toEqual([
+      '{"messages":[],"abandoned":[],"unread_left":0}',
+      '{"messages":[],"abandoned":[],"unread_left":0}',
+    ]);
+    expect(exitCode).toBe(0);
+    await removeDataDirectory(daemon.dataDirectory);
+  });
+});

@@ -56,21 +56,31 @@ export class McpEndpoint {
   private readonly handler = createMcpHandler(() => this.createServer(), {
     onerror: (error) => console.error('ripple: MCP endpoint error:', error.message),
   });
+  private answering: Promise<Response>[] = [];
 
   constructor(
     private readonly version: string,
     private readonly tools: McpTools,
   ) {}
 
-  handle(request: Request, agentName: string, token: string): Promise<Response> {
-    return this.handler.fetch(request, {
+  async handle(request: Request, agentName: string, token: string): Promise<Response> {
+    const answer = this.handler.fetch(request, {
       authInfo: { token, clientId: agentName, scopes: [] },
     });
+    this.answering = [...this.answering, answer];
+    try {
+      return await answer;
+    } finally {
+      this.answering = this.answering.filter((pending) => pending !== answer);
+    }
   }
 
-  // Ends the long-lived streams some harnesses keep open, so a graceful stop can finish.
-  close(): Promise<void> {
-    return this.handler.close();
+  // A graceful stop first lets the calls in flight answer, waits that were just ended included,
+  // since closing the handler aborts them. It then ends the long-lived streams some harnesses keep
+  // open, so the stop can finish.
+  async close(): Promise<void> {
+    await Promise.allSettled(this.answering);
+    await this.handler.close();
   }
 
   private createServer(): McpServer {

@@ -134,7 +134,10 @@ export class Factory {
       authenticateAgent: (token) => authenticateAgent.execute(token),
       serveMcp: (request, agentName, token) => mcpEndpoint.handle(request, agentName, token),
       serveOperator: (request) => operatorController.handle(request),
-      closeMcp: () => mcpEndpoint.close(),
+      closeMcp: () => {
+        newsSignal.stop();
+        return mcpEndpoint.close();
+      },
     });
   }
 
