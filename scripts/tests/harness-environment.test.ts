@@ -23,4 +23,11 @@ describe('harnessEnvironment', () => {
 
     expect(Object.keys(environment)).toEqual(['PATH']);
   });
+  it('keeps the locale', () => {
+    const parent = { PATH: '/usr/bin', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' };
+
+    const environment = harnessEnvironment(parent);
+
+    expect(environment).toEqual({ PATH: '/usr/bin', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' });
+  });
 });

@@ -1,11 +1,12 @@
-const allowed = ['PATH', 'HOME'];
+const allowed = ['PATH', 'HOME', 'LANG'];
+
+const isAllowed = (name: string): boolean => allowed.includes(name) || name.startsWith('LC_');
 
 export const harnessEnvironment = (
   parent: Record<string, string | undefined>,
 ): Record<string, string> =>
   Object.fromEntries(
-    allowed.flatMap((name) => {
-      const value = parent[name];
-      return value === undefined ? [] : [[name, value]];
-    }),
+    Object.entries(parent).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined && isAllowed(entry[0]),
+    ),
   );
