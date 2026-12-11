@@ -92,7 +92,40 @@ describe('Removing an agent', () => {
     );
   });
 
-  it.todo('leaves settled questions and the questions of other agents as they were');
+  it('leaves settled questions and the questions of other agents as they were', async () => {
+    const {
+      messageRepository,
+      addAgent,
+      sendMessage,
+      replyToMessage,
+      withdrawQuestion,
+      removeAgent,
+    } = createUseCases();
+    for (const name of ['coordinator', 'builder-1', 'builder-2']) {
+      await addAgent.execute(name);
+    }
+    const answered = await sendMessage.execute(question('coordinator', 'builder-1'));
+    const answer = await replyToMessage.execute({
+      replier: 'builder-1',
+      message: answered.id,
+      kind: 'answer',
+      body: 'The fast one.',
+    });
+    const withdrawn = await sendMessage.execute(question('builder-1', 'coordinator'));
+    await withdrawQuestion.execute('builder-1', withdrawn.id);
+    const others = await sendMessage.execute(question('coordinator', 'builder-2'));
+
+    const removal = await removeAgent.execute('builder-1');
+
+    expect(removal).toEqual({ name: 'builder-1', abandoned: 0, already_removed: false });
+    expect(
+      await questionStatesOf(messageRepository, [answered.id, withdrawn.id, others.id]),
+    ).toEqual([
+      { state: 'answered', answer: answer.id },
+      { state: 'abandoned', cause: 'withdrawn' },
+      { state: 'pending' },
+    ]);
+  });
 
   it('succeeds again on a removed agent, saying so and changing nothing', async () => {
     const { agentRepository, addAgent, removeAgent } = createUseCases();
