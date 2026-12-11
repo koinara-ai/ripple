@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { Maybe } from '../../../shared/domain/Maybe';
+import type { Conversation } from '../../domain/entities/Conversation';
 import {
   Message,
   type MessagePrimitives,
@@ -132,6 +133,14 @@ export class SqliteMessageRepository implements MessageRepository {
       )
       .all({ conversation: conversation.value, after: this.idOrNull(after), limit })
       .map((row) => this.toMessage(row));
+  }
+
+  async findConversations(
+    _agent: AgentName,
+    _before: Maybe<MessageId>,
+    _limit: number,
+  ): Promise<Conversation[]> {
+    return [];
   }
 
   private idOrNull(id: Maybe<MessageId>): string | null {

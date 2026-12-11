@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Maybe } from '../../../../shared/domain/Maybe';
+import type { Conversation } from '../../../domain/entities/Conversation';
 import { Message } from '../../../domain/entities/Message';
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
@@ -37,6 +38,12 @@ const replyFrom = (message: Message, replier: string, body: string) =>
     body: Body.create(body),
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
   });
+
+const outlineOf = (conversation: Conversation) => [
+  conversation.first().toPrimitives().body,
+  conversation.latest().toPrimitives().body,
+  conversation.count(),
+];
 
 const bodiesOf = (messages: Message[]) => messages.map((message) => message.toPrimitives().body);
 
@@ -212,8 +219,37 @@ describe('The in-memory message repository', () => {
     expect(bodiesOf(nextPage)).toEqual(['answer', 'result']);
   });
 
-  it.todo(
-    "lists an agent's conversations with all their messages, latest activity first, at most the given number",
-  );
-  it.todo('lists only the conversations whose latest message was committed before a given message');
+  it("lists an agent's conversations with all their messages, latest activity first, at most the given number", async () => {
+    const repository = new InMemoryMessageRepository();
+    const older = noteTo('builder-1', 'older');
+    const others = noteTo('builder-2', 'not yours');
+    const newer = noteTo('builder-1', 'newer');
+    const reply = replyFrom(older, 'builder-1', 'reply to older');
+    const latest = noteTo('builder-1', 'latest');
+    for (const message of [older, others, newer, reply, latest]) {
+      await repository.save(message);
+    }
+
+    const conversations = await repository.findConversations(builder, Maybe.none(), 2);
+
+    expect(conversations.map(outlineOf)).toEqual([
+      ['latest', 'latest', 1],
+      ['older', 'reply to older', 2],
+    ]);
+  });
+
+  it('lists only the conversations whose latest message was committed before a given message', async () => {
+    const repository = new InMemoryMessageRepository();
+    const older = noteTo('builder-1', 'older');
+    const newer = noteTo('builder-1', 'newer');
+    const reply = replyFrom(older, 'builder-1', 'reply to older');
+    const latest = noteTo('builder-1', 'latest');
+    for (const message of [older, newer, reply, latest]) {
+      await repository.save(message);
+    }
+
+    const conversations = await repository.findConversations(builder, Maybe.some(reply.id), 10);
+
+    expect(conversations.map(outlineOf)).toEqual([['newer', 'newer', 1]]);
+  });
 });

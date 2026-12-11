@@ -1,4 +1,5 @@
 import { Maybe } from '../../../shared/domain/Maybe';
+import { Conversation } from '../entities/Conversation';
 import { Message, type MessagePrimitives } from '../entities/Message';
 import type { AgentName } from '../value-objects/AgentName';
 import type { IdempotencyKey } from '../value-objects/IdempotencyKey';
@@ -24,6 +25,11 @@ export interface MessageRepository {
     after: Maybe<MessageId>,
     limit: number,
   ): Promise<Message[]>;
+  findConversations(
+    agent: AgentName,
+    before: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Conversation[]>;
 }
 
 // The reference implementation. It stores snapshots in commit order, so a change counts only once
@@ -86,6 +92,34 @@ export class InMemoryMessageRepository implements MessageRepository {
       .map(Message.fromPrimitives);
   }
 
+  async findConversations(
+    agent: AgentName,
+    before: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Conversation[]> {
+    const end = before.fold(
+      () => this.messages.length,
+      (id) => this.positionAfter(Maybe.some(id)) - 1,
+    );
+    const conversations = new Set(
+      this.messages
+        .filter((stored) => stored.sender === agent.value || stored.recipient === agent.value)
+        .map((stored) => stored.conversation),
+    );
+    return [...conversations]
+      .map((conversation) => ({ conversation, latest: this.latestPositionIn(conversation) }))
+      .filter(({ latest }) => latest < end)
+      .toSorted((one, other) => other.latest - one.latest)
+      .slice(0, limit)
+      .map(({ conversation }) =>
+        Conversation.of(
+          this.messages
+            .filter((stored) => stored.conversation === conversation)
+            .map(Message.fromPrimitives),
+        ),
+      );
+  }
+
   private unreadMessagesOf(recipient: AgentName): MessagePrimitives[] {
     return this.messages.filter(
       (stored) => stored.recipient === recipient.value && stored.state === 'unread',
@@ -96,6 +130,10 @@ export class InMemoryMessageRepository implements MessageRepository {
     return messages.filter(
       (stored) => stored.recipient === recipient.value && stored.state !== 'acknowledged',
     );
+  }
+
+  private latestPositionIn(conversation: string): number {
+    return this.messages.findLastIndex((stored) => stored.conversation === conversation);
   }
 
   private positionAfter(after: Maybe<MessageId>): number {
