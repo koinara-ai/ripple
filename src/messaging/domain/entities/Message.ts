@@ -164,6 +164,14 @@ export class Message {
     };
   }
 
+  // Removing either agent abandons the question, recording whose removal did it (ADR 0006).
+  abandonOnRemovalOf(removed: AgentName): void {
+    this.handling = {
+      ...this.handling,
+      question: Maybe.some({ state: 'abandoned', cause: 'removed', removed: removed.value }),
+    };
+  }
+
   // Only the recipient's reading moves its state, and states only move forward (ADR 0004).
   readBy(reader: AgentName, at: Date): void {
     if (reader.equals(this.envelope.recipient) && this.handling.state === 'unread') {
