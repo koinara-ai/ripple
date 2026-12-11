@@ -9,6 +9,7 @@ import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCa
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '../../messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
+import { InspectCommandHandler } from '../../messaging/infrastructure/cli/InspectCommandHandler';
 import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsToolHandler';
 import { InboxToolHandler } from '../../messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
@@ -61,5 +62,13 @@ export class Factory {
     version: string,
   ): AgentCommandHandler {
     return new AgentCommandHandler(new DaemonClient(dataDirectory, port, version));
+  }
+
+  static createInspectCommandHandler(
+    dataDirectory: string,
+    port: number,
+    version: string,
+  ): InspectCommandHandler {
+    return new InspectCommandHandler(new DaemonClient(dataDirectory, port, version));
   }
 }

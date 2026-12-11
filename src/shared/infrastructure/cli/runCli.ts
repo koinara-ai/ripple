@@ -18,6 +18,7 @@ Commands:
   agent rotate <name>                      print a new token; the old one stops working
   agent remove <name>                      revoke an agent's token, keeping its messages
   agent list                               list the agents with their status
+  inspect inbox <agent>                    list an agent's open messages, without content
   --version                                print the version
   --help                                   print this help
 `;
@@ -108,6 +109,19 @@ const agent = (args: string[]): Promise<CommandOutput> => {
   }
 };
 
+const inspect = (args: string[]): Promise<CommandOutput> => {
+  const [subcommand, agentName, ...extra] = args;
+  if (subcommand !== 'inbox' || agentName === undefined || extra.length > 0) {
+    throw usageFailure('inspect inbox <agent>');
+  }
+  const commands = Factory.createInspectCommandHandler(
+    dataDirectoryFrom(Maybe.none()),
+    portFrom(Maybe.none()),
+    version,
+  );
+  return commands.inbox(agentName);
+};
+
 const runCommand = (args: string[]): Promise<CommandOutput> => {
   const [command, ...rest] = args;
   switch (command) {
@@ -119,6 +133,8 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return serve(rest);
     case 'agent':
       return agent(rest);
+    case 'inspect':
+      return inspect(rest);
     default:
       throw new CommandFailure(usage.trimEnd(), 2);
   }

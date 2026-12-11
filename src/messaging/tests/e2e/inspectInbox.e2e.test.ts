@@ -28,7 +28,7 @@ describe('The operator inspecting an inbox', () => {
   beforeAll(async () => {
     daemon = await startDaemon();
     const token = (await ripple('agent', 'add', 'coordinator')).stdout.trim();
-    for (const name of ['builder-1', 'builder-2', 'builder-3']) {
+    for (const name of ['builder-1', 'builder-2', 'builder-3', 'listed', 'idle', 'busy']) {
       await ripple('agent', 'add', name);
     }
     coordinator = await connectAgent(daemon, token, 'modern');
@@ -96,7 +96,24 @@ describe('The operator inspecting an inbox', () => {
     ]);
   });
 
-  it.todo('prints the open messages oldest first under a header, with each question state');
+  it('prints the open messages oldest first under a header, with each question state', async () => {
+    const note = await send('listed', 'note');
+    const question = await send('listed', 'question');
+
+    const inspected = await ripple('inspect', 'inbox', 'listed');
+
+    expect(inspected).toEqual({
+      stdout: [
+        `ID                        SENT AT                   FROM         KIND      STATE   CONVERSATION              QUESTION`,
+        `${note.id}  ${note.sent_at}  coordinator  note      unread  ${note.id}`,
+        `${question.id}  ${question.sent_at}  coordinator  question  unread  ${question.id}  pending`,
+        '',
+      ].join('\n'),
+      stderr: '',
+      exitCode: 0,
+    });
+  });
+
   it.todo('says when an agent has no open messages');
   it.todo('follows next_cursor to the last page');
   it.todo('refuses an agent that does not exist, with exit 1');
