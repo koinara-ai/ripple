@@ -1,11 +1,14 @@
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import type { HerdrClient } from './HerdrClient';
+import type { HerdrClient, HerdrStatus } from './HerdrClient';
 import type { HerdrHint, HerdrHints } from './HerdrHints';
 
 // Wakes an idle agent whose session runs in a Herdr pane by typing a pointer to its news (ADR 0022).
 // Delivery runs in the background and a failure is only logged (ADR 0009).
 export class HerdrNotifier implements Notifier {
+  // Agents that got news while their pane was working: woken when Herdr reports the turn over.
+  private readonly pending = new Map<string, AgentName>();
+
   constructor(
     private readonly hints: HerdrHints,
     private readonly client: HerdrClient,
@@ -15,6 +18,22 @@ export class HerdrNotifier implements Notifier {
 
   notify(agent: AgentName): void {
     void this.deliver(agent);
+  }
+
+  // Fed by Herdr's status events for a pane.
+  async statusChanged(pane: string, status: HerdrStatus): Promise<void> {
+    if (status !== 'idle' && status !== 'done') {
+      return;
+    }
+    for (const agent of [...this.pending.values()]) {
+      if (
+        this.hints.hintFor(agent.value).isSome() &&
+        this.hints.hintFor(agent.value).getOrThrow().pane === pane
+      ) {
+        this.pending.delete(agent.value);
+        await this.deliver(agent);
+      }
+    }
   }
 
   async deliver(agent: AgentName): Promise<void> {
@@ -33,6 +52,9 @@ export class HerdrNotifier implements Notifier {
 
   private async wake(agent: AgentName, hint: HerdrHint): Promise<void> {
     const status = await this.client.status(hint);
+    if (status === 'working') {
+      this.pending.set(agent.value, agent);
+    }
     if (status !== 'idle' && status !== 'done') {
       return;
     }

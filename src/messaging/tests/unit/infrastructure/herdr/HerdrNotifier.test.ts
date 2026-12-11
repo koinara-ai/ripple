@@ -105,4 +105,24 @@ describe('The Herdr notifier', () => {
 
     expect(lines).toEqual(['herdr wake for builder failed: connect ENOENT herdr.sock']);
   });
+  it('types the pointer once the pane of a working agent turns idle', async () => {
+    let status: HerdrStatus = 'working';
+    const prompts: string[] = [];
+    const client: HerdrClient = {
+      status: async () => status,
+      prompt: async (_hint, text) => {
+        prompts.push(text);
+      },
+    };
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 2);
+    await notifier.deliver(builder);
+    expect(prompts).toEqual([]);
+
+    status = 'idle';
+    await notifier.statusChanged('w1:p2', 'idle');
+
+    expect(prompts).toEqual([
+      '<ripple>2 new messages for builder. Call the ripple wait tool.</ripple>',
+    ]);
+  });
 });
