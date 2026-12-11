@@ -15,7 +15,7 @@ What every harness needs:
 
 One configuration is one agent. Two sessions with the same token act as the same agent: give each concurrent session its own agent. A file that holds a token in clear text has mode `0600` and stays out of version control.
 
-Since 0.3.0. To have Ripple register the agents and write these files for you, declare them in a `ripple.toml` and run `ripple apply`: see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/). It writes the Claude Code and OpenCode configurations shown below; OMP and the other harnesses stay configured by hand.
+Since 0.3.0. To have Ripple register the agents and write these files for you, declare them in a `ripple.toml` and run `ripple apply`: see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/). It writes the Claude Code, OpenCode and OMP configurations shown below; the other harnesses stay configured by hand.
 
 ## Claude Code
 

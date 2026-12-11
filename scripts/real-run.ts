@@ -2,6 +2,11 @@
 // OpenCode, both real headless sessions, exchange a handover, a question, an answer and a result
 // through a real `ripple serve`. Nothing here simulates a harness.
 //
+// Setup is configuration (issue #54): the run writes a ripple.toml (scripts/real-run-setup.ts)
+// and runs `ripple config check` and `ripple apply` on it, which registers both agents, writes each
+// harness configuration and installs the skill, as an operator would. Each harness plan is then
+// carried out without the configuration it would write, so the sessions use what apply wrote.
+//
 // v1 wakes no idle session (ADR 0009), so the run plays the operator: it starts the coordinator,
 // and starts the builder once the builder has work in its inbox, as an operator would.
 //
@@ -38,7 +43,6 @@ import {
   type Place,
   type Session,
   sessionGraceMilliseconds,
-  skillInstallCommand,
   startSession,
   stopSession,
   versionEnvironment,
@@ -52,6 +56,15 @@ import {
   runOrThrow,
   startRepository,
 } from './processes';
+import {
+  builderConfigurationPath,
+  type CoordinatorChoice,
+  composeRippleToml,
+  coordinatorChoiceOf,
+  coordinatorConfigurationPath,
+  findToken,
+  withoutAppliedConfiguration,
+} from './real-run-setup';
 import { curatedTranscript, type RunPlaces, redactRun, secretOf } from './redaction';
 import { connect, listPages, pagesOf, rippleEnvironment, startDaemon } from './ripple-daemon';
 import { describeEnd, type SessionEnd } from './skill-grading';
@@ -121,7 +134,7 @@ const prepareWorkspace = async () => {
 // The coordinator's harness, and where its evidence is published.
 type CoordinatorHarness = HeadlessHarness & { evidence: string; isolation: string };
 
-const coordinatorHarnesses: Record<string, CoordinatorHarness> = {
+const coordinatorHarnesses: Record<CoordinatorChoice, CoordinatorHarness> = {
   'claude-code': {
     ...claudeCode(['mcp__ripple', 'Skill', 'Read', 'Bash(bun test:*)']),
     evidence: 'first-increment',
@@ -136,19 +149,44 @@ const coordinatorHarnesses: Record<string, CoordinatorHarness> = {
   },
 };
 
-const coordinatorChoice = process.env.RIPPLE_REAL_RUN_COORDINATOR ?? 'claude-code';
+const coordinatorChoice = coordinatorChoiceOf(process.env.RIPPLE_REAL_RUN_COORDINATOR);
 const coordinatorHarness = coordinatorHarnesses[coordinatorChoice];
-if (coordinatorHarness === undefined) {
-  throw new Error(
-    `RIPPLE_REAL_RUN_COORDINATOR must be claude-code or omp, not "${coordinatorChoice}"`,
-  );
-}
 if (coordinatorChoice === 'omp' && !(await Bun.file(ompBinary).exists())) {
   throw new Error(
     'OMP is not installed for real runs: see the usage notes at the top of scripts/real-run.ts',
   );
 }
 const publishedEvidence = join(root, 'docs', 'evidence', coordinatorHarness.evidence);
+
+// The run's setup as configuration (issue #54). Both tokens are read back from the files apply
+// wrote: the coordinator's collects the conversation, and both are redacted from the evidence.
+const layout = { runDirectory, workspace };
+const appliedPaths = [
+  coordinatorConfigurationPath(layout, coordinatorChoice),
+  builderConfigurationPath(layout),
+];
+
+const applySetup = async (environment: { env: Record<string, string> }): Promise<void> => {
+  const configurationFile = join(runDirectory, 'ripple.toml');
+  await writeFile(
+    configurationFile,
+    composeRippleToml({ ...layout, coordinator: coordinatorChoice }),
+  );
+  await runOrThrow([binary, 'config', 'check', '--config', configurationFile]);
+  await runOrThrow([binary, 'apply', '--config', configurationFile], environment);
+};
+
+const readAppliedTokens = async () => {
+  const tokenAt = async (path: string, harness: CoordinatorChoice | 'opencode') =>
+    findToken(JSON.parse(await readFile(path, 'utf8')), harness);
+  return {
+    coordinator: await tokenAt(
+      coordinatorConfigurationPath(layout, coordinatorChoice),
+      coordinatorChoice,
+    ),
+    builder: await tokenAt(builderConfigurationPath(layout), 'opencode'),
+  };
+};
 
 const waitForHandover = async (port: number) => {
   const handoverTimeoutMilliseconds = 5 * 60 * 1000;
@@ -330,31 +368,32 @@ const { port, log, stop } = await startDaemon({ binary, dataDirectory, live });
 const sessions: Session[] = [];
 try {
   const environment = { env: rippleEnvironment(dataDirectory, port) };
-  const tokens = {
-    coordinator: (
-      await runOrThrow([binary, 'agent', 'add', 'coordinator'], environment)
-    ).stdout.trim(),
-    builder: (await runOrThrow([binary, 'agent', 'add', 'builder'], environment)).stdout.trim(),
-  };
-  await runOrThrow(skillInstallCommand(binary, workspace));
+  await applySetup(environment);
+  const tokens = await readAppliedTokens();
   const url = `http://127.0.0.1:${port}/mcp`;
   const builderCommand = await carryOut(
-    builderHarness.plan({
-      ...place,
-      url,
-      token: tokens.builder,
-      agent: 'builder',
-      prompt: builderPrompt,
-    }),
+    withoutAppliedConfiguration(
+      builderHarness.plan({
+        ...place,
+        url,
+        token: tokens.builder,
+        agent: 'builder',
+        prompt: builderPrompt,
+      }),
+      appliedPaths,
+    ),
   );
   const coordinatorCommand = await carryOut(
-    coordinatorHarness.plan({
-      ...place,
-      url,
-      token: tokens.coordinator,
-      agent: 'coordinator',
-      prompt: coordinatorPrompt,
-    }),
+    withoutAppliedConfiguration(
+      coordinatorHarness.plan({
+        ...place,
+        url,
+        token: tokens.coordinator,
+        agent: 'coordinator',
+        prompt: coordinatorPrompt,
+      }),
+      appliedPaths,
+    ),
   );
   const startedAt = new Date().toISOString();
   console.log(

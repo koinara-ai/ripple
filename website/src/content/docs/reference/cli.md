@@ -155,7 +155,7 @@ Since 0.3.0. Checks a [configuration file](/ripple/reference/configuration-file/
 
 ```text
 ripple.toml:3: Missing key agent[0].mcp_config.
-ripple.toml:5: agent[0].harness must be "claude-code" or "opencode".
+ripple.toml:5: agent[0].harness must be "claude-code", "opencode" or "omp".
 ```
 
 A TOML syntax error is reported alone, since the file cannot be read past it, at the line where the reading stopped, which can be several lines after the mistake. A missing file prints `There is no configuration file at ripple.toml. Write one, or name it with --config.` and exits `1`.

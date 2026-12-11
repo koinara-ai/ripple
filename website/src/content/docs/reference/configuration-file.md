@@ -108,8 +108,9 @@ The harness the agent runs in, which decides the format of its harness configura
 | --- | --- | --- |
 | `claude-code` | the file given to `claude --mcp-config`, or a project's `.mcp.json` | `mcpServers.ripple` |
 | `opencode` | a project's `opencode.json` | `mcp.servers.ripple` |
+| `omp` | a project's `.omp/mcp.json` | `mcpServers.ripple`, in Claude Code's format |
 
-Each value writes the configuration format that a real run with Claude Code 2.1.345 and OpenCode 2.4.1 verified ([the first real run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment)).
+Each value writes the configuration format that a real run verified: Claude Code 2.1.345 and OpenCode 2.4.1 in [the first real run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment), and OMP 19.4.11 in [the OMP run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode).
 
 A value's format never changes. When a harness changes its format in a way its older releases cannot read, Ripple adds a new value for the new format, and the old value keeps writing the old one.
 
@@ -122,7 +123,7 @@ mcp_config = ".ripple/coordinator.mcp.json"
 
 The harness configuration that `ripple apply` writes for the agent. It holds the agent's token, so keep it out of version control. `ripple apply` changes only the `ripple` entry: every other key and server in the file stays. It rewrites the file when it differs from what `ripple apply` writes, or is open to other users. On Linux and macOS it writes the file at mode `600`, and creates missing folders with mode `700`. It refuses a file that is not valid JSON or not a JSON object, so a file with comments is never overwritten, and a folder its user may not write. A path that names a folder, ending in `/`, `.` or `..`, is refused, and so is one the system itself cannot follow. A path that is a symbolic link keeps its link: `ripple apply` writes the file it leads to. Two agents may not lead to one file, whatever their paths.
 
-The entry is the one [Connect a harness](/ripple/guides/connect-a-harness/) shows for [Claude Code](/ripple/guides/connect-a-harness/#claude-code) and [OpenCode](/ripple/guides/connect-a-harness/#opencode), with the daemon's URL and the agent's token. With [`wake = "herdr"`](#wake), it also holds the two headers of [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/#2-tell-ripple-which-pane-each-agent-is-in).
+The entry is the one [Connect a harness](/ripple/guides/connect-a-harness/) shows for [Claude Code](/ripple/guides/connect-a-harness/#claude-code), [OpenCode](/ripple/guides/connect-a-harness/#opencode) and [OMP](/ripple/guides/connect-a-harness/#omp), with the daemon's URL and the agent's token. With [`wake = "herdr"`](#wake), it also holds the two headers of [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/#2-tell-ripple-which-pane-each-agent-is-in).
 
 ## `[skill]`
 

@@ -47,7 +47,7 @@ OpenCode (`opencode.json`):
 }
 ```
 
-Since 0.3.0. With [`wake = "herdr"`](/ripple/reference/configuration-file/#wake) in the `[daemon]` table of a `ripple.toml`, `ripple serve --config ripple.toml` wakes through Herdr and `ripple apply` writes these headers into the Claude Code and OpenCode configurations it writes; OMP's stays yours to edit: see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
+Since 0.3.0. With [`wake = "herdr"`](/ripple/reference/configuration-file/#wake) in the `[daemon]` table of a `ripple.toml`, `ripple serve --config ripple.toml` wakes through Herdr and `ripple apply` writes these headers into the Claude Code, OpenCode and OMP configurations it writes: see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
 
 Then start each agent's session in its own Herdr pane, for example with `herdr agent start <name> --kind <harness> --pane <pane>`. Herdr runs the harness's own executable, so the pane's `PATH` must hold it. For OpenCode, set the model in `opencode.json` and pass `--standalone`, so it starts a server of its own instead of sharing the background service of your other OpenCode sessions. Ripple learns the pane from the session's first request, and again whenever the session reports a different one.
 

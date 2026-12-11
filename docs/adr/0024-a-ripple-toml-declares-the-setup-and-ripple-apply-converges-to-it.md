@@ -11,7 +11,7 @@ Setting up Ripple is imperative today. The operator starts the daemon with flags
   | `[daemon]` `data_dir` | no | a path |
   | `[daemon]` `wake` | no | `"herdr"` (ADR 0022) |
   | `[[agent]]` `name` | yes, in each agent | an agent name (ADR 0001) |
-  | `[[agent]]` `harness` | yes, in each agent | `"claude-code"` or `"opencode"` |
+  | `[[agent]]` `harness` | yes, in each agent | `"claude-code"`, `"opencode"` or `"omp"` |
   | `[[agent]]` `mcp_config` | yes, in each agent | the path of the MCP configuration file that `apply` writes for the agent |
   | `[skill]` `install` | yes, in the table | `"user"`, for the two user folders of `ripple skill install`, or skill folders, as its `--dir` (ADR 0007) |
 
@@ -44,6 +44,7 @@ Setting up Ripple is imperative today. The operator starts the daemon with flags
   | --- | --- | --- | --- |
   | `claude-code` | the file given to `claude --mcp-config`, or a project's `.mcp.json` | `mcpServers.ripple`: `type: "http"`, `url`, `headers` | Claude Code 2.1.345 |
   | `opencode` | a project's `opencode.json` | `mcp.servers.ripple`: `type: "remote"`, `url`, `headers` | OpenCode 2.4.1 |
+  | `omp` | a project's `.omp/mcp.json` | `mcpServers.ripple`: `type: "http"`, `url`, `headers`, with the Herdr headers as `${VAR:-}` | OMP 19.4.11 |
 
   A value's format never changes. When a harness changes its format in a way its older releases cannot read, Ripple adds a new value for the new format, named after the harness release that brought it (`opencode-3`, say), and the old value keeps writing the old format. Upgrading Ripple then never rewrites a configuration into a format that the installed harness cannot read: moving to the new format is the operator's edit, reviewed like any other. A change that every supported release reads is made under the same value.
 - **How the file grows.** As the agent wire does (ADR 0019). A later release may add optional keys and values. A binary refuses keys and values it does not know, naming them, so a typo or a file written for a newer Ripple fails loudly. Removing or renaming a key, or changing what a value means, is a breaking change that raises `version`. The schema on the site follows `main`, so an editor may offer a key that an older binary refuses: `ripple config check`, run with the installed binary, decides.
@@ -67,5 +68,5 @@ Setting up Ripple is imperative today. The operator starts the daemon with flags
 - The generated files hold tokens. They must stay out of version control, which the docs say and `apply` cannot enforce.
 - A new module, `configuration`, holds the file, the plan and its adapters. Its use cases run in the CLI process, against the operator API and the file system, not in the daemon. This departs from ADR 0013, where the daemon runs the use case and the CLI prints its result: the harness configurations and skill copies are the operator's files, on the operator's machine, and the daemon needs no new route, so `apply` composes the operator API's existing ones. In a real apply, the use case reports a refused plan, each finished step and a stopped run through an output port, `ApplyProgress`, which the CLI words, instead of refusing with a `DomainError`: a plan refuses for several reasons at once, and none of them crosses the wire. In a dry run, the use case returns the plan with its problems, and the CLI refuses a dry run that has any, the way a handler translates a `DomainError`.
 - A new harness format needs a real run before it ships, as the first ones did.
-- `scripts/real-run.ts` can replace its hand-written setup with a `ripple.toml` and `ripple apply`.
-- The repository's own GitHub settings as code, the other half of the request, is left to its own change.
+- `scripts/real-run.ts` sets up its runs with a `ripple.toml` and `ripple apply`, for each coordinator harness it runs.
+- The repository's own GitHub settings, the other half of the request, are code too: `.github/repository.yml` declares them, `bun run settings:check` validates it inside `bun run validate`, and a repository admin compares and applies it with `bun run settings:diff` and `bun run settings:sync`, since a workflow's token cannot reach these settings.

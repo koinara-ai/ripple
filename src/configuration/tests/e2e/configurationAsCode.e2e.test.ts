@@ -144,7 +144,7 @@ describe('Configuration as code', () => {
         stdout: '',
         stderr: [
           `${invalid}:3: Missing key agent[0].mcp_config.`,
-          `${invalid}:5: agent[0].harness must be "claude-code" or "opencode".`,
+          `${invalid}:5: agent[0].harness must be "claude-code", "opencode" or "omp".`,
           '',
         ].join('\n'),
         exitCode: 1,

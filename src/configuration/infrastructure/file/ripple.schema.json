@@ -50,10 +50,10 @@
           },
           "harness": {
             "description": "The harness the agent runs in, which decides the format of its harness configuration.",
-            "enum": ["claude-code", "opencode"]
+            "enum": ["claude-code", "opencode", "omp"]
           },
           "mcp_config": {
-            "description": "The harness configuration that ripple apply writes for this agent, relative to this file or starting with ~/: the file given to claude --mcp-config or a project's .mcp.json for claude-code, a project's opencode.json for opencode. It holds the agent's token: keep it out of version control.",
+            "description": "The harness configuration that ripple apply writes for this agent, relative to this file or starting with ~/: the file given to claude --mcp-config or a project's .mcp.json for claude-code, a project's opencode.json for opencode, a project's .omp/mcp.json for omp. It holds the agent's token: keep it out of version control.",
             "type": "string",
             "minLength": 1
           }

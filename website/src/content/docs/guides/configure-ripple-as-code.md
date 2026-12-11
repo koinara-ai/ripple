@@ -42,7 +42,7 @@ ripple config check
 It needs no daemon. It prints `ripple.toml is valid.`, or each error with its line. With `harness = "codex"` for the builder, it prints:
 
 ```text
-ripple.toml:11: agent[1].harness must be "claude-code" or "opencode".
+ripple.toml:11: agent[1].harness must be "claude-code", "opencode" or "omp".
 ```
 
 It reports every schema error at once; a TOML syntax error is reported alone, as the [`ripple config check`](/ripple/reference/cli/#ripple-config-check) reference describes.

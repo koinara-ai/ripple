@@ -68,6 +68,19 @@ describe('The harness configurations on disk', () => {
     expect((await stat(join(folder, 'coordinator.mcp.json'))).mode & 0o777).toBe(0o600);
   });
 
+  it("writes an OMP configuration in Claude Code's format, only its user can read", async () => {
+    const configurations = new FileHarnessConfigurations(mcpUrl);
+
+    await configurations.write(agentIn('omp', '.omp/mcp.json'), 'rpl_token');
+
+    expect(await readJson('.omp/mcp.json')).toEqual({
+      mcpServers: {
+        ripple: { type: 'http', url: mcpUrl, headers: { Authorization: 'Bearer rpl_token' } },
+      },
+    });
+    expect((await stat(join(folder, '.omp', 'mcp.json'))).mode & 0o777).toBe(0o600);
+  });
+
   it('writes an OpenCode configuration', async () => {
     const configurations = new FileHarnessConfigurations(mcpUrl);
 
@@ -477,6 +490,18 @@ describe('The harness configurations on disk', () => {
       Authorization: 'Bearer rpl_b',
       'Ripple-Herdr-Pane': '{env:HERDR_PANE_ID}',
       'Ripple-Herdr-Socket': '{env:HERDR_SOCKET_PATH}',
+    });
+  });
+
+  it("adds the Herdr headers to an OMP configuration in Claude Code's syntax", async () => {
+    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('herdr'));
+
+    await configurations.write(agentIn('omp', '.omp/mcp.json'), 'rpl_c');
+
+    expect((await readJson('.omp/mcp.json')).mcpServers.ripple.headers).toEqual({
+      Authorization: 'Bearer rpl_c',
+      'Ripple-Herdr-Pane': `\${HERDR_PANE_ID:-}`,
+      'Ripple-Herdr-Socket': `\${HERDR_SOCKET_PATH:-}`,
     });
   });
 });

@@ -27,7 +27,8 @@ import type { Wake } from '@/shared/infrastructure/daemon/daemonSettings';
 type Table = Record<string, unknown>;
 
 // Each harness value names one format, verified with a named release of the harness, and its
-// format never changes (ADR 0024): Claude Code 2.1.345, OpenCode 2.4.1.
+// format never changes (ADR 0024): Claude Code 2.1.345, OpenCode 2.4.1, OMP 19.4.11. OMP reads
+// Claude Code's format, its Herdr headers included.
 type HarnessFormat = {
   entryPath: string[];
   serverType: string;
@@ -35,19 +36,25 @@ type HarnessFormat = {
   environmentVariable: (name: string) => string;
 };
 
+// Claude Code's format, which OMP reads too. Each value's format still never changes on its own:
+// the OMP integration test pins OMP's whole output, so a change made here for Claude Code alone
+// fails it.
+const claudeCodeFormat: HarnessFormat = {
+  entryPath: ['mcpServers', 'ripple'],
+  serverType: 'http',
+  newFile: {},
+  environmentVariable: (name) => `\${${name}:-}`,
+};
+
 const formats: Record<Harness, HarnessFormat> = {
-  'claude-code': {
-    entryPath: ['mcpServers', 'ripple'],
-    serverType: 'http',
-    newFile: {},
-    environmentVariable: (name) => `\${${name}:-}`,
-  },
+  'claude-code': claudeCodeFormat,
   opencode: {
     entryPath: ['mcp', 'servers', 'ripple'],
     serverType: 'remote',
     newFile: { $schema: 'https://opencode.ai/config.json' },
     environmentVariable: (name) => `{env:${name}}`,
   },
+  omp: claudeCodeFormat,
 };
 
 const withValueAt = (table: Table, [key, ...rest]: string[], value: unknown): Table => {
