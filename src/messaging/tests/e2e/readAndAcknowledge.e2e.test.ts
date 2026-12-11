@@ -9,7 +9,7 @@ import {
   runRipple,
   startDaemon,
 } from '../../../shared/tests/e2e/daemonProcess';
-import { successOf, textOf } from './toolCalls';
+import { refusalOf, successOf, textOf } from './toolCalls';
 
 describe('Reading and acknowledging messages', () => {
   let daemon: RunningDaemon;
@@ -147,6 +147,71 @@ describe('Reading and acknowledging messages', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
-  it.todo('refuses each read and acknowledge it cannot serve with its code, changing nothing');
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`refuses each read and acknowledge it cannot serve with its code, changing nothing, in the ${era} protocol era`, async () => {
+      const [sender, recipient, stranger] = [`${era}-ack-from`, `${era}-ack-to`, `${era}-stranger`];
+      const { sending, receiving } = await connectPair(era, sender, recipient);
+      await register(stranger);
+      const mine = await send(sending, recipient, 'Build it.');
+      const others = await send(sending, stranger, 'Not for you.');
+      const sentByMe = await send(receiving, sender, 'Which parser?');
+      const unknown = 'msg_0000000000000000000z';
+      const calls = [
+        { name: 'read', arguments: { ids: [mine.id, others.id] } },
+        { name: 'read', arguments: { ids: ['first'] } },
+        { name: 'read', arguments: { ids: mine.id } },
+        { name: 'read', arguments: { id: [mine.id] } },
+        { name: 'acknowledge', arguments: {} },
+        { name: 'acknowledge', arguments: { ids: [] } },
+        { name: 'acknowledge', arguments: { ids: [mine.id, unknown] } },
+        { name: 'acknowledge', arguments: { ids: [mine.id, sentByMe.id] } },
+      ];
+
+      const refusals = [];
+      for (const call of calls) {
+        refusals.push(refusalOf(await receiving.callTool(call)));
+      }
+
+      expect(refusals).toEqual([
+        {
+          code: 'message_unknown',
+          message: `${others.id} is not a message you sent or received.`,
+          id: others.id,
+        },
+        expect.objectContaining({ code: 'invalid_argument', argument: 'ids' }),
+        { code: 'invalid_argument', message: 'ids must be an array of strings.', argument: 'ids' },
+        {
+          code: 'invalid_argument',
+          message: 'Unknown argument "id". This tool takes ids.',
+          argument: 'id',
+        },
+        { code: 'invalid_argument', message: 'ids is required.', argument: 'ids' },
+        {
+          code: 'invalid_argument',
+          message: 'ids must hold 1 to 100 message ids.',
+          argument: 'ids',
+        },
+        {
+          code: 'message_unknown',
+          message: `${unknown} is not a message you sent or received.`,
+          id: unknown,
+        },
+        {
+          code: 'not_recipient',
+          message: `You sent ${sentByMe.id}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+          id: sentByMe.id,
+        },
+      ]);
+      const inboxes = [
+        successOf(await receiving.callTool({ name: 'inbox', arguments: {} })),
+        successOf(await sending.callTool({ name: 'inbox', arguments: {} })),
+      ];
+      expect(inboxes).toMatchObject([
+        { messages: [{ id: mine.id, state: 'unread' }], open: 1 },
+        { messages: [{ id: sentByMe.id, state: 'unread' }], open: 1 },
+      ]);
+      await Promise.all([sending.close(), receiving.close()]);
+    });
+  }
   it.todo('advertises read and acknowledge with their arguments and hints');
 });
