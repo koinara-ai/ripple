@@ -20,7 +20,8 @@ export class NewsAnnouncementService {
   }
 
   // ADR 0004: a notification is a hint, and one that fails changes nothing. The send has already
-  // succeeded, and the next wait finds the news.
+  // succeeded, and the next wait finds the news. An adapter logs its own failures (see Notifier):
+  // this is the last guard, so that one that throws anyway never fails the use case.
   private notifyHint(agent: AgentName): void {
     try {
       this.notifier.notify(agent);

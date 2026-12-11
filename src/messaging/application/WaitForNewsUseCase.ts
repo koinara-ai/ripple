@@ -85,7 +85,7 @@ export class WaitForNewsUseCase {
     }
     const room = roomForNews - sizeOfAll(abandoned.map(MessageMapper.toSummary));
     const { taken } = takeBatch(unread, room, sizeOfMessage);
-    await this.markTold(watch.waiter, taken, abandoned);
+    await this.markReadAndTold(watch.waiter, taken, abandoned);
     return Maybe.some({
       messages: taken.map(MessageMapper.toMessage),
       abandoned: abandoned.map(MessageMapper.toSummary),
@@ -118,7 +118,11 @@ export class WaitForNewsUseCase {
     };
   }
 
-  private async markTold(waiter: AgentName, taken: Message[], abandoned: Message[]): Promise<void> {
+  private async markReadAndTold(
+    waiter: AgentName,
+    taken: Message[],
+    abandoned: Message[],
+  ): Promise<void> {
     const now = this.clock.now();
     for (const message of taken) {
       message.readBy(waiter, now);

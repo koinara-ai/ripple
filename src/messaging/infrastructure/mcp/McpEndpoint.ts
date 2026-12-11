@@ -75,9 +75,10 @@ export class McpEndpoint {
     }
   }
 
-  // A graceful stop first lets the calls in flight answer, waits that were just ended included,
-  // since closing the handler aborts them. It then ends the long-lived streams some harnesses keep
-  // open, so the stop can finish.
+  // A graceful stop first lets the 2026-era calls in flight answer, waits that were just ended
+  // included, since closing the handler aborts them. A 2025-era call has its response stream before
+  // its tool runs, and closing the handler leaves it alone: the listener's graceful stop waits for
+  // it. Closing then ends the long-lived streams some harnesses keep open, so the stop can finish.
   async close(): Promise<void> {
     await Promise.allSettled(this.answering);
     await this.handler.close();
