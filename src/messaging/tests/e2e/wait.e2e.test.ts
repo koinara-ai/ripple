@@ -9,7 +9,7 @@ import {
   runRipple,
   startDaemon,
 } from '../../../shared/tests/e2e/daemonProcess';
-import { successOf, textOf } from './toolCalls';
+import { refusalOf, successOf, textOf } from './toolCalls';
 
 describe('Waiting for news', () => {
   let daemon: RunningDaemon;
@@ -76,6 +76,94 @@ describe('Waiting for news', () => {
         textOf(await waiting.callTool({ name: 'wait', arguments: { timeout_seconds: 0 } })),
       ).toBe('{"messages":[],"abandoned":[],"unread_left":0}');
       await Promise.all([sending.close(), waiting.close()]);
+    });
+  }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`holds the call until a message arrives, and returns it at once, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-held-sender`, `${era}-held-waiter`];
+      const { sending, waiting } = await connectPair(era, coordinator, builder);
+      let isSettled = false;
+      const waited = waiting
+        .callTool({ name: 'wait', arguments: { timeout_seconds: 30 } })
+        .finally(() => {
+          isSettled = true;
+        });
+      await Bun.sleep(300);
+      const settledBeforeSend = isSettled;
+      const startedAt = performance.now();
+
+      const note = await send(sending, builder, 'note', 'Build the parser.');
+
+      const news = successOf(await waited);
+      expect(settledBeforeSend).toBe(false);
+      expect(performance.now() - startedAt).toBeLessThan(5_000);
+      expect(news).toMatchObject({ messages: [{ id: note.id, state: 'read' }], unread_left: 0 });
+      await Promise.all([sending.close(), waiting.close()]);
+    });
+  }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`wakes the agent asked when its question is withdrawn, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-withdraw-sender`, `${era}-withdraw-waiter`];
+      const { sending, waiting } = await connectPair(era, coordinator, builder);
+      const question = await send(sending, builder, 'question', 'Which parser?');
+      await waiting.callTool({ name: 'wait', arguments: { timeout_seconds: 0 } });
+      const waited = waiting.callTool({ name: 'wait', arguments: { timeout_seconds: 30 } });
+      await Bun.sleep(300);
+
+      await sending.callTool({ name: 'withdraw', arguments: { question: question.id } });
+
+      expect(successOf(await waited)).toMatchObject({
+        messages: [],
+        abandoned: [{ id: question.id, question: { state: 'abandoned', cause: 'withdrawn' } }],
+      });
+      await Promise.all([sending.close(), waiting.close()]);
+    });
+  }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`wakes the other agent of a question when the operator removes its agent, and ends the removed agent's wait, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-removal-asker`, `${era}-removal-removed`];
+      const { sending: asking, waiting: removed } = await connectPair(era, coordinator, builder);
+      const question = await send(asking, builder, 'question', 'Which parser?');
+      await removed.callTool({ name: 'wait', arguments: { timeout_seconds: 0 } });
+      const askerWait = asking.callTool({ name: 'wait', arguments: { timeout_seconds: 30 } });
+      const removedWait = removed.callTool({ name: 'wait', arguments: { timeout_seconds: 30 } });
+      await Bun.sleep(300);
+
+      await runRipple(['agent', 'remove', builder], operatorEnvironment(daemon));
+
+      const [askerNews, removedEnd] = await Promise.all([askerWait, removedWait]);
+      expect(successOf(askerNews)).toMatchObject({
+        abandoned: [
+          { id: question.id, question: { state: 'abandoned', cause: 'removed', removed: builder } },
+        ],
+      });
+      expect(refusalOf(removedEnd)).toEqual({
+        code: 'token_invalid',
+        message:
+          'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
+      });
+      await Promise.all([asking.close(), removed.close()]);
+    });
+  }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`ends a wait with token_invalid when the operator rotates its agent's token, in the ${era} protocol era`, async () => {
+      const builder = `${era}-rotated-waiter`;
+      const waiting = await connectAgent(daemon, await register(builder), era);
+      const waited = waiting.callTool({ name: 'wait', arguments: { timeout_seconds: 30 } });
+      await Bun.sleep(300);
+
+      await runRipple(['agent', 'rotate', builder], operatorEnvironment(daemon));
+
+      expect(refusalOf(await waited)).toEqual({
+        code: 'token_invalid',
+        message:
+          'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
+      });
+      await waiting.close();
     });
   }
 });
