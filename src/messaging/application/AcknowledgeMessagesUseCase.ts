@@ -5,6 +5,8 @@ import { AgentName } from '../domain/value-objects/AgentName';
 import { MessageIds } from '../domain/value-objects/MessageIds';
 import type { MessageLookupService } from './MessageLookupService';
 
+// Only the recipient acknowledges, and a call is all or nothing (ADR 0004): every message is
+// checked before the first is saved. Acknowledging again succeeds and changes nothing.
 export class AcknowledgeMessagesUseCase {
   constructor(
     private readonly messageLookup: MessageLookupService,
@@ -24,6 +26,8 @@ export class AcknowledgeMessagesUseCase {
       const acknowledgedAt = this.clock.now();
       for (const message of messages) {
         message.acknowledgeBy(recipientName, acknowledgedAt);
+      }
+      for (const message of messages) {
         await this.messageRepository.save(message);
       }
     });

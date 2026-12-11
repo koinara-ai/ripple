@@ -62,8 +62,62 @@ describe('Acknowledging messages', () => {
     expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(0);
   });
 
-  it.todo('succeeds again on an acknowledged message, keeping when it was first acknowledged');
-  it.todo('refuses the whole call when one id is not a message the agent sent or received');
-  it.todo('refuses the whole call when the agent sent one of the messages');
+  it('succeeds again on an acknowledged message, keeping when it was first acknowledged', async () => {
+    const first = createUseCases();
+    const sent = await first.sendMessage.execute(note('coordinator', 'builder-1'));
+    await first.acknowledgeMessages.execute('builder-1', [sent.id]);
+    const later = new AcknowledgeMessagesUseCase(
+      new MessageLookupService(first.messageRepository),
+      first.messageRepository,
+      new ImmediateTransaction(),
+      new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
+    );
+
+    await later.execute('builder-1', [sent.id]);
+
+    expect(await statesOf(first.messageRepository, [sent.id])).toMatchObject([
+      { state: 'acknowledged', acknowledgedAt },
+    ]);
+  });
+
+  it('refuses the whole call when one id is not a message the agent sent or received', async () => {
+    const { messageRepository, sendMessage, acknowledgeMessages } = createUseCases();
+    const mine = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const others = await sendMessage.execute(note('coordinator', 'builder-2'));
+    const unknown = MessageId.generate().toPrimitives();
+
+    const refusals = await Promise.all(
+      [others.id, unknown].map((id) =>
+        acknowledgeMessages.execute('builder-1', [mine.id, id]).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([
+      { code: 'message_unknown', details: { id: others.id } },
+      { code: 'message_unknown', details: { id: unknown } },
+    ]);
+    expect(await statesOf(messageRepository, [mine.id, others.id])).toMatchObject([
+      { state: 'unread' },
+      { state: 'unread' },
+    ]);
+  });
+
+  it('refuses the whole call when the agent sent one of the messages, acknowledging none', async () => {
+    const { messageRepository, sendMessage, acknowledgeMessages } = createUseCases();
+    const received = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const sent = await sendMessage.execute(note('builder-1', 'coordinator'));
+
+    const acknowledge = acknowledgeMessages.execute('builder-1', [received.id, sent.id]);
+
+    await expect(acknowledge).rejects.toMatchObject({
+      code: 'not_recipient',
+      message: `You sent ${sent.id}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+      details: { id: sent.id },
+    });
+    expect(await statesOf(messageRepository, [received.id, sent.id])).toMatchObject([
+      { state: 'unread' },
+      { state: 'unread' },
+    ]);
+  });
   it.todo('refuses ids that are none, more than 100, repeated or malformed');
 });
