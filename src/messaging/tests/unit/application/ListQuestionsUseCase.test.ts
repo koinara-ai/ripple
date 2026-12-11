@@ -118,15 +118,27 @@ describe('Listing questions', () => {
     });
   });
 
-  it('lists exactly 50 with nothing more to count', async () => {
+  it('lists exactly 50 of each with nothing more to count', async () => {
     const { sendMessage, listQuestions } = createUseCases();
     for (let count = 0; count < 50; count += 1) {
       await sendMessage.execute(question('coordinator', 'builder-1'));
+      await sendMessage.execute(question('builder-1', 'builder-2'));
     }
 
     const questions = await listQuestions.execute('builder-1');
 
-    expect(questions.owed).toHaveLength(50);
+    expect([questions.owed.length, questions.asked.length]).toEqual([50, 50]);
     expect(questions).not.toHaveProperty('owed_more');
+    expect(questions).not.toHaveProperty('asked_more');
+  });
+
+  it('lists questions without reading them', async () => {
+    const { sendMessage, listQuestions } = createUseCases();
+    await sendMessage.execute(question('coordinator', 'builder-1'));
+
+    await listQuestions.execute('builder-1');
+    const listedAgain = await listQuestions.execute('builder-1');
+
+    expect(listedAgain.owed).toMatchObject([{ state: 'unread' }]);
   });
 });

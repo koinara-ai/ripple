@@ -275,6 +275,23 @@ describe('Replying to a message', () => {
     });
   });
 
+  it('settles a question its recipient acknowledged with a counter-question', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    await replyToMessage.execute({ ...fromBuilder, kind: 'question', message: question.id });
+
+    const answer = await replyToMessage.execute({
+      ...fromBuilder,
+      kind: 'answer',
+      message: question.id,
+    });
+
+    expect(await findStored(messageRepository, question.id)).toMatchObject({
+      state: 'acknowledged',
+      question: { state: 'answered', answer: answer.id },
+    });
+  });
+
   it('refuses a second answer, naming the first and storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
     const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
@@ -437,6 +454,26 @@ describe('Replying again with an idempotency key', () => {
     expect(await findStored(messageRepository, question.id)).toMatchObject({
       question: { state: 'answered', answer: first.id },
     });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(1);
+  });
+
+  it('judges an answer repeated under its key with other content as a key conflict', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const keyed = { ...fromBuilder, kind: 'answer', message: question.id, idempotencyKey: 'a-1' };
+    const first = await replyToMessage.execute(keyed);
+
+    const refusals = await Promise.all(
+      [
+        { ...keyed, body: 'The small one.' },
+        { ...keyed, body: 'The small one.', idempotencyKey: 'a-2' },
+      ].map((answer) => replyToMessage.execute(answer).catch((error: unknown) => error)),
+    );
+
+    expect(refusals).toMatchObject([
+      { code: 'idempotency_key_conflict', details: { existing: first.id } },
+      { code: 'question_answered', details: { id: question.id, answer: first.id } },
+    ]);
     expect(await openCount(messageRepository, 'coordinator')).toBe(1);
   });
 

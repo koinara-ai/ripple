@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
@@ -23,6 +23,7 @@ const createUseCases = () => {
   return {
     agentRepository,
     messageRepository,
+    transaction,
     addAgent: new AddAgentUseCase(agentRepository, transaction),
     authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
     sendMessage: new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
@@ -90,6 +91,35 @@ describe('Removing an agent', () => {
     expect(await questionStatesOf(messageRepository, [asked.id, askedOf.id, fromOther.id])).toEqual(
       [abandoned, abandoned, abandoned],
     );
+  });
+
+  it('abandons the questions in the same transaction that removes the agent', async () => {
+    const { transaction, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1']) {
+      await addAgent.execute(name);
+    }
+    await sendMessage.execute(question('coordinator', 'builder-1'));
+    const run = spyOn(transaction, 'run');
+
+    await removeAgent.execute('builder-1');
+
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the first removal recorded when the other agent is removed later', async () => {
+    const { messageRepository, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1']) {
+      await addAgent.execute(name);
+    }
+    const asked = await sendMessage.execute(question('coordinator', 'builder-1'));
+    await removeAgent.execute('builder-1');
+
+    const removal = await removeAgent.execute('coordinator');
+
+    expect(removal).toEqual({ name: 'coordinator', abandoned: 0, already_removed: false });
+    expect(await questionStatesOf(messageRepository, [asked.id])).toEqual([
+      { state: 'abandoned', cause: 'removed', removed: 'builder-1' },
+    ]);
   });
 
   it('leaves settled questions and the questions of other agents as they were', async () => {
