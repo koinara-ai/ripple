@@ -50,4 +50,12 @@ describe('The Herdr notifier', () => {
       expect(herdr.prompts).toEqual([]);
     }
   });
+  it('types into a pane whose turn is done, which Herdr reports as idle and not yet seen', async () => {
+    const herdr = herdrReporting('done');
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), herdr.client, async () => 2);
+
+    await notifier.deliver(builder);
+
+    expect(herdr.prompts).toHaveLength(1);
+  });
 });

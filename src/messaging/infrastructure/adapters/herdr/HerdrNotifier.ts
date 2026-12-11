@@ -16,7 +16,8 @@ export class HerdrNotifier implements Notifier {
 
   async deliver(agent: AgentName): Promise<void> {
     const hint = this.hints.hintFor(agent.value).getOrThrow();
-    if ((await this.client.status(hint)) !== 'idle') {
+    const status = await this.client.status(hint);
+    if (status !== 'idle' && status !== 'done') {
       return;
     }
     const unread = await this.countUnread(agent);
