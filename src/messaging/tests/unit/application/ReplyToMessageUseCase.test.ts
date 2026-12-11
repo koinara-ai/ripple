@@ -32,6 +32,7 @@ const createUseCases = () => {
     ),
     replyToMessage: new ReplyToMessageUseCase(
       new MessageLookupService(messageRepository),
+      agentRepository,
       messageRepository,
       transaction,
       new FixedClock(new Date(repliedAt)),
@@ -160,7 +161,24 @@ describe('Replying to a message', () => {
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
     expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
   });
-  it.todo('refuses a reply to a removed agent, storing nothing and acknowledging nothing');
+  it('refuses a reply to a removed agent, storing nothing and acknowledging nothing', async () => {
+    const { agentRepository, messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+    const coordinator = (
+      await agentRepository.findByName(AgentName.create('coordinator'))
+    ).getOrThrow();
+    coordinator.remove();
+    await agentRepository.save(coordinator);
+
+    const reply = replyToMessage.execute({ ...fromBuilder, message: handover.id });
+
+    await expect(reply).rejects.toMatchObject({
+      code: 'recipient_removed',
+      message: 'coordinator was removed and will never read a message.',
+    });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(0);
+    expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
+  });
   it.todo(
     'refuses a kind, a body or a message id that breaks its rules, before judging the message',
   );

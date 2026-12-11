@@ -42,6 +42,16 @@ export class Agent {
     this.tokenHash = Maybe.none();
   }
 
+  // A removed agent will never read a message, so nothing is sent to it (ADR 0001).
+  checkReceivesMessages(): void {
+    if (!this.isActive()) {
+      throw DomainError.createConflict(
+        'recipient_removed',
+        `${this.name.value} was removed and will never read a message.`,
+      );
+    }
+  }
+
   isActive(): boolean {
     return this.status === 'active';
   }

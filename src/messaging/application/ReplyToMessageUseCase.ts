@@ -1,5 +1,6 @@
 import type { Clock } from '../../shared/application/ports/Clock';
 import type { Transaction } from '../../shared/application/ports/Transaction';
+import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { AgentName } from '../domain/value-objects/AgentName';
 import { Body } from '../domain/value-objects/Body';
@@ -13,6 +14,7 @@ import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
 export class ReplyToMessageUseCase {
   constructor(
     private readonly messageLookup: MessageLookupService,
+    private readonly agentRepository: AgentRepository,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
@@ -27,6 +29,8 @@ export class ReplyToMessageUseCase {
       const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
       const now = this.clock.now();
       const reply = original.reply({ replier, kind, body, sentAt: now });
+      const recipient = await this.agentRepository.findByName(original.otherAgentThan(replier));
+      recipient.getOrThrow().checkReceivesMessages();
       original.acknowledgeBy(replier, now);
       await this.messageRepository.save(reply);
       await this.messageRepository.save(original);
