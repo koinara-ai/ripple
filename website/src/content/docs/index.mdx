@@ -20,17 +20,33 @@ hero:
         <circle class="core" cx="200" cy="200" r="11" />
         <circle class="agent" cx="87" cy="135" r="13" />
         <circle class="agent alt" cx="313" cy="135" r="13" />
-        <circle class="agent" cx="200" cy="330" r="13" opacity="0.55" />
+        <circle class="agent" cx="200" cy="330" r="13" />
         <text class="label" x="87" y="112" text-anchor="middle">coordinator</text>
         <text class="label" x="313" y="112" text-anchor="middle">builder</text>
         <text class="label" x="200" y="364" text-anchor="middle">reviewer</text>
         <circle class="packet" r="4.5" opacity="0">
-          <animateMotion dur="4.5s" repeatCount="indefinite" path="M87 135 L200 200 L313 135" />
-          <animate attributeName="opacity" dur="4.5s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
+          <animateMotion id="leg1" dur="1.8s" begin="0s; leg6.begin+1.5s" fill="freeze" path="M87 135 L200 200 L313 135" />
+          <animate attributeName="opacity" dur="1.8s" begin="leg1.begin" fill="freeze" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
         </circle>
         <circle class="packet back" r="4.5" opacity="0">
-          <animateMotion dur="4.5s" begin="2.25s" repeatCount="indefinite" path="M313 135 L200 200 L87 135" />
-          <animate attributeName="opacity" dur="4.5s" begin="2.25s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
+          <animateMotion id="leg2" dur="1.8s" begin="leg1.begin+1.5s" fill="freeze" path="M313 135 L200 200 L200 330" />
+          <animate attributeName="opacity" dur="1.8s" begin="leg2.begin" fill="freeze" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
+        </circle>
+        <circle class="packet" r="4.5" opacity="0">
+          <animateMotion id="leg3" dur="1.8s" begin="leg2.begin+1.5s" fill="freeze" path="M200 330 L200 200 L87 135" />
+          <animate attributeName="opacity" dur="1.8s" begin="leg3.begin" fill="freeze" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
+        </circle>
+        <circle class="packet" r="4.5" opacity="0">
+          <animateMotion id="leg4" dur="1.8s" begin="leg3.begin+1.5s" fill="freeze" path="M87 135 L200 200 L200 330" />
+          <animate attributeName="opacity" dur="1.8s" begin="leg4.begin" fill="freeze" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
+        </circle>
+        <circle class="packet" r="4.5" opacity="0">
+          <animateMotion id="leg5" dur="1.8s" begin="leg4.begin+1.5s" fill="freeze" path="M200 330 L200 200 L313 135" />
+          <animate attributeName="opacity" dur="1.8s" begin="leg5.begin" fill="freeze" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
+        </circle>
+        <circle class="packet back" r="4.5" opacity="0">
+          <animateMotion id="leg6" dur="1.8s" begin="leg5.begin+1.5s" fill="freeze" path="M313 135 L200 200 L87 135" />
+          <animate attributeName="opacity" dur="1.8s" begin="leg6.begin" fill="freeze" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
         </circle>
       </svg>
   actions:

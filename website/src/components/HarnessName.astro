@@ -12,7 +12,7 @@ const { harness } = Astro.props;
 	{harness.iconPath ? (
 		<svg class="harness-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={harness.iconPath} /></svg>
 	) : (
-		<span class="harness-monogram" aria-hidden="true">{harness.monogram}</span>
+		<span class="harness-monogram" aria-hidden="true"><span>{harness.monogram}</span></span>
 	)}
 	<span>{harness.name}</span>
 </span>
