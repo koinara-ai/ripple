@@ -38,7 +38,14 @@ describe('The unread batch', () => {
     expect(bodiesOf(batch.taken)).toEqual(bodiesOf(messages.slice(0, 10)));
     expect(bodiesOf(batch.left)).toEqual(['note 11', 'note 12']);
   });
-  it.todo('stops before the message that would overflow the room, leaving it and every later one');
+  it('stops before the message that would overflow the room, leaving it and every later one', () => {
+    const messages = ['x'.repeat(40), 'x'.repeat(40), 'x'.repeat(30), 'x'].map(noteOf);
+
+    const batch = takeBatch(messages, 100, sizeOfBody);
+
+    expect(batch.taken).toEqual(messages.slice(0, 2));
+    expect(batch.left).toEqual(messages.slice(2));
+  });
   it.todo('always takes the first message, even one larger than the room');
   it.todo('takes nothing from no messages');
 });
