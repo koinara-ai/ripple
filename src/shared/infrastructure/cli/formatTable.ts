@@ -1,7 +1,6 @@
-// A header and rows as aligned columns, two spaces apart, for operator commands that list things.
-export const formatTable = (header: string[], rows: string[][]): string => {
-  const lines = [header, ...rows];
-  const widths = header.map((_, column) =>
+// Lines of cells as aligned columns, two spaces apart, for operator commands that list things.
+export const formatColumns = (lines: string[][]): string => {
+  const widths = (lines[0] ?? []).map((_, column) =>
     Math.max(...lines.map((cells) => (cells[column] ?? '').length)),
   );
   return lines
@@ -14,3 +13,6 @@ export const formatTable = (header: string[], rows: string[][]): string => {
     .map((line) => `${line}\n`)
     .join('');
 };
+
+export const formatTable = (header: string[], rows: string[][]): string =>
+  formatColumns([header, ...rows]);

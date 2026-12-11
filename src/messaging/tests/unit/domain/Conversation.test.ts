@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'bun:test';
+import { Maybe } from '../../../../shared/domain/Maybe';
+import { Conversation } from '../../../domain/entities/Conversation';
+import { Message } from '../../../domain/entities/Message';
+import { AgentName } from '../../../domain/value-objects/AgentName';
+import { Body } from '../../../domain/value-objects/Body';
+import { Kind } from '../../../domain/value-objects/Kind';
+
+const at = new Date('2026-12-11T09:30:12.345Z');
+const coordinator = AgentName.create('coordinator');
+const builder = AgentName.create('builder-1');
+
+const handover = () =>
+  Message.send({
+    sender: coordinator,
+    recipient: builder,
+    kind: Kind.createForFirstMessage('note'),
+    body: Body.create('Build the parser.'),
+    sentAt: at,
+    idempotencyKey: Maybe.none(),
+  });
+
+const replyTo = (message: Message, replier: AgentName, kind: string) =>
+  message.reply({
+    replier,
+    kind: Kind.createForReply(kind),
+    body: Body.create('A reply.'),
+    sentAt: at,
+  });
+
+describe('A conversation', () => {
+  it('is named after its first message, and knows its latest message and how many it holds', () => {
+    const first = handover();
+    const question = replyTo(first, builder, 'question');
+    const answer = replyTo(question, coordinator, 'answer');
+
+    const conversation = Conversation.create([first, question, answer]);
+
+    expect([
+      conversation.id().toPrimitives(),
+      conversation.first().id.toPrimitives(),
+      conversation.latest().id.toPrimitives(),
+      conversation.count(),
+    ]).toEqual([first.id.toPrimitives(), first.id.toPrimitives(), answer.id.toPrimitives(), 3]);
+  });
+
+  it('names the other agent, seen from either of its two', () => {
+    const first = handover();
+    const conversation = Conversation.create([first, replyTo(first, builder, 'note')]);
+
+    const others = [conversation.otherAgentThan(coordinator), conversation.otherAgentThan(builder)];
+
+    expect(others.map((agent) => agent.toPrimitives())).toEqual(['builder-1', 'coordinator']);
+  });
+
+  it('counts the messages open for an agent: addressed to it and not acknowledged', () => {
+    const first = handover();
+    const question = replyTo(first, builder, 'question');
+    const handled = replyTo(question, coordinator, 'note');
+    const open = replyTo(question, coordinator, 'note');
+    first.acknowledgeBy(builder, at);
+    handled.acknowledgeBy(builder, at);
+    const conversation = Conversation.create([first, question, handled, open]);
+
+    const counts = [conversation.countOpenFor(builder), conversation.countOpenFor(coordinator)];
+
+    expect(counts).toEqual([1, 1]);
+  });
+
+  it('tells whether one of its messages is a result', () => {
+    const first = handover();
+    const question = replyTo(first, builder, 'question');
+    const result = replyTo(first, builder, 'result');
+
+    const hasResult = [
+      Conversation.create([first, question]).hasResult(),
+      Conversation.create([first, question, result]).hasResult(),
+    ];
+
+    expect(hasResult).toEqual([false, true]);
+  });
+
+  it('cannot exist without its first message', () => {
+    const create = () => Conversation.create([]);
+
+    expect(create).toThrow('A conversation holds at least its first message');
+  });
+});

@@ -36,11 +36,11 @@ src/
 ├── main.ts                    # entry point: reads the command line and runs one command
 ├── messaging/                 # agents, messages, questions, conversations and news
 │   ├── domain/
-│   │   ├── entities/          # Agent, Message
+│   │   ├── entities/          # Agent, Message, Conversation
 │   │   ├── value-objects/     # AgentName, Address, AgentToken, MessageId, Kind, Body, IdempotencyKey, ...
 │   │   ├── services/          # unreadBatch.ts: the batch that read and wait both return
 │   │   └── repositories/      # AgentRepository, MessageRepository, each with its InMemory implementation
-│   ├── application/           # the use cases, NewsAnnouncementService, AgentLookupService, MessageMapper
+│   ├── application/           # the use cases, NewsAnnouncementService, AgentLookupService, MessageLookupService, MessageMapper, ConversationMapper
 │   │   └── ports/             # NewsSignal, Notifier
 │   ├── infrastructure/
 │   │   ├── adapters/          # SqliteAgentRepository, SqliteMessageRepository, InProcessNewsSignal, SilentNotifier
@@ -304,7 +304,7 @@ The MCP server is named `ripple`, with the binary's version as its version. The 
 | `send` | `to` (address, required), `kind` (`note`, `question` or `result`, required), `body` (required), `idempotency_key` (optional) | a receipt |
 | `reply` | `message` (the id of a message you received, required), `kind` (`note`, `question`, `answer` or `result`, required), `body` (required), `idempotency_key` (optional) | a receipt, whose `to` is the sender of `message` |
 | `inbox` | `cursor` (optional) | `messages`: summaries of your open messages, oldest first, at most 100. `open`: how many open messages you have in all. `next_cursor`, when more follow. |
-| `read` | `ids` (1 to 10 distinct message ids, optional) | `messages`: messages. `unread_left`: your unread messages after the call. `not_returned`: the ids left out to keep the result within budget, when there are any. |
+| `read` | `ids` (1 to 10 distinct message ids, optional) | `messages`: messages. `unread_left`: your unread messages after the call. `not_returned`: the ids given in `ids` that were left out to keep the result within budget, when there are any. |
 | `acknowledge` | `ids` (1 to 100 distinct message ids, required) | `acknowledged`: the ids, all now acknowledged |
 | `questions` | none | `owed`: summaries of the pending questions you must answer. `asked`: those you asked. Each oldest first, at most 50. `owed_more` and `asked_more` count the rest, when there are any. |
 | `withdraw` | `question` (message id, required) | `question`: the question's summary, now abandoned |
@@ -315,7 +315,7 @@ How each tool behaves at the edges:
 
 - **`send`** checks, in order, and refuses at the first failure: the arguments, where `kind: "answer"` is an `invalid_argument` because an answer is only ever a reply; the idempotency key, which returns the first receipt with `replay: true` when the content matches (recipient, kind, body, replied-to message) and refuses with `idempotency_key_conflict` when it does not; the address (`address_unsupported`); the recipient (`recipient_unknown`, `recipient_removed`, `recipient_self`).
 - **`reply`** checks, in order: the arguments; the idempotency key, as `send` does; `message` is one you sent or received (`message_unknown`) and you are its recipient (`not_recipient`); for an `answer`, `message` is a question (`not_a_question`) that is not answered (`question_answered`, with the answer's id) or abandoned (`question_abandoned`); its sender is still active (`recipient_removed`). It then stores the reply, acknowledges `message`, and settles the question when it is the first answer.
-- **`read`** without `ids` returns your oldest unread messages: up to 10, within 50,000 characters of result, and always at least one when you have any. With `ids` it returns those messages in the order given, stopping before the budget, but always at least one, and lists the rest in `not_returned`. It is all or nothing: one id that is not a message you sent or received refuses the call with `message_unknown` and changes nothing. Messages addressed to you become `read`; those you sent come back unchanged.
+- **`read`** without `ids` returns your oldest unread messages: up to 10, within 50,000 characters of result, and always at least one when you have any. With `ids` it returns those messages in the order given, stopping before the budget, but always at least one, and lists the rest in `not_returned`. Without `ids`, the unread messages left out stay unread and count in `unread_left`. It is all or nothing: one id that is not a message you sent or received refuses the call with `message_unknown` and changes nothing. Messages addressed to you become `read`; those you sent come back unchanged.
 - **`acknowledge`** is all or nothing too: `message_unknown`, or `not_recipient` for a message you sent. Acknowledging again succeeds and changes nothing.
 - **`withdraw`** refuses `message_unknown`, `not_a_question`, `not_sender` (you were asked, not the asker) and `question_answered`. Withdrawing an abandoned question succeeds and changes nothing, so its `cause` stays what it was.
 - **`conversations`** refuses `message_unknown` when `conversation` is not a message you sent or received.
@@ -359,7 +359,7 @@ The CLI sends `Authorization: Bearer <operator token>` ([ADR 0016](../adr/0016-t
 | `POST /operator/agents/{name}/remove` | `RemoveAgentUseCase` | none | `200 {"name","abandoned":<questions abandoned>,"already_removed":<bool>}`. Removing a removed agent succeeds and changes nothing. | `agent_unknown` |
 | `GET /operator/agents` | `ListAgentsUseCase` | none | `200 {"agents":[{"name","status"}]}`, in name order | |
 | `GET /operator/agents/{name}/inbox?cursor=<id>` | `ListInboxUseCase` | none | `200 {"agent","messages","open","next_cursor"}`, as the `inbox` tool | `agent_unknown`, `invalid_argument` |
-| `GET /operator/messages/{id}` | `ShowMessageUseCase` | none | `200 {"message": <message>}`, plus `idempotency_key`, `read_at` and `acknowledged_at` when they have a value | `invalid_argument`, `message_unknown` |
+| `GET /operator/messages/{id}` | `ShowMessageUseCase` | none | `200 {"message": <message>}`, with `idempotency_key`, `read_at` and `acknowledged_at` beside `message` when they have a value | `invalid_argument`, `message_unknown` |
 
 | Code | Status | Message |
 | --- | --- | --- |

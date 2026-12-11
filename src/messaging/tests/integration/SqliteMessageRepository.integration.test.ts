@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Maybe } from '../../../shared/domain/Maybe';
 import { migrations } from '../../../shared/infrastructure/sqlite/migrations';
 import { Agent } from '../../domain/entities/Agent';
+import type { Conversation } from '../../domain/entities/Conversation';
 import { Message, type MessagePrimitives } from '../../domain/entities/Message';
 import { AgentName } from '../../domain/value-objects/AgentName';
 import { Body } from '../../domain/value-objects/Body';
@@ -27,7 +28,28 @@ const createRepository = async () => {
 const acknowledged = (message: Message) =>
   Message.fromPrimitives({ ...message.toPrimitives(), state: 'acknowledged' });
 
+const read = (message: Message) =>
+  Message.fromPrimitives({
+    ...message.toPrimitives(),
+    state: 'read',
+    readAt: '2026-12-11T09:31:00.000Z',
+  });
+
 const bodiesOf = (messages: Message[]) => messages.map((message) => message.toPrimitives().body);
+
+const replyFrom = (message: Message, replier: string, body: string) =>
+  message.reply({
+    replier: AgentName.create(replier),
+    kind: Kind.createForReply('note'),
+    body: Body.create(body),
+    sentAt: new Date('2026-12-11T09:31:00.000Z'),
+  });
+
+const outlineOf = (conversation: Conversation) => [
+  conversation.first().toPrimitives().body,
+  conversation.latest().toPrimitives().body,
+  conversation.count(),
+];
 
 const noteTo = (recipient: string, body = 'Build the parser.') =>
   Message.send({
@@ -260,5 +282,96 @@ describe('The SQLite message repository', () => {
     await expect(find).rejects.toThrow(
       `The stored question state of message ${question.id.value} is incomplete`,
     );
+  });
+
+  it("lists a recipient's oldest unread messages in commit order, at most the given number", async () => {
+    const repository = await createRepository();
+    const messages = [
+      read(noteTo('builder-1', 'already read')),
+      noteTo('builder-1', 'first'),
+      noteTo('builder-2', 'not yours'),
+      acknowledged(noteTo('builder-1', 'handled')),
+      noteTo('builder-1', 'second'),
+      noteTo('builder-1', 'third'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const unread = await repository.findUnreadMessages(builder, 2);
+
+    expect(bodiesOf(unread)).toEqual(['first', 'second']);
+  });
+
+  it("counts a recipient's unread messages", async () => {
+    const repository = await createRepository();
+    const messages = [
+      read(noteTo('builder-1')),
+      noteTo('builder-1'),
+      noteTo('builder-2'),
+      acknowledged(noteTo('builder-1')),
+      noteTo('builder-1'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const unread = await repository.countUnreadMessages(builder);
+
+    expect(unread).toBe(2);
+  });
+
+  it('lists the messages of one conversation in commit order, at most the given number, after a given message', async () => {
+    const repository = await createRepository();
+    const handover = noteTo('builder-1', 'handover');
+    const other = noteTo('builder-1', 'another conversation');
+    const question = replyFrom(handover, 'builder-1', 'question');
+    const answer = replyFrom(question, 'coordinator', 'answer');
+    const result = replyFrom(handover, 'builder-1', 'result');
+    for (const message of [handover, other, question, answer, result]) {
+      await repository.save(message);
+    }
+
+    const [firstPage, nextPage] = await Promise.all([
+      repository.findConversationMessages(handover.id, Maybe.none(), 3),
+      repository.findConversationMessages(handover.id, Maybe.some(question.id), 3),
+    ]);
+
+    expect(bodiesOf(firstPage)).toEqual(['handover', 'question', 'answer']);
+    expect(bodiesOf(nextPage)).toEqual(['answer', 'result']);
+  });
+
+  it("lists an agent's conversations with all their messages, latest activity first, at most the given number", async () => {
+    const repository = await createRepository();
+    const older = noteTo('builder-1', 'older');
+    const others = noteTo('builder-2', 'not yours');
+    const newer = noteTo('builder-1', 'newer');
+    const reply = replyFrom(older, 'builder-1', 'reply to older');
+    const latest = noteTo('builder-1', 'latest');
+    for (const message of [older, others, newer, reply, latest]) {
+      await repository.save(message);
+    }
+
+    const conversations = await repository.findConversations(builder, Maybe.none(), 2);
+
+    expect(conversations.map(outlineOf)).toEqual([
+      ['latest', 'latest', 1],
+      ['older', 'reply to older', 2],
+    ]);
+  });
+
+  it('lists only the conversations whose latest message was committed before a given message', async () => {
+    const repository = await createRepository();
+    const older = noteTo('builder-1', 'older');
+    const newer = noteTo('builder-1', 'newer');
+    const reply = replyFrom(older, 'builder-1', 'reply to older');
+    const latest = noteTo('builder-1', 'latest');
+    for (const message of [older, newer, reply, latest]) {
+      await repository.save(message);
+    }
+
+    const conversations = await repository.findConversations(builder, Maybe.some(reply.id), 10);
+
+    expect(conversations.map(outlineOf)).toEqual([['newer', 'newer', 1]]);
   });
 });

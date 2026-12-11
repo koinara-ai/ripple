@@ -1,6 +1,10 @@
 import { type CallToolResult, createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { AcknowledgeToolHandler } from './AcknowledgeToolHandler';
 import { AgentsToolHandler } from './AgentsToolHandler';
+import { ConversationsToolHandler } from './ConversationsToolHandler';
 import { InboxToolHandler } from './InboxToolHandler';
+import { ReadToolHandler } from './ReadToolHandler';
+import { ReplyToolHandler } from './ReplyToolHandler';
 import { SendToolHandler } from './SendToolHandler';
 import type { toolSchema } from './toolResults';
 
@@ -27,7 +31,11 @@ type ToolRegistration = { name: string; definition: ToolDefinition; tool: ToolHa
 export type McpTools = {
   agents: AgentsToolHandler;
   send: SendToolHandler;
+  reply: ReplyToolHandler;
   inbox: InboxToolHandler;
+  read: ReadToolHandler;
+  acknowledge: AcknowledgeToolHandler;
+  conversations: ConversationsToolHandler;
 };
 
 // The agents' interface: MCP over Streamable HTTP, stateless, for both protocol eras (ADR 0003).
@@ -66,7 +74,19 @@ export class McpEndpoint {
     const registrations: ToolRegistration[] = [
       { name: 'agents', definition: AgentsToolHandler.definition, tool: this.tools.agents },
       { name: 'send', definition: SendToolHandler.definition, tool: this.tools.send },
+      { name: 'reply', definition: ReplyToolHandler.definition, tool: this.tools.reply },
       { name: 'inbox', definition: InboxToolHandler.definition, tool: this.tools.inbox },
+      { name: 'read', definition: ReadToolHandler.definition, tool: this.tools.read },
+      {
+        name: 'acknowledge',
+        definition: AcknowledgeToolHandler.definition,
+        tool: this.tools.acknowledge,
+      },
+      {
+        name: 'conversations',
+        definition: ConversationsToolHandler.definition,
+        tool: this.tools.conversations,
+      },
     ];
     for (const { name, definition, tool } of registrations) {
       server.registerTool(name, definition, (args, context) =>

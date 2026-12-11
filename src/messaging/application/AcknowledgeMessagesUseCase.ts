@@ -1,0 +1,37 @@
+import type { Clock } from '../../shared/application/ports/Clock';
+import type { Transaction } from '../../shared/application/ports/Transaction';
+import type { MessageRepository } from '../domain/repositories/MessageRepository';
+import { AgentName } from '../domain/value-objects/AgentName';
+import { MessageIds } from '../domain/value-objects/MessageIds';
+import type { MessageLookupService } from './MessageLookupService';
+
+// The most messages one call acknowledges (overview, Tools). The tool advertises it too.
+export const acknowledgementLimit = 100;
+
+// Only the recipient acknowledges, and a call is all or nothing (ADR 0004): every message is
+// checked before the first is saved. Acknowledging again succeeds and changes nothing.
+export class AcknowledgeMessagesUseCase {
+  constructor(
+    private readonly messageLookup: MessageLookupService,
+    private readonly messageRepository: MessageRepository,
+    private readonly transaction: Transaction,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(recipient: string, ids: string[]): Promise<void> {
+    const recipientName = AgentName.create(recipient);
+    const messageIds = MessageIds.create(ids, acknowledgementLimit);
+    await this.transaction.run(async () => {
+      const messages = await Promise.all(
+        messageIds.list().map((id) => this.messageLookup.findSentOrReceivedBy(recipientName, id)),
+      );
+      const acknowledgedAt = this.clock.now();
+      for (const message of messages) {
+        message.acknowledgeBy(recipientName, acknowledgedAt);
+      }
+      for (const message of messages) {
+        await this.messageRepository.save(message);
+      }
+    });
+  }
+}

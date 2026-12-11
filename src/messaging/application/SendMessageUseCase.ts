@@ -11,6 +11,7 @@ import { AgentName } from '../domain/value-objects/AgentName';
 import { Body } from '../domain/value-objects/Body';
 import { IdempotencyKey } from '../domain/value-objects/IdempotencyKey';
 import { Kind } from '../domain/value-objects/Kind';
+import { MessageMapper } from './MessageMapper';
 import type { ReceiptDto } from './ReceiptDto';
 import type { SendMessageRequest } from './SendMessageRequest';
 
@@ -45,7 +46,7 @@ export class SendMessageUseCase {
         idempotencyKey,
       });
       await this.messageRepository.save(message);
-      return this.receiptOf(message);
+      return MessageMapper.toReceipt(message);
     });
   }
 
@@ -63,19 +64,14 @@ export class SendMessageUseCase {
       );
     }
     const recipient = found.getOrThrow();
-    if (!recipient.isActive()) {
-      throw DomainError.createConflict(
-        'recipient_removed',
-        `${to} was removed and will never read a message.`,
-      );
-    }
+    recipient.checkReceivesMessages();
     return recipient;
   }
 
   // ADR 0005: the same content stores nothing new and answers the first receipt; other content
   // under the same key is refused, so a retry never becomes a second message.
   private replay(earlier: Message, content: { to: string; kind: Kind; body: Body }): ReceiptDto {
-    const receipt = this.receiptOf(earlier);
+    const receipt = MessageMapper.toReceipt(earlier);
     if (!earlier.repeats({ ...content, replyTo: Maybe.none() })) {
       const key = earlier.toPrimitives().idempotencyKey;
       throw DomainError.createConflict(
@@ -85,10 +81,5 @@ export class SendMessageUseCase {
       );
     }
     return { ...receipt, replay: true };
-  }
-
-  private receiptOf(message: Message): ReceiptDto {
-    const { id, conversation, recipient, sentAt } = message.toPrimitives();
-    return { id, conversation, to: recipient, sent_at: sentAt, replay: false };
   }
 }

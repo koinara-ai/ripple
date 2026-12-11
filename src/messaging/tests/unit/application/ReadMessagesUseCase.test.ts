@@ -1,0 +1,253 @@
+import { describe, expect, it } from 'bun:test';
+import { MessageLookupService } from '../../../application/MessageLookupService';
+import { ReadMessagesUseCase } from '../../../application/ReadMessagesUseCase';
+import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
+import { Agent } from '../../../domain/entities/Agent';
+import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
+import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
+import { AgentName } from '../../../domain/value-objects/AgentName';
+import { MessageId } from '../../../domain/value-objects/MessageId';
+import { FixedClock } from '../../fakes/FixedClock';
+import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+
+const sentAt = '2026-12-11T09:30:12.345Z';
+const readAt = '2026-12-11T09:31:00.000Z';
+
+const idsOf = (messages: { id: string }[]) => messages.map((message) => message.id);
+
+const findStored = async (messageRepository: InMemoryMessageRepository, id: string) =>
+  (await messageRepository.findById(MessageId.create(id, 'id'))).getOrThrow();
+
+const note = (sender: string, to: string, body = 'Build the parser.') => ({
+  sender,
+  to,
+  kind: 'note',
+  body,
+});
+
+const createUseCases = () => {
+  const agentRepository = new InMemoryAgentRepository(
+    ['coordinator', 'builder-1', 'builder-2'].map((name) =>
+      Agent.register(AgentName.create(name), `hash-${name}`),
+    ),
+  );
+  const messageRepository = new InMemoryMessageRepository();
+  const transaction = new ImmediateTransaction();
+  return {
+    messageRepository,
+    sendMessage: new SendMessageUseCase(
+      agentRepository,
+      messageRepository,
+      transaction,
+      new FixedClock(new Date(sentAt)),
+    ),
+    readMessages: new ReadMessagesUseCase(
+      new MessageLookupService(messageRepository),
+      messageRepository,
+      transaction,
+      new FixedClock(new Date(readAt)),
+    ),
+  };
+};
+
+describe('Reading messages', () => {
+  it('gives the reader its oldest unread messages with their content, now read', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    const first = await sendMessage.execute(note('coordinator', 'builder-1', 'Build the parser.'));
+    const second = await sendMessage.execute(note('builder-2', 'builder-1', 'Lexer done.'));
+
+    const result = await readMessages.execute('builder-1');
+
+    expect(result).toEqual({
+      messages: [
+        {
+          id: first.id,
+          kind: 'note',
+          from: 'coordinator',
+          to: 'builder-1',
+          conversation: first.id,
+          sent_at: sentAt,
+          state: 'read',
+          body: 'Build the parser.',
+        },
+        {
+          id: second.id,
+          kind: 'note',
+          from: 'builder-2',
+          to: 'builder-1',
+          conversation: second.id,
+          sent_at: sentAt,
+          state: 'read',
+          body: 'Lexer done.',
+        },
+      ],
+      unread_left: 0,
+    });
+  });
+
+  it('marks the messages it gives read in the store, recording when', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const sent = await sendMessage.execute(note('coordinator', 'builder-1'));
+
+    await readMessages.execute('builder-1');
+
+    const stored = await messageRepository.findById(MessageId.create(sent.id, 'id'));
+    expect(stored.getOrThrow().toPrimitives()).toMatchObject({ state: 'read', readAt });
+  });
+
+  it('gives at most 10 unread messages, oldest first, counting the rest as unread left', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    const sent = [];
+    for (let count = 0; count < 12; count += 1) {
+      sent.push(await sendMessage.execute(note('coordinator', 'builder-1', `Step ${count + 1}.`)));
+    }
+
+    const result = await readMessages.execute('builder-1');
+
+    expect(idsOf(result.messages)).toEqual(idsOf(sent.slice(0, 10)));
+    expect(result.unread_left).toBe(2);
+    expect(result).not.toHaveProperty('not_returned');
+  });
+
+  it('stops before the message that would take the result past 50,000 characters', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    for (let count = 0; count < 10; count += 1) {
+      await sendMessage.execute(note('coordinator', 'builder-1', 'x'.repeat(20_000)));
+    }
+
+    const result = await readMessages.execute('builder-1');
+
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
+    expect(result.messages).toHaveLength(2);
+    expect(result.unread_left).toBe(8);
+  });
+
+  it('measures the budget on the result as JSON, where escaped characters count twice', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    for (let count = 0; count < 3; count += 1) {
+      await sendMessage.execute(note('coordinator', 'builder-1', '"'.repeat(15_000)));
+    }
+
+    const result = await readMessages.execute('builder-1');
+
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
+    expect(result.messages).toHaveLength(1);
+    expect(result.unread_left).toBe(2);
+  });
+
+  it('finds no messages when the reader has none unread', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    await sendMessage.execute(note('builder-1', 'coordinator'));
+
+    const result = await readMessages.execute('builder-1');
+
+    expect(result).toEqual({ messages: [], unread_left: 0 });
+  });
+
+  it('reads the messages named, in the order given, whoever of the two sent them', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    const received = await sendMessage.execute(note('coordinator', 'builder-1', 'Build it.'));
+    const sent = await sendMessage.execute(note('builder-1', 'coordinator', 'Which parser?'));
+
+    const result = await readMessages.execute('builder-1', [sent.id, received.id]);
+
+    expect(result).toEqual({
+      messages: [
+        expect.objectContaining({ id: sent.id, from: 'builder-1', body: 'Which parser?' }),
+        expect.objectContaining({ id: received.id, from: 'coordinator', body: 'Build it.' }),
+      ],
+      unread_left: 0,
+    });
+  });
+
+  it('marks read only the named messages sent to the reader, leaving the others as they were', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const sent = await sendMessage.execute(note('builder-1', 'coordinator'));
+    const handled = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const unread = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const handledMessage = await findStored(messageRepository, handled.id);
+    handledMessage.acknowledgeBy(AgentName.create('builder-1'), new Date(sentAt));
+    await messageRepository.save(handledMessage);
+    const before = await Promise.all(
+      [sent.id, handled.id].map(async (id) =>
+        (await findStored(messageRepository, id)).toPrimitives(),
+      ),
+    );
+
+    const result = await readMessages.execute('builder-1', [sent.id, handled.id, unread.id]);
+
+    expect(result.messages.map((message) => message.state)).toEqual([
+      'unread',
+      'acknowledged',
+      'read',
+    ]);
+    const after = await Promise.all(
+      [sent.id, handled.id].map(async (id) =>
+        (await findStored(messageRepository, id)).toPrimitives(),
+      ),
+    );
+    expect(after).toEqual(before);
+  });
+
+  it('lists in not_returned the named messages left out to stay within budget, still unread', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const sent = [];
+    for (let count = 0; count < 4; count += 1) {
+      sent.push(await sendMessage.execute(note('coordinator', 'builder-1', 'x'.repeat(20_000))));
+    }
+    const named = idsOf(sent).reverse();
+
+    const result = await readMessages.execute('builder-1', named);
+
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
+    expect(idsOf(result.messages)).toEqual(named.slice(0, 2));
+    expect(result.not_returned).toEqual(named.slice(2));
+    expect(result.unread_left).toBe(2);
+    const left = await Promise.all(
+      named.slice(2).map(async (id) => (await findStored(messageRepository, id)).toPrimitives()),
+    );
+    expect(left.map((message) => message.state)).toEqual(['unread', 'unread']);
+  });
+
+  it('refuses the whole call when one id is not a message the reader sent or received, reading nothing', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const mine = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const others = await sendMessage.execute(note('coordinator', 'builder-2'));
+    const unknown = MessageId.generate().toPrimitives();
+
+    const refusals = await Promise.all(
+      [others.id, unknown].map((id) =>
+        readMessages.execute('builder-1', [mine.id, id]).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([
+      {
+        code: 'message_unknown',
+        message: `${others.id} is not a message you sent or received.`,
+        details: { id: others.id },
+      },
+      { code: 'message_unknown', details: { id: unknown } },
+    ]);
+    expect((await findStored(messageRepository, mine.id)).toPrimitives()).toMatchObject({
+      state: 'unread',
+    });
+  });
+
+  it('refuses ids that are none, too many, repeated or malformed, reading nothing', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const mine = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const lists = [[], Array.from({ length: 11 }, () => mine.id), [mine.id, mine.id], ['first']];
+
+    const refusals = await Promise.all(
+      lists.map((ids) => readMessages.execute('builder-1', ids).catch((error: unknown) => error)),
+    );
+
+    expect(refusals).toMatchObject(
+      lists.map(() => ({ code: 'invalid_argument', details: { argument: 'ids' } })),
+    );
+    expect((await findStored(messageRepository, mine.id)).toPrimitives()).toMatchObject({
+      state: 'unread',
+    });
+  });
+});

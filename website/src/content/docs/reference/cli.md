@@ -110,6 +110,31 @@ msg_7k2m9x4q8r1t5v3w6y0z  2026-12-11T09:31:02.118Z  coordinator  question  unrea
 
 `QUESTION` is `pending`, `answered by <id>` or `abandoned` for a question, and empty for any other kind. An agent with no open messages prints nothing on stdout and says so on stderr. A removed agent's inbox can still be inspected.
 
+## `ripple inspect message`
+
+```sh
+ripple inspect message <id>
+```
+
+Shows one message with its content and states. It changes nothing: inspecting an unread message leaves it unread. It prints one line for each field that has a value, a blank line, then the body as it was sent:
+
+```text
+id               msg_3h8j2k5m7n9p1q4r6s8t
+kind             question
+from             coordinator
+to               builder-1
+conversation     msg_3h8j2k5m7n9p1q4r6s8t
+sent at          2026-12-11T09:30:12.345Z
+state            read
+read at          2026-12-11T09:31:00.000Z
+question         pending
+idempotency key  q-1
+
+Which parser?
+```
+
+The fields are `id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`, `state`, `read at`, `acknowledged at`, `question` and `idempotency key`. `state` is the recipient's state, and `question` reads as in [`inspect inbox`](#ripple-inspect-inbox). An id no message has gets `No message has the id <id>.`
+
 ## Refusals
 
 A refusal is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`

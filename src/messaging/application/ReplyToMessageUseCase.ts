@@ -1,0 +1,42 @@
+import type { Clock } from '../../shared/application/ports/Clock';
+import type { Transaction } from '../../shared/application/ports/Transaction';
+import type { AgentRepository } from '../domain/repositories/AgentRepository';
+import type { MessageRepository } from '../domain/repositories/MessageRepository';
+import { AgentName } from '../domain/value-objects/AgentName';
+import { Body } from '../domain/value-objects/Body';
+import { Kind } from '../domain/value-objects/Kind';
+import { MessageId } from '../domain/value-objects/MessageId';
+import type { MessageLookupService } from './MessageLookupService';
+import { MessageMapper } from './MessageMapper';
+import type { ReceiptDto } from './ReceiptDto';
+import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
+
+// A reply goes to the sender of the message it replies to, joins its conversation and acknowledges
+// it, all in one transaction (ADRs 0004 and 0006). Every rule is checked before the first save.
+export class ReplyToMessageUseCase {
+  constructor(
+    private readonly messageLookup: MessageLookupService,
+    private readonly agentRepository: AgentRepository,
+    private readonly messageRepository: MessageRepository,
+    private readonly transaction: Transaction,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(request: ReplyToMessageRequest): Promise<ReceiptDto> {
+    const kind = Kind.createForReply(request.kind);
+    const body = Body.create(request.body);
+    const repliedTo = MessageId.create(request.message, 'message');
+    const replier = AgentName.create(request.replier);
+    return this.transaction.run(async () => {
+      const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
+      const now = this.clock.now();
+      const reply = original.reply({ replier, kind, body, sentAt: now });
+      const recipient = await this.agentRepository.findByName(original.otherAgentThan(replier));
+      recipient.getOrThrow().checkReceivesMessages();
+      original.acknowledgeBy(replier, now);
+      await this.messageRepository.save(reply);
+      await this.messageRepository.save(original);
+      return MessageMapper.toReceipt(reply);
+    });
+  }
+}

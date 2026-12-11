@@ -19,6 +19,7 @@ Commands:
   agent remove <name>                      revoke an agent's token, keeping its messages
   agent list                               list the agents with their status
   inspect inbox <agent>                    list an agent's open messages, without content
+  inspect message <id>                     show one message with its content and states
   --version                                print the version
   --help                                   print this help
 `;
@@ -108,17 +109,24 @@ const agent = (args: string[]): Promise<CommandOutput> => {
   }
 };
 
+const inspectUsage = new Map([
+  ['inbox', 'inspect inbox <agent>'],
+  ['message', 'inspect message <id>'],
+]);
+
 const inspect = (args: string[]): Promise<CommandOutput> => {
-  const [subcommand, agentName, ...extra] = args;
-  if (subcommand !== 'inbox' || agentName === undefined || extra.length > 0) {
-    throw usageFailure('inspect inbox <agent>');
+  const [subcommand = '', operand, ...extra] = args;
+  if (!inspectUsage.has(subcommand) || operand === undefined || extra.length > 0) {
+    throw usageFailure(
+      inspectUsage.get(subcommand) ?? [...inspectUsage.values()].join('\n       ripple '),
+    );
   }
   const commands = Factory.createInspectCommandHandler(
     dataDirectoryFrom(Maybe.none()),
     portFrom(Maybe.none()),
     version,
   );
-  return commands.inspectInbox(agentName);
+  return subcommand === 'inbox' ? commands.inspectInbox(operand) : commands.inspectMessage(operand);
 };
 
 const runCommand = (args: string[]): Promise<CommandOutput> => {

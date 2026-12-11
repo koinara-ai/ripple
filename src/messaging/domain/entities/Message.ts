@@ -40,6 +40,13 @@ export type MessageDraft = {
   idempotencyKey: Maybe<IdempotencyKey>;
 };
 
+export type ReplyDraft = {
+  replier: AgentName;
+  kind: Kind;
+  body: Body;
+  sentAt: Date;
+};
+
 // What makes a send the same message again (ADR 0005). The recipient is the address as sent, which
 // a retry repeats before Ripple judges it.
 export type MessageContent = {
@@ -82,7 +89,7 @@ export class Message {
   private constructor(
     readonly id: MessageId,
     private readonly envelope: Envelope,
-    private readonly handling: Handling,
+    private handling: Handling,
   ) {}
 
   static send(draft: MessageDraft): Message {
@@ -93,14 +100,7 @@ export class Message {
       );
     }
     const id = MessageId.generate();
-    const question: Maybe<QuestionState> = draft.kind.isQuestion()
-      ? Maybe.some({ state: 'pending' })
-      : Maybe.none();
-    return new Message(
-      id,
-      { ...draft, conversation: id, replyTo: Maybe.none() },
-      { state: 'unread', readAt: Maybe.none(), acknowledgedAt: Maybe.none(), question },
-    );
+    return Message.unread(id, { ...draft, conversation: id, replyTo: Maybe.none() });
   }
 
   static fromPrimitives(primitives: MessagePrimitives): Message {
@@ -145,6 +145,62 @@ export class Message {
     );
   }
 
+  // A reply goes back to this message's sender and joins its conversation, and only a question
+  // takes an answer (ADR 0006).
+  reply(draft: ReplyDraft): Message {
+    this.checkRecipient(draft.replier);
+    if (draft.kind.isAnswer() && !this.envelope.kind.isQuestion()) {
+      throw DomainError.createValidation(
+        'not_a_question',
+        `${this.id.value} is a ${this.envelope.kind.value}, not a question: only a question takes an answer or can be withdrawn.`,
+        { id: this.id.value },
+      );
+    }
+    return Message.unread(MessageId.generate(), {
+      kind: draft.kind,
+      sender: draft.replier,
+      recipient: this.envelope.sender,
+      conversation: this.envelope.conversation,
+      replyTo: Maybe.some(this.id),
+      sentAt: draft.sentAt,
+      body: draft.body,
+      idempotencyKey: Maybe.none(),
+    });
+  }
+
+  // Only the recipient's reading moves its state, and states only move forward (ADR 0004).
+  readBy(reader: AgentName, at: Date): void {
+    if (reader.equals(this.envelope.recipient) && this.handling.state === 'unread') {
+      this.handling = { ...this.handling, state: 'read', readAt: Maybe.some(at) };
+    }
+  }
+
+  // Acknowledging again changes nothing (ADR 0004).
+  acknowledgeBy(recipient: AgentName, at: Date): void {
+    this.checkRecipient(recipient);
+    if (this.handling.state !== 'acknowledged') {
+      this.handling = { ...this.handling, state: 'acknowledged', acknowledgedAt: Maybe.some(at) };
+    }
+  }
+
+  otherAgentThan(agent: AgentName): AgentName {
+    return agent.equals(this.envelope.sender) ? this.envelope.recipient : this.envelope.sender;
+  }
+
+  // A conversation is named after its first message (ADR 0006).
+  conversation(): MessageId {
+    return this.envelope.conversation;
+  }
+
+  isResult(): boolean {
+    return this.envelope.kind.isResult();
+  }
+
+  // An open message is one in its recipient's inbox that it has not acknowledged (ADR 0004).
+  isOpenFor(agent: AgentName): boolean {
+    return agent.equals(this.envelope.recipient) && this.handling.state !== 'acknowledged';
+  }
+
   isSentOrReceivedBy(agent: AgentName): boolean {
     return this.envelope.sender.equals(agent) || this.envelope.recipient.equals(agent);
   }
@@ -168,5 +224,28 @@ export class Message {
       body: envelope.body.toPrimitives(),
       ...envelope.idempotencyKey.fold(absent, (key) => ({ idempotencyKey: key.toPrimitives() })),
     };
+  }
+
+  private static unread(id: MessageId, envelope: Envelope): Message {
+    const question: Maybe<QuestionState> = envelope.kind.isQuestion()
+      ? Maybe.some({ state: 'pending' })
+      : Maybe.none();
+    return new Message(id, envelope, {
+      state: 'unread',
+      readAt: Maybe.none(),
+      acknowledgedAt: Maybe.none(),
+      question,
+    });
+  }
+
+  // Only a message's recipient replies to it or acknowledges it (ADRs 0004 and 0006).
+  private checkRecipient(agent: AgentName): void {
+    if (!agent.equals(this.envelope.recipient)) {
+      throw DomainError.createConflict(
+        'not_recipient',
+        `You sent ${this.id.value}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+        { id: this.id.value },
+      );
+    }
   }
 }

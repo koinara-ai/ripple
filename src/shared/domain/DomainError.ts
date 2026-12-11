@@ -18,7 +18,10 @@ export type RefusalCode =
   | 'recipient_unknown'
   | 'recipient_removed'
   | 'recipient_self'
-  | 'idempotency_key_conflict';
+  | 'idempotency_key_conflict'
+  | 'message_unknown'
+  | 'not_recipient'
+  | 'not_a_question';
 
 export type RefusalDetails = Record<string, string | number>;
 

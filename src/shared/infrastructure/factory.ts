@@ -1,19 +1,30 @@
 import type { Database } from 'bun:sqlite';
+import { AcknowledgeMessagesUseCase } from '../../messaging/application/AcknowledgeMessagesUseCase';
 import { AddAgentUseCase } from '../../messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '../../messaging/application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../messaging/application/AuthenticateAgentUseCase';
 import { ListAgentsUseCase } from '../../messaging/application/ListAgentsUseCase';
+import { ListConversationMessagesUseCase } from '../../messaging/application/ListConversationMessagesUseCase';
+import { ListConversationsUseCase } from '../../messaging/application/ListConversationsUseCase';
 import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
+import { MessageLookupService } from '../../messaging/application/MessageLookupService';
+import { ReadMessagesUseCase } from '../../messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '../../messaging/application/RemoveAgentUseCase';
+import { ReplyToMessageUseCase } from '../../messaging/application/ReplyToMessageUseCase';
 import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
 import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
+import { ShowMessageUseCase } from '../../messaging/application/ShowMessageUseCase';
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '../../messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
 import { InspectCommandHandler } from '../../messaging/infrastructure/cli/InspectCommandHandler';
+import { AcknowledgeToolHandler } from '../../messaging/infrastructure/mcp/AcknowledgeToolHandler';
 import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsToolHandler';
+import { ConversationsToolHandler } from '../../messaging/infrastructure/mcp/ConversationsToolHandler';
 import { InboxToolHandler } from '../../messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
+import { ReadToolHandler } from '../../messaging/infrastructure/mcp/ReadToolHandler';
+import { ReplyToolHandler } from '../../messaging/infrastructure/mcp/ReplyToolHandler';
 import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHandler';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
 import { DaemonClient } from './cli/DaemonClient';
@@ -35,13 +46,39 @@ export class Factory {
     const transaction = new SqliteTransaction(store);
     const authenticateAgent = new AuthenticateAgentUseCase(agentRepository, transaction);
     const agentLookup = new AgentLookupService(agentRepository);
-    const listInbox = new ListInboxUseCase(agentLookup, messageRepository, transaction);
+    const messageLookup = new MessageLookupService(messageRepository);
+    const clock = new SystemClock();
+    const listInbox = new ListInboxUseCase(
+      agentLookup,
+      messageLookup,
+      messageRepository,
+      transaction,
+    );
     const mcpEndpoint = new McpEndpoint(version, {
       agents: new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
       send: new SendToolHandler(
-        new SendMessageUseCase(agentRepository, messageRepository, transaction, new SystemClock()),
+        new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+      ),
+      reply: new ReplyToolHandler(
+        new ReplyToMessageUseCase(
+          messageLookup,
+          agentRepository,
+          messageRepository,
+          transaction,
+          clock,
+        ),
       ),
       inbox: new InboxToolHandler(listInbox),
+      read: new ReadToolHandler(
+        new ReadMessagesUseCase(messageLookup, messageRepository, transaction, clock),
+      ),
+      acknowledge: new AcknowledgeToolHandler(
+        new AcknowledgeMessagesUseCase(messageLookup, messageRepository, transaction, clock),
+      ),
+      conversations: new ConversationsToolHandler(
+        new ListConversationsUseCase(messageLookup, messageRepository, transaction),
+        new ListConversationMessagesUseCase(messageLookup, messageRepository, transaction),
+      ),
     });
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
@@ -49,6 +86,7 @@ export class Factory {
       rotateAgentToken: new RotateAgentTokenUseCase(agentLookup, agentRepository, transaction),
       removeAgent: new RemoveAgentUseCase(agentLookup, agentRepository, transaction),
       listInbox,
+      showMessage: new ShowMessageUseCase(messageRepository, transaction),
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),

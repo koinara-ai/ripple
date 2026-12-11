@@ -4,11 +4,14 @@ import { DomainError } from '../../../shared/domain/DomainError';
 // a result; an answer is only ever a reply.
 export type KindName = 'note' | 'question' | 'answer' | 'result';
 
-// The send tool advertises these in its schema too (ADR 0017).
+// The send and reply tools advertise these in their schemas too (ADR 0017).
 export const firstMessageKinds: KindName[] = ['note', 'question', 'result'];
+export const replyKinds: KindName[] = ['note', 'question', 'answer', 'result'];
 
 const isFirstMessageKind = (value: string): value is KindName =>
   firstMessageKinds.some((kind) => kind === value);
+
+const isReplyKind = (value: string): value is KindName => replyKinds.some((kind) => kind === value);
 
 export class Kind {
   private constructor(readonly value: KindName) {}
@@ -31,12 +34,31 @@ export class Kind {
     return new Kind(value);
   }
 
+  static createForReply(value: string): Kind {
+    if (!isReplyKind(value)) {
+      throw DomainError.createValidation(
+        'invalid_argument',
+        'kind must be note, question, answer or result.',
+        { argument: 'kind' },
+      );
+    }
+    return new Kind(value);
+  }
+
   static fromPrimitives(value: KindName): Kind {
     return new Kind(value);
   }
 
   isQuestion(): boolean {
     return this.value === 'question';
+  }
+
+  isAnswer(): boolean {
+    return this.value === 'answer';
+  }
+
+  isResult(): boolean {
+    return this.value === 'result';
   }
 
   toPrimitives(): KindName {

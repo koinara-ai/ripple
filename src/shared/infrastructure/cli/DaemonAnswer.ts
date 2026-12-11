@@ -51,6 +51,15 @@ export class DaemonAnswer {
     return value.map((object) => new DaemonAnswer(object, this.origin));
   }
 
+  readObject(field: string): DaemonAnswer {
+    return this.readOptionalObject(field).fold(
+      () => {
+        throw this.notRippleBody();
+      },
+      (object) => object,
+    );
+  }
+
   readOptionalText(field: string): Maybe<string> {
     return this.fields[field] === undefined ? Maybe.none() : Maybe.some(this.readText(field));
   }

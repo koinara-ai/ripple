@@ -1,4 +1,5 @@
 import { Maybe } from '../../../shared/domain/Maybe';
+import { Conversation } from '../entities/Conversation';
 import { Message, type MessagePrimitives } from '../entities/Message';
 import type { AgentName } from '../value-objects/AgentName';
 import type { IdempotencyKey } from '../value-objects/IdempotencyKey';
@@ -17,6 +18,18 @@ export interface MessageRepository {
     limit: number,
   ): Promise<Message[]>;
   countOpenMessages(recipient: AgentName): Promise<number>;
+  findUnreadMessages(recipient: AgentName, limit: number): Promise<Message[]>;
+  countUnreadMessages(recipient: AgentName): Promise<number>;
+  findConversationMessages(
+    conversation: MessageId,
+    after: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Message[]>;
+  findConversations(
+    agent: AgentName,
+    before: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Conversation[]>;
 }
 
 // The reference implementation. It stores snapshots in commit order, so a change counts only once
@@ -59,16 +72,79 @@ export class InMemoryMessageRepository implements MessageRepository {
     return this.openMessagesOf(recipient, this.messages).length;
   }
 
+  async findUnreadMessages(recipient: AgentName, limit: number): Promise<Message[]> {
+    return this.unreadMessagesOf(recipient).slice(0, limit).map(Message.fromPrimitives);
+  }
+
+  async countUnreadMessages(recipient: AgentName): Promise<number> {
+    return this.unreadMessagesOf(recipient).length;
+  }
+
+  async findConversationMessages(
+    conversation: MessageId,
+    after: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Message[]> {
+    return this.messages
+      .slice(this.positionAfter(after))
+      .filter((stored) => stored.conversation === conversation.value)
+      .slice(0, limit)
+      .map(Message.fromPrimitives);
+  }
+
+  async findConversations(
+    agent: AgentName,
+    before: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Conversation[]> {
+    const end = before.fold(
+      () => this.messages.length,
+      (id) => this.positionOf(id),
+    );
+    const conversations = new Set(
+      this.messages
+        .filter((stored) => stored.sender === agent.value || stored.recipient === agent.value)
+        .map((stored) => stored.conversation),
+    );
+    return [...conversations]
+      .map((conversation) => ({ conversation, latest: this.latestPositionIn(conversation) }))
+      .filter(({ latest }) => latest < end)
+      .toSorted((one, other) => other.latest - one.latest)
+      .slice(0, limit)
+      .map(({ conversation }) => Conversation.create(this.messagesIn(conversation)));
+  }
+
+  private unreadMessagesOf(recipient: AgentName): MessagePrimitives[] {
+    return this.messages.filter(
+      (stored) => stored.recipient === recipient.value && stored.state === 'unread',
+    );
+  }
+
   private openMessagesOf(recipient: AgentName, messages: MessagePrimitives[]): MessagePrimitives[] {
     return messages.filter(
       (stored) => stored.recipient === recipient.value && stored.state !== 'acknowledged',
     );
   }
 
+  private messagesIn(conversation: string): Message[] {
+    return this.messages
+      .filter((stored) => stored.conversation === conversation)
+      .map(Message.fromPrimitives);
+  }
+
+  private latestPositionIn(conversation: string): number {
+    return this.messages.findLastIndex((stored) => stored.conversation === conversation);
+  }
+
   private positionAfter(after: Maybe<MessageId>): number {
     return after.fold(
       () => 0,
-      (id) => this.messages.findIndex((stored) => stored.id === id.value) + 1,
+      (id) => this.positionOf(id) + 1,
     );
+  }
+
+  // An unknown message is at -1, before every stored one.
+  private positionOf(id: MessageId): number {
+    return this.messages.findIndex((stored) => stored.id === id.value);
   }
 }

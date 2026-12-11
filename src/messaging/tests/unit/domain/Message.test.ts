@@ -8,6 +8,8 @@ import { Kind } from '../../../domain/value-objects/Kind';
 import { MessageId } from '../../../domain/value-objects/MessageId';
 
 const sentAt = new Date('2026-12-11T09:30:12.345Z');
+const readAt = new Date('2026-12-11T09:31:00.000Z');
+const later = new Date('2026-12-11T09:40:00.000Z');
 
 const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<IdempotencyKey>()) =>
   Message.send({
@@ -18,6 +20,13 @@ const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<Idempoten
     sentAt,
     idempotencyKey,
   });
+
+const replyOf = (replier: string, kind: string) => ({
+  replier: AgentName.create(replier),
+  kind: Kind.createForReply(kind),
+  body: Body.create('A reply.'),
+  sentAt: readAt,
+});
 
 describe('Message', () => {
   it('is sent unread as the first message of a conversation named after it', () => {
@@ -126,6 +135,102 @@ describe('Message', () => {
     expect(agents).toEqual([true, true, false]);
   });
 
+  it('becomes read when its recipient reads it, recording when', () => {
+    const message = sendFromCoordinator('note');
+
+    message.readBy(AgentName.create('builder-1'), readAt);
+
+    expect(message.toPrimitives()).toMatchObject({
+      state: 'read',
+      readAt: '2026-12-11T09:31:00.000Z',
+    });
+  });
+
+  it('stays as it is when its sender reads it', () => {
+    const message = sendFromCoordinator('note');
+    const before = message.toPrimitives();
+
+    message.readBy(AgentName.create('coordinator'), readAt);
+
+    expect(message.toPrimitives()).toEqual(before);
+  });
+
+  it('keeps the time it was first read when its recipient reads it again', () => {
+    const builder = AgentName.create('builder-1');
+    const message = sendFromCoordinator('note');
+    message.readBy(builder, readAt);
+
+    message.readBy(builder, later);
+
+    expect(message.toPrimitives()).toMatchObject({
+      state: 'read',
+      readAt: '2026-12-11T09:31:00.000Z',
+    });
+  });
+
+  it('stays acknowledged when its recipient reads it', () => {
+    const builder = AgentName.create('builder-1');
+    const message = sendFromCoordinator('note');
+    message.acknowledgeBy(builder, readAt);
+
+    message.readBy(builder, later);
+
+    expect(message.toPrimitives()).toMatchObject({ state: 'acknowledged' });
+    expect(message.toPrimitives()).not.toHaveProperty('readAt');
+  });
+
+  it('becomes acknowledged when its recipient acknowledges it, recording when', () => {
+    const builder = AgentName.create('builder-1');
+    const message = sendFromCoordinator('note');
+    message.readBy(builder, readAt);
+
+    message.acknowledgeBy(builder, later);
+
+    expect(message.toPrimitives()).toMatchObject({
+      state: 'acknowledged',
+      readAt: '2026-12-11T09:31:00.000Z',
+      acknowledgedAt: '2026-12-11T09:40:00.000Z',
+    });
+  });
+
+  it('goes from unread straight to acknowledged, without having been read', () => {
+    const message = sendFromCoordinator('note');
+
+    message.acknowledgeBy(AgentName.create('builder-1'), readAt);
+
+    expect(message.toPrimitives()).toMatchObject({ state: 'acknowledged' });
+    expect(message.toPrimitives()).not.toHaveProperty('readAt');
+  });
+
+  it('keeps the time it was first acknowledged when acknowledged again', () => {
+    const builder = AgentName.create('builder-1');
+    const message = sendFromCoordinator('note');
+    message.acknowledgeBy(builder, readAt);
+
+    message.acknowledgeBy(builder, later);
+
+    expect(message.toPrimitives()).toMatchObject({
+      state: 'acknowledged',
+      acknowledgedAt: '2026-12-11T09:31:00.000Z',
+    });
+  });
+
+  it('refuses to be acknowledged by its sender, staying as it is', () => {
+    const message = sendFromCoordinator('note');
+    const before = message.toPrimitives();
+
+    const acknowledge = () => message.acknowledgeBy(AgentName.create('coordinator'), readAt);
+
+    expect(acknowledge).toThrow(
+      expect.objectContaining({
+        code: 'not_recipient',
+        message: `You sent ${message.id.value}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+        details: { id: message.id.value },
+      }),
+    );
+    expect(message.toPrimitives()).toEqual(before);
+  });
+
   it('repeats a send only with the same recipient, kind, body and replied-to message', () => {
     const message = sendFromCoordinator('note');
     const same = {
@@ -144,5 +249,88 @@ describe('Message', () => {
     ].map((content) => message.repeats(content));
 
     expect(repeats).toEqual([true, false, false, false, false]);
+  });
+
+  it('replies back to its sender in its conversation, as an unread message of the replier', () => {
+    const note = sendFromCoordinator('note');
+
+    const reply = note.reply({
+      replier: AgentName.create('builder-1'),
+      kind: Kind.createForReply('note'),
+      body: Body.create('On it.'),
+      sentAt: readAt,
+    });
+
+    expect(reply.toPrimitives()).toEqual({
+      id: reply.id.toPrimitives(),
+      kind: 'note',
+      sender: 'builder-1',
+      recipient: 'coordinator',
+      conversation: note.id.toPrimitives(),
+      replyTo: note.id.toPrimitives(),
+      sentAt: '2026-12-11T09:31:00.000Z',
+      state: 'unread',
+      body: 'On it.',
+    });
+  });
+
+  it('keeps the conversation of the first message when replying to a reply, a question pending', () => {
+    const note = sendFromCoordinator('note');
+    const reply = note.reply(replyOf('builder-1', 'note'));
+
+    const counter = reply.reply(replyOf('coordinator', 'question'));
+
+    expect(counter.toPrimitives()).toMatchObject({
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: note.id.toPrimitives(),
+      replyTo: reply.id.toPrimitives(),
+      question: { state: 'pending' },
+    });
+  });
+
+  it('refuses a reply by its own sender', () => {
+    const note = sendFromCoordinator('note');
+
+    const reply = () => note.reply(replyOf('coordinator', 'note'));
+
+    expect(reply).toThrow(
+      expect.objectContaining({ code: 'not_recipient', details: { id: note.id.value } }),
+    );
+  });
+
+  it('refuses an answer to a message that is not a question', () => {
+    const result = sendFromCoordinator('result');
+
+    const answer = () => result.reply(replyOf('builder-1', 'answer'));
+
+    expect(answer).toThrow(
+      expect.objectContaining({
+        code: 'not_a_question',
+        message: `${result.id.value} is a result, not a question: only a question takes an answer or can be withdrawn.`,
+        details: { id: result.id.value },
+      }),
+    );
+  });
+
+  it('takes an answer when it is a question', () => {
+    const question = sendFromCoordinator('question');
+
+    const answer = question.reply(replyOf('builder-1', 'answer'));
+
+    expect(answer.toPrimitives()).toMatchObject({
+      kind: 'answer',
+      sender: 'builder-1',
+      recipient: 'coordinator',
+      replyTo: question.id.toPrimitives(),
+    });
+  });
+
+  it('judges the replier before whether an answer fits', () => {
+    const note = sendFromCoordinator('note');
+
+    const answer = () => note.reply(replyOf('coordinator', 'answer'));
+
+    expect(answer).toThrow(expect.objectContaining({ code: 'not_recipient' }));
   });
 });

@@ -30,6 +30,13 @@ export const messageSummarySchema: JsonSchemaType = {
   required: ['id', 'kind', 'from', 'to', 'conversation', 'sent_at', 'state'],
 };
 
+// A message as read and wait return it: its summary and then its body.
+export const messageSchema: JsonSchemaType = {
+  type: 'object',
+  properties: { ...messageSummarySchema.properties, body: { type: 'string' } },
+  required: [...(messageSummarySchema.required ?? []), 'body'],
+};
+
 export const receiptSchema: JsonSchemaType = {
   type: 'object',
   properties: {
@@ -40,4 +47,30 @@ export const receiptSchema: JsonSchemaType = {
     replay: { type: 'boolean' },
   },
   required: ['id', 'conversation', 'to', 'sent_at', 'replay'],
+};
+
+const messageOutlineSchema: JsonSchemaType = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    from: { type: 'string' },
+    kind: { type: 'string' },
+    sent_at: { type: 'string' },
+  },
+  required: ['id', 'from', 'kind', 'sent_at'],
+};
+
+// A conversation as the conversations listing shows it (overview, Shapes).
+export const conversationEntrySchema: JsonSchemaType = {
+  type: 'object',
+  properties: {
+    conversation: { type: 'string' },
+    with: { type: 'string' },
+    first: messageOutlineSchema,
+    latest: messageOutlineSchema,
+    count: { type: 'integer' },
+    open: { type: 'integer' },
+    has_result: { type: 'boolean' },
+  },
+  required: ['conversation', 'with', 'first', 'latest', 'count', 'open', 'has_result'],
 };

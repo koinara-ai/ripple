@@ -2,7 +2,7 @@ import { Maybe } from '../../../shared/domain/Maybe';
 import type { CommandOutput } from '../../../shared/infrastructure/cli/CommandFailure';
 import type { DaemonAnswer } from '../../../shared/infrastructure/cli/DaemonAnswer';
 import type { DaemonClient } from '../../../shared/infrastructure/cli/DaemonClient';
-import { formatTable } from '../../../shared/infrastructure/cli/formatTable';
+import { formatColumns, formatTable } from '../../../shared/infrastructure/cli/formatTable';
 
 // `ripple inspect ...`: the operator's look into the store through the daemon. It changes nothing
 // (ADRs 0004 and 0013).
@@ -18,7 +18,10 @@ export class InspectCommandHandler {
       summary.readText('kind'),
       summary.readText('state'),
       summary.readText('conversation'),
-      this.describeQuestion(summary),
+      summary.readOptionalObject('question').fold(
+        () => '',
+        (question) => this.describeQuestion(question),
+      ),
     ]);
     if (rows.length === 0) {
       return { stdout: '', stderr: `${agent} has no open messages.\n` };
@@ -30,6 +33,39 @@ export class InspectCommandHandler {
       ),
       stderr: '',
     };
+  }
+
+  // One `label  value` line per field that has a value, a blank line, then the body as stored.
+  async inspectMessage(id: string): Promise<CommandOutput> {
+    const answer = await this.daemonClient.send(
+      'GET',
+      `/operator/messages/${encodeURIComponent(id)}`,
+    );
+    const message = answer.readObject('message');
+    const fields: [string, Maybe<string>][] = [
+      ['id', Maybe.some(message.readText('id'))],
+      ['kind', Maybe.some(message.readText('kind'))],
+      ['from', Maybe.some(message.readText('from'))],
+      ['to', Maybe.some(message.readText('to'))],
+      ['conversation', Maybe.some(message.readText('conversation'))],
+      ['reply to', message.readOptionalText('reply_to')],
+      ['sent at', Maybe.some(message.readText('sent_at'))],
+      ['state', Maybe.some(message.readText('state'))],
+      ['read at', answer.readOptionalText('read_at')],
+      ['acknowledged at', answer.readOptionalText('acknowledged_at')],
+      [
+        'question',
+        message.readOptionalObject('question').map((question) => this.describeQuestion(question)),
+      ],
+      ['idempotency key', answer.readOptionalText('idempotency_key')],
+    ];
+    const lines = fields.flatMap(([label, value]) =>
+      value.fold(
+        () => [],
+        (text) => [[label, text]],
+      ),
+    );
+    return { stdout: `${formatColumns(lines)}\n${message.readText('body')}\n`, stderr: '' };
   }
 
   // The operator sees the whole inbox, so the command follows next_cursor to the last page.
@@ -52,14 +88,10 @@ export class InspectCommandHandler {
     );
   }
 
-  private describeQuestion(summary: DaemonAnswer): string {
-    return summary.readOptionalObject('question').fold(
-      () => '',
-      (question) =>
-        question.readOptionalText('answer').fold(
-          () => question.readText('state'),
-          (answer) => `answered by ${answer}`,
-        ),
+  private describeQuestion(question: DaemonAnswer): string {
+    return question.readOptionalText('answer').fold(
+      () => question.readText('state'),
+      (answer) => `answered by ${answer}`,
     );
   }
 }

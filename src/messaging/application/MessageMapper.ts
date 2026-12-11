@@ -1,5 +1,7 @@
 import type { Message } from '../domain/entities/Message';
+import type { MessageDto } from './MessageDto';
 import type { MessageSummaryDto } from './MessageSummaryDto';
+import type { ReceiptDto } from './ReceiptDto';
 
 // Builds the wire's shapes of a message once, for the tools and the operator API alike, with the
 // envelope before anything else and no field that has no value.
@@ -17,5 +19,15 @@ export class MessageMapper {
       state: primitives.state,
       ...(primitives.question === undefined ? {} : { question: primitives.question }),
     };
+  }
+
+  static toMessage(message: Message): MessageDto {
+    return { ...MessageMapper.toSummary(message), body: message.toPrimitives().body };
+  }
+
+  // A receipt says the message is stored; a replay says so of the first message (ADR 0005).
+  static toReceipt(message: Message): ReceiptDto {
+    const { id, conversation, recipient, sentAt } = message.toPrimitives();
+    return { id, conversation, to: recipient, sent_at: sentAt, replay: false };
   }
 }

@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'bun:test';
+import { Maybe } from '../../../../shared/domain/Maybe';
+import { Message } from '../../../domain/entities/Message';
+import { takeBatch } from '../../../domain/services/unreadBatch';
+import { AgentName } from '../../../domain/value-objects/AgentName';
+import { Body } from '../../../domain/value-objects/Body';
+import { Kind } from '../../../domain/value-objects/Kind';
+
+const noteOf = (body: string) =>
+  Message.send({
+    sender: AgentName.create('coordinator'),
+    recipient: AgentName.create('builder-1'),
+    kind: Kind.createForFirstMessage('note'),
+    body: Body.create(body),
+    sentAt: new Date('2026-12-11T09:30:12.345Z'),
+    idempotencyKey: Maybe.none(),
+  });
+
+const sizeOfBody = (message: Message) => message.toPrimitives().body.length;
+
+const bodiesOf = (messages: Message[]) => messages.map((message) => message.toPrimitives().body);
+
+describe('The unread batch', () => {
+  it('takes every message, in the order given, when they fit the room', () => {
+    const messages = ['first', 'second', 'third'].map(noteOf);
+
+    const batch = takeBatch(messages, 100, sizeOfBody);
+
+    expect(bodiesOf(batch.taken)).toEqual(['first', 'second', 'third']);
+    expect(batch.left).toEqual([]);
+  });
+
+  it('takes at most 10 messages, leaving the rest', () => {
+    const messages = Array.from({ length: 12 }, (_, position) => noteOf(`note ${position + 1}`));
+
+    const batch = takeBatch(messages, 50_000, sizeOfBody);
+
+    expect(bodiesOf(batch.taken)).toEqual(bodiesOf(messages.slice(0, 10)));
+    expect(bodiesOf(batch.left)).toEqual(['note 11', 'note 12']);
+  });
+
+  it('stops before the message that would overflow the room, leaving it and every later one', () => {
+    const messages = ['x'.repeat(40), 'x'.repeat(40), 'x'.repeat(30), 'x'].map(noteOf);
+
+    const batch = takeBatch(messages, 100, sizeOfBody);
+
+    expect(batch.taken).toEqual(messages.slice(0, 2));
+    expect(batch.left).toEqual(messages.slice(2));
+  });
+
+  it('always takes the first message, even one larger than the room', () => {
+    const messages = ['x'.repeat(150), 'x'].map(noteOf);
+
+    const batch = takeBatch(messages, 100, sizeOfBody);
+
+    expect(batch.taken).toEqual(messages.slice(0, 1));
+    expect(batch.left).toEqual(messages.slice(1));
+  });
+
+  it('takes nothing from no messages', () => {
+    const batch = takeBatch([], 100, sizeOfBody);
+
+    expect(batch).toEqual({ taken: [], left: [] });
+  });
+
+  it('takes a message that fills the room exactly', () => {
+    const messages = ['x'.repeat(60), 'x'.repeat(40), 'x'].map(noteOf);
+
+    const batch = takeBatch(messages, 100, sizeOfBody);
+
+    expect(batch.taken).toEqual(messages.slice(0, 2));
+    expect(batch.left).toEqual(messages.slice(2));
+  });
+});

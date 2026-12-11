@@ -32,4 +32,23 @@ describe('Agent', () => {
     expect(agent.isActive()).toBe(false);
     expect(agent.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
   });
+
+  it('receives messages while active, and refuses them once removed', () => {
+    const active = Agent.register(AgentName.create('builder-1'), 'hash-1');
+    const removed = Agent.register(AgentName.create('builder-2'), 'hash-2');
+    removed.remove();
+
+    const [receiveActive, receiveRemoved] = [
+      () => active.checkReceivesMessages(),
+      () => removed.checkReceivesMessages(),
+    ];
+
+    expect(receiveActive).not.toThrow();
+    expect(receiveRemoved).toThrow(
+      expect.objectContaining({
+        code: 'recipient_removed',
+        message: 'builder-2 was removed and will never read a message.',
+      }),
+    );
+  });
 });

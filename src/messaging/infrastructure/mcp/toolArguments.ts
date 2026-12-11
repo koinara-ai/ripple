@@ -34,12 +34,39 @@ export const readOptionalText = (args: Record<string, unknown>, name: string): M
   return Maybe.some(value);
 };
 
+const refuseMissing = (name: string): never => {
+  throw DomainError.createValidation('invalid_argument', `${name} is required.`, {
+    argument: name,
+  });
+};
+
 export const readText = (args: Record<string, unknown>, name: string): string =>
   readOptionalText(args, name).fold(
-    () => {
-      throw DomainError.createValidation('invalid_argument', `${name} is required.`, {
-        argument: name,
-      });
-    },
+    () => refuseMissing(name),
+    (value) => value,
+  );
+
+const isTextList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+export const readOptionalTextList = (
+  args: Record<string, unknown>,
+  name: string,
+): Maybe<string[]> => {
+  const value = args[name];
+  if (value === undefined) {
+    return Maybe.none();
+  }
+  if (!isTextList(value)) {
+    throw DomainError.createValidation('invalid_argument', `${name} must be an array of strings.`, {
+      argument: name,
+    });
+  }
+  return Maybe.some(value);
+};
+
+export const readTextList = (args: Record<string, unknown>, name: string): string[] =>
+  readOptionalTextList(args, name).fold(
+    () => refuseMissing(name),
     (value) => value,
   );

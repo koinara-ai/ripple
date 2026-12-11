@@ -2,7 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import { DomainError } from '../../../../shared/domain/DomainError';
 import {
   readOptionalText,
+  readOptionalTextList,
   readText,
+  readTextList,
   refuseUnknownArguments,
 } from '../../../infrastructure/mcp/toolArguments';
 
@@ -57,6 +59,48 @@ describe('Tool arguments', () => {
       code: 'invalid_argument',
       message: 'idempotency_key must be a string.',
       argument: 'idempotency_key',
+    });
+  });
+
+  it('read a list of texts, absent when not given, refusing one that is not a list of strings', () => {
+    const args = {
+      ids: ['msg_7k2m9x4q8r1t5v3w6y0z'],
+      numbers: [1],
+      text: 'msg_7k2m9x4q8r1t5v3w6y0z',
+    };
+
+    const [ids, missing, numbers, text] = [
+      readOptionalTextList(args, 'ids'),
+      readOptionalTextList(args, 'other'),
+      refusalOf(() => readOptionalTextList(args, 'numbers')),
+      refusalOf(() => readOptionalTextList(args, 'text')),
+    ];
+
+    expect(ids.getOrThrow()).toEqual(['msg_7k2m9x4q8r1t5v3w6y0z']);
+    expect(missing.isNone()).toBe(true);
+    expect([numbers, text]).toEqual([
+      {
+        code: 'invalid_argument',
+        message: 'numbers must be an array of strings.',
+        argument: 'numbers',
+      },
+      { code: 'invalid_argument', message: 'text must be an array of strings.', argument: 'text' },
+    ]);
+  });
+
+  it('read a required list of texts, refusing one that is missing', () => {
+    const args = { ids: ['msg_7k2m9x4q8r1t5v3w6y0z'] };
+
+    const [ids, missing] = [
+      readTextList(args, 'ids'),
+      refusalOf(() => readTextList(args, 'other')),
+    ];
+
+    expect(ids).toEqual(['msg_7k2m9x4q8r1t5v3w6y0z']);
+    expect(missing).toEqual({
+      code: 'invalid_argument',
+      message: 'other is required.',
+      argument: 'other',
     });
   });
 });
