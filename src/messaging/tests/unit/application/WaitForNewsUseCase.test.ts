@@ -67,7 +67,13 @@ const createUseCases = async (signalClock = new FixedClock(now)) => {
       newsSignal,
       newsAnnouncement,
     ),
-    waitForNews: new WaitForNewsUseCase(messageRepository, newsSignal, transaction, clock),
+    waitForNews: new WaitForNewsUseCase(
+      agentRepository,
+      messageRepository,
+      newsSignal,
+      transaction,
+      clock,
+    ),
   };
 };
 
@@ -297,7 +303,19 @@ describe('Waiting for news', () => {
     expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
     expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
   });
-  it.todo("ends with token_invalid when the waiter's token is rotated while it waits");
+  it("ends with token_invalid when the waiter's token is rotated while it waits", async () => {
+    const { newsSignal, tokens, rotateAgentToken, waitForNews } = await createUseCases();
+    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    await waitFor(() => newsSignal.isWaiting(builderName));
+
+    await rotateAgentToken.execute('builder-1');
+
+    await expect(waiting).rejects.toMatchObject({
+      code: 'token_invalid',
+      message:
+        'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
+    });
+  });
   it.todo('ends with token_invalid when the waiter is removed while it waits');
   it.todo("refuses a token that is no longer its agent's, reading nothing");
   it.todo('refuses a timeout outside 0 to 600, reading nothing');

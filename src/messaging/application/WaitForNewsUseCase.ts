@@ -2,9 +2,11 @@ import type { Clock } from '../../shared/application/ports/Clock';
 import type { Transaction } from '../../shared/application/ports/Transaction';
 import { Maybe } from '../../shared/domain/Maybe';
 import type { Message } from '../domain/entities/Message';
+import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { batchLimit, resultLimit, takeBatch } from '../domain/services/unreadBatch';
 import { AgentName } from '../domain/value-objects/AgentName';
+import { AgentToken } from '../domain/value-objects/AgentToken';
 import { WaitTimeout } from '../domain/value-objects/WaitTimeout';
 import { MessageMapper } from './MessageMapper';
 import type { MessageSummaryDto } from './MessageSummaryDto';
@@ -27,12 +29,13 @@ const sizeOfAll = (summaries: MessageSummaryDto[]): number =>
 
 const noNews = (): NewsDto => ({ messages: [], abandoned: [], unread_left: 0 });
 
-type Watch = { waiter: AgentName; deadline: Date; abort: AbortSignal };
+type Watch = { waiter: AgentName; tokenHash: string; deadline: Date; abort: AbortSignal };
 
 // A wait reads the store, never an event queue: each raise of its signal sends it back to read,
 // and the first wait to commit takes the batch (ADR 0008).
 export class WaitForNewsUseCase {
   constructor(
+    private readonly agentRepository: AgentRepository,
     private readonly messageRepository: MessageRepository,
     private readonly newsSignal: NewsSignal,
     private readonly transaction: Transaction,
@@ -50,6 +53,7 @@ export class WaitForNewsUseCase {
     try {
       return await this.waitForNews({
         waiter: AgentName.create(request.waiter),
+        tokenHash: await AgentToken.create(request.token).hash(),
         deadline: timeout.deadlineFrom(this.clock.now()),
         abort: AbortSignal.any([request.abort, done.signal]),
       });
@@ -68,12 +72,25 @@ export class WaitForNewsUseCase {
     return (await signalled) === 'raised' ? this.waitForNews(watch) : noNews();
   }
 
+  // A wait outlives the authentication of its request, so each read checks that the token the
+  // call came with is still its agent's: an old token stops receiving content at once (ADR 0002).
+  private async checkToken(waiter: AgentName, tokenHash: string): Promise<void> {
+    const agent = await this.agentRepository.findByName(waiter);
+    agent.fold(
+      () => {
+        throw AgentToken.refusal();
+      },
+      (found) => found.checkToken(tokenHash),
+    );
+  }
+
   // Messages are marked read only in the transaction that builds a result for a client still
   // there, so a client that cancelled or disconnected changes nothing (ADR 0008).
-  private async takeNews({ waiter, abort }: Watch): Promise<Maybe<NewsDto>> {
+  private async takeNews({ waiter, tokenHash, abort }: Watch): Promise<Maybe<NewsDto>> {
     if (abort.aborted) {
       return Maybe.none();
     }
+    await this.checkToken(waiter, tokenHash);
     const abandoned = await this.messageRepository.findUntoldAbandonments(waiter);
     // A question abandoned before it was read is both: one instance takes both marks.
     const unread = (await this.messageRepository.findUnreadMessages(waiter, batchLimit)).map(
