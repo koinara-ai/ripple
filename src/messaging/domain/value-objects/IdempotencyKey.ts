@@ -1,0 +1,24 @@
+import { DomainError } from '../../../shared/domain/DomainError';
+
+// ADRs 0005 and 0018: the sender's label for a message, so that sending it again stores nothing
+// new. ASCII only, so two keys that look alike are alike.
+const idempotencyKeyFormat = /^[A-Za-z0-9._:-]{1,128}$/;
+
+export class IdempotencyKey {
+  private constructor(readonly value: string) {}
+
+  static create(value: string): IdempotencyKey {
+    if (!idempotencyKeyFormat.test(value)) {
+      throw DomainError.createValidation(
+        'invalid_argument',
+        'idempotency_key must be 1 to 128 characters of A-Z, a-z, 0-9, ".", "_", ":" and "-".',
+        { argument: 'idempotency_key' },
+      );
+    }
+    return new IdempotencyKey(value);
+  }
+
+  toPrimitives(): string {
+    return this.value;
+  }
+}
