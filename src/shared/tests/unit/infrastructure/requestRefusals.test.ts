@@ -4,7 +4,7 @@ import {
   refuseAgentCredential,
   refuseOperatorCredential,
   refuseUntrustedCaller,
-} from '../../../infrastructure/daemon/requestRefusals';
+} from '@/shared/infrastructure/daemon/requestRefusals';
 
 const requestTo = (headers: Record<string, string>) =>
   new Request('http://127.0.0.1:7475/mcp', { method: 'POST', headers });

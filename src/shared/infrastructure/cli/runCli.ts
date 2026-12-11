@@ -1,10 +1,10 @@
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
+import { Maybe } from '@/shared/domain/Maybe';
+import { resolveDataDirectory, resolvePort } from '@/shared/infrastructure/daemon/daemonSettings';
+import { serveDaemon } from '@/shared/infrastructure/daemon/serveDaemon';
+import { Factory } from '@/shared/infrastructure/factory';
 import { version } from '../../../../package.json' with { type: 'json' };
-import { Maybe } from '../../domain/Maybe';
-import { resolveDataDirectory, resolvePort } from '../daemon/daemonSettings';
-import { serveDaemon } from '../daemon/serveDaemon';
-import { Factory } from '../factory';
 import { CommandFailure, type CommandOutput, type ExitCode } from './CommandFailure';
 
 // Reads the command line and runs one command. Results go to stdout, everything else to stderr,

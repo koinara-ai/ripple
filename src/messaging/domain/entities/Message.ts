@@ -1,10 +1,10 @@
-import { DomainError } from '../../../shared/domain/DomainError';
-import { Maybe } from '../../../shared/domain/Maybe';
-import { AgentName } from '../value-objects/AgentName';
-import { Body } from '../value-objects/Body';
-import { IdempotencyKey } from '../value-objects/IdempotencyKey';
-import { Kind, type KindName } from '../value-objects/Kind';
-import { MessageId } from '../value-objects/MessageId';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { Body } from '@/messaging/domain/value-objects/Body';
+import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
+import { Kind, type KindName } from '@/messaging/domain/value-objects/Kind';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { DomainError } from '@/shared/domain/DomainError';
+import { Maybe } from '@/shared/domain/Maybe';
 
 export type RecipientState = 'unread' | 'read' | 'acknowledged';
 

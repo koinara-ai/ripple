@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { Maybe } from '../../../../shared/domain/Maybe';
-import { Message } from '../../../domain/entities/Message';
-import { takeBatch } from '../../../domain/services/unreadBatch';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { Body } from '../../../domain/value-objects/Body';
-import { Kind } from '../../../domain/value-objects/Kind';
+import { Message } from '@/messaging/domain/entities/Message';
+import { takeBatch } from '@/messaging/domain/services/unreadBatch';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { Body } from '@/messaging/domain/value-objects/Body';
+import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { Maybe } from '@/shared/domain/Maybe';
 
 const noteOf = (body: string) =>
   Message.send({

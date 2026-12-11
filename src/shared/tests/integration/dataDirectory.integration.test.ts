@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { chmod, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { OperatorToken } from '../../infrastructure/daemon/OperatorToken';
-import { preparePrivateDataDirectory } from '../../infrastructure/daemon/preparePrivateDataDirectory';
+import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
+import { preparePrivateDataDirectory } from '@/shared/infrastructure/daemon/preparePrivateDataDirectory';
 
 const modeOf = async (path: string) => (await stat(path)).mode & 0o777;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { DomainError } from '../../../../shared/domain/DomainError';
-import { AgentToken } from '../../../domain/value-objects/AgentToken';
+import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
+import { DomainError } from '@/shared/domain/DomainError';
 
 describe('AgentToken', () => {
   it('is generated as rpl_ followed by 43 base64url characters', () => {

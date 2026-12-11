@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { formatColumns, formatTable } from '../../../infrastructure/cli/formatTable';
+import { formatColumns, formatTable } from '@/shared/infrastructure/cli/formatTable';
 
 describe('A table for the terminal', () => {
   it('pads every column but the last to its widest cell, two spaces apart', () => {

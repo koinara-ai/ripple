@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'bun:test';
-import { DomainError } from '../../../../shared/domain/DomainError';
 import {
   readOptionalNumber,
   readOptionalText,
@@ -7,7 +6,8 @@ import {
   readText,
   readTextList,
   refuseUnknownArguments,
-} from '../../../infrastructure/mcp/toolArguments';
+} from '@/messaging/infrastructure/mcp/toolArguments';
+import { DomainError } from '@/shared/domain/DomainError';
 
 const refusalOf = (read: () => unknown): Record<string, unknown> | string => {
   try {

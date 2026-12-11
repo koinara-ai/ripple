@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'bun:test';
-import { Maybe } from '../../../../shared/domain/Maybe';
-import type { Conversation } from '../../../domain/entities/Conversation';
-import { Message } from '../../../domain/entities/Message';
+import type { Conversation } from '@/messaging/domain/entities/Conversation';
+import { Message } from '@/messaging/domain/entities/Message';
 import {
   InMemoryMessageRepository,
   type MessageRepository,
-} from '../../../domain/repositories/MessageRepository';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { Body } from '../../../domain/value-objects/Body';
-import { IdempotencyKey } from '../../../domain/value-objects/IdempotencyKey';
-import { Kind } from '../../../domain/value-objects/Kind';
-import { MessageId } from '../../../domain/value-objects/MessageId';
+} from '@/messaging/domain/repositories/MessageRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { Body } from '@/messaging/domain/value-objects/Body';
+import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
+import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { Maybe } from '@/shared/domain/Maybe';
 
 const builder = AgentName.create('builder-1');
 

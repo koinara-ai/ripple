@@ -1,4 +1,4 @@
-import { DomainError } from '../../../shared/domain/DomainError';
+import { DomainError } from '@/shared/domain/DomainError';
 
 // ADR 0002: `rpl_` plus 43 base64url characters from 32 random bytes. Opaque: it holds no name.
 // Ripple stores only its SHA-256 hash, so a lost token is replaced, never shown again.

@@ -1,4 +1,4 @@
-import type { Clock } from '../../../shared/application/ports/Clock';
+import type { Clock } from '@/shared/application/ports/Clock';
 
 // A stub of the clock: always the same instant, so tests can state the times they expect.
 export class FixedClock implements Clock {

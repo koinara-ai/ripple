@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { DomainError } from '../../../../shared/domain/DomainError';
-import { MessageIds } from '../../../domain/value-objects/MessageIds';
+import { MessageIds } from '@/messaging/domain/value-objects/MessageIds';
+import { DomainError } from '@/shared/domain/DomainError';
 
 const first = 'msg_3h8j2k5m7n9p1q4r6s8t';
 const second = 'msg_7k2m9x4q8r1t5v3w6y0z';

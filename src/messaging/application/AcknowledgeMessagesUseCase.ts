@@ -1,8 +1,8 @@
-import type { Clock } from '../../shared/application/ports/Clock';
-import type { Transaction } from '../../shared/application/ports/Transaction';
-import type { MessageRepository } from '../domain/repositories/MessageRepository';
-import { AgentName } from '../domain/value-objects/AgentName';
-import { MessageIds } from '../domain/value-objects/MessageIds';
+import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { MessageIds } from '@/messaging/domain/value-objects/MessageIds';
+import type { Clock } from '@/shared/application/ports/Clock';
+import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { MessageLookupService } from './MessageLookupService';
 
 // The most messages one call acknowledges (overview, Tools). The tool advertises it too.

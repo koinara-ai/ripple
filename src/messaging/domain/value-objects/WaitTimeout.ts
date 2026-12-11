@@ -1,4 +1,4 @@
-import { DomainError } from '../../../shared/domain/DomainError';
+import { DomainError } from '@/shared/domain/DomainError';
 
 // How long a wait holds its call when there is no news (ADR 0008). 50 seconds by default fits
 // Claude Code, which cuts a tool call at 60 seconds, with 10 to spare. 0 checks without waiting,

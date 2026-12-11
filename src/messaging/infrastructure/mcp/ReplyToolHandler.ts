@@ -1,9 +1,9 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import type { ReplyToMessageUseCase } from '../../application/ReplyToMessageUseCase';
-import { bodyLimit } from '../../domain/value-objects/Body';
-import { idempotencyKeyFormat } from '../../domain/value-objects/IdempotencyKey';
-import { replyKinds } from '../../domain/value-objects/Kind';
-import { messageIdFormat } from '../../domain/value-objects/MessageId';
+import type { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
+import { bodyLimit } from '@/messaging/domain/value-objects/Body';
+import { idempotencyKeyFormat } from '@/messaging/domain/value-objects/IdempotencyKey';
+import { replyKinds } from '@/messaging/domain/value-objects/Kind';
+import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import { receiptSchema } from './messageSchemas';
 import { readOptionalText, readText, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';

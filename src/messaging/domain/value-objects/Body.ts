@@ -1,4 +1,4 @@
-import { DomainError } from '../../../shared/domain/DomainError';
+import { DomainError } from '@/shared/domain/DomainError';
 
 // ADR 0018: plain text for a model to read, stored exactly as sent. At most 20,000 UTF-16 code
 // units, so one message always fits a 50,000-character result. No control character but tab and

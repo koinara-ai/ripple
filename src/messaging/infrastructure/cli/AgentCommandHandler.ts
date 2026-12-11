@@ -1,7 +1,7 @@
-import type { CommandOutput } from '../../../shared/infrastructure/cli/CommandFailure';
-import type { DaemonAnswer } from '../../../shared/infrastructure/cli/DaemonAnswer';
-import type { DaemonClient } from '../../../shared/infrastructure/cli/DaemonClient';
-import { formatTable } from '../../../shared/infrastructure/cli/formatTable';
+import type { CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
+import type { DaemonAnswer } from '@/shared/infrastructure/cli/DaemonAnswer';
+import type { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
+import { formatTable } from '@/shared/infrastructure/cli/formatTable';
 
 type AgentAction = 'rotate' | 'remove';
 

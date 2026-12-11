@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'bun:test';
-import { Maybe } from '../../../../shared/domain/Maybe';
 import {
   Message,
   type MessageContent,
   type MessagePrimitives,
-} from '../../../domain/entities/Message';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { Body } from '../../../domain/value-objects/Body';
-import { IdempotencyKey } from '../../../domain/value-objects/IdempotencyKey';
-import { Kind } from '../../../domain/value-objects/Kind';
-import { MessageId } from '../../../domain/value-objects/MessageId';
+} from '@/messaging/domain/entities/Message';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { Body } from '@/messaging/domain/value-objects/Body';
+import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
+import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { Maybe } from '@/shared/domain/Maybe';
 
 const sentAt = new Date('2026-12-11T09:30:12.345Z');
 const readAt = new Date('2026-12-11T09:31:00.000Z');

@@ -1,7 +1,7 @@
-import type { Transaction } from '../../shared/application/ports/Transaction';
-import { Maybe } from '../../shared/domain/Maybe';
-import type { MessageRepository } from '../domain/repositories/MessageRepository';
-import { MessageId } from '../domain/value-objects/MessageId';
+import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import type { Transaction } from '@/shared/application/ports/Transaction';
+import { Maybe } from '@/shared/domain/Maybe';
 import type { AgentLookupService } from './AgentLookupService';
 import type { InboxDto } from './InboxDto';
 import type { MessageLookupService } from './MessageLookupService';

@@ -8,7 +8,7 @@ import {
   removeDataDirectory,
   runRipple,
   startDaemon,
-} from '../../../shared/tests/e2e/daemonProcess';
+} from '@/shared/tests/e2e/daemonProcess';
 import { successOf } from './toolCalls';
 
 describe('The operator inspecting a message', () => {

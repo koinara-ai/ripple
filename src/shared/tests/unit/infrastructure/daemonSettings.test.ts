@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { Maybe } from '../../../domain/Maybe';
-import { resolveDataDirectory, resolvePort } from '../../../infrastructure/daemon/daemonSettings';
+import { Maybe } from '@/shared/domain/Maybe';
+import { resolveDataDirectory, resolvePort } from '@/shared/infrastructure/daemon/daemonSettings';
 
 const unix = { platform: 'linux' as const, homeDirectory: '/home/ada' };
 

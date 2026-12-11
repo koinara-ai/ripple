@@ -1,11 +1,11 @@
 import { describe, expect, it, spyOn } from 'bun:test';
-import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
-import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
-import { Agent } from '../../../domain/entities/Agent';
-import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { AgentToken } from '../../../domain/value-objects/AgentToken';
-import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
+import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
+import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 
 const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
   const transaction = new ImmediateTransaction();

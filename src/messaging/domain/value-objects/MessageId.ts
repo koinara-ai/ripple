@@ -1,4 +1,4 @@
-import { DomainError } from '../../../shared/domain/DomainError';
+import { DomainError } from '@/shared/domain/DomainError';
 
 // ADR 0018: `msg_` and 20 random lowercase Crockford base32 characters, 100 random bits. It holds
 // no time and no order, never contains `@`, and is compared exactly.

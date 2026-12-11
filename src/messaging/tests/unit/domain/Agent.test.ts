@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { Agent } from '../../../domain/entities/Agent';
-import { AgentName } from '../../../domain/value-objects/AgentName';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 
 describe('Agent', () => {
   it('takes a new token hash when its token is rotated, staying active', () => {

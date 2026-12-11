@@ -1,21 +1,21 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
-import { AgentLookupService } from '../../../application/AgentLookupService';
-import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
-import { MessageLookupService } from '../../../application/MessageLookupService';
-import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
-import type { Notifier } from '../../../application/ports/Notifier';
-import { RemoveAgentUseCase } from '../../../application/RemoveAgentUseCase';
-import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
-import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
-import { WithdrawQuestionUseCase } from '../../../application/WithdrawQuestionUseCase';
-import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
-import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { MessageId } from '../../../domain/value-objects/MessageId';
-import { FixedClock } from '../../fakes/FixedClock';
-import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
+import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
+import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
+import { MessageLookupService } from '@/messaging/application/MessageLookupService';
+import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import type { Notifier } from '@/messaging/application/ports/Notifier';
+import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
+import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
+import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository();

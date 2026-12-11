@@ -1,4 +1,4 @@
-import type { Message } from '../entities/Message';
+import type { Message } from '@/messaging/domain/entities/Message';
 
 // The batch that read and wait return (ADR 0008): at most 10 messages, in the order given, stopping
 // before the one that would make the result overflow its room, but always at least one, so a

@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite';
-import { Maybe } from '../../../shared/domain/Maybe';
-import { Agent, type AgentStatus } from '../../domain/entities/Agent';
-import type { AgentRepository } from '../../domain/repositories/AgentRepository';
-import { AgentName } from '../../domain/value-objects/AgentName';
+import { Agent, type AgentStatus } from '@/messaging/domain/entities/Agent';
+import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { Maybe } from '@/shared/domain/Maybe';
 
 type AgentRow = { name: string; token_hash: string | null; status: AgentStatus };
 

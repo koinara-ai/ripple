@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite';
-import type { Transaction } from '../../application/ports/Transaction';
+import type { Transaction } from '@/shared/application/ports/Transaction';
 
 // ADR 0012: one work at a time, in arrival order, on the daemon's one connection. bun:sqlite's own
 // transaction() takes a synchronous function, so an await inside it would commit too early.

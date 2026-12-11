@@ -1,5 +1,5 @@
-import { DomainError } from '../../../shared/domain/DomainError';
-import type { Maybe } from '../../../shared/domain/Maybe';
+import { DomainError } from '@/shared/domain/DomainError';
+import type { Maybe } from '@/shared/domain/Maybe';
 import { AgentName } from './AgentName';
 
 // ADR 0001: in this version an address is an agent's name. `@` is kept for `<name>@<daemon>` and

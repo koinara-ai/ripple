@@ -8,7 +8,7 @@ import {
   removeDataDirectory,
   runRipple,
   startDaemon,
-} from '../../../shared/tests/e2e/daemonProcess';
+} from '@/shared/tests/e2e/daemonProcess';
 
 type Receipt = { id: string; sent_at: string };
 

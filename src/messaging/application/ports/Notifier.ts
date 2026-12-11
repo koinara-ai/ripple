@@ -1,4 +1,4 @@
-import type { AgentName } from '../../domain/value-objects/AgentName';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 
 // Wakes an idle session of an agent that has news (ADR 0009). It gets the agent's name and
 // nothing else, and returns at once. Delivery runs in the background, and its retries and failures

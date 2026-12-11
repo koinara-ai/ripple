@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SkillCommandHandler } from '../../infrastructure/cli/SkillCommandHandler';
-import { skillText } from '../../infrastructure/skillText';
+import { SkillCommandHandler } from '@/skill/infrastructure/cli/SkillCommandHandler';
+import { skillText } from '@/skill/infrastructure/skillText';
 
 describe('The skill command handler', () => {
   let home: string;

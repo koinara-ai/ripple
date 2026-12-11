@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { OperatorToken } from '../daemon/OperatorToken';
+import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { CommandFailure } from './CommandFailure';
 import { DaemonAnswer } from './DaemonAnswer';
 

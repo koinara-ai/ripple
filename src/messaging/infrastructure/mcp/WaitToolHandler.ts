@@ -1,6 +1,9 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import type { WaitForNewsUseCase } from '../../application/WaitForNewsUseCase';
-import { defaultWaitSeconds, longestWaitSeconds } from '../../domain/value-objects/WaitTimeout';
+import type { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
+import {
+  defaultWaitSeconds,
+  longestWaitSeconds,
+} from '@/messaging/domain/value-objects/WaitTimeout';
 import { messageSchema, messageSummarySchema } from './messageSchemas';
 import type { ToolCall } from './ToolCall';
 import { readOptionalNumber, refuseUnknownArguments } from './toolArguments';

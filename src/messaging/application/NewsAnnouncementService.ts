@@ -1,4 +1,4 @@
-import type { AgentName } from '../domain/value-objects/AgentName';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { NewsSignal } from './ports/NewsSignal';
 import type { Notifier } from './ports/Notifier';
 

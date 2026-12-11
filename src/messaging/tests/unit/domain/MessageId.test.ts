@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { DomainError } from '../../../../shared/domain/DomainError';
-import { MessageId } from '../../../domain/value-objects/MessageId';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { DomainError } from '@/shared/domain/DomainError';
 
 describe('MessageId', () => {
   it('is generated as msg_ followed by 20 lowercase Crockford base32 characters', () => {

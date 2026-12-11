@@ -1,6 +1,6 @@
-import type { Transaction } from '../../shared/application/ports/Transaction';
-import type { MessageRepository } from '../domain/repositories/MessageRepository';
-import { AgentName } from '../domain/value-objects/AgentName';
+import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { Transaction } from '@/shared/application/ports/Transaction';
 import { MessageMapper } from './MessageMapper';
 import type { QuestionsDto } from './QuestionsDto';
 

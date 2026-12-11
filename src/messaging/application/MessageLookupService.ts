@@ -1,9 +1,9 @@
-import { DomainError } from '../../shared/domain/DomainError';
-import type { Maybe } from '../../shared/domain/Maybe';
-import type { Message } from '../domain/entities/Message';
-import type { MessageRepository } from '../domain/repositories/MessageRepository';
-import type { AgentName } from '../domain/value-objects/AgentName';
-import type { MessageId } from '../domain/value-objects/MessageId';
+import type { Message } from '@/messaging/domain/entities/Message';
+import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { DomainError } from '@/shared/domain/DomainError';
+import type { Maybe } from '@/shared/domain/Maybe';
 
 // Finds a message an agent names. An agent may touch only the messages it sent or received, and
 // one it may not touch reads the same as one that does not exist (ADRs 0004 and 0006).

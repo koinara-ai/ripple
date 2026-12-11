@@ -1,17 +1,17 @@
 import type { Database } from 'bun:sqlite';
-import { Maybe } from '../../../shared/domain/Maybe';
-import { Conversation } from '../../domain/entities/Conversation';
+import { Conversation } from '@/messaging/domain/entities/Conversation';
 import {
   Message,
   type MessagePrimitives,
   type QuestionState,
   type RecipientState,
-} from '../../domain/entities/Message';
-import type { MessageRepository } from '../../domain/repositories/MessageRepository';
-import type { AgentName } from '../../domain/value-objects/AgentName';
-import type { IdempotencyKey } from '../../domain/value-objects/IdempotencyKey';
-import type { KindName } from '../../domain/value-objects/Kind';
-import type { MessageId } from '../../domain/value-objects/MessageId';
+} from '@/messaging/domain/entities/Message';
+import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
+import type { KindName } from '@/messaging/domain/value-objects/Kind';
+import type { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { Maybe } from '@/shared/domain/Maybe';
 
 type MessageRow = {
   id: string;

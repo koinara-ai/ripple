@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, it } from 'bun:test';
-import { SqliteTransaction } from '../../infrastructure/sqlite/SqliteTransaction';
+import { SqliteTransaction } from '@/shared/infrastructure/sqlite/SqliteTransaction';
 
 const createStore = () => {
   const database = new Database(':memory:', { strict: true });

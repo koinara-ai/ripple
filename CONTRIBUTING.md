@@ -19,6 +19,10 @@ Bun, at the version in `.bun-version`, is the whole toolchain. The hooks in `.gi
 
 CI runs the same checks on every pull request. Never bypass a hook: fix what it reports.
 
+## Code layout
+
+The code lives in `src/<module>/{domain,application,infrastructure,tests}` (see the [architecture overview](docs/architecture/overview.md)). An import that leaves its own folder starts from `src/` with the `@/` alias, as in `import { Agent } from '@/messaging/domain/entities/Agent'`, and Biome refuses imports that point against the layers ([ADR 0021](docs/adr/0021-imports-across-folders-use-the-src-alias.md)).
+
 ## Issues and pull requests
 
 [Open an issue](https://github.com/ivanzamarro/ripple/issues/new/choose) with the form that fits: a bug report, a feature request, an idea, a documentation problem or a planned task. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) explains, never in an issue.

@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { version } from '../../../../package.json' with { type: 'json' };
 import {
   connectAgent,
   operatorEnvironment,
@@ -8,7 +7,8 @@ import {
   removeDataDirectory,
   runRipple,
   startDaemon,
-} from '../../../shared/tests/e2e/daemonProcess';
+} from '@/shared/tests/e2e/daemonProcess';
+import { version } from '../../../../package.json' with { type: 'json' };
 
 describe('Registering an agent that then sees itself', () => {
   let daemon: RunningDaemon;

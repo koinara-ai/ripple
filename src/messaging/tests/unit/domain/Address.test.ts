@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { DomainError } from '../../../../shared/domain/DomainError';
-import { Address } from '../../../domain/value-objects/Address';
+import { Address } from '@/messaging/domain/value-objects/Address';
+import { DomainError } from '@/shared/domain/DomainError';
 
 describe('Address', () => {
   it('names the agent whose name it is, and no agent when it is not a valid name', () => {

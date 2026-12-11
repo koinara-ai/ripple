@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { MessageMapper } from '../../../application/MessageMapper';
-import { Message } from '../../../domain/entities/Message';
+import { MessageMapper } from '@/messaging/application/MessageMapper';
+import { Message } from '@/messaging/domain/entities/Message';
 
 describe('The message mapper', () => {
   it('summarises a reply in the wire order, with the message it replies to and no body', () => {

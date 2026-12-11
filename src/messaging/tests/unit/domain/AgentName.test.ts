@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { DomainError } from '../../../../shared/domain/DomainError';
-import { AgentName } from '../../../domain/value-objects/AgentName';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { DomainError } from '@/shared/domain/DomainError';
 
 const refusalOf = (name: string): Record<string, unknown> => {
   try {

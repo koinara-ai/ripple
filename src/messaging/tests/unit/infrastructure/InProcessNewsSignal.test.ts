@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { InProcessNewsSignal } from '../../../infrastructure/adapters/InProcessNewsSignal';
-import { FixedClock } from '../../fakes/FixedClock';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
+import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 
 const now = new Date('2026-12-11T09:30:12.345Z');
 const builder = AgentName.create('builder-1');

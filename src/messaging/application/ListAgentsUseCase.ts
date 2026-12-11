@@ -1,5 +1,5 @@
-import type { Transaction } from '../../shared/application/ports/Transaction';
-import type { AgentRepository } from '../domain/repositories/AgentRepository';
+import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { AgentDto } from './AgentDto';
 
 export class ListAgentsUseCase {

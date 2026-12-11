@@ -2,8 +2,8 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import {
   type AcknowledgeMessagesUseCase,
   acknowledgementLimit,
-} from '../../application/AcknowledgeMessagesUseCase';
-import { messageIdFormat } from '../../domain/value-objects/MessageId';
+} from '@/messaging/application/AcknowledgeMessagesUseCase';
+import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import { readTextList, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
 

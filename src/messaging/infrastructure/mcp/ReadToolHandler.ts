@@ -1,7 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import type { ReadMessagesUseCase } from '../../application/ReadMessagesUseCase';
-import { batchLimit } from '../../domain/services/unreadBatch';
-import { messageIdFormat } from '../../domain/value-objects/MessageId';
+import type { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
+import { batchLimit } from '@/messaging/domain/services/unreadBatch';
+import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import { messageSchema } from './messageSchemas';
 import { readOptionalTextList, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';

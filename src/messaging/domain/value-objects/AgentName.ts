@@ -1,5 +1,5 @@
-import { DomainError } from '../../../shared/domain/DomainError';
-import { Maybe } from '../../../shared/domain/Maybe';
+import { DomainError } from '@/shared/domain/DomainError';
+import { Maybe } from '@/shared/domain/Maybe';
 
 // ADR 0001: 1 to 32 characters, lowercase letters, digits and `-`, starting with a letter
 // and not ending with `-`. Compared exactly, never folded. `@` stays free for later address forms.

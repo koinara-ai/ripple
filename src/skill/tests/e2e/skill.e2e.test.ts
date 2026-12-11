@@ -3,7 +3,6 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
-import { version } from '../../../../package.json' with { type: 'json' };
 import {
   connectAgent,
   operatorEnvironment,
@@ -11,7 +10,8 @@ import {
   removeDataDirectory,
   runRipple,
   startDaemon,
-} from '../../../shared/tests/e2e/daemonProcess';
+} from '@/shared/tests/e2e/daemonProcess';
+import { version } from '../../../../package.json' with { type: 'json' };
 
 const skillPath = join(import.meta.dir, '..', '..', '..', '..', 'skills', 'ripple', 'SKILL.md');
 

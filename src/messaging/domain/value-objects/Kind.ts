@@ -1,4 +1,4 @@
-import { DomainError } from '../../../shared/domain/DomainError';
+import { DomainError } from '@/shared/domain/DomainError';
 
 // ADR 0006: the declared purpose of a message. A conversation starts with a note, a question or
 // a result; an answer is only ever a reply.

@@ -1,5 +1,5 @@
-import type { AgentName } from '../value-objects/AgentName';
-import type { MessageId } from '../value-objects/MessageId';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Message } from './Message';
 
 // A first message and every reply that descends from it, in commit order (ADR 0006). It is named

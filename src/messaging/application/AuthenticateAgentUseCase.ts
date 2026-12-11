@@ -1,6 +1,6 @@
-import type { Transaction } from '../../shared/application/ports/Transaction';
-import type { AgentRepository } from '../domain/repositories/AgentRepository';
-import { AgentToken } from '../domain/value-objects/AgentToken';
+import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
+import type { Transaction } from '@/shared/application/ports/Transaction';
 
 export class AuthenticateAgentUseCase {
   constructor(

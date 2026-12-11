@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { Maybe } from '../../../../shared/domain/Maybe';
-import { Conversation } from '../../../domain/entities/Conversation';
-import { Message } from '../../../domain/entities/Message';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { Body } from '../../../domain/value-objects/Body';
-import { Kind } from '../../../domain/value-objects/Kind';
+import { Conversation } from '@/messaging/domain/entities/Conversation';
+import { Message } from '@/messaging/domain/entities/Message';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { Body } from '@/messaging/domain/value-objects/Body';
+import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { Maybe } from '@/shared/domain/Maybe';
 
 const at = new Date('2026-12-11T09:30:12.345Z');
 const coordinator = AgentName.create('coordinator');

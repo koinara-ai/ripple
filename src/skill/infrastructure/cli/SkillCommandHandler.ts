@@ -1,10 +1,7 @@
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import {
-  CommandFailure,
-  type CommandOutput,
-} from '../../../shared/infrastructure/cli/CommandFailure';
-import { skillText } from '../skillText';
+import { CommandFailure, type CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
+import { skillText } from '@/skill/infrastructure/skillText';
 
 // `ripple skill install | print` (ADR 0007): needs neither the daemon nor a token. Install writes
 // <dir>/ripple/SKILL.md atomically and touches nothing else; with no --dir it writes the two

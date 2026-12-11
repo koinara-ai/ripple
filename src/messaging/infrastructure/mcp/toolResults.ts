@@ -5,7 +5,7 @@ import type {
   jsonSchemaValidator,
 } from '@modelcontextprotocol/server';
 import { fromJsonSchema } from '@modelcontextprotocol/server';
-import { DomainError } from '../../../shared/domain/DomainError';
+import { DomainError } from '@/shared/domain/DomainError';
 
 // ADR 0017: Ripple checks arguments itself, so its refusals carry a code. The SDK's own validation
 // would answer first without one, so the advertised schemas run through a validator that accepts all.

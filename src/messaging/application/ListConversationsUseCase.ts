@@ -1,8 +1,8 @@
-import type { Transaction } from '../../shared/application/ports/Transaction';
-import { Maybe } from '../../shared/domain/Maybe';
-import type { MessageRepository } from '../domain/repositories/MessageRepository';
-import { AgentName } from '../domain/value-objects/AgentName';
-import { MessageId } from '../domain/value-objects/MessageId';
+import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import type { Transaction } from '@/shared/application/ports/Transaction';
+import { Maybe } from '@/shared/domain/Maybe';
 import type { ConversationListDto } from './ConversationListDto';
 import { ConversationMapper } from './ConversationMapper';
 import type { MessageLookupService } from './MessageLookupService';
