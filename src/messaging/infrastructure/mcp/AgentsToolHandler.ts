@@ -1,6 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { ListAgentsUseCase } from '../../application/ListAgentsUseCase';
-import { refuseUnknownArguments, toolRefusal, toolSchema, toolSuccess } from './toolResults';
+import { refuseUnknownArguments } from './toolArguments';
+import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
 
 // The `agents` tool: who the caller is, the daemon's version, and every agent (ADR 0014, ADR 0019).
 export class AgentsToolHandler {

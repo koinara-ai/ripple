@@ -1,10 +1,6 @@
 import { describe, expect, it, spyOn } from 'bun:test';
 import { DomainError } from '../../../../shared/domain/DomainError';
-import {
-  refuseUnknownArguments,
-  toolRefusal,
-  toolSuccess,
-} from '../../../infrastructure/mcp/toolResults';
+import { toolRefusal, toolSuccess } from '../../../infrastructure/mcp/toolResults';
 
 describe('Tool results', () => {
   it('return the result as structured content and as the same compact JSON text', () => {
@@ -49,13 +45,5 @@ describe('Tool results', () => {
       ],
     });
     log.mockRestore();
-  });
-
-  it('refuse an unknown argument, naming it and the arguments the tool takes', () => {
-    const args = { timeout: 5 };
-
-    const refuse = () => refuseUnknownArguments(args, ['timeout_seconds']);
-
-    expect(refuse).toThrow('Unknown argument "timeout". This tool takes timeout_seconds.');
   });
 });
