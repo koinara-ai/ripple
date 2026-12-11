@@ -48,6 +48,7 @@ const answerAndSave = async (repository: MessageRepository, asked: Message) => {
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
     idempotencyKey: Maybe.none(),
   });
+  asked.settleBy(answer);
   await repository.save(answer);
   await repository.save(asked);
 };

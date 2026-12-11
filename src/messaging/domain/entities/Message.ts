@@ -137,15 +137,26 @@ export class Message {
     }
   }
 
-  // A reply goes back to this message's sender and joins its conversation, and only a question
-  // takes an answer, which settles it (ADR 0006).
+  // A reply goes back to this message's sender and joins its conversation, and only a pending
+  // question takes an answer (ADR 0006). Making the reply changes nothing here: see settleBy.
   reply(draft: ReplyDraft): Message {
     this.checkRecipient(draft.replier);
-    const reply = this.replyFrom(draft);
     if (draft.kind.isAnswer()) {
-      this.settleWith(reply.id);
+      this.checkAnswerable();
     }
-    return reply;
+    return this.replyFrom(draft);
+  }
+
+  // The first answer settles the question, whether or not it was acknowledged. Any other reply, a
+  // counter-question included, leaves it as it was (ADR 0006).
+  settleBy(reply: Message): void {
+    if (reply.envelope.kind.isAnswer()) {
+      this.checkAnswerable();
+      this.handling = {
+        ...this.handling,
+        question: Maybe.some({ state: 'answered', answer: reply.id.value }),
+      };
+    }
   }
 
   // Its asker no longer needs the answer. Withdrawing an abandoned question changes nothing, so
@@ -291,8 +302,8 @@ export class Message {
     });
   }
 
-  // A question takes one answer (ADRs 0005 and 0006).
-  private settleWith(answer: MessageId): void {
+  // A question takes one answer, and an abandoned one needs none (ADR 0006).
+  private checkAnswerable(): void {
     const question = this.questionState();
     if (question.state === 'answered') {
       throw this.answeredRefusal(question.answer);
@@ -311,10 +322,6 @@ export class Message {
         { id: this.id.value, cause: question.cause, removed: question.removed },
       );
     }
-    this.handling = {
-      ...this.handling,
-      question: Maybe.some({ state: 'answered', answer: answer.value }),
-    };
   }
 
   private isPendingQuestion(): boolean {

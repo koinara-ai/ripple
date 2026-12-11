@@ -51,11 +51,13 @@ export class ReplyToMessageUseCase {
       const recipient = await this.agentRepository.findByName(original.otherAgentThan(replier));
       recipient.getOrThrow().checkReceivesMessages();
       original.acknowledgeBy(replier, now);
+      original.settleBy(reply);
       await this.messageRepository.save(reply);
       await this.messageRepository.save(original);
       return MessageMapper.toReceipt(reply);
     });
   }
+
   // ADR 0005: the same content stores nothing new and answers the first receipt, even when the
   // reply was an answer that has since settled its question.
   private replay(earlier: Message, content: MessageContent): ReceiptDto {

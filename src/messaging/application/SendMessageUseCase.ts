@@ -3,7 +3,7 @@ import type { Transaction } from '../../shared/application/ports/Transaction';
 import { DomainError } from '../../shared/domain/DomainError';
 import { Maybe } from '../../shared/domain/Maybe';
 import type { Agent } from '../domain/entities/Agent';
-import { Message } from '../domain/entities/Message';
+import { Message, type MessageContent } from '../domain/entities/Message';
 import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { Address } from '../domain/value-objects/Address';
@@ -69,7 +69,7 @@ export class SendMessageUseCase {
   }
 
   // ADR 0005: the same content stores nothing new and answers the first receipt.
-  private replay(earlier: Message, content: { to: string; kind: Kind; body: Body }): ReceiptDto {
+  private replay(earlier: Message, content: MessageContent): ReceiptDto {
     earlier.checkRepeatedBy(content);
     return { ...MessageMapper.toReceipt(earlier), replay: true };
   }

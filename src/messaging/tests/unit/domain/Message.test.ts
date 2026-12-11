@@ -398,6 +398,7 @@ describe('A question', () => {
     const question = sendFromCoordinator('question');
 
     const answer = question.reply(replyOf('builder-1', 'answer'));
+    question.settleBy(answer);
 
     expect(question.toPrimitives().question).toEqual({
       state: 'answered',
@@ -409,7 +410,7 @@ describe('A question', () => {
     const question = sendFromCoordinator('question');
 
     for (const kind of ['note', 'question', 'result']) {
-      question.reply(replyOf('builder-1', kind));
+      question.settleBy(question.reply(replyOf('builder-1', kind)));
     }
 
     expect(question.toPrimitives().question).toEqual({ state: 'pending' });
@@ -418,6 +419,7 @@ describe('A question', () => {
   it('refuses a second answer, naming the first', () => {
     const question = sendFromCoordinator('question');
     const first = question.reply(replyOf('builder-1', 'answer'));
+    question.settleBy(first);
     const before = question.toPrimitives();
 
     const second = () => question.reply(replyOf('builder-1', 'answer'));
@@ -505,6 +507,7 @@ describe('A question', () => {
   it('refuses to be withdrawn once answered, naming the answer', () => {
     const question = sendFromCoordinator('question');
     const answer = question.reply(replyOf('builder-1', 'answer'));
+    question.settleBy(answer);
     const before = question.toPrimitives();
 
     const withdraw = () => question.withdrawBy(AgentName.create('coordinator'));
@@ -538,7 +541,7 @@ describe('A question', () => {
       sendFromCoordinator('question'),
       sendFromCoordinator('question'),
     ];
-    answered.reply(replyOf('builder-1', 'answer'));
+    answered.settleBy(answered.reply(replyOf('builder-1', 'answer')));
     withdrawn.withdrawBy(AgentName.create('coordinator'));
     const before = [answered.toPrimitives(), withdrawn.toPrimitives()];
 
