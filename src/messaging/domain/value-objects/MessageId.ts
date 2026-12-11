@@ -4,7 +4,7 @@ import { DomainError } from '../../../shared/domain/DomainError';
 // no time and no order, never contains `@`, and is compared exactly.
 // The tools advertise the format in their schemas too (ADR 0017).
 export const messageIdFormat = /^msg_[0-9a-hjkmnp-tv-z]{20}$/;
-export const messageIdForm = 'msg_ and 20 characters of 0-9 and a-z, without i, l, o and u';
+export const messageIdDescription = 'msg_ and 20 characters of 0-9 and a-z, without i, l, o and u';
 
 export class MessageId {
   private constructor(readonly value: string) {}
@@ -22,7 +22,7 @@ export class MessageId {
     if (!MessageId.isWellFormed(value)) {
       throw DomainError.createValidation(
         'invalid_argument',
-        `${argument} must be a message id: ${messageIdForm}.`,
+        `${argument} must be a message id: ${messageIdDescription}.`,
         { argument },
       );
     }
