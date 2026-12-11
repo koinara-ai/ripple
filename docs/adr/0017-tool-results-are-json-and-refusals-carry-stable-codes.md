@@ -1,0 +1,32 @@
+# Tool results are JSON, and every refusal carries a stable code
+
+Every Ripple tool returns its result as MCP structured content, described by an `outputSchema`, and its text content is that same JSON. Harnesses disagree about which of the two they show: measured on 2026-12-11, Claude Code 2.1.345 showed its model only the structured content and dropped the text, OpenCode 2.4.1's Code Mode returned the structured content to the code that called the tool, and Codex 0.177.0 serializes the structured content for its model whenever there is any ([models.rs L2519-2527](https://github.com/openai/codex/blob/bc9a4ef2a0554de1e1f8f31733098cf4879efcab/codex-rs/protocol/src/models.rs#L2519-L2527)). With one JSON document in both places, every harness shows its model the same thing, a script in Code Mode gets typed fields, and the 50,000-character budget of a `wait` result (ADR 0008) is measured once. When Ripple refuses a tool call, it returns an MCP tool error whose text is a JSON object with a stable code, which a model can act on and a script can branch on.
+
+- **Results.** A handler returns only `structuredContent`. The SDK (`@modelcontextprotocol/server` 2.5.0) then adds one text block holding its compact JSON, so the two never differ. Every result is a JSON object. The budget of a result is the length of that text.
+- **Names on the wire.** Lowercase `snake_case`, one word wherever one word is clear: `to`, `kind`, `body`, `ids`, `cursor`, but `timeout_seconds` (ADR 0008) and `idempotency_key`. A field with no value is left out, never sent as `null`. Gemini CLI's `mcp_<server>_<tool>` names and OpenCode's `<server>_<tool>` names only constrain tool names, which have no `_` (ADR 0014). `timeout_seconds` keeps its name because OMP reads it and stretches its own deadline to the requested wait plus 30 s.
+- **Output schemas grow.** Every tool declares an `outputSchema` with an object root. It never closes an object (`additionalProperties: false`) and never lists the values of a string as an `enum`. A client that holds the schema of an earlier release then still accepts a result with a new field, kind or state.
+- **Refusals.** A refused call returns `isError: true` and one text block, `{"error":{"code":"<code>","message":"<message>"}}`, plus the detail fields its code defines. It carries no `structuredContent`, because clients validate structured content against the tool's `outputSchema`, which describes success. The code is the contract, and the message is for the model: one or two sentences that say what went wrong and what to do. Claude Code shows the model the whole text inside `<error>` tags, and OpenCode shows it as the tool's failure. A refusal changes nothing (ADRs 0004 and 0012).
+- **Ripple checks arguments itself.** Each tool advertises a JSON Schema for its arguments, with types, bounds, enums and `additionalProperties: false`, wrapped with the SDK's `fromJsonSchema` and a validator that accepts everything. The handler then checks each argument and refuses with `invalid_argument`, naming the argument. If the SDK checked first, a refusal would reach the model as the SDK's own text (`Input validation error: ...`) with no code. The schema still matters: OpenCode checks it before it calls, while Claude Code sent `timeout_seconds: 900` to a tool whose schema allowed at most 600.
+- **Unknown arguments are refused,** never ignored. A model that writes `timeout` for `timeout_seconds`, or `key` for `idempotency_key`, would otherwise lose the behaviour it asked for without noticing.
+- **Two kinds of failure on `/mcp`.** A request without a valid agent token never reaches a tool: it gets the HTTP `401` and JSON-RPC body of ADR 0015, with the code in `error.data.code`. Everything after authentication is a tool result or a tool error. A `wait` that its agent's rotation or removal ends is therefore a tool error with the code `token_invalid` and ADR 0015's message: on the 2025-era transport its `200` and SSE headers may already have been sent, and the SDK turns anything a handler throws into a tool error anyway.
+- **Unexpected failures.** A handler catches what is not a refusal, logs it on stderr and returns the code `internal_error`, so no stack trace, SQL or file path reaches the model.
+- **One error object for both surfaces.** The operator API answers every refusal with the same object as its body (ADR 0016), with an HTTP status chosen by its code. The CLI prints its message.
+
+The shapes of each tool, the catalogue of codes with their messages, and the operator routes are in the architecture overview's [Wire format](../architecture/overview.md#wire-format).
+
+## Considered Options
+
+- **Text results rendered for the model**, such as a header line per message followed by its body. Claude Code does not show text content when structured content is present, so the rendering would reach only some harnesses. A body could also imitate the header of another message, sender included. Inside a JSON string it cannot leave its field.
+- **Text only, with no structured content:** Code Mode would get a string to parse, and the result would have no schema.
+- **Pretty-printed JSON:** more characters against the 50,000 budget, for a reader that does not need indentation.
+- **JSON-RPC errors for refusals:** MCP keeps them for protocol failures, the SDK turns anything a handler throws into a tool error, and a harness shows the model a JSON-RPC error less fully than a tool error. Claude Code showed only about 130 characters of one at connect (ADR 0015).
+- **The SDK's input validation with zod schemas:** it answers before the handler, without a code. Raw JSON Schema also keeps zod out of Ripple's own dependencies.
+- **Structured content on errors,** with an `outputSchema` that allows either shape: every result type would become a union, for a code that the text already carries.
+- **`camelCase` names,** as MCP's own fields are: `timeout_seconds` is already `snake_case`, and two conventions on one wire invite mistakes.
+
+## Consequences
+
+- Every tool needs an `outputSchema`, and a test checks each result that the tests produce against it.
+- Message bodies reach the model as JSON strings, with line breaks written as `\n`. Models read them well, and the escaping is what keeps one message's body from posing as another message.
+- A new field, a new code or a new kind is not a breaking change for clients, but a renamed or removed one is (ADR 0019).
+- The skill teaches the model to act on the `code` and read the `message`, and lists what to do for each code.
