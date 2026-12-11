@@ -122,4 +122,38 @@ describe('The curated OMP transcript', () => {
 
     expect(transcript).toBe('→ uses web_search');
   });
+  it('puts each shell output under its own command when calls run in parallel', () => {
+    const raw = lines(
+      {
+        type: 'tool_execution_start',
+        toolCallId: 'a',
+        toolName: 'bash',
+        args: { command: 'mcp__ripple_inbox' },
+      },
+      {
+        type: 'tool_execution_start',
+        toolCallId: 'b',
+        toolName: 'bash',
+        args: { command: 'mcp__ripple_questions' },
+      },
+      {
+        type: 'tool_execution_end',
+        toolCallId: 'b',
+        toolName: 'bash',
+        result: { content: [{ type: 'text', text: 'questions' }] },
+      },
+      {
+        type: 'tool_execution_end',
+        toolCallId: 'a',
+        toolName: 'bash',
+        result: { content: [{ type: 'text', text: 'inbox' }] },
+      },
+    );
+
+    const transcript = renderOmpTranscript(raw, 'coordinator');
+
+    expect(transcript).toBe(
+      '→ shell `mcp__ripple_inbox`\n\n```text\ninbox\n```\n\n→ shell `mcp__ripple_questions`\n\n```text\nquestions\n```',
+    );
+  });
 });
