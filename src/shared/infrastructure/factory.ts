@@ -15,6 +15,7 @@ import { ReplyToMessageUseCase } from '../../messaging/application/ReplyToMessag
 import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
 import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
 import { ShowMessageUseCase } from '../../messaging/application/ShowMessageUseCase';
+import { WithdrawQuestionUseCase } from '../../messaging/application/WithdrawQuestionUseCase';
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '../../messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
@@ -28,6 +29,7 @@ import { QuestionsToolHandler } from '../../messaging/infrastructure/mcp/Questio
 import { ReadToolHandler } from '../../messaging/infrastructure/mcp/ReadToolHandler';
 import { ReplyToolHandler } from '../../messaging/infrastructure/mcp/ReplyToolHandler';
 import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHandler';
+import { WithdrawToolHandler } from '../../messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
 import { DaemonClient } from './cli/DaemonClient';
 import { DaemonRequestHandler } from './daemon/DaemonRequestHandler';
@@ -78,6 +80,9 @@ export class Factory {
         new AcknowledgeMessagesUseCase(messageLookup, messageRepository, transaction, clock),
       ),
       questions: new QuestionsToolHandler(new ListQuestionsUseCase(messageRepository, transaction)),
+      withdraw: new WithdrawToolHandler(
+        new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
+      ),
       conversations: new ConversationsToolHandler(
         new ListConversationsUseCase(messageLookup, messageRepository, transaction),
         new ListConversationMessagesUseCase(messageLookup, messageRepository, transaction),

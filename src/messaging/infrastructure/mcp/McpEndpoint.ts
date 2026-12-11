@@ -8,6 +8,7 @@ import { ReadToolHandler } from './ReadToolHandler';
 import { ReplyToolHandler } from './ReplyToolHandler';
 import { SendToolHandler } from './SendToolHandler';
 import type { toolSchema } from './toolResults';
+import { WithdrawToolHandler } from './WithdrawToolHandler';
 
 type ToolHandler = {
   handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult>;
@@ -37,6 +38,7 @@ export type McpTools = {
   read: ReadToolHandler;
   acknowledge: AcknowledgeToolHandler;
   questions: QuestionsToolHandler;
+  withdraw: WithdrawToolHandler;
   conversations: ConversationsToolHandler;
 };
 
@@ -89,6 +91,7 @@ export class McpEndpoint {
         definition: QuestionsToolHandler.definition,
         tool: this.tools.questions,
       },
+      { name: 'withdraw', definition: WithdrawToolHandler.definition, tool: this.tools.withdraw },
       {
         name: 'conversations',
         definition: ConversationsToolHandler.definition,

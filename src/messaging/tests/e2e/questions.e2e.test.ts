@@ -9,7 +9,7 @@ import {
   runRipple,
   startDaemon,
 } from '../../../shared/tests/e2e/daemonProcess';
-import { successOf } from './toolCalls';
+import { refusalOf, successOf } from './toolCalls';
 
 describe('Questions', () => {
   let daemon: RunningDaemon;
@@ -67,6 +67,56 @@ describe('Questions', () => {
       expect(coordinatorQuestions).toEqual({
         owed: [pending(counter.id, builder, coordinator, 'unread')],
         asked: [pending(owed.id, coordinator, builder, 'acknowledged')],
+      });
+      await Promise.all([asking.close(), answering.close()]);
+    });
+  }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`withdraws a pending question, which then refuses an answer and stays as it is, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-withdrawing`, `${era}-withdrawn-from`];
+      const { asking, answering } = await connectPair(era, coordinator, builder);
+      const question = await ask(asking, builder);
+
+      const withdrawn = successOf(
+        await asking.callTool({ name: 'withdraw', arguments: { question: question.id } }),
+      );
+      const answer = refusalOf(
+        await answering.callTool({
+          name: 'reply',
+          arguments: { message: question.id, kind: 'answer', body: 'The fast one.' },
+        }),
+      );
+      const again = successOf(
+        await asking.callTool({ name: 'withdraw', arguments: { question: question.id } }),
+      );
+
+      expect(withdrawn).toEqual({
+        question: {
+          id: question.id,
+          kind: 'question',
+          from: coordinator,
+          to: builder,
+          conversation: question.id,
+          sent_at: question.sent_at,
+          state: 'unread',
+          question: { state: 'abandoned', cause: 'withdrawn' },
+        },
+      });
+      expect(answer).toEqual({
+        code: 'question_abandoned',
+        message: `${question.id} was abandoned: its asker withdrew it. It needs no answer.`,
+        id: question.id,
+        cause: 'withdrawn',
+      });
+      expect(again).toEqual(withdrawn);
+      expect(successOf(await asking.callTool({ name: 'inbox', arguments: {} }))).toEqual({
+        messages: [],
+        open: 0,
+      });
+      expect(successOf(await answering.callTool({ name: 'questions', arguments: {} }))).toEqual({
+        owed: [],
+        asked: [],
       });
       await Promise.all([asking.close(), answering.close()]);
     });
