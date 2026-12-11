@@ -77,11 +77,10 @@ const agentUsage = new Map([
   ['list', 'agent list'],
 ]);
 
-// The usage of the subcommand given, or of every agent subcommand when it is unknown.
 const agentUsageFailure = (subcommand: string) =>
   usageFailure(agentUsage.get(subcommand) ?? [...agentUsage.values()].join('\n       ripple '));
 
-const agentCommands = () =>
+const createAgentCommands = () =>
   Factory.createAgentCommandHandler(
     dataDirectoryFrom(Maybe.none()),
     portFrom(Maybe.none()),
@@ -91,7 +90,7 @@ const agentCommands = () =>
 const agent = (args: string[]): Promise<CommandOutput> => {
   const [subcommand = '', ...operands] = args;
   if (subcommand === 'list' && operands.length === 0) {
-    return agentCommands().list();
+    return createAgentCommands().list();
   }
   const [name, ...extra] = operands;
   if (name === undefined || extra.length > 0) {
@@ -99,11 +98,11 @@ const agent = (args: string[]): Promise<CommandOutput> => {
   }
   switch (subcommand) {
     case 'add':
-      return agentCommands().add(name);
+      return createAgentCommands().add(name);
     case 'rotate':
-      return agentCommands().rotate(name);
+      return createAgentCommands().rotate(name);
     case 'remove':
-      return agentCommands().remove(name);
+      return createAgentCommands().remove(name);
     default:
       throw agentUsageFailure(subcommand);
   }

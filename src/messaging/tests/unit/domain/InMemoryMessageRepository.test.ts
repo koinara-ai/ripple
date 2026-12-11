@@ -14,7 +14,7 @@ const noteTo = (recipient: string, body = 'Build the parser.') =>
   Message.send({
     sender: AgentName.create('coordinator'),
     recipient: AgentName.create(recipient),
-    kind: Kind.startingConversation('note'),
+    kind: Kind.createForFirstMessage('note'),
     body: Body.create(body),
     sentAt: new Date('2026-12-11T09:30:12.345Z'),
     idempotencyKey: Maybe.none(),
@@ -122,7 +122,7 @@ describe('The in-memory message repository', () => {
     const keyed = Message.send({
       sender: AgentName.create('coordinator'),
       recipient: builder,
-      kind: Kind.startingConversation('question'),
+      kind: Kind.createForFirstMessage('question'),
       body: Body.create('Which parser?'),
       sentAt: new Date('2026-12-11T09:30:12.345Z'),
       idempotencyKey: Maybe.some(IdempotencyKey.create('q-1')),

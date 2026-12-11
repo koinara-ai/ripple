@@ -13,7 +13,7 @@ const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<Idempoten
   Message.send({
     sender: AgentName.create('coordinator'),
     recipient: AgentName.create('builder-1'),
-    kind: Kind.startingConversation(kind),
+    kind: Kind.createForFirstMessage(kind),
     body: Body.create('Build the parser.'),
     sentAt,
     idempotencyKey,
@@ -60,7 +60,7 @@ describe('Message', () => {
       Message.send({
         sender: builder,
         recipient: builder,
-        kind: Kind.startingConversation('note'),
+        kind: Kind.createForFirstMessage('note'),
         body: Body.create('Note to self.'),
         sentAt,
         idempotencyKey: Maybe.none(),
@@ -130,7 +130,7 @@ describe('Message', () => {
     const message = sendFromCoordinator('note');
     const same = {
       to: 'builder-1',
-      kind: Kind.startingConversation('note'),
+      kind: Kind.createForFirstMessage('note'),
       body: Body.create('Build the parser.'),
       replyTo: Maybe.none<MessageId>(),
     };
@@ -138,7 +138,7 @@ describe('Message', () => {
     const repeats = [
       same,
       { ...same, to: 'builder-2' },
-      { ...same, kind: Kind.startingConversation('result') },
+      { ...same, kind: Kind.createForFirstMessage('result') },
       { ...same, body: Body.create('Build the lexer.') },
       { ...same, replyTo: Maybe.some(MessageId.generate()) },
     ].map((content) => message.repeats(content));

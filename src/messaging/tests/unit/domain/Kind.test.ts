@@ -4,7 +4,7 @@ import { Kind } from '../../../domain/value-objects/Kind';
 
 const refusalOf = (value: string): Record<string, unknown> => {
   try {
-    Kind.startingConversation(value);
+    Kind.createForFirstMessage(value);
     return { refusal: 'accepted' };
   } catch (error) {
     return error instanceof DomainError
@@ -17,7 +17,7 @@ describe('Kind', () => {
   it('starts a conversation as a note, a question or a result', () => {
     const values = ['note', 'question', 'result'];
 
-    const kinds = values.map((value) => Kind.startingConversation(value).toPrimitives());
+    const kinds = values.map((value) => Kind.createForFirstMessage(value).toPrimitives());
 
     expect(kinds).toEqual(['note', 'question', 'result']);
   });
@@ -46,7 +46,7 @@ describe('Kind', () => {
   });
 
   it('tells whether it is a question', () => {
-    const kinds = ['note', 'question', 'result'].map((value) => Kind.startingConversation(value));
+    const kinds = ['note', 'question', 'result'].map((value) => Kind.createForFirstMessage(value));
 
     const questions = kinds.map((kind) => kind.isQuestion());
 

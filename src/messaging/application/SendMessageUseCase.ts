@@ -23,7 +23,7 @@ export class SendMessageUseCase {
   ) {}
 
   async execute(request: SendMessageRequest): Promise<ReceiptDto> {
-    const kind = Kind.startingConversation(request.kind);
+    const kind = Kind.createForFirstMessage(request.kind);
     const body = Body.create(request.body);
     const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
     const sender = AgentName.create(request.sender);

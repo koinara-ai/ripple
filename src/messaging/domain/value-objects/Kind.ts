@@ -12,7 +12,7 @@ const isStartingKind = (value: string): value is KindName =>
 export class Kind {
   private constructor(readonly value: KindName) {}
 
-  static startingConversation(value: string): Kind {
+  static createForFirstMessage(value: string): Kind {
     if (value === 'answer') {
       throw DomainError.createValidation(
         'invalid_argument',
