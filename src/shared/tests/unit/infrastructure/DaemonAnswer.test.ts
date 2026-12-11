@@ -17,6 +17,7 @@ describe('An answer of the daemon', () => {
         abandoned: 2,
         already_removed: false,
         agents: [{ name: 'builder-1', status: 'active' }],
+        message: { id: 'msg_7k2m9x4q8r1t5v3w6y0z' },
       },
       origin,
     );
@@ -26,9 +27,10 @@ describe('An answer of the daemon', () => {
       answer.readNumber('abandoned'),
       answer.readBoolean('already_removed'),
       answer.readObjects('agents').map((agent) => agent.readText('status')),
+      answer.readObject('message').readText('id'),
     ];
 
-    expect(fields).toEqual(['builder-1', 2, false, ['active']]);
+    expect(fields).toEqual(['builder-1', 2, false, ['active'], 'msg_7k2m9x4q8r1t5v3w6y0z']);
   });
 
   it('refuses a field that is missing or of another type as no Ripple body', () => {
@@ -40,6 +42,8 @@ describe('An answer of the daemon', () => {
       () => answer.readBoolean('name'),
       () => answer.readObjects('name'),
       () => answer.readObjects('agents'),
+      () => answer.readObject('message'),
+      () => answer.readObject('name'),
     ];
 
     for (const misread of misreads) {

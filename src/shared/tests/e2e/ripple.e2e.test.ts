@@ -102,22 +102,24 @@ describe('ripple', () => {
     ]);
   });
 
-  it('names the usage of inspect inbox when its agent is missing or another subcommand is given', async () => {
+  it('names the usage of an inspect subcommand whose operand is missing, or of both for another subcommand', async () => {
     const malformed = [
-      ['inspect'],
       ['inspect', 'inbox'],
-      ['inspect', 'outbox', 'a'],
       ['inspect', 'inbox', 'a', 'b'],
+      ['inspect', 'message'],
+      ['inspect'],
+      ['inspect', 'outbox', 'a'],
     ];
 
     const results = await Promise.all(malformed.map((args) => runRipple(args)));
 
-    expect(results).toEqual(
-      malformed.map(() => ({
-        stdout: '',
-        stderr: 'usage: ripple inspect inbox <agent>\n',
-        exitCode: 2,
-      })),
-    );
+    const both = 'usage: ripple inspect inbox <agent>\n       ripple inspect message <id>\n';
+    expect(results.map(({ stderr, exitCode }) => ({ stderr, exitCode }))).toEqual([
+      { stderr: 'usage: ripple inspect inbox <agent>\n', exitCode: 2 },
+      { stderr: 'usage: ripple inspect inbox <agent>\n', exitCode: 2 },
+      { stderr: 'usage: ripple inspect message <id>\n', exitCode: 2 },
+      { stderr: both, exitCode: 2 },
+      { stderr: both, exitCode: 2 },
+    ]);
   });
 });

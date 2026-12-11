@@ -104,6 +104,39 @@ describe('The operator inspecting a message', () => {
       { status: 200, body: { message: expect.objectContaining({ id: note.id, state: 'unread' }) } },
     ]);
   });
-  it.todo('prints each field that has a value as a line, then a blank line and the body');
+  it('prints each field that has a value as a line, then a blank line and the body as stored', async () => {
+    const question = await send({
+      kind: 'question',
+      body: 'Which parser?\n\tThe fast one?',
+      idempotency_key: 'q-printed',
+    });
+    await builder.callTool({ name: 'read', arguments: { ids: [question.id] } });
+    const { read_at } = Object(
+      (await callOperatorApi(daemon, 'GET', `/operator/messages/${question.id}`)).body,
+    );
+
+    const inspected = await ripple('inspect', 'message', String(question.id));
+
+    expect(inspected).toEqual({
+      stdout: [
+        `id               ${question.id}`,
+        'kind             question',
+        'from             coordinator',
+        'to               builder-1',
+        `conversation     ${question.id}`,
+        `sent at          ${question.sent_at}`,
+        'state            read',
+        `read at          ${read_at}`,
+        'question         pending',
+        'idempotency key  q-printed',
+        '',
+        'Which parser?',
+        '\tThe fast one?',
+        '',
+      ].join('\n'),
+      stderr: '',
+      exitCode: 0,
+    });
+  });
   it.todo('refuses an id no message has with exit 1, and a missing id with exit 2');
 });
