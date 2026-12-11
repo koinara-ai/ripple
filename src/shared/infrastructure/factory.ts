@@ -84,7 +84,12 @@ export class Factory {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
       listAgents: new ListAgentsUseCase(agentRepository, transaction),
       rotateAgentToken: new RotateAgentTokenUseCase(agentLookup, agentRepository, transaction),
-      removeAgent: new RemoveAgentUseCase(agentLookup, agentRepository, transaction),
+      removeAgent: new RemoveAgentUseCase(
+        agentLookup,
+        agentRepository,
+        messageRepository,
+        transaction,
+      ),
       listInbox,
       showMessage: new ShowMessageUseCase(messageRepository, transaction),
     });
