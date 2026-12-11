@@ -127,6 +127,12 @@ const describeOpenCodeTool = (tool: string, state: Event): string[] => {
   return [`→ uses ${tool}`];
 };
 
+export const renderOmpTranscript = (raw: string, agent: string): string =>
+  parseLines(raw)
+    .map((event) => asRecord(event.message))
+    .map((message) => `**${agent}:** ${textOf(message.content).trim()}`)
+    .join('\n\n');
+
 // `bun scripts/transcripts.ts <coordinator.jsonl> <builder.jsonl>` prints both curated transcripts.
 if (import.meta.main) {
   const [coordinatorPath, builderPath] = process.argv.slice(2);
