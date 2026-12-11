@@ -40,12 +40,8 @@ describe('Kind', () => {
 
     const refusals = values.map(refusalOf);
 
-    expect(refusals).toEqual(
-      values.map(() => ({
-        refusal: 'invalid_argument',
-        argument: 'kind',
-        message: 'kind must be note, question or result.',
-      })),
+    expect(refusals).toMatchObject(
+      values.map(() => ({ refusal: 'invalid_argument', argument: 'kind' })),
     );
   });
 

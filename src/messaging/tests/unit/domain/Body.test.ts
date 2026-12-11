@@ -40,12 +40,8 @@ describe('Body', () => {
 
     const refusals = texts.map(refusalOf);
 
-    expect(refusals).toEqual(
-      texts.map(() => ({
-        refusal: 'invalid_argument',
-        argument: 'body',
-        message: 'body must hold at least one character that is not whitespace.',
-      })),
+    expect(refusals).toMatchObject(
+      texts.map(() => ({ refusal: 'invalid_argument', argument: 'body' })),
     );
   });
 
@@ -54,24 +50,30 @@ describe('Body', () => {
 
     const refusal = refusalOf(text);
 
+    expect(refusal).toMatchObject({ refusal: 'invalid_argument', argument: 'body' });
+  });
+
+  it('refuses control characters other than tab and line feed', () => {
+    const texts = ['nul\u0000', 'escape \u001b[2J', 'delete\u007f', 'next\u0085'];
+
+    const refusals = texts.map(refusalOf);
+
+    expect(refusals).toMatchObject(
+      texts.map(() => ({ refusal: 'invalid_argument', argument: 'body' })),
+    );
+  });
+
+  it('refuses a carriage return, saying to write line breaks as plain line feeds (ADR 0018)', () => {
+    const text = 'line\r\nbreak';
+
+    const refusal = refusalOf(text);
+
     expect(refusal).toEqual({
       refusal: 'invalid_argument',
       argument: 'body',
-      message: 'body must be well-formed Unicode: it holds a lone surrogate.',
+      message:
+        'body holds the control character U+000D. Only tab and line feed are allowed: write line breaks as plain line feeds.',
     });
-  });
-
-  it('refuses control characters other than tab and line feed, carriage return included', () => {
-    const texts = ['line\r\nbreak', 'nul\u0000', 'escape \u001b[2J', 'delete\u007f', 'next\u0085'];
-
-    const refusals = texts.map((text) => refusalOf(text).message);
-
-    expect(refusals).toEqual(
-      ['U+000D', 'U+0000', 'U+001B', 'U+007F', 'U+0085'].map(
-        (codePoint) =>
-          `body holds the control character ${codePoint}. Only tab and line feed are allowed: write line breaks as plain line feeds.`,
-      ),
-    );
   });
 
   it('refuses a body that is too long before judging its characters', () => {

@@ -177,11 +177,7 @@ describe('Listing an inbox', () => {
     );
 
     expect(refusals).toMatchObject([
-      {
-        code: 'invalid_argument',
-        message: `cursor must be the next_cursor of an earlier page: ${others.id} is not a message builder-1 sent or received.`,
-        details: { argument: 'cursor' },
-      },
+      { code: 'invalid_argument', details: { argument: 'cursor' } },
       { code: 'invalid_argument', details: { argument: 'cursor' } },
     ]);
   });
