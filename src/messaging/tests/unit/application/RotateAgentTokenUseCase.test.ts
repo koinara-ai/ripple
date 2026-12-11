@@ -84,4 +84,13 @@ describe('Rotating an agent token', () => {
 
     expect(events).toEqual(['commit', 'raise builder-1']);
   });
+
+  it('raises nothing when it refuses the rotation', async () => {
+    const { newsSignal, rotateAgentToken } = createUseCases();
+    const raise = spyOn(newsSignal, 'raise');
+
+    await rotateAgentToken.execute('builder-1').catch(() => 'refused');
+
+    expect(raise).not.toHaveBeenCalled();
+  });
 });
