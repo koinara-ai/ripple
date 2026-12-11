@@ -199,9 +199,11 @@ const collectConversation = async (port: number, coordinatorToken: string) => {
   return { summaries, messages };
 };
 
+// Home paths appear as paths and as Claude Code's project slugs (-Users-name-...).
 const redact = (text: string) =>
   text
     .replaceAll(homedir(), '~')
+    .replaceAll(homedir().replaceAll('/', '-'), '-~')
     .replaceAll(/rp[lo]_[A-Za-z0-9_-]{43}/g, (token) => `${token.slice(0, 4)}<redacted>`);
 
 const checkFlow = (summaries: MessageSummary[]) => {
@@ -369,6 +371,9 @@ try {
     'Claude Code': (await run(['claude', '--version'])).stdout.trim(),
     OpenCode: (await run(['opencode', '--version'])).stdout.trim(),
     Bun: Bun.version,
+    'Coordinator model':
+      /"model":"([^"]+)"/.exec(await readTextFile(coordinator.transcript))?.[1] ?? 'unknown',
+    'Builder model': "OpenCode's configured default",
   };
   const passed = await writeEvidence({
     versions,
