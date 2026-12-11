@@ -80,8 +80,43 @@ describe('The operator managing agents', () => {
     });
   });
 
-  it.todo('says an agent was already removed, and refuses it a new token');
-  it.todo('refuses an agent that does not exist, with exit 1');
+  it('says an agent was already removed, and refuses it a new token with exit 1', async () => {
+    await ripple('agent', 'add', 'gone');
+    await ripple('agent', 'remove', 'gone');
+
+    const [removedAgain, rotated] = [
+      await ripple('agent', 'remove', 'gone'),
+      await ripple('agent', 'rotate', 'gone'),
+    ];
+
+    expect(removedAgain).toEqual({
+      stdout: 'gone was already removed.\n',
+      stderr: '',
+      exitCode: 0,
+    });
+    expect(rotated).toEqual({
+      stdout: '',
+      stderr:
+        'gone was removed, so it cannot get a new token. Register a new name with ripple agent add.\n',
+      exitCode: 1,
+    });
+  });
+
+  it('refuses to rotate or remove an agent that does not exist, with exit 1', async () => {
+    const commands = [
+      ['agent', 'rotate', 'nobody'],
+      ['agent', 'remove', 'nobody'],
+    ];
+
+    const results = await Promise.all(commands.map((args) => ripple(...args)));
+
+    const refusal = {
+      stdout: '',
+      stderr: 'No agent is named "nobody". ripple agent list shows the agents.\n',
+      exitCode: 1,
+    };
+    expect(results).toEqual([refusal, refusal]);
+  });
 });
 
 describe('Listing agents', () => {
