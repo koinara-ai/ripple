@@ -138,5 +138,21 @@ describe('The operator inspecting a message', () => {
       exitCode: 0,
     });
   });
-  it.todo('refuses an id no message has with exit 1, and a missing id with exit 2');
+  it('refuses an id that no message has, or that is not shaped like one, with exit 1', async () => {
+    const unknown = 'msg_0000000000000000000z';
+    const { error } = Object(
+      (await callOperatorApi(daemon, 'GET', '/operator/messages/first')).body,
+    );
+
+    const inspected = [
+      await ripple('inspect', 'message', unknown),
+      await ripple('inspect', 'message', 'first'),
+    ];
+
+    expect(inspected).toEqual([
+      { stdout: '', stderr: `No message has the id ${unknown}.\n`, exitCode: 1 },
+      { stdout: '', stderr: `${error.message}\n`, exitCode: 1 },
+    ]);
+    expect(error.code).toBe('invalid_argument');
+  });
 });
