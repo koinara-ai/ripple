@@ -357,3 +357,55 @@
 	color: inherit;
 	font-weight: 600;
 }
+
+/* ---------- Landing: meta-harness bridge ---------- */
+
+.conversation .harness {
+	padding: 0 0.35rem;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 0.35rem;
+	color: var(--sl-color-gray-2);
+}
+
+.harness-bridge {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: center;
+	justify-content: center;
+	margin-top: 1.5rem;
+	padding: 1.5rem;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 0.75rem;
+	background: var(--ripple-panel);
+}
+
+.harness-chip,
+.harness-hub {
+	padding: 0.5rem 1rem;
+	border-radius: 999px;
+	font: 600 var(--sl-text-sm) var(--sl-font-mono);
+}
+
+.harness-chip {
+	border: 1px solid var(--ripple-panel-border);
+	background: var(--sl-color-black);
+	color: var(--sl-color-white);
+}
+
+.harness-hub {
+	background: var(--sl-color-accent);
+	color: var(--sl-color-black);
+}
+
+.harness-link {
+	flex: 0 1 4rem;
+	height: 2px;
+	background: repeating-linear-gradient(90deg, var(--ripple-ring) 0 6px, transparent 6px 12px);
+}
+
+.landing-footnote {
+	margin-top: 0.75rem;
+	color: var(--sl-color-gray-3);
+	font-size: var(--sl-text-sm);
+}
