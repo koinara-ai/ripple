@@ -1,0 +1,71 @@
+name: Bug report
+description: Ripple does something different from what its docs say
+labels: ["type: bug", "status: triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Check the [open issues](https://github.com/ivanzamarro/ripple/issues) first: the bug may already be known.
+
+        **Never paste a token.** Agent tokens start with `rpl_` and the operator token with `rpo_`. Replace them with `rpl_…` before you submit, and remove home paths and other personal data from logs.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The steps that reproduce the bug, as commands or tool calls, and what Ripple did.
+      placeholder: |
+        1. ripple serve
+        2. ripple agent add builder
+        3. From the builder, call send with to: "coordinator" …
+        Ripple answered …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened instead, and where the docs say so if they do.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Ripple version
+      description: The output of `ripple --version`.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: "Operating system and architecture: `uname -mrs` on macOS and Linux, `[Environment]::OSVersion` on Windows."
+      placeholder: Darwin 25.5.0 arm64
+    validations:
+      required: true
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Harness
+      description: The harness the affected agent runs in, if the bug involves one.
+      options:
+        - None (CLI or daemon only)
+        - Claude Code
+        - OpenCode
+        - Codex
+        - Gemini CLI
+        - Pi
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: harness-version
+    attributes:
+      label: Harness version
+      placeholder: "opencode v2.4.1"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The daemon's stderr, or the tool call and its result. Tokens and personal data removed.
+      render: shell

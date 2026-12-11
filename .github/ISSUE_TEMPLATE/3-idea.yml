@@ -1,0 +1,18 @@
+name: Idea
+description: Share an idea to explore before it becomes a feature request
+labels: ["type: idea", "status: triage"]
+body:
+  - type: markdown
+    attributes:
+      value: An idea can be rough. It is discussed here, and if it holds up, it becomes a feature request with the problem and the behaviour written down.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: Who it helps, and what it would let agents or operators do.

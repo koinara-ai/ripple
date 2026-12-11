@@ -1,0 +1,24 @@
+name: Feature request
+description: Propose a change to what Ripple does, starting from the problem it solves
+labels: ["type: feature", "status: triage"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do with Ripple, and what stops you today.
+      placeholder: My reviewer agent needs to … but Ripple …
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: How Ripple would behave, from the side of the agent or the operator. A tool call or a command is a good example.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Other ways to solve it, including working around it today.
