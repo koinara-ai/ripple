@@ -7,7 +7,11 @@ export type DomainErrorType =
   | 'other';
 
 // The stable codes clients act on (ADR 0017). Adapters map a code to the wire, never a message.
-export type RefusalCode = 'invalid_argument' | 'token_invalid' | 'agent_name_taken';
+export type RefusalCode =
+  | 'invalid_argument'
+  | 'token_invalid'
+  | 'agent_name_taken'
+  | 'agent_removed';
 
 export type RefusalDetails = Record<string, string | number>;
 

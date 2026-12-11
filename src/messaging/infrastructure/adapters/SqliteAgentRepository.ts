@@ -4,7 +4,7 @@ import { Agent, type AgentStatus } from '../../domain/entities/Agent';
 import type { AgentRepository } from '../../domain/repositories/AgentRepository';
 import { AgentName } from '../../domain/value-objects/AgentName';
 
-type AgentRow = { name: string; token_hash: string; status: AgentStatus };
+type AgentRow = { name: string; token_hash: string | null; status: AgentStatus };
 
 export class SqliteAgentRepository implements AgentRepository {
   constructor(private readonly database: Database) {}
@@ -16,7 +16,7 @@ export class SqliteAgentRepository implements AgentRepository {
         `insert into agents (name, token_hash, status) values ($name, $tokenHash, $status)
          on conflict (name) do update set token_hash = excluded.token_hash, status = excluded.status`,
       )
-      .run({ name, tokenHash, status });
+      .run({ name, tokenHash: tokenHash ?? null, status });
   }
 
   async findByName(name: AgentName): Promise<Maybe<Agent>> {
@@ -46,8 +46,8 @@ export class SqliteAgentRepository implements AgentRepository {
 
   private toAgent(row: AgentRow): Agent {
     return Agent.fromPrimitives(AgentName.create(row.name), {
-      tokenHash: row.token_hash,
       status: row.status,
+      ...(row.token_hash === null ? {} : { tokenHash: row.token_hash }),
     });
   }
 }

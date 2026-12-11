@@ -14,6 +14,7 @@ const statusOfRefusal: Record<RefusalCode, number> = {
   invalid_argument: 400,
   token_invalid: 401,
   agent_name_taken: 409,
+  agent_removed: 409,
 };
 
 const errorResponse = (status: number, error: Record<string, unknown>) =>

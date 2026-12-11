@@ -1,31 +1,40 @@
+import { DomainError } from '../../../shared/domain/DomainError';
+import { Maybe } from '../../../shared/domain/Maybe';
 import type { AgentName } from '../value-objects/AgentName';
 
 export type AgentStatus = 'active' | 'removed';
 
 export type AgentPrimitives = {
   name: string;
-  tokenHash: string;
+  tokenHash?: string;
   status: AgentStatus;
 };
 
-// An agent's identity is its name, never reissued (ADR 0001). Ripple keeps only its token's hash (ADR 0002).
+// An agent's identity is its name, never reissued (ADR 0001). Ripple keeps only its token's hash
+// (ADR 0002), and a removed agent keeps none.
 export class Agent {
   private constructor(
     readonly name: AgentName,
-    private tokenHash: string,
+    private tokenHash: Maybe<string>,
     private status: AgentStatus,
   ) {}
 
   static register(name: AgentName, tokenHash: string): Agent {
-    return new Agent(name, tokenHash, 'active');
+    return new Agent(name, Maybe.some(tokenHash), 'active');
   }
 
   static fromPrimitives(name: AgentName, primitives: Omit<AgentPrimitives, 'name'>): Agent {
-    return new Agent(name, primitives.tokenHash, primitives.status);
+    return new Agent(name, Maybe.fromNullable(primitives.tokenHash), primitives.status);
   }
 
   rotateToken(tokenHash: string): void {
-    this.tokenHash = tokenHash;
+    if (!this.isActive()) {
+      throw DomainError.createConflict(
+        'agent_removed',
+        `${this.name.value} was removed, so it cannot get a new token. Register a new name with ripple agent add.`,
+      );
+    }
+    this.tokenHash = Maybe.some(tokenHash);
   }
 
   isActive(): boolean {
@@ -33,6 +42,9 @@ export class Agent {
   }
 
   toPrimitives(): AgentPrimitives {
-    return { name: this.name.toPrimitives(), tokenHash: this.tokenHash, status: this.status };
+    return this.tokenHash.fold(
+      () => ({ name: this.name.toPrimitives(), status: this.status }),
+      (tokenHash) => ({ name: this.name.toPrimitives(), tokenHash, status: this.status }),
+    );
   }
 }
