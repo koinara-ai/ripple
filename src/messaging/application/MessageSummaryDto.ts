@@ -1,16 +1,20 @@
-import type { QuestionState, RecipientState } from '../domain/entities/Message';
-import type { KindName } from '../domain/value-objects/Kind';
-
 // A message without its body, in the wire's names and order (overview, Shapes): listings never
-// show content (ADR 0004).
+// show content (ADR 0004). Values are plain strings, as clients read them (ADR 0017).
+export type QuestionStateDto = {
+  state: string;
+  answer?: string;
+  cause?: string;
+  removed?: string;
+};
+
 export type MessageSummaryDto = {
   id: string;
-  kind: KindName;
+  kind: string;
   from: string;
   to: string;
   conversation: string;
   reply_to?: string;
   sent_at: string;
-  state: RecipientState;
-  question?: QuestionState;
+  state: string;
+  question?: QuestionStateDto;
 };
