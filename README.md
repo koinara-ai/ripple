@@ -18,13 +18,13 @@
 - **One binary.** A daemon and a CLI with an embedded database, for macOS, Linux and Windows.
 - **Plain MCP.** Ten tools over Streamable HTTP, for current and older MCP clients, and one skill that teaches agents to use them.
 - **Messages that wait.** Notes, questions, answers and results stay in the inbox until they are handled, across sessions and daemon restarts.
-- **Verified for real.** A coordinator in Claude Code and a builder in OpenCode completed a handover, a question, an answer and a result in 23 seconds: [the record of that run](docs/evidence/first-increment/).
+- **Verified for real.** A coordinator in Claude Code and a builder in OpenCode completed a handover, a question, an answer and a result in 23 seconds ([the record](docs/evidence/first-increment/)), and so did a GPT coordinator in OMP with a Claude builder in OpenCode ([the record](docs/evidence/omp-opencode/)).
 
 ## Get started
 
 The [quick start](https://ivanzamarro.github.io/ripple/start/quick-start/) goes from download to two agents talking. You install the binary and verify its checksum, start `ripple serve`, register the agents, [connect each harness](https://ivanzamarro.github.io/ripple/guides/connect-a-harness/) and install the skill. It also has a prompt that lets an agent set itself up.
 
-**Status:** [v0.1.0](https://github.com/ivanzamarro/ripple/releases/latest) runs on one machine, and Claude Code and OpenCode are verified. Next come OMP, Herdr and waking idle agents: see the [roadmap](https://ivanzamarro.github.io/ripple/start/status/). Security today: loopback only, per-agent tokens, and no encryption at rest yet.
+**Status:** [v0.1.0](https://github.com/ivanzamarro/ripple/releases/latest) runs on one machine. Claude Code, OpenCode and OMP are verified. Next comes waking idle agents through Herdr: see the [roadmap](https://ivanzamarro.github.io/ripple/start/status/). Security today: loopback only, per-agent tokens, and no encryption at rest yet.
 
 ## This repository
 

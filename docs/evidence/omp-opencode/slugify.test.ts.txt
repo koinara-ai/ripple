@@ -1,0 +1,8 @@
+import { expect, test } from "bun:test";
+import { slugify } from "./slugify";
+
+test("lowercases", () => expect(slugify("Hello World")).toBe("hello-world"));
+test("joins words with single hyphens", () => expect(slugify("a   b -- c")).toBe("a-b-c"));
+test("no leading or trailing hyphen", () => expect(slugify("  --Hi there!  ")).toBe("hi-there"));
+test("removes punctuation", () => expect(slugify("Hello, World! It's")).toBe("hello-world-it-s"));
+test("transliterates accents", () => expect(slugify("Café Año")).toBe("cafe-ano"));
