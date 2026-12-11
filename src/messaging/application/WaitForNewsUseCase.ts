@@ -42,7 +42,7 @@ export class WaitForNewsUseCase {
     private readonly clock: Clock,
   ) {}
 
-  async execute(request: WaitForNewsRequest): Promise<NewsDto> {
+  async execute(request: WaitForNewsRequest, abort: AbortSignal): Promise<NewsDto> {
     const timeout = Maybe.fromNullable(request.timeoutSeconds).fold(
       WaitTimeout.byDefault,
       WaitTimeout.create,
@@ -55,7 +55,7 @@ export class WaitForNewsUseCase {
         waiter: AgentName.create(request.waiter),
         tokenHash: await AgentToken.create(request.token).hash(),
         deadline: timeout.deadlineFrom(this.clock.now()),
-        abort: AbortSignal.any([request.abort, done.signal]),
+        abort: AbortSignal.any([abort, done.signal]),
       });
     } finally {
       done.abort();

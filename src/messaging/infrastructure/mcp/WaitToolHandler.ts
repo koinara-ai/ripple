@@ -48,15 +48,17 @@ export class WaitToolHandler {
     try {
       refuseUnknownArguments(args, ['timeout_seconds']);
       const timeoutSeconds = readOptionalNumber(args, 'timeout_seconds');
-      const news = await this.waitForNews.execute({
-        waiter: caller,
-        token: call.token,
-        ...timeoutSeconds.fold(
-          () => ({}),
-          (seconds) => ({ timeoutSeconds: seconds }),
-        ),
-        abort: call.abort,
-      });
+      const news = await this.waitForNews.execute(
+        {
+          waiter: caller,
+          token: call.token,
+          ...timeoutSeconds.fold(
+            () => ({}),
+            (seconds) => ({ timeoutSeconds: seconds }),
+          ),
+        },
+        call.abort,
+      );
       return toolSuccess(news);
     } catch (error) {
       return toolRefusal(error);

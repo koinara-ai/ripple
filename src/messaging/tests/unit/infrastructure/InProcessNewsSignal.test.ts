@@ -49,6 +49,7 @@ describe('The in-process news signal', () => {
     abort.abort();
     await coordinatorSession;
   });
+
   it('ends a subscription at its deadline, read on the clock, and at once when it has passed', async () => {
     const signal = createSignal();
     const abort = new AbortController().signal;
@@ -61,6 +62,7 @@ describe('The in-process news signal', () => {
     expect(ends).toEqual(['deadline', 'deadline']);
     expect(signal.isWaiting(builder)).toBe(false);
   });
+
   it('ends a subscription when its client aborts, and at once when it already had', async () => {
     const signal = createSignal();
     const [live, gone] = [new AbortController(), new AbortController()];
@@ -75,6 +77,7 @@ describe('The in-process news signal', () => {
     expect(await Promise.all(subscriptions)).toEqual(['aborted', 'aborted']);
     expect(signal.isWaiting(builder)).toBe(false);
   });
+
   it('ends every subscription as at its deadline when the daemon stops, and every later one at once', async () => {
     const signal = createSignal();
     const abort = new AbortController().signal;

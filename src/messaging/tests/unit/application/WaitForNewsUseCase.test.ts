@@ -91,24 +91,17 @@ const waitFor = async (condition: () => boolean) => {
 
 const builderName = AgentName.create('builder-1');
 
-const checkOf = (token: string) => ({
-  waiter: 'builder-1',
-  token,
-  timeoutSeconds: 0,
-  abort: stillOpen(),
-});
+const checkOf = (token: string) => ({ waiter: 'builder-1', token, timeoutSeconds: 0 });
 
 describe('Waiting for news', () => {
   it('gives the waiter its unread messages with their content, now read, at once', async () => {
     const { tokens, sendMessage, waitForNews } = await createUseCases();
     const sent = await sendMessage.execute(note('Build the parser.'));
 
-    const news = await waitForNews.execute({
-      waiter: 'builder-1',
-      token: tokens.builder,
-      timeoutSeconds: 50,
-      abort: stillOpen(),
-    });
+    const news = await waitForNews.execute(
+      { waiter: 'builder-1', token: tokens.builder, timeoutSeconds: 50 },
+      stillOpen(),
+    );
 
     expect(news).toEqual({
       messages: [
@@ -131,7 +124,7 @@ describe('Waiting for news', () => {
   it('answers no news at once when the timeout is 0 and there is none', async () => {
     const { newsSignal, tokens, waitForNews } = await createUseCases();
 
-    const news = await waitForNews.execute(checkOf(tokens.builder));
+    const news = await waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
     expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
     expect(newsSignal.isWaiting(builderName)).toBe(false);
@@ -141,7 +134,7 @@ describe('Waiting for news', () => {
     const { messageRepository, tokens, sendMessage, waitForNews } = await createUseCases();
     await sendMessage.execute(note('Build the parser.'));
 
-    await waitForNews.execute(checkOf(tokens.builder));
+    await waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
     expect(await messageRepository.countOpenMessages(builderName)).toBe(1);
   });
@@ -150,12 +143,12 @@ describe('Waiting for news', () => {
     const { messageRepository, tokens, sendMessage, withdrawQuestion, waitForNews } =
       await createUseCases();
     const question = await sendMessage.execute({ ...note('Which parser?'), kind: 'question' });
-    await waitForNews.execute(checkOf(tokens.builder));
+    await waitForNews.execute(checkOf(tokens.builder), stillOpen());
     await withdrawQuestion.execute('coordinator', question.id);
 
     const [news, again] = [
-      await waitForNews.execute(checkOf(tokens.builder)),
-      await waitForNews.execute(checkOf(tokens.builder)),
+      await waitForNews.execute(checkOf(tokens.builder), stillOpen()),
+      await waitForNews.execute(checkOf(tokens.builder), stillOpen()),
     ];
 
     expect(news).toEqual({
@@ -185,7 +178,7 @@ describe('Waiting for news', () => {
       await sendMessage.execute(note(`Step ${count}.`));
     }
 
-    const news = await waitForNews.execute(checkOf(tokens.builder));
+    const news = await waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
     expect(news.messages.map((message) => message.body)).toEqual(
       Array.from({ length: 10 }, (_, position) => `Step ${position + 1}.`),
@@ -201,7 +194,7 @@ describe('Waiting for news', () => {
       await sendMessage.execute(note(letter.repeat(16_400)));
     }
 
-    const news = await waitForNews.execute(checkOf(tokens.builder));
+    const news = await waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
     expect(news.messages).toHaveLength(3);
     expect(JSON.stringify(news).length).toBeLessThanOrEqual(50_000);
@@ -220,20 +213,21 @@ describe('Waiting for news', () => {
       await sendMessage.execute(note(letter.repeat(16_400)));
     }
 
-    const news = await waitForNews.execute(checkOf(tokens.builder));
+    const news = await waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
     expect(news.abandoned).toHaveLength(1);
     expect(news.messages.map((message) => message.body[0])).toEqual(['a', 'b']);
     expect(news.unread_left).toBe(1);
     expect(JSON.stringify(news).length).toBeLessThanOrEqual(50_000);
   });
+
   it('reads and tells at once a question abandoned before it was read, keeping both marks', async () => {
     const { messageRepository, tokens, sendMessage, withdrawQuestion, waitForNews } =
       await createUseCases();
     const question = await sendMessage.execute({ ...note('Which parser?'), kind: 'question' });
     await withdrawQuestion.execute('coordinator', question.id);
 
-    const news = await waitForNews.execute(checkOf(tokens.builder));
+    const news = await waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
     expect(news.messages).toMatchObject([{ id: question.id, state: 'read' }]);
     expect(news.abandoned).toMatchObject([{ id: question.id, state: 'read' }]);
@@ -257,14 +251,18 @@ describe('Waiting for news', () => {
     await removeAgent.execute('builder-2');
     await sendMessage.execute(note('Build the parser.'));
 
-    const news = await waitForNews.execute(checkOf(tokens.builder));
+    const news = await waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
     expect(news.abandoned).toHaveLength(210);
     expect(news.messages.map((message) => message.body)).toEqual(['Build the parser.']);
   });
+
   it('holds the call until news arrives, and returns it', async () => {
     const { newsSignal, tokens, sendMessage, waitForNews } = await createUseCases();
-    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    const waiting = waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 50 },
+      stillOpen(),
+    );
     await waitFor(() => newsSignal.isWaiting(builderName));
 
     const sent = await sendMessage.execute(note('Build the parser.'));
@@ -275,6 +273,7 @@ describe('Waiting for news', () => {
       unread_left: 0,
     });
   });
+
   it('subscribes before it reads, so news committed right after its read still wakes it', async () => {
     const almostOver = new FixedClock(new Date(now.getTime() + 49_900));
     const { transaction, tokens, sendMessage, waitForNews } = await createUseCases(almostOver);
@@ -284,14 +283,20 @@ describe('Waiting for news', () => {
       return read;
     });
 
-    const news = await waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    const news = await waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 50 },
+      stillOpen(),
+    );
 
     expect(news.messages.map((message) => message.body)).toEqual(['Just in time.']);
   });
 
   it('reads the store again on every raise, and keeps waiting while it finds no news', async () => {
     const { newsSignal, tokens, sendMessage, waitForNews } = await createUseCases();
-    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    const waiting = waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 50 },
+      stillOpen(),
+    );
     await waitFor(() => newsSignal.isWaiting(builderName));
     newsSignal.raise([builderName]);
     await waitFor(() => newsSignal.isWaiting(builderName));
@@ -305,18 +310,21 @@ describe('Waiting for news', () => {
     const almostOver = new FixedClock(new Date(now.getTime() + 49_990));
     const { tokens, waitForNews } = await createUseCases(almostOver);
 
-    const news = await waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    const news = await waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 50 },
+      stillOpen(),
+    );
 
     expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
   });
+
   it('ends with no news when its client aborts', async () => {
     const { newsSignal, tokens, waitForNews } = await createUseCases();
     const client = new AbortController();
-    const waiting = waitForNews.execute({
-      ...checkOf(tokens.builder),
-      timeoutSeconds: 50,
-      abort: client.signal,
-    });
+    const waiting = waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 50 },
+      client.signal,
+    );
     await waitFor(() => newsSignal.isWaiting(builderName));
 
     client.abort();
@@ -331,14 +339,18 @@ describe('Waiting for news', () => {
     const client = new AbortController();
     client.abort();
 
-    const news = await waitForNews.execute({ ...checkOf(tokens.builder), abort: client.signal });
+    const news = await waitForNews.execute(checkOf(tokens.builder), client.signal);
 
     expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
     expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
   });
+
   it("ends with token_invalid when the waiter's token is rotated while it waits", async () => {
     const { newsSignal, tokens, rotateAgentToken, waitForNews } = await createUseCases();
-    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    const waiting = waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 50 },
+      stillOpen(),
+    );
     await waitFor(() => newsSignal.isWaiting(builderName));
 
     await rotateAgentToken.execute('builder-1');
@@ -349,9 +361,13 @@ describe('Waiting for news', () => {
         'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
     });
   });
+
   it('ends with token_invalid when the waiter is removed while it waits', async () => {
     const { newsSignal, tokens, removeAgent, waitForNews } = await createUseCases();
-    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    const waiting = waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 50 },
+      stillOpen(),
+    );
     await waitFor(() => newsSignal.isWaiting(builderName));
 
     await removeAgent.execute('builder-1');
@@ -365,16 +381,20 @@ describe('Waiting for news', () => {
     await sendMessage.execute(note('Build the parser.'));
     await rotateAgentToken.execute('builder-1');
 
-    const waiting = waitForNews.execute(checkOf(tokens.builder));
+    const waiting = waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
     await expect(waiting).rejects.toMatchObject({ code: 'token_invalid' });
     expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
   });
+
   it('refuses a timeout outside 0 to 600, reading nothing', async () => {
     const { messageRepository, tokens, sendMessage, waitForNews } = await createUseCases();
     await sendMessage.execute(note('Build the parser.'));
 
-    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 900 });
+    const waiting = waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 900 },
+      stillOpen(),
+    );
 
     await expect(waiting).rejects.toMatchObject({
       code: 'invalid_argument',
@@ -383,17 +403,22 @@ describe('Waiting for news', () => {
     });
     expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
   });
+
   it('leaves no live wait behind once it returns its news', async () => {
     const { newsSignal, tokens, sendMessage, waitForNews } = await createUseCases();
     await sendMessage.execute(note('Build the parser.'));
 
-    await waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    await waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 }, stillOpen());
 
     expect(newsSignal.isWaiting(builderName)).toBe(false);
   });
+
   it('answers no news when the daemon stops', async () => {
     const { newsSignal, tokens, waitForNews } = await createUseCases();
-    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 600 });
+    const waiting = waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 600 },
+      stillOpen(),
+    );
     await waitFor(() => newsSignal.isWaiting(builderName));
 
     newsSignal.stop();
