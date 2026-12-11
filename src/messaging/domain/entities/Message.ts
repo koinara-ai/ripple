@@ -178,12 +178,14 @@ export class Message {
     }
   }
 
-  // Removing either agent abandons the question, recording whose removal did it (ADR 0006).
+  // Removing either agent abandons a pending question, recording whose removal did it (ADR 0006).
   abandonOnRemovalOf(removed: AgentName): void {
-    this.handling = {
-      ...this.handling,
-      question: Maybe.some({ state: 'abandoned', cause: 'removed', removed: removed.value }),
-    };
+    if (this.isPendingQuestion()) {
+      this.handling = {
+        ...this.handling,
+        question: Maybe.some({ state: 'abandoned', cause: 'removed', removed: removed.value }),
+      };
+    }
   }
 
   // Only the recipient's reading moves its state, and states only move forward (ADR 0004).
@@ -293,6 +295,13 @@ export class Message {
       ...this.handling,
       question: Maybe.some({ state: 'answered', answer: answer.value }),
     };
+  }
+
+  private isPendingQuestion(): boolean {
+    return this.handling.question.fold(
+      () => false,
+      (question) => question.state === 'pending',
+    );
   }
 
   private answeredRefusal(answer: string): DomainError {

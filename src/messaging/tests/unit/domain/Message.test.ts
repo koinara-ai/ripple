@@ -475,9 +475,45 @@ describe('A question', () => {
     ]);
   });
 
-  it.todo('stays answered or withdrawn when an agent of it is removed');
+  it('stays answered or withdrawn when an agent of it is removed', () => {
+    const [answered, withdrawn] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+    ];
+    answered.reply(replyOf('builder-1', 'answer'));
+    withdrawn.withdrawBy(AgentName.create('coordinator'));
+    const before = [answered.toPrimitives(), withdrawn.toPrimitives()];
+
+    for (const question of [answered, withdrawn]) {
+      question.abandonOnRemovalOf(AgentName.create('builder-1'));
+    }
+
+    expect([answered.toPrimitives(), withdrawn.toPrimitives()]).toEqual(before);
+  });
 });
 
 describe('Withdrawing a message', () => {
-  it.todo('refuses a message that is not a question');
+  it('refuses a message that is not a question, even from its sender', () => {
+    const note = sendFromCoordinator('note');
+    const before = note.toPrimitives();
+
+    const withdraw = () => note.withdrawBy(AgentName.create('coordinator'));
+
+    expect(withdraw).toThrow(
+      expect.objectContaining({
+        code: 'not_a_question',
+        message: `${note.id.value} is a note, not a question: only a question takes an answer or can be withdrawn.`,
+        details: { id: note.id.value },
+      }),
+    );
+    expect(note.toPrimitives()).toEqual(before);
+  });
+
+  it('judges whether it is a question before who withdraws it', () => {
+    const note = sendFromCoordinator('note');
+
+    const withdraw = () => note.withdrawBy(AgentName.create('builder-1'));
+
+    expect(withdraw).toThrow(expect.objectContaining({ code: 'not_a_question' }));
+  });
 });
