@@ -166,4 +166,50 @@ describe('Waiting for news', () => {
       await waiting.close();
     });
   }
+
+  it('ends a wait its client cancels, taking nothing, in the modern protocol era', async () => {
+    const [coordinator, builder] = ['cancel-sender', 'cancel-waiter'];
+    const { sending, waiting } = await connectPair('modern', coordinator, builder);
+    const cancel = new AbortController();
+    const waited = waiting
+      .callTool({ name: 'wait', arguments: { timeout_seconds: 30 } }, { signal: cancel.signal })
+      .catch(() => 'cancelled');
+    await Bun.sleep(300);
+
+    cancel.abort();
+    await waited;
+    await Bun.sleep(300);
+    const note = await send(sending, builder, 'note', 'After the cancel.');
+
+    expect(await waited).toBe('cancelled');
+    expect(successOf(await waiting.callTool({ name: 'inbox', arguments: {} }))).toMatchObject({
+      messages: [{ id: note.id, state: 'unread' }],
+    });
+    await Promise.all([sending.close(), waiting.close()]);
+  });
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`ends a wait whose client disconnects, taking nothing, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-gone-sender`, `${era}-gone-waiter`];
+      const builderToken = await register(builder);
+      const sending = await connectAgent(daemon, await register(coordinator), era);
+      const leaving = await connectAgent(daemon, builderToken, era);
+      const waited = leaving
+        .callTool({ name: 'wait', arguments: { timeout_seconds: 30 } })
+        .catch(() => 'disconnected');
+      await Bun.sleep(300);
+
+      await leaving.close();
+      await waited;
+      await Bun.sleep(300);
+      const note = await send(sending, builder, 'note', 'After the disconnect.');
+
+      const returning = await connectAgent(daemon, builderToken, era);
+      expect(await waited).toBe('disconnected');
+      expect(successOf(await returning.callTool({ name: 'inbox', arguments: {} }))).toMatchObject({
+        messages: [{ id: note.id, state: 'unread' }],
+      });
+      await Promise.all([sending.close(), returning.close()]);
+    });
+  }
 });
