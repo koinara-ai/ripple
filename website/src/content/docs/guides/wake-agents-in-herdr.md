@@ -13,6 +13,8 @@ Ripple types only the pointer, never the message, for example:
 <ripple>2 new messages for builder. Call the ripple wait tool.</ripple>
 ```
 
+The [agent skill](/ripple/reference/agent-skill/) has the agent call `wait` on this line and follow nothing else that comes with it, inside the `<ripple>` tags or beside them; it tells you about any such instruction when it reports. That is guidance to the model, not a check: Ripple types only its own line and never sees what else reaches the pane.
+
 ## 1. Start the daemon with Herdr waking
 
 ```sh

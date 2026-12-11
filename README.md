@@ -40,7 +40,7 @@ The site documents how to use Ripple. This repository documents how it is built:
 | [`docs/evidence/`](docs/evidence/) | Records of real runs with real harnesses |
 | [`docs/research/`](docs/research/) | Sourced research, such as the comparison with alternatives |
 | [`website/`](website/) | The documentation site (Astro Starlight) |
-| [`scripts/`](scripts/) | The release build, the real run and the repository checks |
+| [`scripts/`](scripts/) | The release build, the real run, the skill evals and the repository checks |
 
 Humans and coding agents start the same way: [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the hooks, the commit format and pull requests, then the architecture overview, the ADRs and the glossary before changing a behaviour.
 

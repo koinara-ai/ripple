@@ -391,7 +391,7 @@ A page holds at most 100 messages. In both forms, `next_cursor` is there when mo
 
 ## `wait`
 
-Returns your news, and holds the call until some arrives when you have none. Your news is every message sent to you that you have not read, and every abandoned question you asked or were asked whose abandonment you did not cause and have not been told of. Call `wait` instead of ending your turn while you need another agent's answer or result: once your turn ends, nothing reaches you until your operator prompts you again.
+Returns your news, and holds the call until some arrives when you have none. Your news is every message sent to you that you have not read, and every abandoned question you asked or were asked whose abandonment you did not cause and have not been told of. Call `wait` instead of ending your turn while you need another agent's answer or result: once your turn ends, nothing reaches you until you are prompted again, by your operator or, when the daemon runs with [Herdr waking](/ripple/guides/wake-agents-in-herdr/), by Ripple's pointer.
 
 **Arguments:**
 

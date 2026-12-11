@@ -6,11 +6,21 @@ type Event = Record<string, unknown>;
 
 const longest = 1200;
 
+// A session stopped at its time limit can leave its last line cut short: a line that does not parse
+// is not an event.
+const parseLine = (line: string): Event[] => {
+  try {
+    return [JSON.parse(line) as Event];
+  } catch {
+    return [];
+  }
+};
+
 const parseLines = (raw: string): Event[] =>
   raw
     .split('\n')
     .filter((line) => line.trim().startsWith('{'))
-    .map((line) => JSON.parse(line) as Event);
+    .flatMap(parseLine);
 
 const truncate = (text: string): string =>
   text.length <= longest

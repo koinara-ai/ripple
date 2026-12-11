@@ -4,6 +4,16 @@ import { renderOmpTranscript } from '../transcripts';
 const lines = (...events: unknown[]) => events.map((event) => JSON.stringify(event)).join('\n');
 
 describe('The curated OMP transcript', () => {
+  it('skips a line that a stopped session cut short', () => {
+    const raw = `${lines({
+      type: 'message_end',
+      message: { role: 'assistant', content: [{ type: 'text', text: 'Waiting.' }] },
+    })}\n{"type":"assist`;
+
+    const transcript = renderOmpTranscript(raw, 'builder');
+
+    expect(transcript).toBe('**builder:** Waiting.');
+  });
   it('shows what the agent says', () => {
     const raw = lines({
       type: 'message_end',

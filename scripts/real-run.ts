@@ -10,42 +10,54 @@
 // setup, so only curated transcripts are written (scripts/transcripts.ts), and every file is
 // redacted of home paths and tokens.
 //
-// Isolation (issue #70): the sessions see neither the operator's environment nor their personal
-// harness setup. Each gets a minimal environment (scripts/harness-environment.ts), so no session
-// token, plugin directory or model choice of the shell that starts the run leaks in. Claude Code
-// loads project and local settings only (no user plugins, skills or hooks), and OpenCode gets a
-// config folder of its own and an explicit model, keeping only its stored provider login.
+// Isolation (issue #70): see scripts/headless-harnesses.ts.
 //
 // Usage: bun run real-run   (needs `opencode` on PATH and the coordinator's harness, logged in)
 // RIPPLE_REAL_RUN_COORDINATOR picks the coordinator's harness: claude-code (default) or omp.
 //   omp runs from an isolated install with its own HOME, never the operator's ~/.omp:
 //     mkdir -p dist/harnesses/omp && cd dist/harnesses/omp && echo '{}' > package.json
 //     bun add @oh-my-pi/pi-coding-agent && HOME="$PWD/home" ./node_modules/.bin/omp   # then /login
+//   in the main checkout, where a worktree finds it too; RIPPLE_HARNESSES_DIR points elsewhere.
 // RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/claude-sonnet-5.5).
 // Each pair writes its evidence to its own folder under docs/evidence/.
 
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { $, type Subprocess } from 'bun';
-import { harnessEnvironment } from './harness-environment';
+import { $ } from 'bun';
 import {
-  renderClaudeCodeTranscript,
-  renderOmpTranscript,
-  renderOpenCodeTranscript,
-} from './transcripts';
-
-type CommandResult = { stdout: string; stderr: string; exitCode: number };
+  carryOut,
+  claudeCode,
+  finishSession,
+  type HeadlessHarness,
+  harnessesDirectory,
+  omp,
+  ompBinaryIn,
+  openCode,
+  openCodeLoginIn,
+  type Place,
+  type Session,
+  sessionGraceMilliseconds,
+  skillInstallCommand,
+  startSession,
+  stopSession,
+  versionEnvironment,
+} from './headless-harnesses';
+import { LiveProcesses, stopOnInterruption } from './live-processes';
+import {
+  type CommandResult,
+  commitFiles,
+  gitCommonDirectory,
+  run,
+  runOrThrow,
+  startRepository,
+} from './processes';
+import { curatedTranscript, type RunPlaces, redactRun, secretOf } from './redaction';
+import { connect, listPages, pagesOf, rippleEnvironment, startDaemon } from './ripple-daemon';
+import { describeEnd, type SessionEnd } from './skill-grading';
+import { renderOpenCodeTranscript } from './transcripts';
 
 type MessageSummary = { id: string; kind: string; from: string; to: string; sent_at: string };
-
-type Session = { name: string; process: Subprocess; transcript: string };
-
-type SessionOutcome =
-  | { kind: 'exited'; exitCode: number }
-  | { kind: 'timed out' }
-  | { kind: 'not started' };
 
 const root = join(import.meta.dir, '..');
 const binary = join(root, 'dist', 'ripple');
@@ -55,8 +67,13 @@ const workspace = join(runDirectory, 'workspace');
 const harnessConfiguration = join(runDirectory, 'harness-config');
 const builderModel =
   process.env.RIPPLE_REAL_RUN_BUILDER_MODEL ?? 'github-copilot/claude-sonnet-5.5';
-const ompRoot = join(root, 'dist', 'harnesses', 'omp');
-const ompBinary = join(ompRoot, 'node_modules', '.bin', 'omp');
+const harnessesRoot = harnessesDirectory(await gitCommonDirectory(root), process.env);
+const ompRoot = join(harnessesRoot, 'omp');
+const ompBinary = ompBinaryIn(ompRoot);
+const place: Place = { workspace, runDirectory, configuration: harnessConfiguration };
+const limits = { timeoutMinutes: 25, graceMilliseconds: sessionGraceMilliseconds };
+const home = homedir();
+const builderHarness = openCode({ model: builderModel, login: openCodeLoginIn(home, process.env) });
 
 const task = [
   'Implement slugify(text: string): string in src/slugify.ts and export it.',
@@ -82,67 +99,6 @@ When the task leaves a decision to the coordinator, ask it with a question reply
 When you are done, send a result reply to the handover note with its evidence: the files you changed, the test command you ran and its output.
 Do not end your turn before your result is sent.`;
 
-const run = async (
-  command: string[],
-  options: { cwd?: string; env?: Record<string, string> } = {},
-) => {
-  const child = Bun.spawn(command, {
-    cwd: options.cwd ?? root,
-    env: { ...process.env, ...options.env },
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { stdout, stderr, exitCode } satisfies CommandResult;
-};
-
-const runOrThrow = async (
-  command: string[],
-  options: { cwd?: string; env?: Record<string, string> } = {},
-) => {
-  const result = await run(command, options);
-  if (result.exitCode !== 0) {
-    throw new Error(`${command.join(' ')} exited ${result.exitCode}: ${result.stderr}`);
-  }
-  return result;
-};
-
-const rippleEnvironment = (port: number) => ({
-  RIPPLE_DATA_DIR: dataDirectory,
-  RIPPLE_PORT: String(port),
-});
-
-const startDaemon = async () => {
-  const readyTimeoutMilliseconds = 30_000;
-  const daemon = Bun.spawn([binary, 'serve', '--port', '0', '--data-dir', dataDirectory], {
-    stdout: 'ignore',
-    stderr: 'pipe',
-  });
-  const decoder = new TextDecoder();
-  const ready = Promise.withResolvers<number>();
-  let log = '';
-  void (async () => {
-    for await (const chunk of daemon.stderr) {
-      log += decoder.decode(chunk, { stream: true });
-      const match = /serving http:\/\/127\.0\.0\.1:(\d+)\/mcp/.exec(log);
-      if (match) {
-        ready.resolve(Number(match[1]));
-      }
-    }
-    ready.reject(new Error(`ripple serve exited before it was ready:\n${log}`));
-  })();
-  const timer = setTimeout(
-    () => ready.reject(new Error(`ripple serve was not ready within 30 s:\n${log}`)),
-    readyTimeoutMilliseconds,
-  );
-  const port = await ready.promise.finally(() => clearTimeout(timer));
-  return { port, daemon, log: () => log };
-};
-
 const prepareWorkspace = async () => {
   await mkdir(join(workspace, 'src'), { recursive: true });
   await writeFile(
@@ -153,82 +109,30 @@ const prepareWorkspace = async () => {
     join(workspace, 'README.md'),
     '# Workspace\n\nA small task for the Ripple real run.\n',
   );
-  await $`git init -q && git add -A && git -c user.name=ripple -c user.email=ripple@example.invalid commit -qm "chore: start workspace"`.cwd(
+  await startRepository(workspace);
+  await commitFiles({
     workspace,
-  );
-};
-
-// The coordinator's harness: how it is configured and started, and how its transcript is curated.
-type CoordinatorHarness = {
-  name: string;
-  evidence: string;
-  version: string[];
-  isolation: string;
-  environment: Record<string, string>;
-  start: (url: string, token: string) => Promise<string[]>;
-  render: (raw: string, agent: string) => string;
-};
-
-const mcpServers = (url: string, token: string) =>
-  JSON.stringify({
-    mcpServers: { ripple: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } },
+    author: 'ripple',
+    message: 'chore: start workspace',
+    files: ['src/slugify.ts', 'README.md'],
   });
+};
+
+// The coordinator's harness, and where its evidence is published.
+type CoordinatorHarness = HeadlessHarness & { evidence: string; isolation: string };
 
 const coordinatorHarnesses: Record<string, CoordinatorHarness> = {
   'claude-code': {
-    name: 'Claude Code',
+    ...claudeCode(['mcp__ripple', 'Skill', 'Read', 'Bash(bun test:*)']),
     evidence: 'first-increment',
-    version: ['claude', '--version'],
     isolation:
       'minimal environment; Claude Code with --setting-sources project,local; OpenCode with its own config folder',
-    environment: {},
-    start: async (url, token) => {
-      const configuration = join(runDirectory, 'coordinator.mcp.json');
-      await writeFile(configuration, mcpServers(url, token), { mode: 0o600 });
-      return [
-        'claude',
-        '-p',
-        coordinatorPrompt,
-        '--mcp-config',
-        configuration,
-        '--strict-mcp-config',
-        '--setting-sources',
-        'project,local',
-        '--allowedTools',
-        'mcp__ripple',
-        'Skill',
-        'Read',
-        'Bash(bun test:*)',
-        '--output-format',
-        'stream-json',
-        '--verbose',
-      ];
-    },
-    render: renderClaudeCodeTranscript,
   },
-  // OMP reads project MCP servers from .omp/mcp.json, which outranks the builder's opencode.json.
   omp: {
-    name: 'OMP',
+    ...omp(ompRoot),
     evidence: 'omp-opencode',
-    version: [ompBinary, '--version'],
     isolation:
       'minimal environment; OMP from an isolated install with its own HOME; OpenCode with its own config folder',
-    environment: { HOME: join(ompRoot, 'home') },
-    start: async (url, token) => {
-      await mkdir(join(workspace, '.omp'), { recursive: true });
-      await writeFile(join(workspace, '.omp', 'mcp.json'), mcpServers(url, token), { mode: 0o600 });
-      return [
-        ompBinary,
-        '-p',
-        '--mode',
-        'json',
-        '--no-session',
-        '--cwd',
-        workspace,
-        coordinatorPrompt,
-      ];
-    },
-    render: renderOmpTranscript,
   },
 };
 
@@ -246,75 +150,12 @@ if (coordinatorChoice === 'omp' && !(await Bun.file(ompBinary).exists())) {
 }
 const publishedEvidence = join(root, 'docs', 'evidence', coordinatorHarness.evidence);
 
-const writeBuilderConfiguration = async (url: string, token: string) => {
-  await writeFile(
-    join(workspace, 'opencode.json'),
-    JSON.stringify({
-      $schema: 'https://opencode.ai/config.json',
-      mcp: {
-        servers: {
-          ripple: { type: 'remote', url, headers: { Authorization: `Bearer ${token}` } },
-        },
-      },
-    }),
-    { mode: 0o600 },
-  );
-};
-
-// Each session writes its raw transcript into the run directory (never the repository) as it runs.
-const startSession = (
-  name: string,
-  command: string[],
-  environment: Record<string, string> = {},
-): Session => {
-  const transcript = join(runDirectory, `${name}.jsonl`);
-  const child = Bun.spawn(command, {
-    cwd: workspace,
-    // OpenCode finds its project (opencode.json, .agents/skills) from PWD, not the process cwd.
-    env: harnessEnvironment(process.env, {
-      PWD: workspace,
-      XDG_CONFIG_HOME: harnessConfiguration,
-      ...environment,
-    }),
-    stdout: Bun.file(transcript),
-    stderr: Bun.file(join(runDirectory, `${name}.stderr.log`)),
-  });
-  return { name, process: child, transcript };
-};
-
-const stopSession = async (session: Session) => {
-  const graceMilliseconds = 10_000;
-  session.process.kill('SIGTERM');
-  const stopped = await Promise.race([
-    session.process.exited.then(() => true),
-    Bun.sleep(graceMilliseconds).then(() => false),
-  ]);
-  if (!stopped) {
-    session.process.kill('SIGKILL');
-    await session.process.exited;
-  }
-};
-
-const finishSession = async (session: Session): Promise<SessionOutcome> => {
-  const sessionTimeoutMilliseconds = 25 * 60 * 1000;
-  const timedOut = Promise.withResolvers<'timed out'>();
-  const timer = setTimeout(() => timedOut.resolve('timed out'), sessionTimeoutMilliseconds);
-  const outcome = await Promise.race([session.process.exited, timedOut.promise]);
-  clearTimeout(timer);
-  if (outcome === 'timed out') {
-    console.log(`${session.name}: no end within 25 minutes, stopping it`);
-    await stopSession(session);
-    return { kind: 'timed out' };
-  }
-  return { kind: 'exited', exitCode: outcome };
-};
-
 const waitForHandover = async (port: number) => {
   const handoverTimeoutMilliseconds = 5 * 60 * 1000;
   const deadline = Date.now() + handoverTimeoutMilliseconds;
   while (Date.now() < deadline) {
     const inbox = await run([binary, 'inspect', 'inbox', 'builder'], {
-      env: rippleEnvironment(port),
+      env: rippleEnvironment(dataDirectory, port),
     });
     if (inbox.stdout.includes('coordinator')) {
       return true;
@@ -324,52 +165,30 @@ const waitForHandover = async (port: number) => {
   return false;
 };
 
-const callTool = async (client: Client, name: string, args: Record<string, unknown>) =>
-  ((await client.callTool({ name, arguments: args })).structuredContent ?? {}) as Record<
-    string,
-    unknown
-  >;
-
-const listPages = async <Item>(
-  client: Client,
-  name: string,
-  args: Record<string, unknown>,
-  field: string,
-) => {
-  const items: Item[] = [];
-  let cursor: unknown;
-  do {
-    const page = await callTool(client, name, cursor === undefined ? args : { ...args, cursor });
-    items.push(...((page[field] ?? []) as Item[]));
-    cursor = page.next_cursor;
-  } while (cursor !== undefined);
-  return items;
-};
-
 const collectConversation = async (port: number, coordinatorToken: string) => {
-  const client = new Client({ name: 'real-run-evidence', version: '0' });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
-      requestInit: { headers: { authorization: `Bearer ${coordinatorToken}` } },
-    }),
-  );
+  const client = await connect(`http://127.0.0.1:${port}/mcp`, coordinatorToken);
   try {
     const conversations = await listPages<{ conversation: string }>(
-      client,
-      'conversations',
-      {},
+      pagesOf(client, 'conversations', {}),
       'conversations',
     );
     const summaries: MessageSummary[] = [];
     for (const { conversation } of conversations) {
       summaries.push(
-        ...(await listPages<MessageSummary>(client, 'conversations', { conversation }, 'messages')),
+        ...(await listPages<MessageSummary>(
+          pagesOf(client, 'conversations', { conversation }),
+          'messages',
+        )),
       );
     }
     const messages = await Promise.all(
       summaries.map(
         async ({ id }) =>
-          (await run([binary, 'inspect', 'message', id], { env: rippleEnvironment(port) })).stdout,
+          (
+            await run([binary, 'inspect', 'message', id], {
+              env: rippleEnvironment(dataDirectory, port),
+            })
+          ).stdout,
       ),
     );
     return { summaries, messages };
@@ -377,13 +196,6 @@ const collectConversation = async (port: number, coordinatorToken: string) => {
     await client.close();
   }
 };
-
-// Home paths appear as paths and as Claude Code's project slugs, where every other character is '-'.
-const redact = (text: string) =>
-  text
-    .replaceAll(homedir(), '~')
-    .replaceAll(homedir().replace(/[^A-Za-z0-9]/g, '-'), '-~')
-    .replaceAll(/rp[lo]_[A-Za-z0-9_-]{43}/g, (token) => `${token.slice(0, 4)}<redacted>`);
 
 const checkFlow = (summaries: MessageSummary[]) => {
   const has = (kind: string, from: string, to: string) =>
@@ -401,9 +213,6 @@ const checkFlow = (summaries: MessageSummary[]) => {
 const readTranscript = async (session: Session | undefined) =>
   session === undefined ? '' : await readFile(session.transcript, 'utf8');
 
-const describeOutcome = (outcome: SessionOutcome) =>
-  outcome.kind === 'exited' ? `exit ${outcome.exitCode}` : outcome.kind;
-
 type Evidence = {
   directory: string;
   passed: boolean;
@@ -411,9 +220,10 @@ type Evidence = {
   flow: Record<string, boolean>;
   summaries: MessageSummary[];
   messages: string[];
-  outcomes: Record<string, SessionOutcome>;
+  outcomes: Record<string, SessionEnd>;
   transcripts: { coordinator: string; builder: string };
   daemonLog: string;
+  secrets: string[];
   testRun: CommandResult;
   startedAt: string;
   finishedAt: string;
@@ -445,7 +255,7 @@ const composeReadme = (evidence: Evidence) =>
     '## Sessions',
     '',
     ...Object.entries(evidence.outcomes).map(
-      ([name, outcome]) => `- ${name}: ${describeOutcome(outcome)}`,
+      ([name, outcome]) => `- ${name}: ${describeEnd(outcome)}`,
     ),
     '',
     '## Files',
@@ -461,9 +271,28 @@ const composeReadme = (evidence: Evidence) =>
     '',
   ].join('\n');
 
+const versionOf = async (harness: HeadlessHarness) =>
+  (
+    await run(harness.versionCommand, {
+      cwd: runDirectory,
+      environment: versionEnvironment(process.env, harness, runDirectory),
+    })
+  ).stdout.trim();
+
+// The evidence names no folder of the operator's and shows neither agent's token, whole or in part.
+const places: RunPlaces = {
+  folders: [
+    { path: root, name: 'repo' },
+    { path: harnessesRoot, name: 'harnesses' },
+  ],
+  home,
+};
+
+const redactionOf = (evidence: Evidence) => ({ ...places, secrets: evidence.secrets });
+
 const writeEvidence = async (evidence: Evidence) => {
   const write = (file: string, text: string) =>
-    writeFile(join(evidence.directory, file), redact(text));
+    writeFile(join(evidence.directory, file), redactRun(text, redactionOf(evidence)));
   await rm(evidence.directory, { recursive: true, force: true });
   await mkdir(evidence.directory, { recursive: true });
   await write('README.md', composeReadme(evidence));
@@ -473,11 +302,11 @@ const writeEvidence = async (evidence: Evidence) => {
   );
   await write(
     'coordinator.transcript.md',
-    `# Coordinator (${coordinatorHarness.name})\n\n${coordinatorHarness.render(evidence.transcripts.coordinator, 'coordinator')}\n`,
+    `# Coordinator (${coordinatorHarness.name})\n\n${curatedTranscript(evidence.transcripts.coordinator, (raw) => coordinatorHarness.render(raw, 'coordinator'), redactionOf(evidence))}\n`,
   );
   await write(
     'builder.transcript.md',
-    `# Builder (OpenCode)\n\n${renderOpenCodeTranscript(evidence.transcripts.builder, 'builder')}\n`,
+    `# Builder (OpenCode)\n\n${curatedTranscript(evidence.transcripts.builder, (raw) => renderOpenCodeTranscript(raw, 'builder'), redactionOf(evidence))}\n`,
   );
   await write('daemon.log', evidence.daemonLog);
   await write(
@@ -495,63 +324,71 @@ await mkdir(dataDirectory, { recursive: true });
 await mkdir(harnessConfiguration, { recursive: true });
 await chmod(dataDirectory, 0o700);
 await prepareWorkspace();
-const { port, daemon, log } = await startDaemon();
+const live = new LiveProcesses();
+const settle = stopOnInterruption(live, async () => {});
+const { port, log, stop } = await startDaemon({ binary, dataDirectory, live });
 const sessions: Session[] = [];
 try {
-  const environment = { env: rippleEnvironment(port) };
+  const environment = { env: rippleEnvironment(dataDirectory, port) };
   const tokens = {
     coordinator: (
       await runOrThrow([binary, 'agent', 'add', 'coordinator'], environment)
     ).stdout.trim(),
     builder: (await runOrThrow([binary, 'agent', 'add', 'builder'], environment)).stdout.trim(),
   };
-  await runOrThrow([
-    binary,
-    'skill',
-    'install',
-    '--dir',
-    join(workspace, '.claude', 'skills'),
-    '--dir',
-    join(workspace, '.agents', 'skills'),
-  ]);
+  await runOrThrow(skillInstallCommand(binary, workspace));
   const url = `http://127.0.0.1:${port}/mcp`;
-  await writeBuilderConfiguration(url, tokens.builder);
-  const coordinatorCommand = await coordinatorHarness.start(url, tokens.coordinator);
+  const builderCommand = await carryOut(
+    builderHarness.plan({
+      ...place,
+      url,
+      token: tokens.builder,
+      agent: 'builder',
+      prompt: builderPrompt,
+    }),
+  );
+  const coordinatorCommand = await carryOut(
+    coordinatorHarness.plan({
+      ...place,
+      url,
+      token: tokens.coordinator,
+      agent: 'coordinator',
+      prompt: coordinatorPrompt,
+    }),
+  );
   const startedAt = new Date().toISOString();
   console.log(
     `real run: ${coordinatorHarness.name} coordinator, daemon on port ${port}, workspace ${workspace}`,
   );
-  const coordinator = startSession(
-    'coordinator',
-    coordinatorCommand,
-    coordinatorHarness.environment,
-  );
+  const coordinator = startSession({
+    name: 'coordinator',
+    command: coordinatorCommand,
+    place,
+    environment: coordinatorHarness.environment(place),
+    live,
+  });
   sessions.push(coordinator);
   const handedOver = await waitForHandover(port);
   console.log(
     `real run: handover ${handedOver ? 'arrived, starting the builder' : 'never arrived'}`,
   );
   const builder = handedOver
-    ? startSession('builder', [
-        'opencode',
-        'run',
-        '--standalone',
-        '--auto',
-        '--format',
-        'json',
-        '--model',
-        builderModel,
-        builderPrompt,
-      ])
+    ? startSession({
+        name: 'builder',
+        command: builderCommand,
+        place,
+        environment: builderHarness.environment(place),
+        live,
+      })
     : undefined;
   if (builder !== undefined) {
     sessions.push(builder);
   }
   const [coordinatorOutcome, builderOutcome] = await Promise.all([
-    finishSession(coordinator),
+    finishSession(coordinator, limits),
     builder === undefined
-      ? Promise.resolve<SessionOutcome>({ kind: 'not started' })
-      : finishSession(builder),
+      ? Promise.resolve<SessionEnd>({ kind: 'not started' })
+      : finishSession(builder, limits),
   ]);
   const finishedAt = new Date().toISOString();
   const { summaries, messages } = await collectConversation(port, tokens.coordinator);
@@ -563,8 +400,8 @@ try {
     passed,
     versions: {
       ripple: (await run([binary, '--version'])).stdout.trim(),
-      [coordinatorHarness.name]: (await run(coordinatorHarness.version)).stdout.trim(),
-      OpenCode: (await run(['opencode', '--version'])).stdout.trim(),
+      [coordinatorHarness.name]: await versionOf(coordinatorHarness),
+      OpenCode: await versionOf(builderHarness),
       Bun: Bun.version,
       'Coordinator model': /"model":"([^"]+)"/.exec(coordinatorTranscript)?.[1] ?? 'unknown',
       'Builder model': builderModel,
@@ -576,6 +413,7 @@ try {
     outcomes: { coordinator: coordinatorOutcome, builder: builderOutcome },
     transcripts: { coordinator: coordinatorTranscript, builder: await readTranscript(builder) },
     daemonLog: log(),
+    secrets: [secretOf(tokens.coordinator), secretOf(tokens.builder)],
     testRun: await run(['bun', 'test'], { cwd: workspace }),
     startedAt,
     finishedAt,
@@ -587,9 +425,7 @@ try {
   );
   process.exitCode = passed ? 0 : 1;
 } finally {
-  await Promise.all(
-    sessions.filter((session) => session.process.exitCode === null).map(stopSession),
-  );
-  daemon.kill('SIGTERM');
-  await daemon.exited;
+  await Promise.all(sessions.map((session) => stopSession(session, sessionGraceMilliseconds)));
+  await stop();
+  await settle();
 }

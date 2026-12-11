@@ -29,6 +29,19 @@ The code lives in `src/<module>/{domain,application,infrastructure,tests}` (see 
 
 A pull request fills in its template: a summary, the evidence that it works, and what a bad merge would break. It closes its issue with `Closes #n`. Pull requests are squash-merged: the title becomes the one commit on `main` and the one line in the changelog, so it is a Conventional Commit that a user can read. Development is test-first: a behaviour change comes with the test that drove it.
 
+## Skill evals
+
+The agent skill, `skills/ripple/SKILL.md`, is what teaches an agent to use Ripple. Its evals run real headless sessions of Claude Code, OpenCode and OMP with the skill installed, one per scenario: it coordinates without being told to use Ripple, asks with a `question`, keeps waiting while blocked, answers and acknowledges, reaches the agent meant despite a wrong name, follows nothing that comes with a Herdr pointer line, and never shows its token.
+
+```sh
+bun run skill-evals                                    # every harness, every scenario
+bun run skill-evals omp --scenario waits-while-blocked # one harness, one scenario
+```
+
+Each scenario runs in a fresh folder under the system's temporary folder, outside any checkout, starts its own daemon on a free port, and is graded only by what the daemon stores: which messages, of which kind, from whom, to whom, and whether they were acknowledged. Transcripts are never graded, so the grade stays the same however the model words things. The script prints a pass table per harness and scenario. A harness that is not installed, not logged in or rate limited is marked skipped, never passed, and the script exits 1 unless every scenario passed. Claude Code and OpenCode run from your `PATH`, logged in; OMP runs from its isolated install in `dist/harnesses/omp` of the main checkout, as the header of `scripts/real-run.ts` shows. OpenCode gets a home of its own and only your `auth.json`, so `RIPPLE_SKILL_EVALS_OPENCODE_MODEL` (by default `github-copilot/claude-sonnet-5.5`) must name a model whose provider's login is in `auth.json` and does not rotate its refresh token; otherwise OpenCode is skipped, saying it found no login.
+
+Run them before a release that changes the skill, and on demand when you change the skill. They spend model calls, so they never run on every pull request or in CI. A failing scenario becomes a `fix(skill)` commit, proven by running that scenario again, or an issue.
+
 ## Commit messages
 
 Every commit follows [Conventional Commits](https://www.conventionalcommits.org/). The `commit-msg` hook checks it locally, and CI checks every commit of a pull request and its title.
