@@ -145,8 +145,9 @@ export class Message {
     );
   }
 
+  // Only the recipient's reading moves its state, and states only move forward (ADR 0004).
   readBy(reader: AgentName, at: Date): void {
-    if (reader.equals(this.envelope.recipient)) {
+    if (reader.equals(this.envelope.recipient) && this.handling.state === 'unread') {
       this.handling = { ...this.handling, state: 'read', readAt: Maybe.some(at) };
     }
   }
