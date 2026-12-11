@@ -82,10 +82,7 @@ export class SqliteMessageRepository implements MessageRepository {
       )
       .all({
         recipient: recipient.value,
-        after: after.fold(
-          () => null,
-          (id) => id.value,
-        ),
+        after: this.idOrNull(after),
         limit,
       })
       .map((row) => this.toMessage(row));
@@ -122,11 +119,26 @@ export class SqliteMessageRepository implements MessageRepository {
   }
 
   async findConversationMessages(
-    _conversation: MessageId,
-    _after: Maybe<MessageId>,
-    _limit: number,
+    conversation: MessageId,
+    after: Maybe<MessageId>,
+    limit: number,
   ): Promise<Message[]> {
-    return [];
+    return this.database
+      .query<MessageRow, { conversation: string; after: string | null; limit: number }>(
+        `select ${columns} from messages
+         where conversation = $conversation
+           and sequence > coalesce((select sequence from messages where id = $after), 0)
+         order by sequence limit $limit`,
+      )
+      .all({ conversation: conversation.value, after: this.idOrNull(after), limit })
+      .map((row) => this.toMessage(row));
+  }
+
+  private idOrNull(id: Maybe<MessageId>): string | null {
+    return id.fold(
+      () => null,
+      (present) => present.value,
+    );
   }
 
   private toRow(primitives: MessagePrimitives): MessageRow {
