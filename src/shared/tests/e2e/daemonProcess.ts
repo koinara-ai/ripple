@@ -1,0 +1,107 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+
+// End-to-end support: the real binary entry point as child processes, and real MCP SDK clients.
+
+const entryPoint = join(import.meta.dir, '..', '..', '..', 'main.ts');
+const startupLine = /serving (http:\/\/127\.0\.0\.1:(\d+)\/mcp) with data in (.+)$/m;
+
+export type CommandResult = { stdout: string; stderr: string; exitCode: number };
+
+export type RunningDaemon = {
+  mcpUrl: string;
+  port: number;
+  dataDirectory: string;
+  log: () => string;
+  stop: () => Promise<number>;
+};
+
+export type ProtocolEra = 'modern' | 'legacy';
+
+export const createDataDirectory = () => mkdtemp(join(tmpdir(), 'ripple-e2e-'));
+
+export const runRipple = async (
+  args: string[],
+  environment: Record<string, string> = {},
+): Promise<CommandResult> => {
+  const child = Bun.spawn([process.execPath, entryPoint, ...args], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+    env: { ...process.env, ...environment },
+  });
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { stdout, stderr, exitCode };
+};
+
+const collectText = (stream: ReadableStream<Uint8Array>, onText: (text: string) => void) => {
+  const decoder = new TextDecoder();
+  void (async () => {
+    for await (const chunk of stream) {
+      onText(decoder.decode(chunk, { stream: true }));
+    }
+  })();
+};
+
+export const startDaemon = async (dataDirectory?: string): Promise<RunningDaemon> => {
+  const directory = dataDirectory ?? (await createDataDirectory());
+  const child = Bun.spawn(
+    [process.execPath, entryPoint, 'serve', '--port', '0', '--data-dir', directory],
+    {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    },
+  );
+  let log = '';
+  const ready = Promise.withResolvers<RegExpMatchArray>();
+  collectText(child.stderr, (text) => {
+    log += text;
+    const match = startupLine.exec(log);
+    if (match) {
+      ready.resolve(match);
+    }
+  });
+  void child.exited.then((code) => ready.reject(new Error(`ripple serve exited ${code}: ${log}`)));
+  const match = await ready.promise;
+  return {
+    mcpUrl: match[1] ?? '',
+    port: Number(match[2]),
+    dataDirectory: directory,
+    log: () => log,
+    stop: async () => {
+      child.kill('SIGTERM');
+      return child.exited;
+    },
+  };
+};
+
+export const removeDataDirectory = (directory: string) =>
+  rm(directory, { recursive: true, force: true });
+
+export const operatorEnvironment = (daemon: RunningDaemon) => ({
+  RIPPLE_DATA_DIR: daemon.dataDirectory,
+  RIPPLE_PORT: String(daemon.port),
+});
+
+export const connectAgent = async (
+  daemon: RunningDaemon,
+  token: string,
+  era: ProtocolEra,
+): Promise<Client> => {
+  const client = new Client(
+    { name: 'ripple-e2e', version: '0.0.0' },
+    era === 'modern'
+      ? { versionNegotiation: { mode: { pin: '2026-07-28' } } }
+      : { supportedProtocolVersions: ['2025-06-18'] },
+  );
+  const transport = new StreamableHTTPClientTransport(new URL(daemon.mcpUrl), {
+    requestInit: { headers: { authorization: `Bearer ${token}` } },
+  });
+  await client.connect(transport);
+  return client;
+};
