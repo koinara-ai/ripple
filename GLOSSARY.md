@@ -100,6 +100,14 @@ _Avoid_: thread, channel, topic
 A label a **Sender** gives a **Message** so that sending it again stores nothing new.
 _Avoid_: request id, dedupe key, nonce
 
+**Receipt**:
+What Ripple gives a **Sender** once it has stored a **Message**. It says the **Message** is kept, never that its **Recipient** has **Read** it.
+_Avoid_: delivery report, confirmation, ack
+
+**Replay**:
+A send that repeats an earlier one with the same **Idempotency key** and the same content. Ripple stores nothing new and answers with the first **Receipt**.
+_Avoid_: duplicate, resend
+
 ### Handling messages
 
 **Open message**:
@@ -125,6 +133,10 @@ _Avoid_: retired, cancelled, expired, closed
 **Withdraw**:
 What the **Sender** of a **Pending question** does when it no longer needs the **Answer**.
 _Avoid_: retire, cancel, close
+
+**Refusal**:
+Ripple's answer when it will not do what an **Agent** or the **Operator** asked. It names the reason with a code that never changes meaning, and nothing changes.
+_Avoid_: failure, rejection, exception
 
 ### Waiting
 
