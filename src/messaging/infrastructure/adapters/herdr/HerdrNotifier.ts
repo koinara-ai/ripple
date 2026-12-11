@@ -26,14 +26,16 @@ export class HerdrNotifier implements Notifier {
       return;
     }
     for (const agent of [...this.pending.values()]) {
-      if (
-        this.hints.hintFor(agent.value).isSome() &&
-        this.hints.hintFor(agent.value).getOrThrow().pane === pane
-      ) {
+      if (this.isInPane(agent, pane)) {
         this.pending.delete(agent.value);
         await this.deliver(agent);
       }
     }
+  }
+
+  private isInPane(agent: AgentName, pane: string): boolean {
+    const hint = this.hints.hintFor(agent.value);
+    return hint.isSome() && hint.getOrThrow().pane === pane;
   }
 
   async deliver(agent: AgentName): Promise<void> {
