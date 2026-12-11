@@ -167,6 +167,9 @@ export class Message {
         { id: this.id.value },
       );
     }
+    if (question.state === 'answered') {
+      throw this.answeredRefusal(question.answer);
+    }
     if (question.state === 'pending') {
       this.handling = {
         ...this.handling,
@@ -270,11 +273,7 @@ export class Message {
   private settleWith(answer: MessageId): void {
     const question = this.questionState();
     if (question.state === 'answered') {
-      throw DomainError.createConflict(
-        'question_answered',
-        `${this.id.value} already has its answer, ${question.answer}. A question takes one answer.`,
-        { id: this.id.value, answer: question.answer },
-      );
+      throw this.answeredRefusal(question.answer);
     }
     if (question.state === 'abandoned' && question.cause === 'withdrawn') {
       throw DomainError.createConflict(
@@ -294,6 +293,14 @@ export class Message {
       ...this.handling,
       question: Maybe.some({ state: 'answered', answer: answer.value }),
     };
+  }
+
+  private answeredRefusal(answer: string): DomainError {
+    return DomainError.createConflict(
+      'question_answered',
+      `${this.id.value} already has its answer, ${answer}. A question takes one answer.`,
+      { id: this.id.value, answer },
+    );
   }
 
   // Only a question takes an answer or can be withdrawn (ADR 0006).

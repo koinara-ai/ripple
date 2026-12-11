@@ -444,7 +444,22 @@ describe('A question', () => {
     expect(question.toPrimitives().question).toEqual({ state: 'pending' });
   });
 
-  it.todo('refuses to be withdrawn once answered, naming the answer');
+  it('refuses to be withdrawn once answered, naming the answer', () => {
+    const question = sendFromCoordinator('question');
+    const answer = question.reply(replyOf('builder-1', 'answer'));
+    const before = question.toPrimitives();
+
+    const withdraw = () => question.withdrawBy(AgentName.create('coordinator'));
+
+    expect(withdraw).toThrow(
+      expect.objectContaining({
+        code: 'question_answered',
+        details: { id: question.id.value, answer: answer.id.value },
+      }),
+    );
+    expect(question.toPrimitives()).toEqual(before);
+  });
+
   it('is abandoned when either agent is removed, recording which', () => {
     const [byAsker, byRecipient] = [
       sendFromCoordinator('question'),
