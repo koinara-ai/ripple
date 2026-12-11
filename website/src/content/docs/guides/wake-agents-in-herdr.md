@@ -45,7 +45,7 @@ OpenCode (`opencode.json`):
 }
 ```
 
-Then start each agent's session in its own Herdr pane. Ripple learns the pane from the session's first request, and again whenever the session reports a different one.
+Then start each agent's session in its own Herdr pane, for example with `herdr agent start <name> --kind <harness> --pane <pane>`. Herdr runs the harness's own executable, so the pane's `PATH` must hold it. For OpenCode, set the model in `opencode.json` and pass `--standalone`, so it starts a server of its own instead of sharing the background service of your other OpenCode sessions. Ripple learns the pane from the session's first request, and again whenever the session reports a different one.
 
 ## When Ripple types, and when it does not
 
@@ -55,4 +55,4 @@ Then start each agent's session in its own Herdr pane. Ripple learns the pane fr
 - It types nothing when the news has already been read, for example by a `wait` that started in the meantime.
 - If Herdr cannot be reached, Ripple logs the cause once per agent on the daemon's stderr and carries on. Messages are never affected: the next `wait` finds them.
 
-The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).
+Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the record of that run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).
