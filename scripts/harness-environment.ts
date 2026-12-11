@@ -4,9 +4,12 @@ const isAllowed = (name: string): boolean => allowed.includes(name) || name.star
 
 export const harnessEnvironment = (
   parent: Record<string, string | undefined>,
-): Record<string, string> =>
-  Object.fromEntries(
+  overrides: Record<string, string> = {},
+): Record<string, string> => ({
+  ...Object.fromEntries(
     Object.entries(parent).filter(
       (entry): entry is [string, string] => entry[1] !== undefined && isAllowed(entry[0]),
     ),
-  );
+  ),
+  ...overrides,
+});

@@ -44,4 +44,19 @@ describe('harnessEnvironment', () => {
 
     expect(environment).toEqual(parent);
   });
+  it('adds or replaces what the run sets itself', () => {
+    const parent = { PATH: '/usr/bin', HOME: '/home/ada', PWD: '/home/ada' };
+
+    const environment = harnessEnvironment(parent, {
+      PWD: '/run/workspace',
+      XDG_CONFIG_HOME: '/run/config',
+    });
+
+    expect(environment).toEqual({
+      PATH: '/usr/bin',
+      HOME: '/home/ada',
+      PWD: '/run/workspace',
+      XDG_CONFIG_HOME: '/run/config',
+    });
+  });
 });
