@@ -6,6 +6,7 @@ import { Agent } from '../../domain/entities/Agent';
 import { Message, type MessagePrimitives } from '../../domain/entities/Message';
 import { AgentName } from '../../domain/value-objects/AgentName';
 import { Body } from '../../domain/value-objects/Body';
+import { IdempotencyKey } from '../../domain/value-objects/IdempotencyKey';
 import { Kind } from '../../domain/value-objects/Kind';
 import { MessageId } from '../../domain/value-objects/MessageId';
 import { SqliteAgentRepository } from '../../infrastructure/adapters/SqliteAgentRepository';
@@ -208,5 +209,28 @@ describe('The SQLite message repository', () => {
     const save = repository.save(noteTo('stranger'));
 
     await expect(save).rejects.toThrow('FOREIGN KEY constraint failed');
+  });
+
+  it('finds a message by its sender and idempotency key, and only for that sender', async () => {
+    const repository = await createRepository();
+    const keyed = Message.send({
+      sender: AgentName.create('coordinator'),
+      recipient: builder,
+      kind: Kind.startingConversation('question'),
+      body: Body.create('Which parser?'),
+      sentAt: new Date('2026-12-11T09:30:12.345Z'),
+      idempotencyKey: Maybe.some(IdempotencyKey.create('q-1')),
+    });
+    await repository.save(keyed);
+
+    const [found, otherSender, otherKey] = await Promise.all([
+      repository.findBySenderAndKey(AgentName.create('coordinator'), IdempotencyKey.create('q-1')),
+      repository.findBySenderAndKey(builder, IdempotencyKey.create('q-1')),
+      repository.findBySenderAndKey(AgentName.create('coordinator'), IdempotencyKey.create('q-2')),
+    ]);
+
+    expect(found.getOrThrow().toPrimitives()).toEqual(keyed.toPrimitives());
+    expect(otherSender.isNone()).toBe(true);
+    expect(otherKey.isNone()).toBe(true);
   });
 });

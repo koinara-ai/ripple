@@ -8,6 +8,7 @@ import {
 } from '../../domain/entities/Message';
 import type { MessageRepository } from '../../domain/repositories/MessageRepository';
 import type { AgentName } from '../../domain/value-objects/AgentName';
+import type { IdempotencyKey } from '../../domain/value-objects/IdempotencyKey';
 import type { KindName } from '../../domain/value-objects/Kind';
 import type { MessageId } from '../../domain/value-objects/MessageId';
 
@@ -55,6 +56,15 @@ export class SqliteMessageRepository implements MessageRepository {
     const row = this.database
       .query<MessageRow, { id: string }>(`select ${columns} from messages where id = $id`)
       .get({ id: id.value });
+    return Maybe.fromNullable(row).map((found) => this.toMessage(found));
+  }
+
+  async findBySenderAndKey(sender: AgentName, key: IdempotencyKey): Promise<Maybe<Message>> {
+    const row = this.database
+      .query<MessageRow, { sender: string; key: string }>(
+        `select ${columns} from messages where sender = $sender and idempotency_key = $key`,
+      )
+      .get({ sender: sender.value, key: key.value });
     return Maybe.fromNullable(row).map((found) => this.toMessage(found));
   }
 

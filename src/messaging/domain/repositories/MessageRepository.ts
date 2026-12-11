@@ -1,6 +1,7 @@
 import { Maybe } from '../../../shared/domain/Maybe';
 import { Message, type MessagePrimitives } from '../entities/Message';
 import type { AgentName } from '../value-objects/AgentName';
+import type { IdempotencyKey } from '../value-objects/IdempotencyKey';
 import type { MessageId } from '../value-objects/MessageId';
 
 // Messages are never deleted in this version (ADR 0004). Every list is in commit order: the order
@@ -8,6 +9,8 @@ import type { MessageId } from '../value-objects/MessageId';
 export interface MessageRepository {
   save(message: Message): Promise<void>;
   findById(id: MessageId): Promise<Maybe<Message>>;
+  // A sender has at most one message per idempotency key (ADR 0005).
+  findBySenderAndKey(sender: AgentName, key: IdempotencyKey): Promise<Maybe<Message>>;
   findOpenMessages(
     recipient: AgentName,
     after: Maybe<MessageId>,
@@ -33,6 +36,13 @@ export class InMemoryMessageRepository implements MessageRepository {
     return Maybe.fromNullable(this.messages.find((stored) => stored.id === id.value)).map(
       Message.fromPrimitives,
     );
+  }
+
+  async findBySenderAndKey(sender: AgentName, key: IdempotencyKey): Promise<Maybe<Message>> {
+    const found = this.messages.find(
+      (stored) => stored.sender === sender.value && stored.idempotencyKey === key.value,
+    );
+    return Maybe.fromNullable(found).map(Message.fromPrimitives);
   }
 
   async findOpenMessages(
