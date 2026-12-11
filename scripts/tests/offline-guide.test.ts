@@ -27,4 +27,16 @@ describe('The offline guide', () => {
 
     expect(guide).toContain(code);
   });
+  it("points a link to another page of the guide at that page's section", () => {
+    const guide = buildOfflineGuide('Guide', [
+      page(
+        'start/quick-start',
+        'Quick start',
+        'See [Install the agent skill](/ripple/guides/install-the-agent-skill/).',
+      ),
+      page('guides/install-the-agent-skill', 'Install the agent skill', 'Run it.'),
+    ]);
+
+    expect(guide).toContain('See [Install the agent skill](#install-the-agent-skill).');
+  });
 });

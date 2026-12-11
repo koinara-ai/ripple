@@ -5,6 +5,16 @@ export type GuidePage = { slug: string; markdown: string };
 
 const frontmatter = /^---\n([\s\S]*?)\n---\n+/;
 
+const titleOf = (page: GuidePage): string =>
+  /^title: (.+)$/m.exec(frontmatter.exec(page.markdown)?.[1] ?? '')?.[1] ?? page.slug;
+
+// The anchor GitHub and most Markdown viewers give a heading.
+const anchorOf = (heading: string): string =>
+  heading
+    .toLowerCase()
+    .replace(/[^a-z0-9 -]/g, '')
+    .replace(/ /g, '-');
+
 // Applies a change to the prose only: fenced code blocks pass through as they are.
 const outsideCode = (markdown: string, change: (text: string) => string): string =>
   markdown
@@ -12,14 +22,19 @@ const outsideCode = (markdown: string, change: (text: string) => string): string
     .map((part) => (part.startsWith('```') ? part : change(part)))
     .join('');
 
-const renderPage = (page: GuidePage): string => {
-  const match = frontmatter.exec(page.markdown);
-  const title = /^title: (.+)$/m.exec(match?.[1] ?? '')?.[1] ?? page.slug;
-  const body = outsideCode(page.markdown.slice(match?.[0].length ?? 0).trim(), (text) =>
-    text.replace(/^(#+ )/gm, '#$1'),
-  );
-  return `## ${title}\n\n${body}`;
+const rewriteLinks = (text: string, anchors: Map<string, string>): string =>
+  text.replace(/\]\(\/ripple\/([^)#]+?)\/?\)/g, (link, slug: string) => {
+    const anchor = anchors.get(slug);
+    return anchor === undefined ? link : `](#${anchor})`;
+  });
+
+const renderPage = (page: GuidePage, anchors: Map<string, string>): string => {
+  const body = page.markdown.slice(frontmatter.exec(page.markdown)?.[0].length ?? 0).trim();
+  const prose = outsideCode(body, (text) => rewriteLinks(text.replace(/^(#+ )/gm, '#$1'), anchors));
+  return `## ${titleOf(page)}\n\n${prose}`;
 };
 
-export const buildOfflineGuide = (title: string, pages: GuidePage[]): string =>
-  `# ${title}\n\n${pages.map(renderPage).join('\n\n')}\n`;
+export const buildOfflineGuide = (title: string, pages: GuidePage[]): string => {
+  const anchors = new Map(pages.map((page) => [page.slug, anchorOf(titleOf(page))]));
+  return `# ${title}\n\n${pages.map((page) => renderPage(page, anchors)).join('\n\n')}\n`;
+};
