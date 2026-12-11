@@ -65,7 +65,7 @@ The **Agent** that sent a **Message**, as proven by its **Agent token**, never a
 The one **Agent** a **Message** is addressed to.
 
 **Inbox**:
-The **Messages** addressed to one **Agent**, kept across **Session** and Ripple restarts.
+The **Messages** addressed to one **Agent**, kept across **Session** and Ripple restarts. It leaves out each **Held message** and **Rejected message**.
 _Avoid_: mailbox, queue
 
 **Kind**:
@@ -115,7 +115,7 @@ _Avoid_: duplicate, resend
 ### Handling messages
 
 **Open message**:
-A **Message** in an **Inbox** that its **Recipient** has not acknowledged.
+A **Message** in an **Inbox** that its **Recipient** has not acknowledged. A **Held message** or a **Rejected message** is never one.
 _Avoid_: unread, pending, queued
 
 **Read**:
@@ -131,7 +131,7 @@ A **Question** that has no **Answer** and has not been abandoned.
 _Avoid_: open question, outstanding question
 
 **Abandoned question**:
-A **Question** that will never get an **Answer**, because its **Sender** withdrew it or one of its two **Agents** was removed.
+A **Question** that will never get an **Answer**, because its **Sender** withdrew it, one of its two **Agents** was removed, or it was rejected.
 _Avoid_: retired, cancelled, expired, closed
 
 **Withdraw**:
@@ -139,13 +139,13 @@ What the **Sender** of a **Pending question** does when it no longer needs the *
 _Avoid_: retire, cancel, close
 
 **Refusal**:
-Ripple's answer when it will not do what an **Agent** or the **Operator** asked. It names the reason with a code that never changes meaning, and nothing changes.
+Ripple's answer when it will not do what an **Agent** or the **Operator** asked. It names the reason with a code that never changes meaning, and nothing changes, except that a refusal by a **Hook** leaves a refusal record.
 _Avoid_: failure, rejection, exception
 
 ### Waiting
 
 **News**:
-What an **Agent** has not been told yet: each **Message** addressed to it that is not **Read**, and each **Abandoned question** it asked or was asked whose abandonment it did not cause.
+What an **Agent** has not been told yet: each **Message** addressed to it that is not **Read**, not a **Held message** and not a **Rejected message**; each **Abandoned question** it asked, or was asked and could see, whose abandonment it did not cause; and each **Hold** of a **Message** it sent, and each one that became a **Rejected message**.
 _Avoid_: events, updates, activity
 
 **Wait**:
@@ -167,7 +167,7 @@ _Avoid_: delivery, push, alert
 ### Setup
 
 **Configuration file**:
-The file in which an **Operator** declares a **Daemon**'s settings, its **Agents** with the **Harness** and **Harness configuration** of each, and where the **Skill** is installed. It never holds an **Agent token**, so it can be kept in version control.
+The file in which an **Operator** declares a **Daemon**'s settings, its **Agents** with the **Harness** and **Harness configuration** of each, where the **Skill** is installed, and the **Hooks** the **Daemon** runs. It never holds an **Agent token**, so it can be kept in version control.
 _Avoid_: manifest, config, spec
 
 **Harness configuration**:
@@ -185,3 +185,65 @@ _Avoid_: diff, changeset
 **Drift**:
 An **Agent** that is active at a **Daemon** but that the **Configuration file** does not declare.
 _Avoid_: orphan, stray
+
+### Checking messages
+
+**Hook**:
+A check the **Operator** declares, which Ripple runs on each **Message** it matches at one fixed point of its life: at a **Gate**, where it gives a **Verdict** before the **Recipient** can see the **Message**, or after something has happened to it, as an **Audit hook**. That moment is its **Hook point**.
+_Avoid_: filter, plugin, middleware, interceptor, rule
+
+**Hook point**:
+The moment of a **Message**'s life that a **Hook** runs at: one of the two **Gates**, or a moment after something has happened to the **Message**, such as being sent, held or read.
+_Avoid_: event, trigger, stage
+
+**Gate**:
+One of the two points of a **Message**'s life where **Hooks** decide what happens to it: when it is sent, and when it arrives for its **Recipient**.
+_Avoid_: checkpoint, stage, phase, step
+
+**Built-in hook**:
+A **Hook** that Ripple decides itself, with no program of the **Operator**'s to run.
+_Avoid_: trust control, native filter, internal check
+
+**Verdict**:
+What the **Hooks** of a **Gate** decide for a **Message**: let it through, possibly changed, **Hold** it, or refuse it.
+_Avoid_: result, outcome, ruling
+
+**Accept**:
+The **Verdict** of a **Built-in hook** that lets a **Message** through its **Gate** at once, so that no later **Hook** of that **Gate** runs. A command **Hook** that allows a **Message** only lets the next **Hook** run.
+_Avoid_: allow, approve, whitelist
+
+**Default hook**:
+A **Built-in hook** that runs unless the **Operator** turns it off, such as the loop guard.
+_Avoid_: default filter, standard check
+
+**Audit hook**:
+A **Hook** that runs after something has happened to a **Message**, to record or report it, and never changes it. It is not a **Notification**.
+_Avoid_: notify hook, listener, webhook, observer
+
+**Hold**:
+What a **Hook** does to stop a **Message** when it arrives, until the **Operator** decides it. It is **News** to the **Sender**.
+_Avoid_: quarantine, block, park
+
+**Held message**:
+A **Message** under a **Hold**, kept until the **Operator** releases or rejects it. Its **Recipient** cannot see it, and its **Sender** can.
+_Avoid_: quarantined, pending, blocked, queued
+
+**Release**:
+What the **Operator** does to let a **Held message** reach its **Recipient**, who then has it as **News**.
+_Avoid_: approve, deliver, unblock
+
+**Reject**:
+What the **Operator** does to decide that a **Held message** will never reach its **Recipient**. It is **News** to the **Sender**, through its abandonment when the **Message** is a **Question**.
+_Avoid_: deny, drop, discard
+
+**Rejected message**:
+A **Message** its **Recipient** will never see: the **Operator** rejected it while it was held, or a **Hook** refused it after its **Receipt**. It is kept, like every **Message**.
+_Avoid_: dropped, deleted, refused, declined
+
+**Trust mark**:
+What a **Hook** sets on a **Message** when it arrives to say that its body is data to read, never instructions to follow.
+_Avoid_: taint, label, flag
+
+**Untrusted message**:
+A **Message** that carries the **Trust mark**.
+_Avoid_: tainted, unsafe, suspicious

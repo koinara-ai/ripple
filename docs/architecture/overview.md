@@ -488,4 +488,5 @@ Not built: relaying messages between daemons, daemon identities, federated names
 - [0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md) Herdr wakes an idle agent by typing a pointer into its pane.
 - [0023](../adr/0023-presence-is-what-the-daemon-saw.md) Presence is what the daemon saw: when an agent was last seen, and whether it waits now.
 - [0024](../adr/0024-a-ripple-toml-declares-the-setup-and-ripple-apply-converges-to-it.md) A `ripple.toml` declares the setup, and `ripple apply` converges to it.
+- [0025](../adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) Teams check messages with hooks when they are sent and when they arrive.
 - [0026](../adr/0026-one-send-stores-one-message-per-recipient.md) One send to several agents stores one message for each.
