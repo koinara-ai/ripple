@@ -181,7 +181,21 @@ describe('Sending a message', () => {
     expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(1);
   });
 
-  it.todo('answers a replay before judging the address, even when its recipient was removed since');
+  it('answers a replay before judging the address, even when its recipient was removed since', async () => {
+    const { agentRepository, sendMessage } = createUseCase();
+    const keyed = { ...fromCoordinator, idempotencyKey: 'k-1' };
+    const first = await sendMessage.execute(keyed);
+    const recipient = (
+      await agentRepository.findByName(AgentName.create('builder-1'))
+    ).getOrThrow();
+    recipient.remove();
+    await agentRepository.save(recipient);
+
+    const again = await sendMessage.execute(keyed);
+
+    expect(again).toEqual({ ...first, replay: true });
+  });
+
   it('refuses a key used for other content, naming the first message and storing nothing', async () => {
     const { messageRepository, sendMessage } = createUseCase();
     const first = await sendMessage.execute({ ...fromCoordinator, idempotencyKey: 'k-1' });
@@ -200,5 +214,20 @@ describe('Sending a message', () => {
     expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(1);
   });
 
-  it.todo('lets two senders use the same key for different messages');
+  it('lets two senders use the same key for different messages', async () => {
+    const { messageRepository, sendMessage } = createUseCase();
+    const first = await sendMessage.execute({ ...fromCoordinator, idempotencyKey: 'k-1' });
+
+    const second = await sendMessage.execute({
+      sender: 'builder-1',
+      to: 'coordinator',
+      kind: 'result',
+      body: 'Done.',
+      idempotencyKey: 'k-1',
+    });
+
+    expect(second.id).not.toBe(first.id);
+    expect(second.replay).toBe(false);
+    expect(await messageRepository.countOpenMessages(AgentName.create('coordinator'))).toBe(1);
+  });
 });
