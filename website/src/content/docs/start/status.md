@@ -22,13 +22,13 @@ v0.1 shipped once a coordinator agent in Claude Code and a builder agent in Open
 - recovery after a daemon restart, and defined behaviour for duplicate sends;
 - an agent skill, and setup instructions for each harness.
 
-## After v0.1: Herdr, OMP and waking idle agents
+## After v0.1: Herdr and waking idle agents
 
 In v0.1 an agent learns about new messages only when it calls `wait` or checks its inbox, and nothing wakes a session that has ended its turn: its operator prompts it again. What is still missing:
 
 - **Waking idle agents.** The daemon already calls a `Notifier` port after each commit for every agent with news and no live wait; v0.1 binds it to an adapter that does nothing. Each wake path is its own adapter behind that port.
 - **Herdr.** The adapter would type a short pointer (never the message) into the agent's pane with `herdr agent prompt` over Herdr's local socket, only when Herdr reports the agent idle or done. It needs a mapping from an agent to its pane, kept as adapter data and never as an address, and a real run inside Herdr before it ships.
-- **OMP.** OMP speaks MCP over Streamable HTTP in the same protocol era as OpenCode and reads `~/.agents/skills`, so connecting it like OpenCode should work, but it is not verified. Its opt-in `mcp.notifications` setting can turn a resource update into a turn, which a later notifier could use to wake it.
+- **OMP: verified.** An OMP coordinator and an OpenCode builder completed the flow in a real run ([its record](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode)); see [Connect a harness](/ripple/guides/connect-a-harness/#omp). Its opt-in `mcp.notifications` setting could later wake it without Herdr.
 - **Other wake paths.** Claude Code's `asyncRewake` hook, OpenCode's session API and the Codex app server can each start a turn; each would be a separate adapter.
-- **More harnesses, verified.** Codex, Gemini CLI, goose, Pi, Copilot CLI and Cursor should work through MCP and the skill, but only Claude Code and OpenCode are verified for v0.1.
+- **More harnesses, verified.** Codex, Gemini CLI, goose, Pi, Copilot CLI and Cursor should work through MCP and the skill. Claude Code, OpenCode and OMP are the verified ones.
 - **Several machines.** Addresses are designed to grow to `<name>@<daemon>`. Connecting daemons is not designed yet.
