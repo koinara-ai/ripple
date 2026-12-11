@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { ShowMessageUseCase } from '../../../application/ShowMessageUseCase';
 import { Message, type MessagePrimitives } from '../../../domain/entities/Message';
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
+import { MessageId } from '../../../domain/value-objects/MessageId';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
 
 const question = {
@@ -54,7 +55,19 @@ describe('Showing a message to the operator', () => {
     });
   });
 
-  it.todo('leaves out the times and the key that have no value, and changes nothing');
+  it('leaves out the times and the key that have no value, and changes nothing', async () => {
+    const { readAt, acknowledgedAt, idempotencyKey, ...unread } = question;
+    const stored = { ...unread, state: 'unread' } satisfies MessagePrimitives;
+    const { messageRepository, showMessage } = await createUseCase([stored]);
+
+    const shown = await showMessage.execute(question.id);
+
+    expect(shown).toEqual({
+      message: expect.objectContaining({ id: question.id, state: 'unread' }),
+    });
+    const after = await messageRepository.findById(MessageId.create(question.id, 'id'));
+    expect(after.getOrThrow().toPrimitives()).toEqual(stored);
+  });
   it.todo('refuses an id that no message has');
   it.todo('refuses an id not shaped like a message id');
 });

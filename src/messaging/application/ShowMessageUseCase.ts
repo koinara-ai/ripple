@@ -19,9 +19,9 @@ export class ShowMessageUseCase {
     const { idempotencyKey, readAt, acknowledgedAt } = message.toPrimitives();
     return {
       message: MessageMapper.toMessage(message),
-      idempotency_key: idempotencyKey ?? '',
-      read_at: readAt ?? '',
-      acknowledged_at: acknowledgedAt ?? '',
+      ...(idempotencyKey === undefined ? {} : { idempotency_key: idempotencyKey }),
+      ...(readAt === undefined ? {} : { read_at: readAt }),
+      ...(acknowledgedAt === undefined ? {} : { acknowledged_at: acknowledgedAt }),
     };
   }
 }
