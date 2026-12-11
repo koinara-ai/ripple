@@ -43,4 +43,17 @@ export const migrations = [
   // needs no rebuild of the table.
   `alter table messages add column sent_with text references messages (id);
   create index messages_by_send on messages (sent_with, sequence) where sent_with is not null;`,
+  // Nothing is deleted (ADR 0004), so the reads of wait, read, inbox and questions go through
+  // partial indexes that hold an agent's news (its unread and open messages, its pending questions
+  // and its untold abandonments), never its whole history (issue #130).
+  `create index messages_unread on messages (recipient, sequence) where state = 'unread';
+  create index messages_open on messages (recipient, sequence) where state != 'acknowledged';
+  create index messages_pending_by_sender on messages (sender, sequence)
+    where question_state = 'pending';
+  create index messages_pending_by_recipient on messages (recipient, sequence)
+    where question_state = 'pending';
+  create index messages_untold_by_sender on messages (sender, sequence)
+    where question_state = 'abandoned' and abandonment_told_at is null;
+  create index messages_untold_by_recipient on messages (recipient, sequence)
+    where question_state = 'abandoned' and abandonment_told_at is null;`,
 ];

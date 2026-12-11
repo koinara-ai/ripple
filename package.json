@@ -15,6 +15,7 @@
     "release:build": "bun scripts/build-release.ts",
     "real-run": "bun scripts/real-run.ts",
     "skill-evals": "bun scripts/skill-evals.ts",
+    "load-test": "bun scripts/load-test.ts",
     "labels:check": "bun scripts/labels.ts check",
     "version-lines:check": "bun scripts/check-version-lines.ts",
     "configuration-reference:check": "bun scripts/check-configuration-reference.ts",

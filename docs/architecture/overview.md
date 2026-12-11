@@ -209,6 +209,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 - **Transactions.** One per operation, run one at a time on the daemon's single connection. Reads use one too.
 - **Order.** A message gets its number at insert, from a counter that only grows. Since transactions run one at a time, that is commit order. The message id is a different value: random, and unique forever ([ADR 0018](../adr/0018-message-ids-are-random-and-bodies-are-plain-text.md)).
 - **Nothing is deleted** in this version ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
+- **Indexes follow the news, not the history.** Since an agent's history only grows, the reads that `wait`, `read`, `inbox` and `questions` make go through partial indexes that hold only its unread messages, its open messages, the pending questions and the untold abandonments. A wait's lookups then cost what its news costs, not what its history costs. Only `conversations` reads an agent's history, because it lists it.
 
 ## Daemon lifecycle
 
