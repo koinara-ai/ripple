@@ -201,6 +201,7 @@ describe('Message', () => {
     expect(message.toPrimitives()).toMatchObject({ state: 'acknowledged' });
     expect(message.toPrimitives()).not.toHaveProperty('readAt');
   });
+
   it('keeps the time it was first acknowledged when acknowledged again', () => {
     const builder = AgentName.create('builder-1');
     const message = sendFromCoordinator('note');
@@ -213,6 +214,7 @@ describe('Message', () => {
       acknowledgedAt: '2026-12-11T09:31:00.000Z',
     });
   });
+
   it('refuses to be acknowledged by its sender, staying as it is', () => {
     const message = sendFromCoordinator('note');
     const before = message.toPrimitives();
@@ -286,6 +288,7 @@ describe('Message', () => {
       question: { state: 'pending' },
     });
   });
+
   it('refuses a reply by its own sender', () => {
     const note = sendFromCoordinator('note');
 
@@ -295,6 +298,7 @@ describe('Message', () => {
       expect.objectContaining({ code: 'not_recipient', details: { id: note.id.value } }),
     );
   });
+
   it('refuses an answer to a message that is not a question', () => {
     const result = sendFromCoordinator('result');
 

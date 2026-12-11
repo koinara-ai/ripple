@@ -121,6 +121,7 @@ describe('Reading messages', () => {
     expect(result.messages).toHaveLength(2);
     expect(result.unread_left).toBe(8);
   });
+
   it('returns no messages when the reader has none unread', async () => {
     const { sendMessage, readMessages } = createUseCases();
     await sendMessage.execute(note('builder-1', 'coordinator'));
@@ -145,6 +146,7 @@ describe('Reading messages', () => {
       unread_left: 0,
     });
   });
+
   it('marks read only the named messages sent to the reader, leaving the others as they were', async () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
     const sent = await sendMessage.execute(note('builder-1', 'coordinator'));
@@ -173,6 +175,7 @@ describe('Reading messages', () => {
     );
     expect(after).toEqual(before);
   });
+
   it('lists in not_returned the named messages left out to stay within budget, still unread', async () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
     const sent = [];
@@ -192,6 +195,7 @@ describe('Reading messages', () => {
     );
     expect(left.map((message) => message.state)).toEqual(['unread', 'unread']);
   });
+
   it('refuses the whole call when one id is not a message the reader sent or received, reading nothing', async () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
     const mine = await sendMessage.execute(note('coordinator', 'builder-1'));
@@ -216,6 +220,7 @@ describe('Reading messages', () => {
       state: 'unread',
     });
   });
+
   it('refuses ids that are none, too many, repeated or malformed, reading nothing', async () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
     const mine = await sendMessage.execute(note('coordinator', 'builder-1'));

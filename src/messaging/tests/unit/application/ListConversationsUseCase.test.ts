@@ -116,6 +116,7 @@ describe('Listing conversations', () => {
     expect(coordinator.conversations).toMatchObject([{ count: 3, open: 1 }]);
     expect(builder.conversations).toMatchObject([{ with: 'coordinator', count: 3, open: 0 }]);
   });
+
   it('pages 50 at a time, with the latest message of the last conversation as cursor', async () => {
     const { sendMessage, listConversations } = createUseCases();
     const sent = [];
@@ -132,6 +133,7 @@ describe('Listing conversations', () => {
     expect(conversationsOf(nextPage)).toEqual(newestFirst.slice(50));
     expect(nextPage).not.toHaveProperty('next_cursor');
   });
+
   it('gives no cursor when the only page is exactly full', async () => {
     const { sendMessage, listConversations } = createUseCases();
     for (let count = 0; count < 50; count += 1) {
@@ -143,6 +145,7 @@ describe('Listing conversations', () => {
     expect(listed.conversations).toHaveLength(50);
     expect(listed).not.toHaveProperty('next_cursor');
   });
+
   it('refuses a cursor that is not shaped like a message id, or not one the agent sent or received', async () => {
     const { sendMessage, listConversations } = createUseCases();
     const others = await sendMessage.execute(handoverTo('builder-2'));

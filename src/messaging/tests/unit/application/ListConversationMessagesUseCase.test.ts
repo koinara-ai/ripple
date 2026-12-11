@@ -119,6 +119,7 @@ describe('Listing the messages of a conversation', () => {
     expect(idsOf(nextPage.messages)).toEqual(all.slice(100));
     expect(nextPage).not.toHaveProperty('next_cursor');
   });
+
   it('refuses a conversation that is not a message the agent sent or received', async () => {
     const { sendMessage, listConversationMessages } = createUseCases();
     const others = await sendMessage.execute(handoverTo('builder-2'));
@@ -131,6 +132,7 @@ describe('Listing the messages of a conversation', () => {
       details: { id: others.id },
     });
   });
+
   it('refuses a conversation or a cursor that is not shaped like a message id, naming it', async () => {
     const { sendMessage, listConversationMessages } = createUseCases();
     const handover = await sendMessage.execute(handoverTo('builder-1'));
@@ -147,6 +149,7 @@ describe('Listing the messages of a conversation', () => {
       { code: 'invalid_argument', details: { argument: 'cursor' } },
     ]);
   });
+
   it('refuses a cursor that is not a message the agent sent or received', async () => {
     const { sendMessage, listConversationMessages } = createUseCases();
     const handover = await sendMessage.execute(handoverTo('builder-1'));

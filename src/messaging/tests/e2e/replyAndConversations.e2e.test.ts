@@ -162,6 +162,7 @@ describe('Replying and following conversations', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
+
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`lists conversations by latest activity, and the summaries of one conversation, in the ${era} protocol era`, async () => {
       const [coordinator, builder] = [`${era}-listing`, `${era}-listed`];
@@ -230,6 +231,7 @@ describe('Replying and following conversations', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
+
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`refuses a conversation or a cursor it cannot serve, with its code, in the ${era} protocol era`, async () => {
       const [coordinator, builder, other] = [`${era}-asking`, `${era}-asked`, `${era}-outsider`];
@@ -270,6 +272,7 @@ describe('Replying and following conversations', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
+
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`advertises reply and conversations with their arguments and hints, in the ${era} protocol era`, async () => {
       const client = await connectAgent(daemon, await register(`${era}-advertised`), era);

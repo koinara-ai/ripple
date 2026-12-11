@@ -47,6 +47,7 @@ describe('A conversation', () => {
 
     expect(others.map((agent) => agent.toPrimitives())).toEqual(['builder-1', 'coordinator']);
   });
+
   it('counts the messages open for an agent: addressed to it and not acknowledged', () => {
     const first = handover();
     const question = replyTo(first, builder, 'question');
@@ -60,6 +61,7 @@ describe('A conversation', () => {
 
     expect(counts).toEqual([1, 1]);
   });
+
   it('tells whether one of its messages is a result', () => {
     const first = handover();
     const question = replyTo(first, builder, 'question');

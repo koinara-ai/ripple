@@ -93,6 +93,7 @@ describe('Reading and acknowledging messages', () => {
     });
     await Promise.all([sending.close(), receiving.close()]);
   });
+
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`keeps a read of ten 20,000-character messages within 50,000 characters, returning at least one, in the ${era} protocol era`, async () => {
       const [sender, recipient] = [`${era}-long-from`, `${era}-long-to`];
@@ -119,6 +120,7 @@ describe('Reading and acknowledging messages', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
+
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`acknowledges messages, which leave the inbox, and acknowledges them again, in the ${era} protocol era`, async () => {
       const [sender, recipient] = [`${era}-handled-from`, `${era}-handled-to`];
@@ -147,6 +149,7 @@ describe('Reading and acknowledging messages', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
+
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`refuses each read and acknowledge it cannot serve with its code, changing nothing, in the ${era} protocol era`, async () => {
       const [sender, recipient, stranger] = [`${era}-ack-from`, `${era}-ack-to`, `${era}-stranger`];
@@ -213,6 +216,7 @@ describe('Reading and acknowledging messages', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
+
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`advertises read and acknowledge with their arguments and hints, in the ${era} protocol era`, async () => {
       const client = await connectAgent(daemon, await register(`${era}-advertised`), era);

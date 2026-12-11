@@ -99,6 +99,7 @@ describe('Replying to a message', () => {
       acknowledgedAt: repliedAt,
     });
   });
+
   it('joins the conversation of the first message when it replies to a reply', async () => {
     const { sendMessage, replyToMessage } = createUseCases();
     const handover = await sendMessage.execute(fromCoordinator);
@@ -113,6 +114,7 @@ describe('Replying to a message', () => {
 
     expect(answer).toMatchObject({ conversation: handover.id, to: 'builder-1' });
   });
+
   it('refuses a message the replier neither sent nor received, storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
     const others = await sendMessage.execute({ ...fromCoordinator, to: 'builder-2' });
@@ -130,6 +132,7 @@ describe('Replying to a message', () => {
     ]);
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
   });
+
   it('refuses a reply to a message the replier sent, storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
     const handover = await sendMessage.execute(fromCoordinator);
@@ -147,6 +150,7 @@ describe('Replying to a message', () => {
     expect(await openCount(messageRepository, 'builder-1')).toBe(1);
     expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
   });
+
   it('refuses an answer to a message that is not a question, storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
     const handover = await sendMessage.execute(fromCoordinator);
@@ -161,6 +165,7 @@ describe('Replying to a message', () => {
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
     expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
   });
+
   it('refuses a reply to a removed agent, storing nothing and acknowledging nothing', async () => {
     const { agentRepository, messageRepository, sendMessage, replyToMessage } = createUseCases();
     const handover = await sendMessage.execute(fromCoordinator);
@@ -179,6 +184,7 @@ describe('Replying to a message', () => {
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
     expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
   });
+
   it('refuses a kind, a body or a message id that breaks its rules, before judging the message', async () => {
     const { messageRepository, replyToMessage } = createUseCases();
     const unknown = MessageId.generate().toPrimitives();

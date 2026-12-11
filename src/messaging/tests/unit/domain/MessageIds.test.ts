@@ -36,6 +36,7 @@ describe('Message ids', () => {
       { code: 'invalid_argument', message: 'ids must hold 1 to 2 message ids.', argument: 'ids' },
     ]);
   });
+
   it('refuse an id named twice', () => {
     const values = [first, second, first];
 
@@ -47,6 +48,7 @@ describe('Message ids', () => {
       argument: 'ids',
     });
   });
+
   it('refuse a value not shaped like a message id, quoting it', () => {
     const values = [first, 'msg_1'];
 

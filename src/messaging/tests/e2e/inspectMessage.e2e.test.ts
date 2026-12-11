@@ -104,6 +104,7 @@ describe('The operator inspecting a message', () => {
       { status: 200, body: { message: expect.objectContaining({ id: note.id, state: 'unread' }) } },
     ]);
   });
+
   it('prints each field that has a value as a line, then a blank line and the body as stored', async () => {
     const question = await send({
       kind: 'question',
@@ -138,6 +139,7 @@ describe('The operator inspecting a message', () => {
       exitCode: 0,
     });
   });
+
   it('refuses an id that no message has, or that is not shaped like one, with exit 1', async () => {
     const unknown = 'msg_0000000000000000000z';
     const { error } = Object(

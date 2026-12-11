@@ -68,6 +68,7 @@ describe('Showing a message to the operator', () => {
     const after = await messageRepository.findById(MessageId.create(question.id, 'id'));
     expect(after.getOrThrow().toPrimitives()).toEqual(stored);
   });
+
   it('refuses an id that no message has', async () => {
     const { showMessage } = await createUseCase([question]);
     const unknown = MessageId.generate().toPrimitives();
