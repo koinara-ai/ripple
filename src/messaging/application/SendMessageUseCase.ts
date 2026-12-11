@@ -33,7 +33,7 @@ export class SendMessageUseCase {
         (key) => this.messageRepository.findBySenderAndKey(sender, key),
       );
       if (earlier.isSome()) {
-        return { ...this.receiptOf(earlier.getOrThrow()), replay: true };
+        return this.replay(earlier.getOrThrow(), { to: request.to, kind, body });
       }
       const recipient = await this.findRecipient(request.to);
       const message = Message.send({
@@ -70,6 +70,21 @@ export class SendMessageUseCase {
       );
     }
     return recipient;
+  }
+
+  // ADR 0005: the same content stores nothing new and answers the first receipt; other content
+  // under the same key is refused, so a retry never becomes a second message.
+  private replay(earlier: Message, content: { to: string; kind: Kind; body: Body }): ReceiptDto {
+    const receipt = this.receiptOf(earlier);
+    if (!earlier.repeats({ ...content, replyTo: Maybe.none() })) {
+      const key = earlier.toPrimitives().idempotencyKey;
+      throw DomainError.createConflict(
+        'idempotency_key_conflict',
+        `You already sent ${receipt.id} with the idempotency key "${key}" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
+        { existing: receipt.id },
+      );
+    }
+    return { ...receipt, replay: true };
   }
 
   private receiptOf(message: Message): ReceiptDto {

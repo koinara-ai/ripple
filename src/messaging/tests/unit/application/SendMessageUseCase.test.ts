@@ -182,6 +182,23 @@ describe('Sending a message', () => {
   });
 
   it.todo('answers a replay before judging the address, even when its recipient was removed since');
-  it.todo('refuses a key used for other content, naming the first message and storing nothing');
+  it('refuses a key used for other content, naming the first message and storing nothing', async () => {
+    const { messageRepository, sendMessage } = createUseCase();
+    const first = await sendMessage.execute({ ...fromCoordinator, idempotencyKey: 'k-1' });
+
+    const send = sendMessage.execute({
+      ...fromCoordinator,
+      body: 'Something else.',
+      idempotencyKey: 'k-1',
+    });
+
+    await expect(send).rejects.toMatchObject({
+      code: 'idempotency_key_conflict',
+      message: `You already sent ${first.id} with the idempotency key "k-1" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
+      details: { existing: first.id },
+    });
+    expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(1);
+  });
+
   it.todo('lets two senders use the same key for different messages');
 });

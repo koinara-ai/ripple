@@ -39,6 +39,7 @@ const statusOfRefusal: Record<RefusalCode, number> = {
   agent_name_taken: 409,
   agent_removed: 409,
   recipient_removed: 409,
+  idempotency_key_conflict: 409,
 };
 
 const errorResponse = (status: number, error: Record<string, unknown>) =>
