@@ -107,16 +107,17 @@ describe('The operator managing agents', () => {
     const commands = [
       ['agent', 'rotate', 'nobody'],
       ['agent', 'remove', 'nobody'],
+      ['agent', 'rotate', 'no/body'],
     ];
 
     const results = await Promise.all(commands.map((args) => ripple(...args)));
 
-    const refusal = {
+    const refusalOf = (name: string) => ({
       stdout: '',
-      stderr: 'No agent is named "nobody". ripple agent list shows the agents.\n',
+      stderr: `No agent is named "${name}". ripple agent list shows the agents.\n`,
       exitCode: 1,
-    };
-    expect(results).toEqual([refusal, refusal]);
+    });
+    expect(results).toEqual([refusalOf('nobody'), refusalOf('nobody'), refusalOf('no/body')]);
   });
 });
 
@@ -175,6 +176,7 @@ describe('The operator API for agents', () => {
   it('answers each agent route with its status and body', async () => {
     const answers = [
       await callOperatorApi(daemon, 'GET', '/operator/agents'),
+      await callOperatorApi(daemon, 'POST', '/operator/agents/builder-1/rotate'),
       await callOperatorApi(daemon, 'POST', '/operator/agents/builder-1/remove'),
     ];
 
@@ -188,6 +190,10 @@ describe('The operator API for agents', () => {
           ],
         },
       },
+      {
+        status: 200,
+        body: { name: 'builder-1', token: expect.stringMatching(/^rpl_[A-Za-z0-9_-]{43}$/) },
+      },
       { status: 200, body: { name: 'builder-1', abandoned: 0, already_removed: false } },
     ]);
   });
@@ -195,11 +201,13 @@ describe('The operator API for agents', () => {
   it('refuses an unknown agent with 404, a removed one with 409, and a wrong method as no route', async () => {
     const answers = [
       await callOperatorApi(daemon, 'POST', '/operator/agents/Not-A-Name/rotate'),
+      await callOperatorApi(daemon, 'POST', '/operator/agents/%E0%A4%A/rotate'),
       await callOperatorApi(daemon, 'POST', '/operator/agents/gone/rotate'),
       await callOperatorApi(daemon, 'GET', '/operator/agents/gone/rotate'),
     ];
 
     expect(answers).toMatchObject([
+      { status: 404, body: { error: { code: 'agent_unknown' } } },
       { status: 404, body: { error: { code: 'agent_unknown' } } },
       { status: 409, body: { error: { code: 'agent_removed' } } },
       { status: 404, body: { error: { code: 'route_unknown' } } },
