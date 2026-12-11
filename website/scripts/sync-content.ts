@@ -1,7 +1,7 @@
 // Copies the repo's single sources (decision records, glossary, changelog) into the docs site,
 // so each fact keeps one home in the repo and the site renders it. Runs before every dev and build.
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 
 const repoRoot = join(import.meta.dir, '..', '..');
 const outDir = join(import.meta.dir, '..', 'src', 'content', 'docs', 'project');
@@ -53,8 +53,31 @@ const writePage = async (relativePath: string, frontmatter: Frontmatter, body: s
 	await writeFile(target, `---\n${toYaml(frontmatter)}\n---\n\n${body.trimEnd()}\n`);
 };
 
-const linkDecisions = (body: string): string =>
-	body.replace(/\]\((\d{4}-[a-z0-9-]+)\.md\)/g, `](${decisionsPath}/$1/)`);
+const blobBase = 'https://github.com/ivanzamarro/ripple/blob/main';
+const architecturePath = '/ripple/project/architecture';
+
+// Repo-relative links in the synced files point at their pages on the site, or else at GitHub.
+const rewriteLink = (sourceDirectory: string, target: string): string => {
+	const [path = '', anchor] = target.split('#');
+	const fragment = anchor === undefined ? '' : `#${anchor}`;
+	const resolved = posix.normalize(posix.join(sourceDirectory, path));
+	const decision = /^docs\/adr\/(\d{4}-[a-z0-9-]+)\.md$/.exec(resolved);
+	if (decision) {
+		return `${decisionsPath}/${decision[1]}/${fragment}`;
+	}
+	if (resolved === 'docs/architecture/overview.md') {
+		return `${architecturePath}/${fragment}`;
+	}
+	return `${blobBase}/${resolved}${fragment}`;
+};
+
+const rewriteRelativeLinks = (sourceDirectory: string, body: string): string =>
+	body.replace(
+		/\]\((?!https?:|#|\/)([^)\s]+)\)/g,
+		(_match, target: string) => `](${rewriteLink(sourceDirectory, target)})`,
+	);
+
+const linkDecisions = (body: string): string => rewriteRelativeLinks('docs/adr', body);
 
 const syncDecisions = async (): Promise<number> => {
 	const adrDir = join(repoRoot, 'docs', 'adr');
@@ -115,6 +138,18 @@ const glossary = await syncRootDocument(
 	'glossary.md',
 	'Glossary',
 	'The words Ripple uses for its domain, each with one meaning, and the words to avoid.',
+);
+const architecture = await readFile(join(repoRoot, 'docs', 'architecture', 'overview.md'), 'utf8');
+await writePage(
+	'architecture.md',
+	{
+		title: 'Architecture overview',
+		description:
+			'How Ripple is built: components, modules, request paths, persistence, security and the wire format.',
+		editUrl: `${editBase}/docs/architecture/overview.md`,
+		lastUpdated: false,
+	},
+	rewriteRelativeLinks('docs/architecture', splitTitle(architecture).body),
 );
 const changelog = await syncRootDocument(
 	'CHANGELOG.md',

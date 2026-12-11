@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'bun:test';
+import { Maybe } from '../../../domain/Maybe';
+import { resolveDataDirectory, resolvePort } from '../../../infrastructure/daemon/daemonSettings';
+
+const unix = { platform: 'linux' as const, homeDirectory: '/home/ada' };
+
+describe('Resolving the data directory', () => {
+  it('takes the --data-dir option first', () => {
+    const directory = resolveDataDirectory({
+      ...unix,
+      option: Maybe.some('/srv/ripple'),
+      environment: { RIPPLE_DATA_DIR: '/env/ripple' },
+    });
+
+    expect(directory).toBe('/srv/ripple');
+  });
+
+  it('takes RIPPLE_DATA_DIR when no option is given', () => {
+    const directory = resolveDataDirectory({
+      ...unix,
+      option: Maybe.none(),
+      environment: { RIPPLE_DATA_DIR: '/env/ripple', XDG_DATA_HOME: '/xdg' },
+    });
+
+    expect(directory).toBe('/env/ripple');
+  });
+
+  it('uses XDG_DATA_HOME, or ~/.local/share, on Linux and macOS', () => {
+    const withXdg = resolveDataDirectory({
+      ...unix,
+      option: Maybe.none(),
+      environment: { XDG_DATA_HOME: '/xdg' },
+    });
+    const withoutXdg = resolveDataDirectory({
+      platform: 'darwin',
+      homeDirectory: '/Users/ada',
+      option: Maybe.none(),
+      environment: {},
+    });
+
+    expect([withXdg, withoutXdg]).toEqual(['/xdg/ripple', '/Users/ada/.local/share/ripple']);
+  });
+
+  it('uses %LOCALAPPDATA% on Windows', () => {
+    const directory = resolveDataDirectory({
+      platform: 'win32',
+      homeDirectory: 'C:\\Users\\ada',
+      option: Maybe.none(),
+      environment: { LOCALAPPDATA: 'C:\\Users\\ada\\AppData\\Local' },
+    });
+
+    expect(directory).toBe('C:\\Users\\ada\\AppData\\Local\\ripple');
+  });
+});
+
+describe('Resolving the port', () => {
+  it('takes the --port option, then RIPPLE_PORT, then 7475', () => {
+    const ports = [
+      resolvePort({ option: Maybe.some('9000'), environment: { RIPPLE_PORT: '8000' } }),
+      resolvePort({ option: Maybe.none(), environment: { RIPPLE_PORT: '8000' } }),
+      resolvePort({ option: Maybe.none(), environment: {} }),
+    ];
+
+    expect(ports).toEqual([9000, 8000, 7475]);
+  });
+
+  it('accepts port 0, which asks the system for a free port', () => {
+    const port = resolvePort({ option: Maybe.some('0'), environment: {} });
+
+    expect(port).toBe(0);
+  });
+
+  it('refuses a port that is not a number from 0 to 65535', () => {
+    const invalid = ['http', '-1', '65536', '80.5'];
+
+    const refusals = invalid.map(
+      (value) => () => resolvePort({ option: Maybe.some(value), environment: {} }),
+    );
+
+    for (const refusal of refusals) {
+      expect(refusal).toThrow('is not a port');
+    }
+  });
+});

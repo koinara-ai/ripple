@@ -45,4 +45,35 @@ describe('ripple', () => {
     expect(result.stderr).toContain('usage: ripple');
     expect(result.exitCode).toBe(2);
   });
+
+  it('prints the list of commands on stdout for --help', async () => {
+    const args = ['--help'];
+
+    const result = await runRipple(args);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('serve [--port <n>] [--data-dir <path>]');
+    expect(result.stdout).toContain('agent add <name>');
+  });
+
+  it('exits with a usage error for malformed agent and serve commands', async () => {
+    const malformed = [
+      ['agent', 'add'],
+      ['agent', 'rename', 'x'],
+      ['agent', 'add', 'a', 'b'],
+      ['serve', '--bogus'],
+      ['serve', '--port', 'http'],
+    ];
+
+    const results = await Promise.all(malformed.map((args) => runRipple(args)));
+
+    expect(results.map((result) => result.exitCode)).toEqual([2, 2, 2, 2, 2]);
+    expect(results.map((result) => result.stderr.split('\n')[0])).toEqual([
+      'usage: ripple agent add <name>',
+      'usage: ripple agent add <name>',
+      'usage: ripple agent add <name>',
+      'usage: ripple serve [--port <n>] [--data-dir <path>]',
+      '"http" is not a port: use a number from 0 to 65535',
+    ]);
+  });
 });

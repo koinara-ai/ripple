@@ -1,0 +1,112 @@
+import { DomainError, type RefusalCode } from '../../../shared/domain/DomainError';
+import type { OperatorToken } from '../../../shared/infrastructure/daemon/OperatorToken';
+import {
+  logRefusal,
+  readBearerToken,
+  refuseOperatorCredential,
+} from '../../../shared/infrastructure/daemon/requestRefusals';
+import type { AddAgentUseCase } from '../../application/AddAgentUseCase';
+
+// The operator API under /operator/ (ADR 0013): token, then version, then route (ADR 0019).
+// Every answer after the token check carries the daemon's version.
+
+const statusOfRefusal: Record<RefusalCode, number> = {
+  invalid_argument: 400,
+  token_invalid: 401,
+  agent_name_taken: 409,
+};
+
+const errorResponse = (status: number, error: Record<string, unknown>) =>
+  Response.json({ error }, { status });
+
+export class OperatorController {
+  constructor(
+    private readonly operatorToken: OperatorToken,
+    private readonly version: string,
+    private readonly addAgent: AddAgentUseCase,
+  ) {}
+
+  async handle(request: Request): Promise<Response> {
+    const presented = readBearerToken(request);
+    const { pathname } = new URL(request.url);
+    if (presented.isNone()) {
+      return logRefusal(pathname, refuseOperatorCredential('token_missing'), 'token_missing');
+    }
+    if (!this.operatorToken.matches(presented.getOrThrow())) {
+      return logRefusal(pathname, refuseOperatorCredential('token_invalid'), 'token_invalid');
+    }
+    const response = await this.answer(request);
+    response.headers.set('ripple-version', this.version);
+    return response;
+  }
+
+  private async answer(request: Request): Promise<Response> {
+    const clientVersion = request.headers.get('ripple-version');
+    if (clientVersion !== this.version) {
+      return errorResponse(409, {
+        code: 'version_mismatch',
+        message: `This daemon runs Ripple ${this.version} and serves only a CLI of the same version.`,
+        daemon: this.version,
+        ...(clientVersion === null ? {} : { client: clientVersion }),
+      });
+    }
+    try {
+      return await this.route(request);
+    } catch (error) {
+      return this.refuse(error);
+    }
+  }
+
+  private route(request: Request): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    if (request.method === 'POST' && pathname === '/operator/agents') {
+      return this.registerAgent(request);
+    }
+    return Promise.resolve(
+      errorResponse(404, {
+        code: 'route_unknown',
+        message: `The Ripple daemon has no route ${request.method} ${pathname}.`,
+      }),
+    );
+  }
+
+  private async registerAgent(request: Request): Promise<Response> {
+    const { name } = await this.readJsonObject(request);
+    if (typeof name !== 'string') {
+      throw DomainError.createValidation('invalid_argument', 'name must be a string.', {
+        argument: 'name',
+      });
+    }
+    const token = await this.addAgent.execute(name);
+    return Response.json({ name, token }, { status: 201 });
+  }
+
+  private async readJsonObject(request: Request): Promise<Record<string, unknown>> {
+    const body: unknown = await request.json().catch(() => undefined);
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      throw DomainError.createValidation(
+        'invalid_argument',
+        'The request body must be a JSON object.',
+        {
+          argument: 'body',
+        },
+      );
+    }
+    return Object.fromEntries(Object.entries(body));
+  }
+
+  private refuse(error: unknown): Response {
+    if (error instanceof DomainError) {
+      return errorResponse(statusOfRefusal[error.code], {
+        code: error.code,
+        message: error.message,
+        ...error.details,
+      });
+    }
+    console.error('ripple: an operator request failed:', error);
+    return errorResponse(500, {
+      code: 'internal_error',
+      message: 'The Ripple daemon failed. Its log on stderr has the details.',
+    });
+  }
+}
