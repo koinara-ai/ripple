@@ -120,5 +120,8 @@ export const connectAgent = async (
     requestInit: { headers: { authorization: `Bearer ${token}` } },
   });
   await client.connect(transport);
+  // With the tool list cached, the client checks every structured result against its tool's
+  // outputSchema and throws on a mismatch (overview, How each part is tested).
+  await client.listTools();
   return client;
 };
