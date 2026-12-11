@@ -22,7 +22,8 @@ export type RefusalCode =
   | 'message_unknown'
   | 'not_recipient'
   | 'not_a_question'
-  | 'question_answered';
+  | 'question_answered'
+  | 'question_abandoned';
 
 export type RefusalDetails = Record<string, string | number>;
 

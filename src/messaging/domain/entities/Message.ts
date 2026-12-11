@@ -257,6 +257,13 @@ export class Message {
         { id: this.id.value, answer: question.answer },
       );
     }
+    if (question.state === 'abandoned') {
+      throw DomainError.createConflict(
+        'question_abandoned',
+        `${this.id.value} was abandoned: its asker withdrew it. It needs no answer.`,
+        { id: this.id.value, cause: question.cause },
+      );
+    }
     this.handling = {
       ...this.handling,
       question: Maybe.some({ state: 'answered', answer: answer.value }),
