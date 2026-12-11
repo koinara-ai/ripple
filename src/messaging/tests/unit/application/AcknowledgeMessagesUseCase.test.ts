@@ -47,6 +47,14 @@ const statesOf = async (messageRepository: InMemoryMessageRepository, ids: strin
     ),
   );
 
+const sendNotes = async (sendMessage: SendMessageUseCase, count: number): Promise<string[]> => {
+  const sent = [];
+  for (let sending = 0; sending < count; sending += 1) {
+    sent.push((await sendMessage.execute(note('coordinator', 'builder-1'))).id);
+  }
+  return sent;
+};
+
 describe('Acknowledging messages', () => {
   it('acknowledges every message named, recording when, so it leaves the inbox', async () => {
     const { messageRepository, sendMessage, acknowledgeMessages } = createUseCases();
@@ -119,5 +127,31 @@ describe('Acknowledging messages', () => {
       { state: 'unread' },
     ]);
   });
-  it.todo('refuses ids that are none, more than 100, repeated or malformed');
+
+  it('acknowledges 100 messages in one call', async () => {
+    const { messageRepository, sendMessage, acknowledgeMessages } = createUseCases();
+    const sent = await sendNotes(sendMessage, 100);
+
+    await acknowledgeMessages.execute('builder-1', sent);
+
+    expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(0);
+  });
+
+  it('refuses ids that are none, more than 100, repeated or malformed, acknowledging none', async () => {
+    const { messageRepository, sendMessage, acknowledgeMessages } = createUseCases();
+    const sent = await sendNotes(sendMessage, 100);
+    const [first = ''] = sent;
+    const lists = [[], [...sent, MessageId.generate().toPrimitives()], [first, first], ['first']];
+
+    const refusals = await Promise.all(
+      lists.map((ids) =>
+        acknowledgeMessages.execute('builder-1', ids).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject(
+      lists.map(() => ({ code: 'invalid_argument', details: { argument: 'ids' } })),
+    );
+    expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(100);
+  });
 });
