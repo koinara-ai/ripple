@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { MessageLookupService } from '../../../application/MessageLookupService';
@@ -38,6 +38,7 @@ const createUseCases = async (signalClock = new FixedClock(now)) => {
   const agentLookup = new AgentLookupService(agentRepository);
   return {
     messageRepository,
+    transaction,
     newsSignal,
     tokens,
     sendMessage: new SendMessageUseCase(
@@ -274,6 +275,20 @@ describe('Waiting for news', () => {
       unread_left: 0,
     });
   });
+  it('subscribes before it reads, so news committed right after its read still wakes it', async () => {
+    const almostOver = new FixedClock(new Date(now.getTime() + 49_900));
+    const { transaction, tokens, sendMessage, waitForNews } = await createUseCases(almostOver);
+    spyOn(transaction, 'run').mockImplementationOnce(async (work) => {
+      const read = await work();
+      await sendMessage.execute(note('Just in time.'));
+      return read;
+    });
+
+    const news = await waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+
+    expect(news.messages.map((message) => message.body)).toEqual(['Just in time.']);
+  });
+
   it('reads the store again on every raise, and keeps waiting while it finds no news', async () => {
     const { newsSignal, tokens, sendMessage, waitForNews } = await createUseCases();
     const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
