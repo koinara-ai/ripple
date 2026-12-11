@@ -72,9 +72,30 @@ export class WaitForNewsUseCase {
     return (await signalled) === 'raised' ? this.waitForNews(watch) : noNews();
   }
 
+  // Messages are marked read only in the transaction that builds a result for a client still
+  // there, so a client that cancelled or disconnected changes nothing (ADR 0008).
+  private async takeNews(watch: Watch): Promise<Maybe<NewsDto>> {
+    if (watch.abort.aborted) {
+      return Maybe.none();
+    }
+    await this.checkToken(watch);
+    const { abandoned, unread } = await this.findNews(watch.waiter);
+    if (unread.length === 0 && abandoned.length === 0) {
+      return Maybe.none();
+    }
+    const room = roomForNews - sizeOfAll(abandoned.map(MessageMapper.toSummary));
+    const { taken } = takeBatch(unread, room, sizeOfMessage);
+    await this.markTold(watch.waiter, taken, abandoned);
+    return Maybe.some({
+      messages: taken.map(MessageMapper.toMessage),
+      abandoned: abandoned.map(MessageMapper.toSummary),
+      unread_left: await this.messageRepository.countUnreadMessages(watch.waiter),
+    });
+  }
+
   // A wait outlives the authentication of its request, so each read checks that the token the
   // call came with is still its agent's: an old token stops receiving content at once (ADR 0002).
-  private async checkToken(waiter: AgentName, tokenHash: string): Promise<void> {
+  private async checkToken({ waiter, tokenHash }: Watch): Promise<void> {
     const agent = await this.agentRepository.findByName(waiter);
     agent.fold(
       () => {
@@ -84,23 +105,20 @@ export class WaitForNewsUseCase {
     );
   }
 
-  // Messages are marked read only in the transaction that builds a result for a client still
-  // there, so a client that cancelled or disconnected changes nothing (ADR 0008).
-  private async takeNews({ waiter, tokenHash, abort }: Watch): Promise<Maybe<NewsDto>> {
-    if (abort.aborted) {
-      return Maybe.none();
-    }
-    await this.checkToken(waiter, tokenHash);
+  // A question abandoned before it was read is both unread and an untold abandonment: one
+  // instance takes both marks.
+  private async findNews(waiter: AgentName): Promise<{ abandoned: Message[]; unread: Message[] }> {
     const abandoned = await this.messageRepository.findUntoldAbandonments(waiter);
-    // A question abandoned before it was read is both: one instance takes both marks.
-    const unread = (await this.messageRepository.findUnreadMessages(waiter, batchLimit)).map(
-      (message) => abandoned.find((question) => question.id.equals(message.id)) ?? message,
-    );
-    if (unread.length === 0 && abandoned.length === 0) {
-      return Maybe.none();
-    }
-    const room = roomForNews - sizeOfAll(abandoned.map(MessageMapper.toSummary));
-    const { taken } = takeBatch(unread, room, sizeOfMessage);
+    const unread = await this.messageRepository.findUnreadMessages(waiter, batchLimit);
+    return {
+      abandoned,
+      unread: unread.map(
+        (message) => abandoned.find((question) => question.id.equals(message.id)) ?? message,
+      ),
+    };
+  }
+
+  private async markTold(waiter: AgentName, taken: Message[], abandoned: Message[]): Promise<void> {
     const now = this.clock.now();
     for (const message of taken) {
       message.readBy(waiter, now);
@@ -110,10 +128,5 @@ export class WaitForNewsUseCase {
       question.tellAbandonmentTo(waiter, now);
       await this.messageRepository.save(question);
     }
-    return Maybe.some({
-      messages: taken.map(MessageMapper.toMessage),
-      abandoned: abandoned.map(MessageMapper.toSummary),
-      unread_left: await this.messageRepository.countUnreadMessages(waiter),
-    });
   }
 }
