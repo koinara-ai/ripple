@@ -1,17 +1,18 @@
 # First increment: real run
 
-Run from 2026-12-11T08:21:49.282Z to 2026-12-11T08:23:43.091Z. Outcome: **passed**.
+Run from 2026-12-11T10:04:46.973Z to 2026-12-11T10:05:21.975Z. Outcome: **passed**.
 
 A coordinator in Claude Code and a builder in OpenCode, both real headless sessions, exchanged messages through a real `ripple serve`, all started by `scripts/real-run.ts`. Nothing in this run is simulated. The script plays the operator: Ripple v0.1 wakes no idle session, so it starts the builder once the coordinator has handed it work.
 
 ## Versions
 
-- ripple: 0.0.0
+- ripple: 0.1.0
 - Claude Code: 2.1.345 (Claude Code)
 - OpenCode: opencode v2.4.1
 - Bun: 1.4.5
 - Coordinator model: claude-opus-5-5
-- Builder model: OpenCode's configured default
+- Builder model: github-copilot/claude-sonnet-5.5
+- Isolation: minimal environment; Claude Code with --setting-sources project,local; OpenCode with its own config folder
 
 ## The flow
 
@@ -22,10 +23,11 @@ A coordinator in Claude Code and a builder in OpenCode, both real headless sessi
 
 | Sent at | Kind | From | To | Id |
 | --- | --- | --- | --- | --- |
-| 2026-12-11T08:21:59.085Z | note | coordinator | builder | `msg_yh6aqfhsjacy32medv9j` |
-| 2026-12-11T08:22:39.511Z | question | builder | coordinator | `msg_1e91je3q811rbvyd7f9n` |
-| 2026-12-11T08:22:42.968Z | answer | coordinator | builder | `msg_k9e7cq9w45hpmwzk554m` |
-| 2026-12-11T08:23:26.520Z | result | builder | coordinator | `msg_32jr96109y4tw849wx09` |
+| 2026-12-11T10:04:54.229Z | note | coordinator | builder | `msg_q61eek6yb6qz9t8t89a5` |
+| 2026-12-11T10:05:03.398Z | question | builder | coordinator | `msg_naswmygwc2br7d42jb2z` |
+| 2026-12-11T10:05:05.809Z | answer | coordinator | builder | `msg_keyrev589vzmvp6z6p0q` |
+| 2026-12-11T10:05:12.393Z | result | builder | coordinator | `msg_1zd34knetjkywhb7je1n` |
+| 2026-12-11T10:05:17.698Z | note | coordinator | builder | `msg_fyxmp9ns9ka68x5vvqar` |
 
 ## Sessions
 

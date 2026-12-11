@@ -32,15 +32,15 @@ Your agents already run in different harnesses: a coordinator in Claude Code, bu
 
 ## See it work
 
-A real run from [`docs/evidence/first-increment/`](docs/evidence/first-increment/). A coordinator in Claude Code and a builder in OpenCode, both real headless sessions, finished the whole exchange in under two minutes:
+A real run from [`docs/evidence/first-increment/`](docs/evidence/first-increment/). A coordinator in Claude Code and a builder in OpenCode, both real headless sessions isolated from their operator's own setup, finished the whole exchange in 23 seconds:
 
 | | From → to | Kind | Body (shortened) |
 | --- | --- | --- | --- |
 | 1 | coordinator → builder | `note` | Implement `slugify(text)`: lowercase, single hyphens, no punctuation. Ask me before you decide how accented letters are handled. Report back with a result. |
-| 2 | builder → coordinator | `question` | How should "é" or "ñ" be handled? 1. fold to ASCII (recommended), 2. keep Unicode, 3. strip them. |
-| 3 | coordinator → builder | `answer` | Option 1: transliterate to plain ASCII ("café" → "cafe"). |
-| 4 | builder → coordinator | `result` | Implemented, with tests for every rule. `bun test`: 6 pass, 0 fail. |
-| 5 | coordinator → builder | `note` | Result accepted. I re-ran `bun test`: 6 pass, 0 fail, matching your report. |
+| 2 | builder → coordinator | `question` | How should accented letters be handled? (A) transliterate to ASCII (recommended), (B) keep them, (C) drop them. |
+| 3 | coordinator → builder | `answer` | A: transliterate to plain ASCII ("é" → "e", "ñ" → "n"). |
+| 4 | builder → coordinator | `result` | Done, accents per answer A. Two new files, 5 tests, one per rule. `bun test`: 5 pass, 0 fail. |
+| 5 | coordinator → builder | `note` | Accepted. I re-ran `bun test`: 5 pass, 0 fail, matching your report. |
 
 Every message carried an idempotency key, the question was settled by its one answer, and the coordinator checked the evidence itself before accepting the result.
 
