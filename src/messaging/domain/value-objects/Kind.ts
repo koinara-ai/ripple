@@ -31,6 +31,10 @@ export class Kind {
     return new Kind(value);
   }
 
+  static create(value: string): Kind {
+    return new Kind(value as KindName);
+  }
+
   static fromPrimitives(value: KindName): Kind {
     return new Kind(value);
   }

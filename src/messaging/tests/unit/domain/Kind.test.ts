@@ -52,4 +52,14 @@ describe('Kind', () => {
 
     expect(questions).toEqual([false, true, false]);
   });
+
+  it('replies as any kind, an answer included', () => {
+    const values = ['note', 'question', 'answer', 'result'];
+
+    const kinds = values.map((value) => Kind.create(value).toPrimitives());
+
+    expect(kinds).toEqual(['note', 'question', 'answer', 'result']);
+  });
+
+  it.todo('refuses a reply of a kind that Ripple does not know');
 });
