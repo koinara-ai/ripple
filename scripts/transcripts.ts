@@ -134,30 +134,36 @@ export const renderOmpTranscript = (raw: string, agent: string): string =>
 
 const renderOmpEvent = (event: Event, agent: string): string[] => {
   if (event.type === 'message_end') {
-    const message = asRecord(event.message);
-    const text = textOf(message.content).trim();
-    return message.role === 'assistant' && text !== '' ? [`**${agent}:** ${text}`] : [];
+    return renderOmpMessage(asRecord(event.message), agent);
   }
-  const path = String(asRecord(event.args).path ?? '');
-  if (
-    event.type === 'tool_execution_start' &&
-    event.toolName === 'read' &&
-    path.startsWith('skill://')
-  ) {
-    return [`→ loads the skill \`${path.slice('skill://'.length)}\``];
+  if (event.type === 'tool_execution_start' && typeof event.toolName === 'string') {
+    return [describeOmpTool(event.toolName, asRecord(event.args))];
   }
-  const isFileTool =
-    event.toolName === 'read' || event.toolName === 'write' || event.toolName === 'edit';
-  if (event.type === 'tool_execution_start' && isFileTool) {
-    return [`→ ${String(event.toolName)}s \`${path}\``];
-  }
-  if (event.type === 'tool_execution_start' && event.toolName === 'bash') {
-    return [`→ shell \`${String(asRecord(event.args).command ?? '')}\``];
-  }
+  // Only the shell's output is published; other tool results stay private.
   if (event.type === 'tool_execution_end' && event.toolName === 'bash') {
     return [fence(textOf(asRecord(event.result).content))];
   }
   return [];
+};
+
+// The assistant's words only: the prompt, the model and the usage stay out.
+const renderOmpMessage = (message: Event, agent: string): string[] => {
+  const text = textOf(message.content).trim();
+  return message.role === 'assistant' && text !== '' ? [`**${agent}:** ${text}`] : [];
+};
+
+const describeOmpTool = (tool: string, args: Event): string => {
+  const path = String(args.path ?? '');
+  if (tool === 'read' && path.startsWith('skill://')) {
+    return `→ loads the skill \`${path.slice('skill://'.length)}\``;
+  }
+  if (tool === 'read' || tool === 'write' || tool === 'edit') {
+    return `→ ${tool}s \`${path}\``;
+  }
+  if (tool === 'bash') {
+    return `→ shell \`${String(args.command ?? '')}\``;
+  }
+  return `→ uses ${tool}`;
 };
 
 // `bun scripts/transcripts.ts <coordinator.jsonl> <builder.jsonl>` prints both curated transcripts.

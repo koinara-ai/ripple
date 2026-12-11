@@ -108,4 +108,18 @@ describe('The curated OMP transcript', () => {
       '→ reads `src/slugify.ts`\n\n→ writes `src/slugify.test.ts`\n\n→ edits `src/slugify.ts`',
     );
   });
+  it('names any other tool without its arguments or result', () => {
+    const raw = lines(
+      { type: 'tool_execution_start', toolName: 'web_search', args: { query: 'private question' } },
+      {
+        type: 'tool_execution_end',
+        toolName: 'web_search',
+        result: { content: [{ type: 'text', text: 'results' }] },
+      },
+    );
+
+    const transcript = renderOmpTranscript(raw, 'builder');
+
+    expect(transcript).toBe('→ uses web_search');
+  });
 });
