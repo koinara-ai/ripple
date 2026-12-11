@@ -5,7 +5,7 @@
 // v1 wakes no idle session (ADR 0009), so the run plays the operator: it starts the coordinator,
 // and starts the builder once the builder has work in its inbox, as an operator would.
 //
-// Evidence: a passing run replaces docs/evidence/first-increment/; a failing run writes its
+// Evidence: a passing run replaces its pair's folder under docs/evidence/; a failing run writes its
 // evidence to its own run directory only. Raw harness transcripts carry the operator's personal
 // setup, so only curated transcripts are written (scripts/transcripts.ts), and every file is
 // redacted of home paths and tokens.
@@ -582,7 +582,7 @@ try {
   });
   console.log(
     passed
-      ? 'real run passed: evidence in docs/evidence/first-increment'
+      ? `real run passed: evidence in docs/evidence/${coordinatorHarness.evidence}`
       : `real run failed: evidence in ${runDirectory}`,
   );
   process.exitCode = passed ? 0 : 1;
