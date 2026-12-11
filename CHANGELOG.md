@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.2.0](https://github.com/ivanzamarro/ripple/compare/v0.1.0...v0.2.0) (2026-12-11)
+
+
+### ✨ Features
+
+* **daemon:** wake idle agents through Herdr. `ripple serve --wake herdr` types a pointer into an idle agent's Herdr pane when news arrives, and waits for a working agent's turn to end. Verified in a real run with an OMP coordinator and an OpenCode builder ([#112](https://github.com/ivanzamarro/ripple/pull/112), [#124](https://github.com/ivanzamarro/ripple/pull/124))
+* **skill:** treat a Herdr pointer as a call to `wait`. Run `ripple skill install` again after upgrading ([#119](https://github.com/ivanzamarro/ripple/pull/119))
+
+
+### 📚 Documentation
+
+* OMP is verified with a real run, beside Claude Code and OpenCode ([#98](https://github.com/ivanzamarro/ripple/pull/98))
+* new guides: Wake agents in Herdr, and Orchestration patterns for AI coding agents ([#112](https://github.com/ivanzamarro/ripple/pull/112), [#122](https://github.com/ivanzamarro/ripple/pull/122))
+* Ripple and the alternatives, from primary sources ([#107](https://github.com/ivanzamarro/ripple/pull/107))
+
 ## 0.1.0 (2026-12-11)
 
 
