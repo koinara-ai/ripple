@@ -58,7 +58,28 @@ describe('Sending a message', () => {
     });
   });
 
-  it.todo('stores a question pending, and a result, with the idempotency key given');
+  it('stores a question pending and a result, each with the idempotency key given', async () => {
+    const { messageRepository, sendMessage } = createUseCase();
+
+    const receipts = [
+      await sendMessage.execute({ ...fromCoordinator, kind: 'question', idempotencyKey: 'q-1' }),
+      await sendMessage.execute({ ...fromCoordinator, kind: 'result', idempotencyKey: 'r-1' }),
+    ];
+
+    const stored = await Promise.all(
+      receipts.map(async (receipt) =>
+        (await messageRepository.findById(MessageId.create(receipt.id, 'id')))
+          .getOrThrow()
+          .toPrimitives(),
+      ),
+    );
+    expect(stored).toMatchObject([
+      { kind: 'question', question: { state: 'pending' }, idempotencyKey: 'q-1' },
+      { kind: 'result', idempotencyKey: 'r-1' },
+    ]);
+    expect(stored[1]).not.toHaveProperty('question');
+  });
+
   it('refuses a recipient that no agent is named, well formed or not, and stores nothing', async () => {
     const { messageRepository, sendMessage } = createUseCase();
 

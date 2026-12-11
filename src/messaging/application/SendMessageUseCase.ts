@@ -9,6 +9,7 @@ import type { MessageRepository } from '../domain/repositories/MessageRepository
 import { Address } from '../domain/value-objects/Address';
 import { AgentName } from '../domain/value-objects/AgentName';
 import { Body } from '../domain/value-objects/Body';
+import { IdempotencyKey } from '../domain/value-objects/IdempotencyKey';
 import { Kind } from '../domain/value-objects/Kind';
 import type { ReceiptDto } from './ReceiptDto';
 import type { SendMessageRequest } from './SendMessageRequest';
@@ -24,6 +25,7 @@ export class SendMessageUseCase {
   async execute(request: SendMessageRequest): Promise<ReceiptDto> {
     const kind = Kind.startingConversation(request.kind);
     const body = Body.create(request.body);
+    const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
     return this.transaction.run(async () => {
       const recipient = await this.findRecipient(request.to);
       const message = Message.send({
@@ -32,7 +34,7 @@ export class SendMessageUseCase {
         kind,
         body,
         sentAt: this.clock.now(),
-        idempotencyKey: Maybe.none(),
+        idempotencyKey,
       });
       await this.messageRepository.save(message);
       return this.receiptOf(message);
