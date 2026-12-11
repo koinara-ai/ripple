@@ -6,26 +6,56 @@ import {
   refuseOperatorCredential,
 } from '../../../shared/infrastructure/daemon/requestRefusals';
 import type { AddAgentUseCase } from '../../application/AddAgentUseCase';
+import type { ListAgentsUseCase } from '../../application/ListAgentsUseCase';
 
 // The operator API under /operator/ (ADR 0013): token, then version, then route (ADR 0019).
 // Every answer after the token check carries the daemon's version.
 
+export type OperatorUseCases = {
+  addAgent: AddAgentUseCase;
+  listAgents: ListAgentsUseCase;
+};
+
+type Route = {
+  method: 'GET' | 'POST';
+  path: RegExp;
+  answer: (request: Request, segments: string[]) => Promise<Response>;
+};
+
 const statusOfRefusal: Record<RefusalCode, number> = {
   invalid_argument: 400,
   token_invalid: 401,
-  agent_name_taken: 409,
   agent_unknown: 404,
+  agent_name_taken: 409,
   agent_removed: 409,
 };
 
 const errorResponse = (status: number, error: Record<string, unknown>) =>
   Response.json({ error }, { status });
 
+// A malformed escape stays as sent: no agent or message has such a name, so the route refuses it.
+const decodeSegment = (segment: string): string => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+};
+
 export class OperatorController {
+  private readonly routes: Route[] = [
+    {
+      method: 'POST',
+      path: /^\/operator\/agents$/,
+      answer: (request) => this.registerAgent(request),
+    },
+    { method: 'GET', path: /^\/operator\/agents$/, answer: () => this.listAgents() },
+  ];
+
   constructor(
     private readonly operatorToken: OperatorToken,
     private readonly version: string,
-    private readonly addAgent: AddAgentUseCase,
+    private readonly useCases: OperatorUseCases,
   ) {}
 
   async handle(request: Request): Promise<Response> {
@@ -61,15 +91,19 @@ export class OperatorController {
 
   private route(request: Request): Promise<Response> {
     const { pathname } = new URL(request.url);
-    if (request.method === 'POST' && pathname === '/operator/agents') {
-      return this.registerAgent(request);
-    }
-    return Promise.resolve(
-      errorResponse(404, {
-        code: 'route_unknown',
-        message: `The Ripple daemon has no route ${request.method} ${pathname}.`,
-      }),
+    const route = this.routes.find(
+      (candidate) => candidate.method === request.method && candidate.path.test(pathname),
     );
+    if (route === undefined) {
+      return Promise.resolve(
+        errorResponse(404, {
+          code: 'route_unknown',
+          message: `The Ripple daemon has no route ${request.method} ${pathname}.`,
+        }),
+      );
+    }
+    const segments = (route.path.exec(pathname) ?? []).slice(1).map(decodeSegment);
+    return route.answer(request, segments);
   }
 
   private async registerAgent(request: Request): Promise<Response> {
@@ -79,8 +113,12 @@ export class OperatorController {
         argument: 'name',
       });
     }
-    const token = await this.addAgent.execute(name);
+    const token = await this.useCases.addAgent.execute(name);
     return Response.json({ name, token }, { status: 201 });
+  }
+
+  private async listAgents(): Promise<Response> {
+    return Response.json({ agents: await this.useCases.listAgents.execute() });
   }
 
   private async readJsonObject(request: Request): Promise<Record<string, unknown>> {

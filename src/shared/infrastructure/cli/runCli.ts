@@ -15,6 +15,7 @@ const usage = `usage: ripple <command>
 Commands:
   serve [--port <n>] [--data-dir <path>]   run the daemon in the foreground
   agent add <name>                         register an agent and print its token
+  agent list                               list the agents with their status
   --version                                print the version
   --help                                   print this help
 `;
@@ -66,17 +67,32 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
   return { stdout: '', stderr: '' };
 };
 
-const agent = (args: string[]): Promise<CommandOutput> => {
-  const [subcommand, name, ...extra] = args;
-  if (subcommand !== 'add' || name === undefined || extra.length > 0) {
-    throw usageFailure('agent add <name>');
-  }
-  const commands = Factory.createAgentCommandHandler(
+const agentUsage = new Map([
+  ['add', 'agent add <name>'],
+  ['list', 'agent list'],
+]);
+
+// The usage of the subcommand given, or of every agent subcommand when it is unknown.
+const agentUsageFailure = (subcommand: string) =>
+  usageFailure(agentUsage.get(subcommand) ?? [...agentUsage.values()].join('\n       ripple '));
+
+const agentCommands = () =>
+  Factory.createAgentCommandHandler(
     dataDirectoryFrom(Maybe.none()),
     portFrom(Maybe.none()),
     version,
   );
-  return commands.add(name);
+
+const agent = (args: string[]): Promise<CommandOutput> => {
+  const [subcommand = '', ...operands] = args;
+  const [name] = operands;
+  if (subcommand === 'add' && operands.length === 1 && name !== undefined) {
+    return agentCommands().add(name);
+  }
+  if (subcommand === 'list' && operands.length === 0) {
+    return agentCommands().list();
+  }
+  throw agentUsageFailure(subcommand);
 };
 
 const runCommand = (args: string[]): Promise<CommandOutput> => {

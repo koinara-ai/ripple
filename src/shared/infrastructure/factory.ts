@@ -27,11 +27,10 @@ export class Factory {
       version,
       new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
     );
-    const operatorController = new OperatorController(
-      operatorToken,
-      version,
-      new AddAgentUseCase(agentRepository, transaction),
-    );
+    const operatorController = new OperatorController(operatorToken, version, {
+      addAgent: new AddAgentUseCase(agentRepository, transaction),
+      listAgents: new ListAgentsUseCase(agentRepository, transaction),
+    });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),
       serveMcp: (request, agentName) => mcpEndpoint.handle(request, agentName),
