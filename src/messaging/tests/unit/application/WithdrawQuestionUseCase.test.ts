@@ -223,5 +223,16 @@ describe('Withdrawing a question', () => {
     expect(events).toEqual(['commit', 'raise builder-1']);
   });
 
-  it.todo('announces nothing when refused, or to an agent whose removal abandoned the question');
+  it('announces nothing when refused, nor to the removed agent of a question its removal abandoned', async () => {
+    const { newsSignal, sendMessage, withdrawQuestion, removeAgent } = createUseCases();
+    const toRemoved = await sendMessage.execute(questionFor('builder-1'));
+    const pending = await sendMessage.execute(questionFor('builder-2'));
+    await removeAgent.execute('builder-1');
+    const raise = spyOn(newsSignal, 'raise');
+
+    await withdrawQuestion.execute('coordinator', toRemoved.id);
+    await withdrawQuestion.execute('builder-2', pending.id).catch(() => 'refused');
+
+    expect(raise.mock.calls.flatMap(([agents]) => agents)).toEqual([]);
+  });
 });
