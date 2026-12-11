@@ -118,7 +118,29 @@ describe('Listing an inbox', () => {
     expect(nextPage).not.toHaveProperty('next_cursor');
   });
 
-  it.todo('changes nothing: listed messages stay unread');
+  it('gives no cursor when the only page is exactly full', async () => {
+    const { sendMessage, listInbox } = createUseCases();
+    for (let count = 0; count < 100; count += 1) {
+      await sendMessage.execute(note('coordinator', 'builder-1'));
+    }
+
+    const inbox = await listInbox.execute('builder-1');
+
+    expect(inbox.messages).toHaveLength(100);
+    expect(inbox).not.toHaveProperty('next_cursor');
+  });
+
+  it('changes nothing: listed messages stay unread', async () => {
+    const { messageRepository, sendMessage, listInbox } = createUseCases();
+    const sent = await sendMessage.execute(note('coordinator', 'builder-1'));
+
+    await listInbox.execute('builder-1');
+
+    const stored = await messageRepository.findById(MessageId.create(sent.id, 'id'));
+    expect(stored.getOrThrow().toPrimitives()).toMatchObject({ state: 'unread' });
+    expect(stored.getOrThrow().toPrimitives()).not.toHaveProperty('readAt');
+  });
+
   it('refuses an agent that no one registered, well formed or not', async () => {
     const { listInbox } = createUseCases();
 
@@ -131,6 +153,16 @@ describe('Listing an inbox', () => {
     expect(refusals).toMatchObject([{ code: 'agent_unknown' }, { code: 'agent_unknown' }]);
   });
 
-  it.todo('refuses a cursor that is not shaped like a message id');
+  it('refuses a cursor that is not shaped like a message id, naming the cursor', async () => {
+    const { listInbox } = createUseCases();
+
+    const list = listInbox.execute('builder-1', 'builder-2');
+
+    await expect(list).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'cursor' },
+    });
+  });
+
   it.todo('refuses a cursor that is not a message the agent sent or received');
 });

@@ -21,7 +21,7 @@ export class ListInboxUseCase {
     this.agentLookup = new AgentLookupService(agentRepository);
   }
 
-  execute(agent: string, cursor?: string): Promise<InboxDto> {
+  async execute(agent: string, cursor?: string): Promise<InboxDto> {
     const after = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));
     return this.transaction.run(async () => {
       const recipient = (await this.agentLookup.findNamed(agent)).name;
