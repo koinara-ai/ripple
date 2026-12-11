@@ -161,7 +161,16 @@ describe('Message', () => {
     });
   });
 
-  it.todo('stays acknowledged when its recipient reads it');
+  it('stays acknowledged when its recipient reads it', () => {
+    const builder = AgentName.create('builder-1');
+    const message = sendFromCoordinator('note');
+    message.acknowledgeBy(builder, readAt);
+
+    message.readBy(builder, later);
+
+    expect(message.toPrimitives()).toMatchObject({ state: 'acknowledged' });
+    expect(message.toPrimitives()).not.toHaveProperty('readAt');
+  });
 
   it('becomes acknowledged when its recipient acknowledges it, recording when', () => {
     const builder = AgentName.create('builder-1');
@@ -177,7 +186,14 @@ describe('Message', () => {
     });
   });
 
-  it.todo('goes from unread straight to acknowledged');
+  it('goes from unread straight to acknowledged, without having been read', () => {
+    const message = sendFromCoordinator('note');
+
+    message.acknowledgeBy(AgentName.create('builder-1'), readAt);
+
+    expect(message.toPrimitives()).toMatchObject({ state: 'acknowledged' });
+    expect(message.toPrimitives()).not.toHaveProperty('readAt');
+  });
   it('keeps the time it was first acknowledged when acknowledged again', () => {
     const builder = AgentName.create('builder-1');
     const message = sendFromCoordinator('note');
@@ -190,7 +206,21 @@ describe('Message', () => {
       acknowledgedAt: '2026-12-11T09:31:00.000Z',
     });
   });
-  it.todo('refuses to be acknowledged by its sender');
+  it('refuses to be acknowledged by its sender, staying as it is', () => {
+    const message = sendFromCoordinator('note');
+    const before = message.toPrimitives();
+
+    const acknowledge = () => message.acknowledgeBy(AgentName.create('coordinator'), readAt);
+
+    expect(acknowledge).toThrow(
+      expect.objectContaining({
+        code: 'not_recipient',
+        message: `You sent ${message.id.value}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+        details: { id: message.id.value },
+      }),
+    );
+    expect(message.toPrimitives()).toEqual(before);
+  });
 
   it('repeats a send only with the same recipient, kind, body and replied-to message', () => {
     const message = sendFromCoordinator('note');

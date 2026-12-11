@@ -152,8 +152,15 @@ export class Message {
     }
   }
 
-  // Acknowledging again changes nothing (ADR 0004).
-  acknowledgeBy(_recipient: AgentName, at: Date): void {
+  // Only the recipient acknowledges, and acknowledging again changes nothing (ADR 0004).
+  acknowledgeBy(recipient: AgentName, at: Date): void {
+    if (!recipient.equals(this.envelope.recipient)) {
+      throw DomainError.createConflict(
+        'not_recipient',
+        `You sent ${this.id.value}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+        { id: this.id.value },
+      );
+    }
     if (this.handling.state !== 'acknowledged') {
       this.handling = { ...this.handling, state: 'acknowledged', acknowledgedAt: Maybe.some(at) };
     }
