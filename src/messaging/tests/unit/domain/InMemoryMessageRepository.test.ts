@@ -79,6 +79,25 @@ describe('The in-memory message repository', () => {
     expect(bodiesOf(nextPage)).toEqual(['second', 'third']);
   });
 
-  it.todo('keeps a message in its place in commit order when it is saved again');
+  it('replaces the state of a message saved again, keeping its place in commit order', async () => {
+    const repository = new InMemoryMessageRepository();
+    const [first, second] = [noteTo('builder-1', 'first'), noteTo('builder-1', 'second')];
+    await repository.save(first);
+    await repository.save(second);
+    const read = Message.fromPrimitives({
+      ...first.toPrimitives(),
+      state: 'read',
+      readAt: '2026-12-11T09:31:00.000Z',
+    });
+
+    await repository.save(read);
+
+    const open = await repository.findOpenMessages(builder, Maybe.none(), 100);
+    expect(open.map((message) => message.toPrimitives())).toEqual([
+      read.toPrimitives(),
+      second.toPrimitives(),
+    ]);
+  });
+
   it.todo("counts a recipient's open messages");
 });

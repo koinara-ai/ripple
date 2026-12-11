@@ -21,7 +21,11 @@ export class InMemoryMessageRepository implements MessageRepository {
   private messages: MessagePrimitives[] = [];
 
   async save(message: Message): Promise<void> {
-    this.messages = [...this.messages, message.toPrimitives()];
+    const saved = message.toPrimitives();
+    const isStored = this.messages.some((stored) => stored.id === saved.id);
+    this.messages = isStored
+      ? this.messages.map((stored) => (stored.id === saved.id ? saved : stored))
+      : [...this.messages, saved];
   }
 
   async findById(id: MessageId): Promise<Maybe<Message>> {
