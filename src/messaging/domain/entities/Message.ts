@@ -3,6 +3,7 @@ import { Body } from '@/messaging/domain/value-objects/Body';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind, type KindName } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import type { SearchText } from '@/messaging/domain/value-objects/SearchText';
 import { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 
@@ -290,6 +291,15 @@ export class Message {
 
   isSentOrReceivedBy(agent: AgentName): boolean {
     return this.isSentBy(agent) || this.isAddressedTo(agent);
+  }
+
+  isOfKind(kind: Kind): boolean {
+    return kind.equals(this.envelope.kind);
+  }
+
+  // Search matches the body only, never names or kinds (ADR 0027).
+  bodyHolds(text: SearchText): boolean {
+    return text.isFoundIn(this.envelope.body.value);
   }
 
   toPrimitives(): MessagePrimitives {

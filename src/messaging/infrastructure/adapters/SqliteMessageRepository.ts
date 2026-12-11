@@ -11,6 +11,7 @@ import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import type { KindName } from '@/messaging/domain/value-objects/Kind';
 import type { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import type { MessageSearch } from '@/messaging/domain/value-objects/MessageSearch';
 import { Maybe } from '@/shared/domain/Maybe';
 
 type MessageRow = {
@@ -189,6 +190,54 @@ export class SqliteMessageRepository implements MessageRepository {
     return [...Map.groupBy(rows, (row) => row.conversation).values()].map((conversationRows) =>
       Conversation.create(conversationRows.map((row) => this.toMessage(row))),
     );
+  }
+
+  // SQL narrows by agent, sender, kind and cursor; the search's own rule then judges each body, as
+  // SQLite folds only ASCII case (ADR 0027). Two selects, one per index, merge newest first without
+  // a sort, so rows stream and the scan stops at the limit. No row is in both: Message.send and
+  // sendAlsoTo refuse a message to its own sender, and a reply goes to the sender of the message it
+  // replies to. The cursor clause is written only when a cursor is given, so each index seeks to it;
+  // a cursor no stored message has makes its sequence null, and nothing comes before it.
+  async findMatchingMessages(
+    search: MessageSearch,
+    before: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Message[]> {
+    const beforeCursor = before.fold(
+      () => '',
+      () => 'and sequence < (select sequence from messages where id = $before)',
+    );
+    const selectBy = (column: 'sender' | 'recipient') =>
+      `select sequence, ${columns} from messages
+       where ${column} = $agent
+         and ($sender is null or sender = $sender)
+         and ($kind is null or kind = $kind)
+         ${beforeCursor}`;
+    const rows = this.database
+      .query<
+        MessageRow,
+        { agent: string; sender: string | null; kind: string | null; before?: string }
+      >(`${selectBy('sender')} union all ${selectBy('recipient')} order by sequence desc`)
+      .iterate({
+        agent: search.agent.value,
+        sender: search.sender.fold(
+          () => null,
+          (sender) => sender.value,
+        ),
+        kind: search.kind.fold(
+          () => null,
+          (kind) => kind.value,
+        ),
+        ...before.fold(
+          () => ({}),
+          (id) => ({ before: id.value }),
+        ),
+      });
+    return Iterator.from(rows)
+      .map((row) => this.toMessage(row))
+      .filter((message) => search.matches(message))
+      .take(limit)
+      .toArray();
   }
 
   async findPendingQuestions(agent: AgentName): Promise<Message[]> {

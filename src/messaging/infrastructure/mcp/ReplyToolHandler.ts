@@ -2,7 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
 import { bodyLimit } from '@/messaging/domain/value-objects/Body';
 import { idempotencyKeyFormat } from '@/messaging/domain/value-objects/IdempotencyKey';
-import { replyKinds } from '@/messaging/domain/value-objects/Kind';
+import { kindNames } from '@/messaging/domain/value-objects/Kind';
 import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import { receiptSchema } from './messageSchemas';
 import { readOptionalText, readText, refuseUnknownArguments } from './toolArguments';
@@ -25,7 +25,7 @@ export class ReplyToolHandler {
         },
         kind: {
           type: 'string',
-          enum: replyKinds,
+          enum: kindNames,
           description:
             'note informs or hands over work, question owes you one answer, answer answers the question you reply to, result reports the outcome of work with its evidence.',
         },

@@ -3,10 +3,12 @@ import { Message, type MessagePrimitives } from '@/messaging/domain/entities/Mes
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import type { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import type { MessageSearch } from '@/messaging/domain/value-objects/MessageSearch';
 import { Maybe } from '@/shared/domain/Maybe';
 
-// Messages are never deleted in this version (ADR 0004). Every list is in commit order: the order
+// Messages are never deleted in this version (ADR 0004). Every list follows commit order: the order
 // in which messages were first saved, which one transaction at a time makes a total order (ADR 0012).
+// Conversations and search matches come newest first, the rest oldest first.
 export interface MessageRepository {
   save(message: Message): Promise<void>;
   findById(id: MessageId): Promise<Maybe<Message>>;
@@ -32,6 +34,14 @@ export interface MessageRepository {
     before: Maybe<MessageId>,
     limit: number,
   ): Promise<Conversation[]>;
+  // The messages a search matches, newest first, committed before a given message, at most the
+  // given number; none before a message never stored. Every implementation applies the search's
+  // own rule (ADR 0027).
+  findMatchingMessages(
+    search: MessageSearch,
+    before: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Message[]>;
   // Every pending question the agent asked or was asked (ADR 0006).
   findPendingQuestions(agent: AgentName): Promise<Message[]>;
   // Every abandoned question whose abandonment is news for the agent: it did not cause it and was
@@ -110,10 +120,7 @@ export class InMemoryMessageRepository implements MessageRepository {
     before: Maybe<MessageId>,
     limit: number,
   ): Promise<Conversation[]> {
-    const end = before.fold(
-      () => this.messages.length,
-      (id) => this.positionOf(id),
-    );
+    const end = this.positionBefore(before);
     const conversations = new Set(
       this.messages
         .filter((stored) => stored.sender === agent.value || stored.recipient === agent.value)
@@ -125,6 +132,19 @@ export class InMemoryMessageRepository implements MessageRepository {
       .toSorted((one, other) => other.latest - one.latest)
       .slice(0, limit)
       .map(({ conversation }) => Conversation.create(this.messagesIn(conversation)));
+  }
+
+  async findMatchingMessages(
+    search: MessageSearch,
+    before: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Message[]> {
+    return this.messages
+      .slice(0, this.positionBefore(before))
+      .map(Message.fromPrimitives)
+      .filter((message) => search.matches(message))
+      .toReversed()
+      .slice(0, limit);
   }
 
   async findPendingQuestions(agent: AgentName): Promise<Message[]> {
@@ -163,6 +183,14 @@ export class InMemoryMessageRepository implements MessageRepository {
 
   private latestPositionIn(conversation: string): number {
     return this.messages.findLastIndex((stored) => stored.conversation === conversation);
+  }
+
+  // Nothing comes before a message never stored (the contract above).
+  private positionBefore(before: Maybe<MessageId>): number {
+    return before.fold(
+      () => this.messages.length,
+      (id) => Math.max(this.positionOf(id), 0),
+    );
   }
 
   private positionAfter(after: Maybe<MessageId>): number {

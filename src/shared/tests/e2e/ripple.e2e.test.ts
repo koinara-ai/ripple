@@ -57,6 +57,9 @@ describe('ripple', () => {
     expect(result.stdout).toContain('apply [--config <path>] [--dry-run] [--prune]');
     expect(result.stdout).toContain('agent add <name>');
     expect(result.stdout).toContain('inspect message <id>');
+    expect(result.stdout).toContain(
+      'inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]',
+    );
   });
 
   it('exits with a usage error for malformed agent and serve commands', async () => {
@@ -105,7 +108,7 @@ describe('ripple', () => {
     ]);
   });
 
-  it('names the usage of an inspect subcommand whose operand is missing, or of both for another subcommand', async () => {
+  it('names the usage of an inspect subcommand whose operand is missing, or of all of them for another subcommand', async () => {
     const malformed = [
       ['inspect', 'inbox'],
       ['inspect', 'inbox', 'a', 'b'],
@@ -116,13 +119,52 @@ describe('ripple', () => {
 
     const results = await Promise.all(malformed.map((args) => runRipple(args)));
 
-    const both = 'usage: ripple inspect inbox <agent>\n       ripple inspect message <id>\n';
+    const all = [
+      'usage: ripple inspect inbox <agent>',
+      '       ripple inspect message <id>',
+      '       ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]',
+      '',
+    ].join('\n');
     expect(results).toEqual([
       { stdout: '', stderr: 'usage: ripple inspect inbox <agent>\n', exitCode: 2 },
       { stdout: '', stderr: 'usage: ripple inspect inbox <agent>\n', exitCode: 2 },
       { stdout: '', stderr: 'usage: ripple inspect message <id>\n', exitCode: 2 },
-      { stdout: '', stderr: both, exitCode: 2 },
-      { stdout: '', stderr: both, exitCode: 2 },
+      { stdout: '', stderr: all, exitCode: 2 },
+      { stdout: '', stderr: all, exitCode: 2 },
     ]);
+  });
+
+  it('names the usage of inspect search for a missing agent or a second operand', async () => {
+    const malformed = [
+      ['inspect', 'search'],
+      ['inspect', 'search', '--text', 'parser'],
+      ['inspect', 'search', 'a', 'b'],
+    ];
+
+    const results = await Promise.all(malformed.map((args) => runRipple(args)));
+
+    const usage =
+      'usage: ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]\n';
+    expect(results).toEqual(malformed.map(() => ({ stdout: '', stderr: usage, exitCode: 2 })));
+  });
+
+  it('says why inspect search cannot read its options before the usage, such as a dash-led text', async () => {
+    const malformed = [
+      ['inspect', 'search', 'a', '--text', '-1 regression'],
+      ['inspect', 'search', 'a', '--query', 'parser'],
+      ['inspect', 'search', 'a', '--text'],
+    ];
+
+    const results = await Promise.all(malformed.map((args) => runRipple(args)));
+
+    const usage =
+      'usage: ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]\n';
+    expect(results.map((result) => result.exitCode)).toEqual([2, 2, 2]);
+    expect(results.map((result) => result.stderr.endsWith(`\n${usage}`))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(results[0]?.stderr).toContain('--text=-XYZ');
   });
 });

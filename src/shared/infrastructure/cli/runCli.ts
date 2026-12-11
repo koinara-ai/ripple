@@ -25,6 +25,8 @@ Commands:
   agent list                               list the agents with their status
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
+  inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]
+                                           find an agent's messages, without content
   config check [--config <path>]           check ripple.toml, naming the line of every error
   apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...
                                            bring the daemon and harness files in line with ripple.toml
@@ -148,23 +150,63 @@ const agent = (args: string[]): Promise<CommandOutput> => {
   }
 };
 
+const inspectSearchUsage =
+  'inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]';
+
 const inspectUsage = new Map([
   ['inbox', 'inspect inbox <agent>'],
   ['message', 'inspect message <id>'],
+  ['search', inspectSearchUsage],
 ]);
 
+const createInspectCommands = () =>
+  Factory.createInspectCommandHandler(
+    dataDirectoryFrom(Maybe.none(), Maybe.none()),
+    portFrom(Maybe.none(), Maybe.none()),
+    version,
+  );
+
+// The CLI reads the options only; the daemon judges their values (ADR 0027).
+const inspectSearch = (args: string[]): Promise<CommandOutput> => {
+  const parsed = (() => {
+    try {
+      return parseArgs({
+        args,
+        options: {
+          text: { type: 'string' },
+          from: { type: 'string' },
+          kind: { type: 'string' },
+        },
+        strict: true,
+        allowPositionals: true,
+      });
+    } catch (error) {
+      // Words of a message may start with a dash: parseArgs' reason says to write --text=-1.
+      const reason = error instanceof Error ? `${error.message}\n` : '';
+      throw new CommandFailure(`${reason}usage: ripple ${inspectSearchUsage}`, 2);
+    }
+  })();
+  const [agent, ...extra] = parsed.positionals;
+  if (agent === undefined || extra.length > 0) {
+    throw usageFailure(inspectSearchUsage);
+  }
+  const criteria = Object.entries(parsed.values).flatMap(([name, value]): [string, string][] =>
+    typeof value === 'string' ? [[name, value]] : [],
+  );
+  return createInspectCommands().inspectSearch(agent, criteria);
+};
+
 const inspect = (args: string[]): Promise<CommandOutput> => {
+  if (args[0] === 'search') {
+    return inspectSearch(args.slice(1));
+  }
   const [subcommand = '', operand, ...extra] = args;
   if (!inspectUsage.has(subcommand) || operand === undefined || extra.length > 0) {
     throw usageFailure(
       inspectUsage.get(subcommand) ?? [...inspectUsage.values()].join('\n       ripple '),
     );
   }
-  const commands = Factory.createInspectCommandHandler(
-    dataDirectoryFrom(Maybe.none(), Maybe.none()),
-    portFrom(Maybe.none(), Maybe.none()),
-    version,
-  );
+  const commands = createInspectCommands();
   return subcommand === 'inbox' ? commands.inspectInbox(operand) : commands.inspectMessage(operand);
 };
 

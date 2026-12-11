@@ -9,6 +9,8 @@ import { Body } from '@/messaging/domain/value-objects/Body';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { MessageSearch } from '@/messaging/domain/value-objects/MessageSearch';
+import { SearchText } from '@/messaging/domain/value-objects/SearchText';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { Maybe } from '@/shared/domain/Maybe';
@@ -41,7 +43,7 @@ const bodiesOf = (messages: Message[]) => messages.map((message) => message.toPr
 const replyFrom = (message: Message, replier: string, body: string) =>
   message.reply({
     replier: AgentName.create(replier),
-    kind: Kind.createForReply('note'),
+    kind: Kind.create('note'),
     body: Body.create(body),
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
     idempotencyKey: Maybe.none(),
@@ -82,7 +84,7 @@ const withdrawn = (asked: Message) => {
 const answerAndSave = async (repository: SqliteMessageRepository, asked: Message) => {
   const answer = asked.reply({
     replier: AgentName.create('builder-1'),
-    kind: Kind.createForReply('answer'),
+    kind: Kind.create('answer'),
     body: Body.create('The fast one.'),
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
     idempotencyKey: Maybe.none(),
@@ -91,6 +93,14 @@ const answerAndSave = async (repository: SqliteMessageRepository, asked: Message
   await repository.save(answer);
   await repository.save(asked);
 };
+
+const searchFor = (text: string) =>
+  MessageSearch.create({
+    agent: builder,
+    text: Maybe.some(SearchText.create(text)),
+    sender: Maybe.none(),
+    kind: Maybe.none(),
+  });
 
 describe('The SQLite message repository', () => {
   beforeEach(() => {
@@ -513,5 +523,163 @@ describe('The SQLite message repository', () => {
     const stored = (await repository.findById(asked.id)).getOrThrow();
     expect(stored.toPrimitives().abandonmentToldAt).toBe('2026-12-11T09:32:00.000Z');
     expect(await repository.findUntoldAbandonments(builder)).toEqual([]);
+  });
+
+  it("lists the agent's messages a search matches, newest first, leaving out other pairs'", async () => {
+    const repository = await createRepository();
+    const messages = [
+      noteTo('builder-1', 'Build the parser.'),
+      noteTo('builder-2', 'Build the parser too.'),
+      noteTo('builder-1', 'Build the lexer.'),
+      question('builder-1', 'coordinator', 'Which parser?'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const found = await repository.findMatchingMessages(searchFor('parser'), Maybe.none(), 50);
+
+    expect(bodiesOf(found)).toEqual(['Which parser?', 'Build the parser.']);
+  });
+
+  it('lists at most the given number of matches, committed before a given message', async () => {
+    const repository = await createRepository();
+    const messages = ['first', 'second', 'third', 'fourth'].map((place) =>
+      noteTo('builder-1', `The ${place} parser note.`),
+    );
+    for (const message of messages) {
+      await repository.save(message);
+    }
+    const before = Maybe.some(messages[2]?.id ?? MessageId.generate());
+
+    const [firstPage, nextPage] = await Promise.all([
+      repository.findMatchingMessages(searchFor('parser'), Maybe.none(), 2),
+      repository.findMatchingMessages(searchFor('parser'), before, 2),
+    ]);
+
+    expect(bodiesOf(firstPage)).toEqual(['The fourth parser note.', 'The third parser note.']);
+    expect(bodiesOf(nextPage)).toEqual(['The second parser note.', 'The first parser note.']);
+  });
+
+  it('narrows a search by sender and kind, with every criterion together', async () => {
+    const repository = await createRepository();
+    const messages = [
+      question('coordinator', 'builder-1', 'Which parser?'),
+      noteTo('builder-1', 'Build the parser.'),
+      question('builder-1', 'coordinator', 'Which parser format?'),
+      question('coordinator', 'builder-1', 'Which lexer?'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+    const search = (text: string, sender: string, kind: string) =>
+      MessageSearch.create({
+        agent: builder,
+        text: text === '' ? Maybe.none() : Maybe.some(SearchText.create(text)),
+        sender: sender === '' ? Maybe.none() : Maybe.some(AgentName.create(sender)),
+        kind: kind === '' ? Maybe.none() : Maybe.some(Kind.create(kind)),
+      });
+
+    const [bySender, byKind, together] = await Promise.all([
+      repository.findMatchingMessages(search('', 'builder-1', ''), Maybe.none(), 50),
+      repository.findMatchingMessages(search('', '', 'note'), Maybe.none(), 50),
+      repository.findMatchingMessages(
+        search('PARSER', 'coordinator', 'question'),
+        Maybe.none(),
+        50,
+      ),
+    ]);
+
+    expect(bodiesOf(bySender)).toEqual(['Which parser format?']);
+    expect(bodiesOf(byKind)).toEqual(['Build the parser.']);
+    expect(bodiesOf(together)).toEqual(['Which parser?']);
+  });
+
+  it('matches search text across case beyond ASCII', async () => {
+    const repository = await createRepository();
+    await repository.save(noteTo('builder-1', "LE PLAN DE L'ÉCOLE."));
+
+    const found = await repository.findMatchingMessages(searchFor('école'), Maybe.none(), 50);
+
+    expect(bodiesOf(found)).toEqual(["LE PLAN DE L'ÉCOLE."]);
+  });
+
+  it('counts only matches toward the limit, skipping newer messages that do not match', async () => {
+    const repository = await createRepository();
+    const messages = [
+      noteTo('builder-1', 'The parser, part A.'),
+      noteTo('builder-1', 'The parser, part B.'),
+      noteTo('builder-1', 'The lexer, part C.'),
+      noteTo('builder-1', 'The lexer, part D.'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const found = await repository.findMatchingMessages(searchFor('parser'), Maybe.none(), 2);
+
+    expect(bodiesOf(found)).toEqual(['The parser, part B.', 'The parser, part A.']);
+  });
+
+  it('continues before a cursor with sender and kind, whether or not the cursor matches', async () => {
+    const repository = await createRepository();
+    const messages = [
+      question('coordinator', 'builder-1', 'Which parser first?'),
+      question('builder-1', 'coordinator', 'Which parser format?'),
+      noteTo('builder-1', 'Build the parser.'),
+      question('coordinator', 'builder-1', 'Which parser last?'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+    const search = MessageSearch.create({
+      agent: builder,
+      text: Maybe.some(SearchText.create('parser')),
+      sender: Maybe.some(AgentName.create('coordinator')),
+      kind: Maybe.some(Kind.create('question')),
+    });
+    const before = (index: number) => Maybe.some(messages[index]?.id ?? MessageId.generate());
+
+    const [afterMatch, afterNonMatch] = await Promise.all([
+      repository.findMatchingMessages(search, before(3), 50),
+      repository.findMatchingMessages(search, before(2), 50),
+    ]);
+
+    expect(bodiesOf(afterMatch)).toEqual(['Which parser first?']);
+    expect(bodiesOf(afterNonMatch)).toEqual(['Which parser first?']);
+  });
+
+  it('finds nothing before a cursor that no stored message has', async () => {
+    const repository = await createRepository();
+    await repository.save(noteTo('builder-1', 'Build the parser.'));
+    await repository.save(noteTo('builder-1', 'Test the parser.'));
+
+    const found = await repository.findMatchingMessages(
+      searchFor('parser'),
+      Maybe.some(MessageId.generate()),
+      50,
+    );
+
+    expect(found).toEqual([]);
+  });
+
+  it('orders sent and received matches together, newest first', async () => {
+    const repository = await createRepository();
+    const messages = [
+      noteTo('builder-1', 'Received parser A.'),
+      question('builder-1', 'coordinator', 'Sent parser B?'),
+      noteTo('builder-1', 'Received parser C.'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const [all, limited] = await Promise.all([
+      repository.findMatchingMessages(searchFor('parser'), Maybe.none(), 50),
+      repository.findMatchingMessages(searchFor('parser'), Maybe.none(), 2),
+    ]);
+
+    expect(bodiesOf(all)).toEqual(['Received parser C.', 'Sent parser B?', 'Received parser A.']);
+    expect(bodiesOf(limited)).toEqual(['Received parser C.', 'Sent parser B?']);
   });
 });

@@ -26,6 +26,7 @@ The tools belong to the MCP server `ripple`. Claude Code names them `mcp__ripple
 | `questions` | Lists the pending questions you owe and the ones you asked. |
 | `withdraw` | Abandons a pending question you asked. |
 | `conversations` | Lists your conversations, or the messages of one. |
+| `search` | Finds messages you sent or received by words, sender or kind, without their content. |
 | `wait` | Returns your news, waiting for it when there is none yet. |
 
 Every result is JSON. A refused call returns `{"error":{"code","message"}}`: act on the `code` (see "When a call is refused").
@@ -76,6 +77,13 @@ To send the same message to several agents, give `send` a list of names in `to`,
 - Ask one decision per `question`. Give the options and your recommendation, so the answer can be one line.
 - While you wait for an answer, keep working on what does not depend on it. Wait only when you are blocked.
 - Report with a `result` reply that carries its evidence: the branch and commits, the files changed, the exact test command and its outcome. Say what you did not do.
+
+## Finding earlier messages
+
+When you resume work after a break, take over another agent's role or need an earlier decision, `search` your messages instead of paging through `conversations`:
+
+- Give at least one of `text` (every word must appear in the body, in any order, ignoring case), `from` (the sender's name) and `kind`. For example, `kind: "answer"` with words of the question, or `from` your coordinator with words of the task.
+- Results are newest first, up to 50, with `next_cursor` when more follow. They have no content: `read` their ids. Reading marks your unread messages read and never acknowledges them.
 
 ## Answering
 

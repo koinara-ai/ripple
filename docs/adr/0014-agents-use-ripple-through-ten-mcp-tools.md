@@ -15,6 +15,8 @@ An agent does everything it can do in Ripple through ten tools of the MCP server
 | `conversations` | Lists your conversations, latest activity first. Given a conversation, lists its messages without content. Changes nothing. |
 | `wait` | Returns your news, waiting up to `timeout_seconds` for some to arrive (ADR 0008). |
 
+ADR 0027 adds an eleventh tool, `search`, which finds the messages you sent or received by words, sender and kind, without their content.
+
 - **`agents` answers both discovery questions.** An agent learns its own address and the addresses it can send to in one call, which is the first step of every session (ADR 0001). Removed agents are listed as removed, so a model that remembers an old address learns why a send to it is refused.
 - **`acknowledge` is its own tool.** An agent reads a message, acts on it, then acknowledges it (ADR 0004). An option on `read` would invite acknowledging before acting. `wait` also returns content and never acknowledges, so an acknowledgement needs a call of its own anyway.
 - **`send` and `reply` stay apart.** A reply takes no recipient, because Ripple derives it, and its conversation comes from the message it replies to. It also acknowledges that message (ADR 0006). One tool with an optional replied-to message would hide that difference behind one argument.

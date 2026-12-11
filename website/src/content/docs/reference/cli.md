@@ -116,6 +116,22 @@ msg_7k2m9x4q8r1t5v3w6y0z  2026-12-11T09:31:02.118Z  coordinator  question  unrea
 
 `QUESTION` is `pending`, `answered by <id>` or `abandoned` for a question, and empty for any other kind. An agent with no open messages prints nothing on stdout and says so on stderr. A removed agent's inbox can still be inspected.
 
+## `ripple inspect search`
+
+```sh
+ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]
+```
+
+Lists an agent's messages, sent or received, that match, newest first and without their content, as the agent's [`search`](/ripple/reference/tools/#search) tool does. Give at least one option: `--text` holds the words the body must contain, ignoring case, `--from` the sender and `--kind` the kind. It changes nothing, and it shows every page:
+
+```text
+ID                        SENT AT                   FROM         TO           KIND      STATE         CONVERSATION              QUESTION
+msg_7k2m9x4q8r1t5v3w6y0z  2026-12-11T09:31:02.118Z  builder-1    coordinator  question  acknowledged  msg_3h8j2k5m7n9p1q4r6s8t  answered by msg_9a1b2c3d4e5f6g7h8j9k
+msg_3h8j2k5m7n9p1q4r6s8t  2026-12-11T09:30:12.345Z  coordinator  builder-1    note      acknowledged  msg_3h8j2k5m7n9p1q4r6s8t
+```
+
+`QUESTION` reads as in [`inspect inbox`](#ripple-inspect-inbox). When nothing matches, it prints nothing on stdout and says so on stderr. The daemon judges the values: a bad `--kind`, or no option at all, is refused with its message and exit 1. Words that start with a dash go after an `=`, as in `--text=-1`.
+
 ## `ripple inspect message`
 
 ```sh

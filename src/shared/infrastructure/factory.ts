@@ -27,6 +27,7 @@ import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
 import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
+import { SearchMessagesUseCase } from '@/messaging/application/SearchMessagesUseCase';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
 import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
@@ -48,6 +49,7 @@ import { McpEndpoint } from '@/messaging/infrastructure/mcp/McpEndpoint';
 import { QuestionsToolHandler } from '@/messaging/infrastructure/mcp/QuestionsToolHandler';
 import { ReadToolHandler } from '@/messaging/infrastructure/mcp/ReadToolHandler';
 import { ReplyToolHandler } from '@/messaging/infrastructure/mcp/ReplyToolHandler';
+import { SearchToolHandler } from '@/messaging/infrastructure/mcp/SearchToolHandler';
 import { SendToolHandler } from '@/messaging/infrastructure/mcp/SendToolHandler';
 import { WaitToolHandler } from '@/messaging/infrastructure/mcp/WaitToolHandler';
 import { WithdrawToolHandler } from '@/messaging/infrastructure/mcp/WithdrawToolHandler';
@@ -106,6 +108,13 @@ export class Factory {
       messageRepository,
       transaction,
     );
+    const searchMessages = new SearchMessagesUseCase(
+      agentLookup,
+      messageLookup,
+      agentRepository,
+      messageRepository,
+      transaction,
+    );
     const mcpEndpoint = new McpEndpoint(version, {
       agents: new AgentsToolHandler(listAgents, version),
       send: new SendToolHandler(
@@ -147,6 +156,7 @@ export class Factory {
         new ListConversationsUseCase(messageLookup, messageRepository, transaction),
         new ListConversationMessagesUseCase(messageLookup, messageRepository, transaction),
       ),
+      search: new SearchToolHandler(searchMessages),
       wait: new WaitToolHandler(
         new WaitForNewsUseCase(agentRepository, messageRepository, newsSignal, transaction, clock),
       ),
@@ -170,6 +180,7 @@ export class Factory {
       ),
       listInbox,
       showMessage: new ShowMessageUseCase(messageRepository, transaction),
+      searchMessages,
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),

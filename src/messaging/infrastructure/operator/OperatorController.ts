@@ -3,8 +3,10 @@ import type { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCas
 import type { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import type { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import type { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
+import type { SearchMessagesUseCase } from '@/messaging/application/SearchMessagesUseCase';
 import type { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
 import { DomainError, type RefusalCode } from '@/shared/domain/DomainError';
+import { Maybe } from '@/shared/domain/Maybe';
 import type { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import {
   logRefusal,
@@ -22,6 +24,7 @@ export type OperatorUseCases = {
   removeAgent: RemoveAgentUseCase;
   listInbox: ListInboxUseCase;
   showMessage: ShowMessageUseCase;
+  searchMessages: SearchMessagesUseCase;
 };
 
 type Route = {
@@ -65,6 +68,11 @@ export class OperatorController {
       method: 'GET',
       path: /^\/operator\/agents\/([^/]+)\/inbox$/,
       answer: (request, [name = '']) => this.listInbox(request, name),
+    },
+    {
+      method: 'GET',
+      path: /^\/operator\/agents\/([^/]+)\/search$/,
+      answer: (request, [name = '']) => this.searchMessages(request, name),
     },
     {
       method: 'GET',
@@ -156,6 +164,23 @@ export class OperatorController {
         ? await this.useCases.listInbox.execute(agent)
         : await this.useCases.listInbox.execute(agent, cursor);
     return Response.json({ agent, ...inbox });
+  }
+
+  // Each criterion is a query parameter, the first one when repeated; an absent one is no criterion,
+  // an empty one is passed on for the use case to refuse, and any other parameter is ignored, as the
+  // inbox route ignores it.
+  private async searchMessages(request: Request, agent: string): Promise<Response> {
+    const parameters = new URL(request.url).searchParams;
+    const read = (name: string) => Maybe.fromNullable(parameters.get(name));
+    const absent = () => ({});
+    const found = await this.useCases.searchMessages.execute({
+      agent,
+      ...read('text').fold(absent, (text) => ({ text })),
+      ...read('from').fold(absent, (from) => ({ from })),
+      ...read('kind').fold(absent, (kind) => ({ kind })),
+      ...read('cursor').fold(absent, (cursor) => ({ cursor })),
+    });
+    return Response.json({ agent, ...found });
   }
 
   private async readJsonObject(request: Request): Promise<Record<string, unknown>> {

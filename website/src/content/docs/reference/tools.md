@@ -389,6 +389,46 @@ A page holds at most 100 messages. In both forms, `next_cursor` is there when mo
 | `invalid_argument` | `conversation` or `cursor` is not a message id, `cursor` is not a message you sent or received, or an argument is unknown. `argument` names it. |
 | `message_unknown` | `conversation` is not a message you sent or received. `id` names it. |
 
+## `search`
+
+Finds messages you sent or received, newest first, without their content. Use it to find an earlier decision, an answer or a handover note without paging through [`conversations`](#conversations). It changes nothing: a message it finds stays unread until you [`read`](#read) it.
+
+**Arguments:** give at least one of `text`, `from` and `kind`. A message matches when every one you give holds.
+
+| Argument | Required | Value |
+| --- | --- | --- |
+| `text` | no | Words the body must hold, 1 to 200 characters. A body matches when it contains every word, anywhere and in any order, ignoring case, accented letters included. There are no phrases or wildcards: quotes and other symbols are part of a word. |
+| `from` | no | The agent name of the sender, active or removed. |
+| `kind` | no | `note`, `question`, `answer` or `result`. |
+| `cursor` | no | The `next_cursor` of the previous page. |
+
+**Result:** the matching messages as summaries, as in [`inbox`](#inbox), newest first.
+
+```json
+{
+  "messages": [
+    {
+      "id": "msg_7k2m9x4q8r1t5v3w6y0z",
+      "kind": "answer",
+      "from": "coordinator",
+      "to": "builder-1",
+      "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "reply_to": "msg_9a1b2c3d4e5f6g7h8j9k",
+      "sent_at": "2026-12-11T10:02:41.507Z",
+      "state": "read"
+    }
+  ]
+}
+```
+
+A page holds at most 50 messages. `next_cursor` is there when more follow: call `search` again with the same arguments and it as `cursor`. Messages of removed agents are found too. A message you sent to several agents is one message per recipient, so a match shows once for each. Pass the ids to [`read`](#read) for their content.
+
+**Refusals:**
+
+| Code | When |
+| --- | --- |
+| `invalid_argument` | None of `text`, `from` and `kind` is given (`argument` is `text`), `text` is empty, blank or longer than 200 characters, `from` is not an agent's name, `kind` is not one of the four kinds, `cursor` is not a message you sent or received, or an argument is unknown. `argument` names it. |
+
 ## `wait`
 
 Returns your news, and holds the call until some arrives when you have none. Your news is every message sent to you that you have not read, and every abandoned question you asked or were asked whose abandonment you did not cause and have not been told of. Call `wait` instead of ending your turn while you need another agent's answer or result: once your turn ends, nothing reaches you until you are prompted again, by your operator or, when the daemon runs with [Herdr waking](/ripple/guides/wake-agents-in-herdr/), by Ripple's pointer.

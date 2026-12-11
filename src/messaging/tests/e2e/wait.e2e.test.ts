@@ -296,7 +296,7 @@ describe('Waiting for news', () => {
         outputSchema: { type: 'object', required: ['messages', 'abandoned', 'unread_left'] },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       });
-      expect(tools).toHaveLength(10);
+      expect(tools).toHaveLength(11);
       await client.close();
     });
   }

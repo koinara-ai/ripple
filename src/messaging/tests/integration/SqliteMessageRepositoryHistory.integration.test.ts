@@ -50,7 +50,7 @@ const answeredQuestion = async (asker: AgentName, asked: AgentName) => {
   await repository.save(question);
   const answer = question.reply({
     replier: asked,
-    kind: Kind.createForReply('answer'),
+    kind: Kind.create('answer'),
     body: Body.create('Settled long ago.'),
     sentAt: longAgo,
     idempotencyKey: Maybe.none(),

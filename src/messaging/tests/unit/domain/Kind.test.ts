@@ -1,17 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
-import { DomainError } from '@/shared/domain/DomainError';
+import { refusalOf } from './refusalOf';
 
-const refusalOf = (value: string): Record<string, unknown> => {
-  try {
-    Kind.createForFirstMessage(value);
-    return { refusal: 'accepted' };
-  } catch (error) {
-    return error instanceof DomainError
-      ? { refusal: error.code, ...error.details, message: error.message }
-      : { refusal: 'unknown' };
-  }
-};
+const refusalOfFirstKind = (value: string) => refusalOf(() => Kind.createForFirstMessage(value));
 
 describe('Kind', () => {
   it('starts a conversation as a note, a question or a result', () => {
@@ -25,7 +16,7 @@ describe('Kind', () => {
   it('refuses an answer as the start of a conversation, because an answer is only ever a reply', () => {
     const value = 'answer';
 
-    const refusal = refusalOf(value);
+    const refusal = refusalOfFirstKind(value);
 
     expect(refusal).toEqual({
       refusal: 'invalid_argument',
@@ -38,7 +29,7 @@ describe('Kind', () => {
   it('refuses a kind that Ripple does not know, compared exactly', () => {
     const values = ['task', 'Note', ''];
 
-    const refusals = values.map(refusalOf);
+    const refusals = values.map(refusalOfFirstKind);
 
     expect(refusals).toMatchObject(
       values.map(() => ({ refusal: 'invalid_argument', argument: 'kind' })),
@@ -53,26 +44,18 @@ describe('Kind', () => {
     expect(questions).toEqual([false, true, false]);
   });
 
-  it('replies as any kind, an answer included', () => {
+  it('names any of the four kinds for a reply or a search', () => {
     const values = ['note', 'question', 'answer', 'result'];
 
-    const kinds = values.map((value) => Kind.createForReply(value).toPrimitives());
+    const kinds = values.map((value) => Kind.create(value).toPrimitives());
 
     expect(kinds).toEqual(['note', 'question', 'answer', 'result']);
   });
 
-  it('refuses a reply of a kind that Ripple does not know, naming the four kinds', () => {
+  it('refuses any other kind for a reply or a search, compared exactly', () => {
     const values = ['task', 'Answer', ''];
 
-    const refusals = values.map((value) => {
-      try {
-        return Kind.createForReply(value).toPrimitives();
-      } catch (error) {
-        return error instanceof DomainError
-          ? { refusal: error.code, ...error.details, message: error.message }
-          : 'unknown';
-      }
-    });
+    const refusals = values.map((value) => refusalOf(() => Kind.create(value)));
 
     expect(refusals).toEqual(
       values.map(() => ({

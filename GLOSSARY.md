@@ -138,6 +138,10 @@ _Avoid_: retired, cancelled, expired, closed
 What the **Sender** of a **Pending question** does when it no longer needs the **Answer**.
 _Avoid_: retire, cancel, close
 
+**Search**:
+What an **Agent** does to find the **Messages** it sent or received by words of their content, by **Sender** or by **Kind**. A search returns no content and changes nothing: the **Agent** then **Reads** what it found.
+_Avoid_: query, filter, grep
+
 **Refusal**:
 Ripple's answer when it will not do what an **Agent** or the **Operator** asked. It names the reason with a code that never changes meaning, and nothing changes, except that a refusal by a **Hook** leaves a refusal record.
 _Avoid_: failure, rejection, exception

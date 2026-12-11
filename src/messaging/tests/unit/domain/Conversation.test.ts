@@ -23,7 +23,7 @@ const handover = () =>
 const replyTo = (message: Message, replier: AgentName, kind: string) =>
   message.reply({
     replier,
-    kind: Kind.createForReply(kind),
+    kind: Kind.create(kind),
     body: Body.create('A reply.'),
     sentAt: at,
     idempotencyKey: Maybe.none(),

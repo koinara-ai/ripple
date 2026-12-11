@@ -3,7 +3,8 @@ import { Maybe } from '@/shared/domain/Maybe';
 
 // ADR 0001: 1 to 32 characters, lowercase letters, digits and `-`, starting with a letter
 // and not ending with `-`. Compared exactly, never folded. `@` stays free for later address forms.
-const agentNameFormat = /^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$/;
+// The search tool advertises the format in its schema too (ADR 0017).
+export const agentNameFormat = /^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$/;
 const reservedNames = ['ripple'];
 
 export class AgentName {

@@ -4,14 +4,14 @@ import { DomainError } from '@/shared/domain/DomainError';
 // a result; an answer is only ever a reply.
 export type KindName = 'note' | 'question' | 'answer' | 'result';
 
-// The send and reply tools advertise these in their schemas too (ADR 0017).
-export const firstMessageKinds: KindName[] = ['note', 'question', 'result'];
-export const replyKinds: KindName[] = ['note', 'question', 'answer', 'result'];
+// The send, reply and search tools advertise these in their schemas too (ADR 0017).
+export const kindNames: readonly KindName[] = ['note', 'question', 'answer', 'result'];
+export const firstMessageKinds: readonly KindName[] = ['note', 'question', 'result'];
 
 const isFirstMessageKind = (value: string): value is KindName =>
   firstMessageKinds.some((kind) => kind === value);
 
-const isReplyKind = (value: string): value is KindName => replyKinds.some((kind) => kind === value);
+const isKindName = (value: string): value is KindName => kindNames.some((kind) => kind === value);
 
 export class Kind {
   private constructor(readonly value: KindName) {}
@@ -34,8 +34,9 @@ export class Kind {
     return new Kind(value);
   }
 
-  static createForReply(value: string): Kind {
-    if (!isReplyKind(value)) {
+  // Any of the four kinds, as a reply or a search names them (ADR 0027).
+  static create(value: string): Kind {
+    if (!isKindName(value)) {
       throw DomainError.createValidation(
         'invalid_argument',
         'kind must be note, question, answer or result.',
@@ -47,6 +48,10 @@ export class Kind {
 
   static fromPrimitives(value: KindName): Kind {
     return new Kind(value);
+  }
+
+  equals(other: Kind): boolean {
+    return this.value === other.value;
   }
 
   isQuestion(): boolean {

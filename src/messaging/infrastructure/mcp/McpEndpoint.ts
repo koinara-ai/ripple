@@ -11,6 +11,7 @@ import { InboxToolHandler } from './InboxToolHandler';
 import { QuestionsToolHandler } from './QuestionsToolHandler';
 import { ReadToolHandler } from './ReadToolHandler';
 import { ReplyToolHandler } from './ReplyToolHandler';
+import { SearchToolHandler } from './SearchToolHandler';
 import { SendToolHandler } from './SendToolHandler';
 import type { ToolCall } from './ToolCall';
 import type { toolSchema } from './toolResults';
@@ -47,6 +48,7 @@ export type McpTools = {
   questions: QuestionsToolHandler;
   withdraw: WithdrawToolHandler;
   conversations: ConversationsToolHandler;
+  search: SearchToolHandler;
   wait: WaitToolHandler;
 };
 
@@ -116,6 +118,7 @@ export class McpEndpoint {
         definition: ConversationsToolHandler.definition,
         tool: this.tools.conversations,
       },
+      { name: 'search', definition: SearchToolHandler.definition, tool: this.tools.search },
       { name: 'wait', definition: WaitToolHandler.definition, tool: this.tools.wait },
     ];
     for (const { name, definition, tool } of registrations) {

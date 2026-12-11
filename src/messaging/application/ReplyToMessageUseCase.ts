@@ -38,7 +38,7 @@ export class ReplyToMessageUseCase {
   }
 
   private store(request: ReplyToMessageRequest): Promise<ReceiptDto> {
-    const kind = Kind.createForReply(request.kind);
+    const kind = Kind.create(request.kind);
     const body = Body.create(request.body);
     const repliedTo = MessageId.create(request.message, 'message');
     const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);

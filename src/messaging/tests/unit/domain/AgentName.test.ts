@@ -1,17 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import { DomainError } from '@/shared/domain/DomainError';
+import { refusalOf } from './refusalOf';
 
-const refusalOf = (name: string): Record<string, unknown> => {
-  try {
-    AgentName.create(name);
-    return { name, refusal: 'accepted' };
-  } catch (error) {
-    return error instanceof DomainError
-      ? { name, refusal: error.code, ...error.details, message: error.message }
-      : { name, refusal: 'unknown' };
-  }
-};
+const refusalOfName = (name: string): Record<string, unknown> => ({
+  name,
+  ...refusalOf(() => AgentName.create(name)),
+});
 
 describe('AgentName', () => {
   it('accepts lowercase letters, digits and hyphens that start with a letter', () => {
@@ -33,7 +27,7 @@ describe('AgentName', () => {
       'a'.repeat(33),
     ];
 
-    const refusals = invalidNames.map(refusalOf);
+    const refusals = invalidNames.map(refusalOfName);
 
     expect(refusals).toEqual(
       invalidNames.map((name) => ({
@@ -48,7 +42,7 @@ describe('AgentName', () => {
   it('refuses the reserved name ripple', () => {
     const name = 'ripple';
 
-    const refusal = refusalOf(name);
+    const refusal = refusalOfName(name);
 
     expect(refusal).toEqual({
       name,

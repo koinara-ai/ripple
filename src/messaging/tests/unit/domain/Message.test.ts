@@ -27,7 +27,7 @@ const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<Idempoten
 
 const replyOf = (replier: string, kind: string) => ({
   replier: AgentName.create(replier),
-  kind: Kind.createForReply(kind),
+  kind: Kind.create(kind),
   body: Body.create('A reply.'),
   sentAt: readAt,
   idempotencyKey: Maybe.none<IdempotencyKey>(),
@@ -287,7 +287,7 @@ describe('Message', () => {
 
     const reply = note.reply({
       replier: AgentName.create('builder-1'),
-      kind: Kind.createForReply('note'),
+      kind: Kind.create('note'),
       body: Body.create('On it.'),
       sentAt: readAt,
       idempotencyKey: Maybe.none(),
@@ -352,7 +352,7 @@ describe('Message', () => {
       idempotencyKey: Maybe.some(IdempotencyKey.create('result-1')),
     });
     const same = {
-      kind: Kind.createForReply('result'),
+      kind: Kind.create('result'),
       body: Body.create('A reply.'),
       replyTo: note.id,
     };
@@ -360,7 +360,7 @@ describe('Message', () => {
     const judged = [
       same,
       { ...same, replyTo: MessageId.generate() },
-      { ...same, kind: Kind.createForReply('note') },
+      { ...same, kind: Kind.create('note') },
       { ...same, body: Body.create('Another reply.') },
       { to: 'coordinator', kind: same.kind, body: same.body },
     ].map((content) => judgeRepeat(reply, content));
