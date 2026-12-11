@@ -22,6 +22,8 @@ type ToolDefinition = {
   };
 };
 
+type ToolRegistration = { name: string; definition: ToolDefinition; tool: ToolHandler };
+
 export type McpTools = {
   agents: AgentsToolHandler;
   send: SendToolHandler;
@@ -61,16 +63,17 @@ export class McpEndpoint {
         ].join('\n'),
       },
     );
-    this.register(server, 'agents', AgentsToolHandler.definition, this.tools.agents);
-    this.register(server, 'send', SendToolHandler.definition, this.tools.send);
-    this.register(server, 'inbox', InboxToolHandler.definition, this.tools.inbox);
+    const registrations: ToolRegistration[] = [
+      { name: 'agents', definition: AgentsToolHandler.definition, tool: this.tools.agents },
+      { name: 'send', definition: SendToolHandler.definition, tool: this.tools.send },
+      { name: 'inbox', definition: InboxToolHandler.definition, tool: this.tools.inbox },
+    ];
+    for (const { name, definition, tool } of registrations) {
+      server.registerTool(name, definition, (args, context) =>
+        tool.handle(this.callerOf(context.http?.authInfo?.clientId), args),
+      );
+    }
     return server;
-  }
-
-  private register(server: McpServer, name: string, definition: ToolDefinition, tool: ToolHandler) {
-    server.registerTool(name, definition, (args, context) =>
-      tool.handle(this.callerOf(context.http?.authInfo?.clientId), args),
-    );
   }
 
   private callerOf(clientId: string | undefined): string {
