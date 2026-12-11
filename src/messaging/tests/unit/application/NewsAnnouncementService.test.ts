@@ -1,0 +1,31 @@
+import { describe, expect, it, mock, spyOn } from 'bun:test';
+import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
+import type { Notifier } from '../../../application/ports/Notifier';
+import { AgentName } from '../../../domain/value-objects/AgentName';
+import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
+
+const [builder, coordinator] = [AgentName.create('builder-1'), AgentName.create('coordinator')];
+
+describe('Announcing news', () => {
+  it('raises the signal for every agent that got news', () => {
+    const newsSignal = new QuietNewsSignal();
+    const raise = spyOn(newsSignal, 'raise');
+    const announcement = new NewsAnnouncementService(newsSignal, { notify: mock() });
+
+    announcement.announce([builder, coordinator]);
+
+    expect(raise).toHaveBeenCalledWith([builder, coordinator]);
+  });
+
+  it('notifies each agent that had no live wait, once, and never one that waits', () => {
+    const notifier: Notifier = { notify: mock() };
+    const announcement = new NewsAnnouncementService(new QuietNewsSignal(['builder-1']), notifier);
+
+    announcement.announce([builder, coordinator, coordinator]);
+
+    expect(notifier.notify).toHaveBeenCalledTimes(1);
+    expect(notifier.notify).toHaveBeenCalledWith(coordinator);
+  });
+
+  it.todo('stops a failing notification, so the news stands');
+});
