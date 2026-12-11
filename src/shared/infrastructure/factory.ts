@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { AcknowledgeMessagesUseCase } from '../../messaging/application/AcknowledgeMessagesUseCase';
 import { AddAgentUseCase } from '../../messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '../../messaging/application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../messaging/application/AuthenticateAgentUseCase';
@@ -13,6 +14,7 @@ import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/S
 import { SqliteMessageRepository } from '../../messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
 import { InspectCommandHandler } from '../../messaging/infrastructure/cli/InspectCommandHandler';
+import { AcknowledgeToolHandler } from '../../messaging/infrastructure/mcp/AcknowledgeToolHandler';
 import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsToolHandler';
 import { InboxToolHandler } from '../../messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
@@ -49,6 +51,9 @@ export class Factory {
       inbox: new InboxToolHandler(listInbox),
       read: new ReadToolHandler(
         new ReadMessagesUseCase(messageLookup, messageRepository, transaction, clock),
+      ),
+      acknowledge: new AcknowledgeToolHandler(
+        new AcknowledgeMessagesUseCase(messageLookup, messageRepository, transaction, clock),
       ),
     });
     const operatorController = new OperatorController(operatorToken, version, {

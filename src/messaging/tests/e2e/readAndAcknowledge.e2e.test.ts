@@ -119,7 +119,34 @@ describe('Reading and acknowledging messages', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
-  it.todo('acknowledges messages, which then leave the inbox, and acknowledges them again');
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`acknowledges messages, which leave the inbox, and acknowledges them again, in the ${era} protocol era`, async () => {
+      const [sender, recipient] = [`${era}-handled-from`, `${era}-handled-to`];
+      const { sending, receiving } = await connectPair(era, sender, recipient);
+      const read = await send(sending, recipient, 'Read first.');
+      const unread = await send(sending, recipient, 'Never read.');
+      await receiving.callTool({ name: 'read', arguments: { ids: [read.id] } });
+      const ids = [read.id, unread.id];
+
+      const first = successOf(
+        await receiving.callTool({ name: 'acknowledge', arguments: { ids } }),
+      );
+      const again = successOf(
+        await receiving.callTool({ name: 'acknowledge', arguments: { ids } }),
+      );
+
+      expect(first).toEqual({ acknowledged: ids });
+      expect(again).toEqual({ acknowledged: ids });
+      expect(successOf(await receiving.callTool({ name: 'inbox', arguments: {} }))).toEqual({
+        messages: [],
+        open: 0,
+      });
+      expect(
+        successOf(await receiving.callTool({ name: 'read', arguments: { ids } })),
+      ).toMatchObject({ messages: [{ state: 'acknowledged' }, { state: 'acknowledged' }] });
+      await Promise.all([sending.close(), receiving.close()]);
+    });
+  }
   it.todo('refuses each read and acknowledge it cannot serve with its code, changing nothing');
   it.todo('advertises read and acknowledge with their arguments and hints');
 });

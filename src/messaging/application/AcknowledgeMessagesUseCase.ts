@@ -5,6 +5,9 @@ import { AgentName } from '../domain/value-objects/AgentName';
 import { MessageIds } from '../domain/value-objects/MessageIds';
 import type { MessageLookupService } from './MessageLookupService';
 
+// The most messages one call acknowledges (overview, Tools). The tool advertises it too.
+export const acknowledgementLimit = 100;
+
 // Only the recipient acknowledges, and a call is all or nothing (ADR 0004): every message is
 // checked before the first is saved. Acknowledging again succeeds and changes nothing.
 export class AcknowledgeMessagesUseCase {
@@ -16,9 +19,8 @@ export class AcknowledgeMessagesUseCase {
   ) {}
 
   async execute(recipient: string, ids: string[]): Promise<void> {
-    const acknowledgeLimit = 100;
     const recipientName = AgentName.create(recipient);
-    const messageIds = MessageIds.create(ids, acknowledgeLimit);
+    const messageIds = MessageIds.create(ids, acknowledgementLimit);
     await this.transaction.run(async () => {
       const messages = await Promise.all(
         messageIds.list().map((id) => this.messageLookup.findSentOrReceivedBy(recipientName, id)),
