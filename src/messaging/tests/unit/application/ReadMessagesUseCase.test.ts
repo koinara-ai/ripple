@@ -171,7 +171,25 @@ describe('Reading messages', () => {
     );
     expect(after).toEqual(before);
   });
-  it.todo('lists in not_returned the named messages left out to stay within budget');
+  it('lists in not_returned the named messages left out to stay within budget, still unread', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const sent = [];
+    for (let count = 0; count < 4; count += 1) {
+      sent.push(await sendMessage.execute(note('coordinator', 'builder-1', 'x'.repeat(20_000))));
+    }
+    const named = idsOf(sent).reverse();
+
+    const result = await readMessages.execute('builder-1', named);
+
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
+    expect(idsOf(result.messages)).toEqual(named.slice(0, 2));
+    expect(result.not_returned).toEqual(named.slice(2));
+    expect(result.unread_left).toBe(2);
+    const left = await Promise.all(
+      named.slice(2).map(async (id) => (await findStored(messageRepository, id)).toPrimitives()),
+    );
+    expect(left.map((message) => message.state)).toEqual(['unread', 'unread']);
+  });
   it.todo('refuses the whole call when one id is not a message the reader sent or received');
   it.todo('refuses ids that are none, too many, repeated or malformed');
 });

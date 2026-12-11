@@ -39,7 +39,7 @@ export class ReadMessagesUseCase {
         () => this.messageRepository.findUnreadMessages(readerName, batchLimit),
         (messageIds) => this.findNamed(messageIds),
       );
-      const { taken } = takeBatch(candidates, roomForMessages(), sizeInResult);
+      const { taken, left } = takeBatch(candidates, roomForMessages(), sizeInResult);
       const readAt = this.clock.now();
       for (const message of taken) {
         message.readBy(readerName, readAt);
@@ -48,6 +48,9 @@ export class ReadMessagesUseCase {
       return {
         messages: taken.map(MessageMapper.toMessage),
         unread_left: await this.messageRepository.countUnreadMessages(readerName),
+        ...(named.isSome() && left.length > 0
+          ? { not_returned: left.map((message) => message.id.toPrimitives()) }
+          : {}),
       };
     });
   }
