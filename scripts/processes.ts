@@ -11,12 +11,17 @@ type RunOptions = {
   cwd?: string;
   env?: Record<string, string>;
   environment?: Record<string, string | undefined>;
+  // A command still running after this long is killed, and its run ends with no exit code of 0.
+  timeoutMilliseconds?: number;
 };
 
 export const run = async (command: string[], options: RunOptions = {}) => {
   const child = Bun.spawn(command, {
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     env: options.environment ?? { ...process.env, ...options.env },
+    ...(options.timeoutMilliseconds === undefined
+      ? {}
+      : { timeout: options.timeoutMilliseconds, killSignal: 'SIGKILL' }),
     stdout: 'pipe',
     stderr: 'pipe',
   });

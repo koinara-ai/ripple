@@ -159,6 +159,24 @@ describe('A daemon', () => {
     await rm(folder, { recursive: true, force: true });
   });
 
+  it('is started with the extra arguments and variables it is given', async () => {
+    const binary = await daemonFixture(
+      folder,
+      `echo "$6 $7 $RIPPLE_WAKE_PROBE" > "$5/seen"; {serve}; exit 0`,
+    );
+
+    const daemon = await startDaemon({
+      binary,
+      dataDirectory: folder,
+      live: new LiveProcesses(),
+      graceMilliseconds: 200,
+      args: ['--config', 'ripple.toml'],
+      env: { RIPPLE_WAKE_PROBE: 'herdr' },
+    });
+    await daemon.stop();
+
+    expect(await readFile(join(folder, 'seen'), 'utf8')).toBe('--config ripple.toml herdr\n');
+  });
   it('lets a daemon end on SIGTERM within its grace', async () => {
     const binary = await daemonFixture(
       folder,

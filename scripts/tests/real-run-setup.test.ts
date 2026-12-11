@@ -7,6 +7,9 @@ import {
   coordinatorChoiceOf,
   coordinatorConfigurationPath,
   findToken,
+  herdrCoordinatorOf,
+  herdrHeadersOf,
+  wakeModeOf,
   withoutAppliedConfiguration,
 } from '../real-run-setup';
 
@@ -56,7 +59,7 @@ describe('The ripple.toml of a real run', () => {
     });
   });
 
-  it('declares no daemon settings, so the run passes the daemon it started', () => {
+  it('declares no daemon settings, so the run passes the daemon it started and wakes nobody', () => {
     const configuration = parsedAgents(
       composeRippleToml({ ...layout, coordinator: 'claude-code' }),
     );
@@ -64,7 +67,16 @@ describe('The ripple.toml of a real run', () => {
     expect([
       configuration.daemon.port.isNone(),
       configuration.daemon.dataDirectory.isNone(),
-    ]).toEqual([true, true]);
+      configuration.daemon.wake.isNone(),
+    ]).toEqual([true, true, true]);
+  });
+
+  it('wakes through Herdr when the run asks for it', () => {
+    const configuration = parsedAgents(
+      composeRippleToml({ ...layout, coordinator: 'omp', wake: 'herdr' }),
+    );
+
+    expect(configuration.daemon.wake.getOrThrow()).toBe('herdr');
   });
 
   it('writes a path holding quotes, a backslash or a control character so it reads back as itself', () => {
@@ -205,5 +217,85 @@ describe('A harness plan carried out after ripple apply', () => {
       [coordinatorConfigurationPath(layout, 'omp')],
       [builderConfigurationPath(layout)],
     ]);
+  });
+});
+
+describe('The wake mode of a real run', () => {
+  it.each([
+    ['unset', undefined, 'headless'],
+    ['headless', 'headless', 'headless'],
+    ['herdr', 'herdr', 'herdr'],
+  ] as const)('is %s for RIPPLE_REAL_RUN_WAKE %p', (_case, value, expected) => {
+    const mode = wakeModeOf(value);
+
+    expect(mode).toBe(expected);
+  });
+
+  it.each([
+    ['another tool', 'tmux'],
+    ['an empty value', ''],
+    ['herdr in capitals', 'HERDR'],
+  ])('refuses %s, naming the allowed values', (_case, value) => {
+    const choose = () => wakeModeOf(value);
+
+    expect(choose).toThrow(`RIPPLE_REAL_RUN_WAKE must be unset, headless or herdr, not "${value}"`);
+  });
+});
+
+describe('The coordinator of a Herdr run', () => {
+  it.each([
+    ['unset', undefined],
+    ['omp', 'omp'],
+  ])('is OMP when RIPPLE_REAL_RUN_COORDINATOR is %s', (_case, value) => {
+    const coordinator = herdrCoordinatorOf(value);
+
+    expect(coordinator).toBe('omp');
+  });
+
+  it.each([
+    ['claude-code', 'claude-code'],
+    ['empty', ''],
+  ])('is refused when RIPPLE_REAL_RUN_COORDINATOR is %s', (_case, value) => {
+    const choose = () => herdrCoordinatorOf(value);
+
+    expect(choose).toThrow(
+      `The Herdr run pairs an OMP coordinator with an OpenCode builder: RIPPLE_REAL_RUN_COORDINATOR must be unset or omp, not "${value}"`,
+    );
+  });
+});
+
+describe('The Herdr headers in a harness configuration', () => {
+  const applied = {
+    Authorization: 'Bearer rpl_secret',
+    'Ripple-Herdr-Pane': `\${HERDR_PANE_ID:-}`,
+    'Ripple-Herdr-Socket': `\${HERDR_SOCKET_PATH:-}`,
+  };
+
+  it.each([
+    ['OMP', 'omp', { mcpServers: { ripple: { headers: applied } } }],
+    ['Claude Code', 'claude-code', { mcpServers: { ripple: { headers: applied } } }],
+    ['OpenCode', 'opencode', { mcp: { servers: { ripple: { headers: applied } } } }],
+  ] as const)(
+    'keeps both Herdr headers of %s and never its token',
+    (_case, harness, configuration) => {
+      const headers = herdrHeadersOf(configuration, harness);
+
+      expect(headers).toEqual({
+        'Ripple-Herdr-Pane': `\${HERDR_PANE_ID:-}`,
+        'Ripple-Herdr-Socket': `\${HERDR_SOCKET_PATH:-}`,
+      });
+    },
+  );
+
+  it.each([
+    ['no ripple entry', { mcpServers: { other: { headers: applied } } }],
+    [
+      'a ripple entry without headers',
+      { mcpServers: { ripple: { url: 'http://127.0.0.1:1/mcp' } } },
+    ],
+  ])('refuses a configuration with %s', (_case, configuration) => {
+    const read = () => herdrHeadersOf(configuration, 'omp');
+
+    expect(read).toThrow('The omp configuration holds no ripple headers.');
   });
 });

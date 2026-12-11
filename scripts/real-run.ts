@@ -7,8 +7,17 @@
 // harness configuration and installs the skill, as an operator would. Each harness plan is then
 // carried out without the configuration it would write, so the sessions use what apply wrote.
 //
-// v1 wakes no idle session (ADR 0009), so the run plays the operator: it starts the coordinator,
-// and starts the builder once the builder has work in its inbox, as an operator would.
+// It runs in one of two modes, chosen by RIPPLE_REAL_RUN_WAKE; any other value is refused.
+// Headless (unset): the sessions are headless and nothing wakes an idle one (ADR 0009), so the run
+// plays the operator: it starts the coordinator, and starts the builder once the builder has work
+// in its inbox, as an operator would.
+// Herdr (RIPPLE_REAL_RUN_WAKE=herdr, scripts/herdr-run.ts): an OMP coordinator and an OpenCode
+// builder run as interactive sessions, each in its own pane of an isolated Herdr server, and the
+// ripple.toml says `[daemon] wake = "herdr"` (ADR 0022). The script prompts the coordinator once;
+// every other turn begins with a pointer Ripple types into the agent's pane. The run passes when
+// the four messages flowed, the result was acknowledged, each pane shows a pointer for its own
+// agent only, and the script sent exactly one prompt. Its evidence is docs/evidence/herdr-wake/,
+// with no pane transcript: only the pointer lines, the messages and the daemon log.
 //
 // Evidence: a passing run replaces its pair's folder under docs/evidence/; a failing run writes its
 // evidence to its own run directory only. Raw harness transcripts carry the operator's personal
@@ -23,13 +32,18 @@
 //     mkdir -p dist/harnesses/omp && cd dist/harnesses/omp && echo '{}' > package.json
 //     bun add @oh-my-pi/pi-coding-agent && HOME="$PWD/home" ./node_modules/.bin/omp   # then /login
 //   in the main checkout, where a worktree finds it too; RIPPLE_HARNESSES_DIR points elsewhere.
+// RIPPLE_REAL_RUN_WAKE=herdr bun run real-run   (needs OMP as above, and Herdr)
+//   Herdr is the release binary for this platform from github.com/herdrdev/herdr, v0.9.5, saved
+//   as dist/harnesses/herdr/herdr (in RIPPLE_HARNESSES_DIR when set) and made executable. The
+//   release publishes no checksums, and Herdr needs no login. The run gives its server a HOME of
+//   its own under the temporary folder, removed at its end. RIPPLE_REAL_RUN_COORDINATOR must be
+//   unset or omp in this mode.
 // RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/claude-sonnet-5.5).
 // Each pair writes its evidence to its own folder under docs/evidence/.
 
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { $ } from 'bun';
 import {
   carryOut,
   claudeCode,
@@ -45,32 +59,28 @@ import {
   sessionGraceMilliseconds,
   startSession,
   stopSession,
-  versionEnvironment,
 } from './headless-harnesses';
+import { runHerdrMode } from './herdr-run';
 import { LiveProcesses, stopOnInterruption } from './live-processes';
+import { type CommandResult, gitCommonDirectory, run } from './processes';
 import {
-  type CommandResult,
-  commitFiles,
-  gitCommonDirectory,
-  run,
-  runOrThrow,
-  startRepository,
-} from './processes';
+  checkFlow,
+  collectConversation,
+  type MessageSummary,
+  messagesMarkdown,
+} from './real-run-conversation';
+import { applyRun, prepareRun, task, versionOf } from './real-run-preparation';
 import {
-  builderConfigurationPath,
   type CoordinatorChoice,
-  composeRippleToml,
   coordinatorChoiceOf,
-  coordinatorConfigurationPath,
-  findToken,
+  herdrCoordinatorOf,
+  wakeModeOf,
   withoutAppliedConfiguration,
 } from './real-run-setup';
 import { curatedTranscript, type RunPlaces, redactRun, secretOf } from './redaction';
-import { connect, listPages, pagesOf, rippleEnvironment, startDaemon } from './ripple-daemon';
+import { rippleEnvironment, startDaemon } from './ripple-daemon';
 import { describeEnd, type SessionEnd } from './skill-grading';
 import { renderOpenCodeTranscript } from './transcripts';
-
-type MessageSummary = { id: string; kind: string; from: string; to: string; sent_at: string };
 
 const root = join(import.meta.dir, '..');
 const binary = join(root, 'dist', 'ripple');
@@ -88,13 +98,27 @@ const limits = { timeoutMinutes: 25, graceMilliseconds: sessionGraceMilliseconds
 const home = homedir();
 const builderHarness = openCode({ model: builderModel, login: openCodeLoginIn(home, process.env) });
 
-const task = [
-  'Implement slugify(text: string): string in src/slugify.ts and export it.',
-  'Rules: lowercase; words joined by single hyphens; no leading or trailing hyphen; punctuation removed.',
-  'Ask me before you decide how accented letters such as "é" or "ñ" are handled.',
-  'Add tests in src/slugify.test.ts for every rule and run `bun test` in the workspace.',
-  'Report back with a result reply in this conversation: the files you changed, the test command and its output.',
-].join(' ');
+// The Herdr mode: one top-level catch prints what failed, without a stack, and exits 1.
+if (wakeModeOf(process.env.RIPPLE_REAL_RUN_WAKE) === 'herdr') {
+  try {
+    herdrCoordinatorOf(process.env.RIPPLE_REAL_RUN_COORDINATOR);
+    process.exit(
+      await runHerdrMode({
+        root,
+        binary,
+        place,
+        dataDirectory,
+        harnessesRoot,
+        home,
+        builder: builderHarness,
+        builderModel,
+      }),
+    );
+  } catch (error) {
+    console.error(`real run failed: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
 
 const coordinatorPrompt = `You are the agent "coordinator" in Ripple, and your builder is the agent "builder".
 Load the ripple skill and follow it.
@@ -111,25 +135,6 @@ Your coordinator has handed you work in your Ripple inbox: find it and do it in 
 When the task leaves a decision to the coordinator, ask it with a question reply to the handover note, then keep your turn open and wait for the answer with the ripple wait tool, again and again, before you decide.
 When you are done, send a result reply to the handover note with its evidence: the files you changed, the test command you ran and its output.
 Do not end your turn before your result is sent.`;
-
-const prepareWorkspace = async () => {
-  await mkdir(join(workspace, 'src'), { recursive: true });
-  await writeFile(
-    join(workspace, 'src', 'slugify.ts'),
-    "export const slugify = (_text: string): string => {\n  throw new Error('not implemented');\n};\n",
-  );
-  await writeFile(
-    join(workspace, 'README.md'),
-    '# Workspace\n\nA small task for the Ripple real run.\n',
-  );
-  await startRepository(workspace);
-  await commitFiles({
-    workspace,
-    author: 'ripple',
-    message: 'chore: start workspace',
-    files: ['src/slugify.ts', 'README.md'],
-  });
-};
 
 // The coordinator's harness, and where its evidence is published.
 type CoordinatorHarness = HeadlessHarness & { evidence: string; isolation: string };
@@ -158,35 +163,7 @@ if (coordinatorChoice === 'omp' && !(await Bun.file(ompBinary).exists())) {
 }
 const publishedEvidence = join(root, 'docs', 'evidence', coordinatorHarness.evidence);
 
-// The run's setup as configuration (issue #54). Both tokens are read back from the files apply
-// wrote: the coordinator's collects the conversation, and both are redacted from the evidence.
 const layout = { runDirectory, workspace };
-const appliedPaths = [
-  coordinatorConfigurationPath(layout, coordinatorChoice),
-  builderConfigurationPath(layout),
-];
-
-const applySetup = async (environment: { env: Record<string, string> }): Promise<void> => {
-  const configurationFile = join(runDirectory, 'ripple.toml');
-  await writeFile(
-    configurationFile,
-    composeRippleToml({ ...layout, coordinator: coordinatorChoice }),
-  );
-  await runOrThrow([binary, 'config', 'check', '--config', configurationFile]);
-  await runOrThrow([binary, 'apply', '--config', configurationFile], environment);
-};
-
-const readAppliedTokens = async () => {
-  const tokenAt = async (path: string, harness: CoordinatorChoice | 'opencode') =>
-    findToken(JSON.parse(await readFile(path, 'utf8')), harness);
-  return {
-    coordinator: await tokenAt(
-      coordinatorConfigurationPath(layout, coordinatorChoice),
-      coordinatorChoice,
-    ),
-    builder: await tokenAt(builderConfigurationPath(layout), 'opencode'),
-  };
-};
 
 const waitForHandover = async (port: number) => {
   const handoverTimeoutMilliseconds = 5 * 60 * 1000;
@@ -201,51 +178,6 @@ const waitForHandover = async (port: number) => {
     await Bun.sleep(2000);
   }
   return false;
-};
-
-const collectConversation = async (port: number, coordinatorToken: string) => {
-  const client = await connect(`http://127.0.0.1:${port}/mcp`, coordinatorToken);
-  try {
-    const conversations = await listPages<{ conversation: string }>(
-      pagesOf(client, 'conversations', {}),
-      'conversations',
-    );
-    const summaries: MessageSummary[] = [];
-    for (const { conversation } of conversations) {
-      summaries.push(
-        ...(await listPages<MessageSummary>(
-          pagesOf(client, 'conversations', { conversation }),
-          'messages',
-        )),
-      );
-    }
-    const messages = await Promise.all(
-      summaries.map(
-        async ({ id }) =>
-          (
-            await run([binary, 'inspect', 'message', id], {
-              env: rippleEnvironment(dataDirectory, port),
-            })
-          ).stdout,
-      ),
-    );
-    return { summaries, messages };
-  } finally {
-    await client.close();
-  }
-};
-
-const checkFlow = (summaries: MessageSummary[]) => {
-  const has = (kind: string, from: string, to: string) =>
-    summaries.some(
-      (message) => message.kind === kind && message.from === from && message.to === to,
-    );
-  return {
-    'coordinator handed work to builder (note)': has('note', 'coordinator', 'builder'),
-    'builder asked the coordinator (question)': has('question', 'builder', 'coordinator'),
-    'coordinator answered (answer)': has('answer', 'coordinator', 'builder'),
-    'builder delivered its result (result)': has('result', 'builder', 'coordinator'),
-  };
 };
 
 const readTranscript = async (session: Session | undefined) =>
@@ -309,14 +241,6 @@ const composeReadme = (evidence: Evidence) =>
     '',
   ].join('\n');
 
-const versionOf = async (harness: HeadlessHarness) =>
-  (
-    await run(harness.versionCommand, {
-      cwd: runDirectory,
-      environment: versionEnvironment(process.env, harness, runDirectory),
-    })
-  ).stdout.trim();
-
 // The evidence names no folder of the operator's and shows neither agent's token, whole or in part.
 const places: RunPlaces = {
   folders: [
@@ -334,10 +258,7 @@ const writeEvidence = async (evidence: Evidence) => {
   await rm(evidence.directory, { recursive: true, force: true });
   await mkdir(evidence.directory, { recursive: true });
   await write('README.md', composeReadme(evidence));
-  await write(
-    'messages.md',
-    `# Messages\n\n${evidence.messages.map((message) => `\`\`\`text\n${message}\`\`\``).join('\n\n')}\n`,
-  );
+  await write('messages.md', messagesMarkdown(evidence.messages));
   await write(
     'coordinator.transcript.md',
     `# Coordinator (${coordinatorHarness.name})\n\n${curatedTranscript(evidence.transcripts.coordinator, (raw) => coordinatorHarness.render(raw, 'coordinator'), redactionOf(evidence))}\n`,
@@ -357,19 +278,28 @@ const writeEvidence = async (evidence: Evidence) => {
   }
 };
 
-await $`bun run build`.cwd(root).quiet();
-await mkdir(dataDirectory, { recursive: true });
-await mkdir(harnessConfiguration, { recursive: true });
-await chmod(dataDirectory, 0o700);
-await prepareWorkspace();
+const configurationFile = await prepareRun({
+  root,
+  binary,
+  layout,
+  dataDirectory,
+  configuration: harnessConfiguration,
+  coordinator: coordinatorChoice,
+});
 const live = new LiveProcesses();
 const settle = stopOnInterruption(live, async () => {});
 const { port, log, stop } = await startDaemon({ binary, dataDirectory, live });
 const sessions: Session[] = [];
 try {
-  const environment = { env: rippleEnvironment(dataDirectory, port) };
-  await applySetup(environment);
-  const tokens = await readAppliedTokens();
+  const { paths, tokens } = await applyRun({
+    binary,
+    configurationFile,
+    layout,
+    coordinator: coordinatorChoice,
+    dataDirectory,
+    port,
+  });
+  const appliedPaths = [paths.coordinator, paths.builder];
   const url = `http://127.0.0.1:${port}/mcp`;
   const builderCommand = await carryOut(
     withoutAppliedConfiguration(
@@ -430,7 +360,10 @@ try {
       : finishSession(builder, limits),
   ]);
   const finishedAt = new Date().toISOString();
-  const { summaries, messages } = await collectConversation(port, tokens.coordinator);
+  const { summaries, messages } = await collectConversation(
+    { binary, dataDirectory, port },
+    tokens.coordinator,
+  );
   const flow = checkFlow(summaries);
   const passed = Object.values(flow).every(Boolean);
   const coordinatorTranscript = await readTranscript(coordinator);
@@ -439,8 +372,8 @@ try {
     passed,
     versions: {
       ripple: (await run([binary, '--version'])).stdout.trim(),
-      [coordinatorHarness.name]: await versionOf(coordinatorHarness),
-      OpenCode: await versionOf(builderHarness),
+      [coordinatorHarness.name]: await versionOf(coordinatorHarness, runDirectory),
+      OpenCode: await versionOf(builderHarness, runDirectory),
       Bun: Bun.version,
       'Coordinator model': /"model":"([^"]+)"/.exec(coordinatorTranscript)?.[1] ?? 'unknown',
       'Builder model': builderModel,

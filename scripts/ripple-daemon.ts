@@ -13,6 +13,9 @@ type DaemonLaunch = {
   dataDirectory: string;
   live: LiveProcesses;
   graceMilliseconds?: number;
+  // More of `ripple serve`'s arguments, and variables added to the parent's environment.
+  args?: string[];
+  env?: Record<string, string>;
 };
 
 // A daemon on a free port. Its `stop` ends it, with SIGKILL if it does not end on SIGTERM within its
@@ -21,8 +24,16 @@ export const startDaemon = async (launch: DaemonLaunch) => {
   const readyTimeoutMilliseconds = 30_000;
   const graceMilliseconds = launch.graceMilliseconds ?? 10_000;
   const daemon = Bun.spawn(
-    [launch.binary, 'serve', '--port', '0', '--data-dir', launch.dataDirectory],
-    { stdout: 'ignore', stderr: 'pipe' },
+    [
+      launch.binary,
+      'serve',
+      '--port',
+      '0',
+      '--data-dir',
+      launch.dataDirectory,
+      ...(launch.args ?? []),
+    ],
+    { env: { ...process.env, ...launch.env }, stdout: 'ignore', stderr: 'pipe' },
   );
   // The grace timer is cleared once the daemon ends, so it never keeps a finished run alive.
   const end = async () => {
