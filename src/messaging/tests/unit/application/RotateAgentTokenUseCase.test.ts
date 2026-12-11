@@ -2,7 +2,9 @@ import { describe, expect, it } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
 import { RotateAgentTokenUseCase } from '../../../application/RotateAgentTokenUseCase';
+import { Agent } from '../../../domain/entities/Agent';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
+import { AgentName } from '../../../domain/value-objects/AgentName';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
 
 const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
@@ -42,5 +44,16 @@ describe('Rotating an agent token', () => {
     expect(await agentRepository.findAll()).toEqual([]);
   });
 
-  it.todo('refuses a removed agent and keeps it removed');
+  it('refuses a removed agent and keeps it removed without a token', async () => {
+    const removed = Agent.fromPrimitives(AgentName.create('builder-1'), { status: 'removed' });
+    const { agentRepository, rotateAgentToken } = createUseCases(
+      new InMemoryAgentRepository([removed]),
+    );
+
+    const rotate = rotateAgentToken.execute('builder-1');
+
+    await expect(rotate).rejects.toMatchObject({ code: 'agent_removed' });
+    const stored = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
+    expect(stored.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
+  });
 });
