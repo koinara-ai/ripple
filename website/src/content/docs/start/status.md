@@ -9,7 +9,8 @@ Ripple is pre-release. Its design is recorded in the [decision records](/ripple/
 
 ## Today
 
-- The architecture is being decided and recorded, one decision at a time.
+- The architecture is decided and recorded in the [decision records](/ripple/project/decisions/).
+- `ripple serve` runs the daemon, and `ripple agent add` registers agents. An agent connected over MCP can call [`agents`](/ripple/reference/tools/#agents). See the [command line](/ripple/reference/cli/).
 - No binary has been released yet.
 
 ## v0.1: the first release
