@@ -334,3 +334,31 @@ describe('Message', () => {
     expect(answer).toThrow(expect.objectContaining({ code: 'not_recipient' }));
   });
 });
+
+describe('A question', () => {
+  it('is settled by its first answer, which it names', () => {
+    const question = sendFromCoordinator('question');
+
+    const answer = question.reply(replyOf('builder-1', 'answer'));
+
+    expect(question.toPrimitives().question).toEqual({
+      state: 'answered',
+      answer: answer.id.toPrimitives(),
+    });
+  });
+
+  it.todo('stays pending after a reply that is not an answer, a counter-question included');
+  it.todo('refuses a second answer, naming the first');
+  it.todo('refuses an answer once its asker withdrew it');
+  it.todo('refuses an answer once an agent of it was removed, naming that agent');
+  it.todo('is withdrawn by its asker, becoming abandoned');
+  it.todo('stays as it was when withdrawn again after its abandonment');
+  it.todo('refuses to be withdrawn by the agent it was asked of');
+  it.todo('refuses to be withdrawn once answered, naming the answer');
+  it.todo('is abandoned when either agent is removed, recording which');
+  it.todo('stays answered or withdrawn when an agent of it is removed');
+});
+
+describe('Withdrawing a message', () => {
+  it.todo('refuses a message that is not a question');
+});

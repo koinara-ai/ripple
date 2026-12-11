@@ -146,7 +146,7 @@ export class Message {
   }
 
   // A reply goes back to this message's sender and joins its conversation, and only a question
-  // takes an answer (ADR 0006).
+  // takes an answer, which settles it (ADR 0006).
   reply(draft: ReplyDraft): Message {
     this.checkRecipient(draft.replier);
     if (draft.kind.isAnswer() && !this.envelope.kind.isQuestion()) {
@@ -156,16 +156,14 @@ export class Message {
         { id: this.id.value },
       );
     }
-    return Message.unread(MessageId.generate(), {
-      kind: draft.kind,
-      sender: draft.replier,
-      recipient: this.envelope.sender,
-      conversation: this.envelope.conversation,
-      replyTo: Maybe.some(this.id),
-      sentAt: draft.sentAt,
-      body: draft.body,
-      idempotencyKey: Maybe.none(),
-    });
+    const reply = this.replyFrom(draft);
+    if (draft.kind.isAnswer()) {
+      this.handling = {
+        ...this.handling,
+        question: Maybe.some({ state: 'answered', answer: reply.id.value }),
+      };
+    }
+    return reply;
   }
 
   // Only the recipient's reading moves its state, and states only move forward (ADR 0004).
@@ -235,6 +233,19 @@ export class Message {
       readAt: Maybe.none(),
       acknowledgedAt: Maybe.none(),
       question,
+    });
+  }
+
+  private replyFrom(draft: ReplyDraft): Message {
+    return Message.unread(MessageId.generate(), {
+      kind: draft.kind,
+      sender: draft.replier,
+      recipient: this.envelope.sender,
+      conversation: this.envelope.conversation,
+      replyTo: Maybe.some(this.id),
+      sentAt: draft.sentAt,
+      body: draft.body,
+      idempotencyKey: Maybe.none(),
     });
   }
 
