@@ -23,4 +23,11 @@ describe('The Herdr delivery hints', () => {
 
     expect(hints.hintFor('builder').isNone()).toBe(true);
   });
+  it('records nothing for an empty pane, as a session outside Herdr sends', () => {
+    const hints = new HerdrHints();
+
+    hints.record('builder', request({ 'Ripple-Herdr-Pane': '', 'Ripple-Herdr-Socket': '' }));
+
+    expect(hints.hintFor('builder').isNone()).toBe(true);
+  });
 });

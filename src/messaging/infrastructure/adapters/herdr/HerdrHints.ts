@@ -7,7 +7,7 @@ export class HerdrHints {
 
   record(_agent: string, headers: Headers): void {
     const pane = headers.get('Ripple-Herdr-Pane');
-    if (pane === null) {
+    if (pane === null || pane === '') {
       return;
     }
     this.latest = Maybe.some({
