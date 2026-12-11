@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
+  callOperatorApi,
   connectAgent,
   operatorEnvironment,
   type ProtocolEra,
@@ -278,4 +279,101 @@ describe('Questions', () => {
       await client.close();
     });
   }
+});
+
+describe('Removing an agent with pending questions', () => {
+  let daemon: RunningDaemon;
+  const ripple = (...args: string[]) => runRipple(args, operatorEnvironment(daemon));
+  const register = async (name: string) => (await ripple('agent', 'add', name)).stdout.trim();
+  const ask = async (client: Client, to: string) =>
+    successOf(
+      await client.callTool({
+        name: 'send',
+        arguments: { to, kind: 'question', body: 'Which parser?' },
+      }),
+    );
+
+  beforeAll(async () => {
+    daemon = await startDaemon();
+  });
+
+  afterAll(async () => {
+    await daemon.stop();
+    await removeDataDirectory(daemon.dataDirectory);
+  });
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`abandons every pending question the agent asked or was asked, in the ${era} protocol era`, async () => {
+      const [leaving, staying, bystander] = [
+        `${era}-leaving`,
+        `${era}-staying`,
+        `${era}-bystander`,
+      ];
+      const departing = await connectAgent(daemon, await register(leaving), era);
+      const remaining = await connectAgent(daemon, await register(staying), era);
+      const watching = await connectAgent(daemon, await register(bystander), era);
+      const askedByLeaving = await ask(departing, staying);
+      const askedOfLeaving = await ask(remaining, leaving);
+      const unrelated = await ask(watching, staying);
+      await departing.close();
+
+      const removed = await ripple('agent', 'remove', leaving);
+
+      expect(removed).toEqual({
+        stdout: `Removed ${leaving} and abandoned 2 pending questions.\n`,
+        stderr: '',
+        exitCode: 0,
+      });
+      const abandoned = { state: 'abandoned', cause: 'removed', removed: leaving };
+      expect(
+        refusalOf(
+          await remaining.callTool({
+            name: 'reply',
+            arguments: { message: askedByLeaving.id, kind: 'answer', body: 'The fast one.' },
+          }),
+        ),
+      ).toEqual({
+        code: 'question_abandoned',
+        message: `${askedByLeaving.id} was abandoned: ${leaving} was removed. It needs no answer.`,
+        id: askedByLeaving.id,
+        cause: 'removed',
+        removed: leaving,
+      });
+      expect(
+        successOf(
+          await remaining.callTool({
+            name: 'read',
+            arguments: { ids: [askedByLeaving.id, askedOfLeaving.id] },
+          }),
+        ),
+      ).toMatchObject({
+        messages: [
+          { id: askedByLeaving.id, question: abandoned },
+          { id: askedOfLeaving.id, question: abandoned },
+        ],
+      });
+      expect(successOf(await remaining.callTool({ name: 'questions', arguments: {} }))).toEqual({
+        owed: [expect.objectContaining({ id: unrelated.id, question: { state: 'pending' } })],
+        asked: [],
+      });
+      await Promise.all([remaining.close(), watching.close()]);
+    });
+  }
+
+  it('reports through the operator API how many questions a removal abandoned, once', async () => {
+    const asking = await connectAgent(daemon, await register('api-asking'), 'modern');
+    await register('api-removed');
+    await ask(asking, 'api-removed');
+
+    const answers = [
+      await callOperatorApi(daemon, 'POST', '/operator/agents/api-removed/remove'),
+      await callOperatorApi(daemon, 'POST', '/operator/agents/api-removed/remove'),
+    ];
+
+    expect(answers).toEqual([
+      { status: 200, body: { name: 'api-removed', abandoned: 1, already_removed: false } },
+      { status: 200, body: { name: 'api-removed', abandoned: 0, already_removed: true } },
+    ]);
+    await asking.close();
+  });
 });
