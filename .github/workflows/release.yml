@@ -7,7 +7,8 @@ name: Release
 # with the tag: re-running all jobs re-runs release-please, which then finds no new release.
 # release-please opens its PR with GITHUB_TOKEN, which starts no workflow, so CI never runs on
 # it. Whenever release-please creates or updates that PR, the release-pr job validates its head
-# and reports a "validate (release PR)" status on it (issue #69).
+# and reports a "validate (release PR)" status on it (issue #69). Starting the workflow by hand
+# with an empty tag also re-validates the open release PR, e.g. right after a workflow fix (#211).
 
 on:
   push:
@@ -45,33 +46,49 @@ jobs:
 
   release-pr:
     needs: release-please
-    if: needs.release-please.outputs.prs_created == 'true' && needs.release-please.outputs.pr != ''
+    if: ${{ !cancelled() && ((needs.release-please.outputs.prs_created == 'true' && needs.release-please.outputs.pr != '') || (github.event_name == 'workflow_dispatch' && inputs.tag == '')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
       statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
       CONTEXT: validate (release PR)
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v7
+      # On a push, release-please names its PR; by hand, find the open one by release-please's label.
+      - id: pr
+        env:
+          BRANCH: ${{ fromJSON(needs.release-please.outputs.pr || '{}').headBranchName }}
+        run: |
+          branch="${BRANCH:-$(gh pr list --repo "${{ github.repository }}" --state open --label "autorelease: pending" --json headRefName --jq '.[0].headRefName // ""')}"
+          if [ -z "$branch" ]; then echo "::notice::No open release PR to validate."; fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+      - if: steps.pr.outputs.branch != ''
+        uses: actions/checkout@v7
         with:
-          ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          ref: ${{ steps.pr.outputs.branch }}
       - id: head
+        if: steps.pr.outputs.branch != ''
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Mark the release PR as being validated
+        if: steps.head.outputs.sha != ''
         run: >-
           gh api "repos/${{ github.repository }}/statuses/${{ steps.head.outputs.sha }}"
           -f state=pending -f context="$CONTEXT" -f target_url="$RUN_URL"
           -f description="bun run validate on the release PR"
-      - uses: oven-sh/setup-bun@v2
+      - if: steps.head.outputs.sha != ''
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
+      - if: steps.head.outputs.sha != ''
+        run: bun install --frozen-lockfile
       # The pre-push scan's tests run the real gitleaks.
-      - uses: ./.github/actions/install-gitleaks
-      - id: validate
+      - if: steps.head.outputs.sha != ''
+        uses: ./.github/actions/install-gitleaks
+      - if: steps.head.outputs.sha != ''
+        id: validate
         run: bun run validate
       - name: Report the result on the release PR
         if: always() && steps.head.outputs.sha != ''
