@@ -1,0 +1,41 @@
+import { describe, expect, test } from 'bun:test';
+import { slugify } from './slugify';
+
+describe('slugify', () => {
+  test('converts output to lowercase', () => {
+    expect(slugify('Hello World')).toBe('hello-world');
+    expect(slugify('UPPERCASE TEXT')).toBe('uppercase-text');
+  });
+
+  test('joins words with single hyphens and collapses runs of spaces and separators', () => {
+    expect(slugify('multiple   spaces   here')).toBe('multiple-spaces-here');
+    expect(slugify('foo_bar--baz   qux')).toBe('foo-bar-baz-qux');
+    expect(slugify('tabs\tand\nnewlines')).toBe('tabs-and-newlines');
+  });
+
+  test('removes leading and trailing hyphens and whitespace', () => {
+    expect(slugify('  hello world  ')).toBe('hello-world');
+    expect(slugify('---hello-world---')).toBe('hello-world');
+    expect(slugify('___hello___')).toBe('hello');
+  });
+
+  test('removes punctuation', () => {
+    expect(slugify('Hello, world!')).toBe('hello-world');
+    expect(slugify("Don't stop believing...")).toBe('dont-stop-believing');
+    expect(slugify('100% pure: (test) [case]?')).toBe('100-pure-test-case');
+    expect(slugify('!!!')).toBe('');
+  });
+
+  test('transliterates accented letters to plain ASCII base letters', () => {
+    expect(slugify('café')).toBe('cafe');
+    expect(slugify('España')).toBe('espana');
+    expect(slugify('Crème brûlée à la carte')).toBe('creme-brulee-a-la-carte');
+    expect(slugify('Über naïve résumé')).toBe('uber-naive-resume');
+  });
+
+  test('handles empty strings and numbers', () => {
+    expect(slugify('')).toBe('');
+    expect(slugify('   ')).toBe('');
+    expect(slugify('Version 2.0 Release')).toBe('version-20-release');
+  });
+});

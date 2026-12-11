@@ -1,0 +1,8 @@
+$ bun test
+bun test v1.4.5 (a7733435c)
+
+ 6 pass
+ 0 fail
+ 19 expect() calls
+Ran 6 tests across 1 file. [6.00ms]
+exit 0
