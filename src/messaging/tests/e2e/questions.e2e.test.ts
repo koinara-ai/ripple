@@ -173,4 +173,109 @@ describe('Questions', () => {
       await Promise.all([asking.close(), answering.close()]);
     });
   }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`refuses each withdraw it cannot serve with its code, changing nothing, in the ${era} protocol era`, async () => {
+      const [coordinator, builder, other] = [
+        `${era}-unwithdrawn`,
+        `${era}-unwithdrawn-to`,
+        `${era}-unwithdrawn-other`,
+      ];
+      const { asking, answering } = await connectPair(era, coordinator, builder);
+      const outsider = await connectAgent(daemon, await register(other), era);
+      const question = await ask(asking, builder);
+      const elsewhere = await ask(outsider, builder);
+      const note = successOf(
+        await asking.callTool({
+          name: 'send',
+          arguments: { to: builder, kind: 'note', body: 'Build the parser.' },
+        }),
+      );
+      const calls = [
+        { question: elsewhere.id },
+        { question: note.id },
+        { question: 'first' },
+        {},
+        { question: question.id, reason: 'Not needed.' },
+      ];
+
+      const refusals = [
+        refusalOf(
+          await answering.callTool({ name: 'withdraw', arguments: { question: question.id } }),
+        ),
+      ];
+      for (const call of calls) {
+        refusals.push(refusalOf(await asking.callTool({ name: 'withdraw', arguments: call })));
+      }
+
+      expect(refusals).toEqual([
+        {
+          code: 'not_sender',
+          message: `${question.id} was asked by ${coordinator}: only its asker can withdraw it. Answer it instead.`,
+          id: question.id,
+        },
+        {
+          code: 'message_unknown',
+          message: `${elsewhere.id} is not a message you sent or received.`,
+          id: elsewhere.id,
+        },
+        {
+          code: 'not_a_question',
+          message: `${note.id} is a note, not a question: only a question takes an answer or can be withdrawn.`,
+          id: note.id,
+        },
+        expect.objectContaining({ code: 'invalid_argument', argument: 'question' }),
+        expect.objectContaining({ code: 'invalid_argument', argument: 'question' }),
+        {
+          code: 'invalid_argument',
+          message: 'Unknown argument "reason". This tool takes question.',
+          argument: 'reason',
+        },
+      ]);
+      expect(successOf(await answering.callTool({ name: 'questions', arguments: {} }))).toEqual({
+        owed: [
+          expect.objectContaining({ id: question.id, question: { state: 'pending' } }),
+          expect.objectContaining({ id: elsewhere.id, question: { state: 'pending' } }),
+        ],
+        asked: [],
+      });
+      await Promise.all([asking.close(), answering.close(), outsider.close()]);
+    });
+  }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`advertises questions and withdraw with their arguments and hints, in the ${era} protocol era`, async () => {
+      const client = await connectAgent(daemon, await register(`${era}-questions-listed`), era);
+
+      const { tools } = await client.listTools();
+      const unknownArgument = refusalOf(
+        await client.callTool({ name: 'questions', arguments: { all: true } }),
+      );
+
+      expect(tools.find((tool) => tool.name === 'questions')).toMatchObject({
+        inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      });
+      expect(tools.find((tool) => tool.name === 'withdraw')).toMatchObject({
+        inputSchema: {
+          type: 'object',
+          properties: { question: { type: 'string', pattern: '^msg_[0-9a-hjkmnp-tv-z]{20}$' } },
+          required: ['question'],
+          additionalProperties: false,
+        },
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: true,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      });
+      expect(unknownArgument).toEqual({
+        code: 'invalid_argument',
+        message: 'Unknown argument "all". This tool takes no arguments.',
+        argument: 'all',
+      });
+      await client.close();
+    });
+  }
 });
