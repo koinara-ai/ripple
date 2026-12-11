@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
+  callOperatorApi,
   connectAgent,
   operatorEnvironment,
   type ProtocolEra,
@@ -9,7 +10,7 @@ import {
   runRipple,
   startDaemon,
 } from '../../../shared/tests/e2e/daemonProcess';
-import { messageIdFormat, successOf, timestampFormat } from './toolCalls';
+import { messageIdFormat, refusalOf, successOf, timestampFormat } from './toolCalls';
 
 describe('Replying and following conversations', () => {
   let daemon: RunningDaemon;
@@ -77,7 +78,90 @@ describe('Replying and following conversations', () => {
     });
   }
 
-  it.todo('refuses each reply it cannot serve with its code, changing nothing');
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`refuses each reply it cannot serve with its code, changing nothing, in the ${era} protocol era`, async () => {
+      const [coordinator, builder, retired, other] = [
+        `${era}-refusing`,
+        `${era}-refused`,
+        `${era}-retired`,
+        `${era}-other`,
+      ];
+      const { sending, receiving } = await connectPair(era, coordinator, builder);
+      const leaving = await connectAgent(daemon, await register(retired), era);
+      await register(other);
+      const handover = await send(sending, builder);
+      const fromRetired = await send(leaving, builder);
+      const elsewhere = await send(sending, other);
+      const own = await send(receiving, coordinator);
+      await leaving.close();
+      await runRipple(['agent', 'remove', retired], operatorEnvironment(daemon));
+      const reply = { message: handover.id, kind: 'note', body: 'On it.' };
+      const calls = [
+        { ...reply, message: elsewhere.id },
+        { ...reply, message: own.id },
+        { ...reply, kind: 'answer' },
+        { ...reply, message: fromRetired.id },
+        { ...reply, kind: 'task' },
+        { ...reply, body: 'y'.repeat(20_001) },
+        { ...reply, message: 'first' },
+        { kind: 'note', body: 'On it.' },
+        { ...reply, to: coordinator },
+      ];
+
+      const refusals = [];
+      for (const call of calls) {
+        refusals.push(refusalOf(await receiving.callTool({ name: 'reply', arguments: call })));
+      }
+
+      expect(refusals).toEqual([
+        {
+          code: 'message_unknown',
+          message: `${elsewhere.id} is not a message you sent or received.`,
+          id: elsewhere.id,
+        },
+        {
+          code: 'not_recipient',
+          message: `You sent ${own.id}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+          id: own.id,
+        },
+        {
+          code: 'not_a_question',
+          message: `${handover.id} is a note, not a question: only a question takes an answer or can be withdrawn.`,
+          id: handover.id,
+        },
+        {
+          code: 'recipient_removed',
+          message: `${retired} was removed and will never read a message.`,
+        },
+        expect.objectContaining({ code: 'invalid_argument', argument: 'kind' }),
+        expect.objectContaining({ code: 'body_too_long', limit: 20_000 }),
+        expect.objectContaining({ code: 'invalid_argument', argument: 'message' }),
+        { code: 'invalid_argument', message: 'message is required.', argument: 'message' },
+        {
+          code: 'invalid_argument',
+          message: 'Unknown argument "to". This tool takes message, kind, body.',
+          argument: 'to',
+        },
+      ]);
+      const inboxes = [
+        successOf(await receiving.callTool({ name: 'inbox', arguments: {} })),
+        successOf(await sending.callTool({ name: 'inbox', arguments: {} })),
+        (await callOperatorApi(daemon, 'GET', `/operator/agents/${retired}/inbox`)).body,
+      ];
+      expect(inboxes).toMatchObject([
+        {
+          messages: [
+            { id: handover.id, state: 'unread' },
+            { id: fromRetired.id, state: 'unread' },
+          ],
+          open: 2,
+        },
+        { messages: [{ id: own.id }], open: 1 },
+        { messages: [], open: 0 },
+      ]);
+      await Promise.all([sending.close(), receiving.close()]);
+    });
+  }
   it.todo('lists conversations by latest activity, and the summaries of one conversation');
   it.todo('refuses a conversation or a cursor it cannot serve, with its code');
   it.todo('advertises reply and conversations with their arguments and hints');
