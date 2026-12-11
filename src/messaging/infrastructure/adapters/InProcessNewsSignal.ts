@@ -8,6 +8,7 @@ type Subscription = { agent: AgentName; end: (how: SignalEnd) => void };
 // restart, which loses nothing a wait needs (ADR 0008).
 export class InProcessNewsSignal implements NewsSignal {
   private subscriptions: Subscription[] = [];
+  private isStopped = false;
 
   constructor(private readonly clock: Clock) {}
 
@@ -23,6 +24,9 @@ export class InProcessNewsSignal implements NewsSignal {
   next(agent: AgentName, deadline: Date, abort: AbortSignal): Promise<SignalEnd> {
     if (abort.aborted) {
       return Promise.resolve('aborted');
+    }
+    if (this.isStopped) {
+      return Promise.resolve('deadline');
     }
     const { promise, resolve } = Promise.withResolvers<SignalEnd>();
     const onAbort = () => subscription.end('aborted');
@@ -42,6 +46,15 @@ export class InProcessNewsSignal implements NewsSignal {
     this.subscriptions = [...this.subscriptions, subscription];
     abort.addEventListener('abort', onAbort, { once: true });
     return promise;
+  }
+
+  // A graceful stop of the daemon brings every deadline forward to now, so each wait ends with
+  // the no-news result, and so does any wait that starts while running requests finish (ADR 0013).
+  stop(): void {
+    this.isStopped = true;
+    for (const subscription of this.subscriptions) {
+      subscription.end('deadline');
+    }
   }
 
   isWaiting(agent: AgentName): boolean {

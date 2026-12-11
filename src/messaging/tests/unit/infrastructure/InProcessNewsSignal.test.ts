@@ -75,5 +75,18 @@ describe('The in-process news signal', () => {
     expect(await Promise.all(subscriptions)).toEqual(['aborted', 'aborted']);
     expect(signal.isWaiting(builder)).toBe(false);
   });
-  it.todo('ends every subscription as at its deadline when stopped, and every later one at once');
+  it('ends every subscription as at its deadline when the daemon stops, and every later one at once', async () => {
+    const signal = createSignal();
+    const abort = new AbortController().signal;
+    const live = [
+      signal.next(builder, farDeadline, abort),
+      signal.next(coordinator, farDeadline, abort),
+    ];
+
+    signal.stop();
+
+    const later = signal.next(builder, farDeadline, abort);
+    expect(await Promise.all([...live, later])).toEqual(['deadline', 'deadline', 'deadline']);
+    expect([signal.isWaiting(builder), signal.isWaiting(coordinator)]).toEqual([false, false]);
+  });
 });
