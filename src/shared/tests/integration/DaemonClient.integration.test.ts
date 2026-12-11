@@ -87,4 +87,33 @@ describe('The daemon client', () => {
 
     await expect(send).rejects.toMatchObject({ exitCode: 1, message: 'The name is taken.' });
   });
+
+  it('reads the fields a command needs from an answer, and refuses an answer without them', () => {
+    const client = createClient();
+    const body = {
+      name: 'builder-1',
+      abandoned: 2,
+      already_removed: false,
+      agents: [{ name: 'builder-1', status: 'active' }],
+    };
+
+    const fields = [
+      client.readField(body, 'name'),
+      client.readNumber(body, 'abandoned'),
+      client.readBoolean(body, 'already_removed'),
+      client.readRecords(body, 'agents'),
+    ];
+
+    expect(fields).toEqual(['builder-1', 2, false, [{ name: 'builder-1', status: 'active' }]]);
+    const misread = [
+      () => client.readNumber(body, 'name'),
+      () => client.readBoolean(body, 'abandoned'),
+      () => client.readRecords(body, 'name'),
+    ];
+    for (const read of misread) {
+      expect(read).toThrow(
+        `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 200 without a Ripple body.`,
+      );
+    }
+  });
 });

@@ -46,6 +46,30 @@ export class DaemonClient {
     return value;
   }
 
+  readNumber(body: Record<string, unknown>, field: string): number {
+    const value = body[field];
+    if (typeof value !== 'number') {
+      throw this.notRippleBody(200);
+    }
+    return value;
+  }
+
+  readBoolean(body: Record<string, unknown>, field: string): boolean {
+    const value = body[field];
+    if (typeof value !== 'boolean') {
+      throw this.notRippleBody(200);
+    }
+    return value;
+  }
+
+  readRecords(body: Record<string, unknown>, field: string): Record<string, unknown>[] {
+    const value = body[field];
+    if (!Array.isArray(value) || !value.every(isRecord)) {
+      throw this.notRippleBody(200);
+    }
+    return value;
+  }
+
   private notRippleBody(status: number): CommandFailure {
     return new CommandFailure(
       `The Ripple daemon at ${this.baseUrl()} answered HTTP ${status} without a Ripple body.`,
