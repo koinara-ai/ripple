@@ -86,4 +86,26 @@ describe('The curated OMP transcript', () => {
 
     expect(transcript).toBe('→ loads the skill `ripple`');
   });
+  it('shows reads, writes and edits of files by their path only', () => {
+    const raw = lines(
+      { type: 'tool_execution_start', toolName: 'read', args: { path: 'src/slugify.ts' } },
+      {
+        type: 'tool_execution_end',
+        toolName: 'read',
+        result: { content: [{ type: 'text', text: 'file body' }] },
+      },
+      {
+        type: 'tool_execution_start',
+        toolName: 'write',
+        args: { path: 'src/slugify.test.ts', content: 'test body' },
+      },
+      { type: 'tool_execution_start', toolName: 'edit', args: { path: 'src/slugify.ts' } },
+    );
+
+    const transcript = renderOmpTranscript(raw, 'builder');
+
+    expect(transcript).toBe(
+      '→ reads `src/slugify.ts`\n\n→ writes `src/slugify.test.ts`\n\n→ edits `src/slugify.ts`',
+    );
+  });
 });

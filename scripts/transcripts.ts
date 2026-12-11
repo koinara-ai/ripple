@@ -146,6 +146,11 @@ const renderOmpEvent = (event: Event, agent: string): string[] => {
   ) {
     return [`→ loads the skill \`${path.slice('skill://'.length)}\``];
   }
+  const isFileTool =
+    event.toolName === 'read' || event.toolName === 'write' || event.toolName === 'edit';
+  if (event.type === 'tool_execution_start' && isFileTool) {
+    return [`→ ${String(event.toolName)}s \`${path}\``];
+  }
   if (event.type === 'tool_execution_start' && event.toolName === 'bash') {
     return [`→ shell \`${String(asRecord(event.args).command ?? '')}\``];
   }
