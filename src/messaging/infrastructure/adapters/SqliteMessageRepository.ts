@@ -156,7 +156,7 @@ export class SqliteMessageRepository implements MessageRepository {
       )
       .all({ agent: agent.value, before: this.idOrNull(before), limit });
     return [...Map.groupBy(rows, (row) => row.conversation).values()].map((conversationRows) =>
-      Conversation.of(conversationRows.map((row) => this.toMessage(row))),
+      Conversation.create(conversationRows.map((row) => this.toMessage(row))),
     );
   }
 

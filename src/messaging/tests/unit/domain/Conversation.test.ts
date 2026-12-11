@@ -29,7 +29,7 @@ describe('A conversation', () => {
     const question = replyTo(first, builder, 'question');
     const answer = replyTo(question, coordinator, 'answer');
 
-    const conversation = Conversation.of([first, question, answer]);
+    const conversation = Conversation.create([first, question, answer]);
 
     expect([
       conversation.id().toPrimitives(),
@@ -41,7 +41,7 @@ describe('A conversation', () => {
 
   it('names the other agent, seen from either of its two', () => {
     const first = handover();
-    const conversation = Conversation.of([first, replyTo(first, builder, 'note')]);
+    const conversation = Conversation.create([first, replyTo(first, builder, 'note')]);
 
     const others = [conversation.otherAgentThan(coordinator), conversation.otherAgentThan(builder)];
 
@@ -55,7 +55,7 @@ describe('A conversation', () => {
     const open = replyTo(question, coordinator, 'note');
     first.acknowledgeBy(builder, at);
     handled.acknowledgeBy(builder, at);
-    const conversation = Conversation.of([first, question, handled, open]);
+    const conversation = Conversation.create([first, question, handled, open]);
 
     const counts = [conversation.openFor(builder), conversation.openFor(coordinator)];
 
@@ -68,8 +68,8 @@ describe('A conversation', () => {
     const result = replyTo(first, builder, 'result');
 
     const hasResult = [
-      Conversation.of([first, question]).hasResult(),
-      Conversation.of([first, question, result]).hasResult(),
+      Conversation.create([first, question]).hasResult(),
+      Conversation.create([first, question, result]).hasResult(),
     ];
 
     expect(hasResult).toEqual([false, true]);

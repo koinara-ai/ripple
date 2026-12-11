@@ -111,7 +111,7 @@ export class InMemoryMessageRepository implements MessageRepository {
       .filter(({ latest }) => latest < end)
       .toSorted((one, other) => other.latest - one.latest)
       .slice(0, limit)
-      .map(({ conversation }) => Conversation.of(this.messagesIn(conversation)));
+      .map(({ conversation }) => Conversation.create(this.messagesIn(conversation)));
   }
 
   private unreadMessagesOf(recipient: AgentName): MessagePrimitives[] {

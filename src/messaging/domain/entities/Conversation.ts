@@ -10,7 +10,7 @@ export class Conversation {
     private readonly messages: Message[],
   ) {}
 
-  static of(messages: Message[]): Conversation {
+  static create(messages: Message[]): Conversation {
     const [firstMessage] = messages;
     if (firstMessage === undefined) {
       throw new Error('A conversation holds at least its first message');
