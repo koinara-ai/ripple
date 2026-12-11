@@ -11,6 +11,14 @@ body:
     validations:
       required: true
   - type: textarea
+    id: use-cases
+    attributes:
+      label: Use cases
+      description: "The agent situations it serves, one per line: who sends what to whom, how often, how many agents, and in which harnesses (Claude Code, OpenCode, OMP, Herdr, …)."
+      placeholder: A coordinator tells its five builders that main is frozen, once or twice a day, in Claude Code and OMP.
+    validations:
+      required: true
+  - type: textarea
     id: proposal
     attributes:
       label: What you propose

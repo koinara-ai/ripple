@@ -4,13 +4,19 @@ labels: ["type: idea", "status: triage"]
 body:
   - type: markdown
     attributes:
-      value: An idea can be rough. It is discussed here, and if it holds up, it becomes a feature request with the problem and the behaviour written down.
+      value: "An idea can be rough. Before anything is built, it is refined from the agent situations it would serve: what Ripple already covers for each, and the smallest change a real one needs. If it holds up, it becomes build tasks with done-when criteria; if not, it is closed with the reasoning."
   - type: textarea
     id: idea
     attributes:
       label: The idea
     validations:
       required: true
+  - type: textarea
+    id: use-cases
+    attributes:
+      label: Use cases
+      description: "The agent situations it serves, one per line: who sends what to whom, how often, how many agents, and in which harnesses (Claude Code, OpenCode, OMP, Herdr, …)."
+      placeholder: A coordinator tells its five builders that main is frozen, once or twice a day, in Claude Code and OMP.
   - type: textarea
     id: why
     attributes:
