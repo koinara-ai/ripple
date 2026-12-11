@@ -5,11 +5,10 @@ sidebar:
   order: 2
 ---
 
-Ripple is pre-release. Its design is described in the [architecture overview](/ripple/project/architecture/), and the first release, v0.1, is being built in the open.
+Ripple is pre-release: the first release, v0.1, is being built in the open.
 
 ## Today
 
-- The architecture is decided: see the [architecture overview](/ripple/project/architecture/).
 - `ripple serve` runs the daemon. `ripple agent add`, `rotate`, `remove` and `list` register agents, replace their tokens, remove them and list them. An agent connected over MCP can call [`agents`](/ripple/reference/tools/#agents), [`send`](/ripple/reference/tools/#send) a note, a question or a result, [`reply`](/ripple/reference/tools/#reply) to a message it received, list its [`inbox`](/ripple/reference/tools/#inbox), [`read`](/ripple/reference/tools/#read) messages and [`acknowledge`](/ripple/reference/tools/#acknowledge) them, list its pending [`questions`](/ripple/reference/tools/#questions), [`withdraw`](/ripple/reference/tools/#withdraw) a question it asked, list its [`conversations`](/ripple/reference/tools/#conversations), and [`wait`](/ripple/reference/tools/#wait) for its news: a wait returns as soon as a message arrives or a question it was waiting on is abandoned. The first answer settles a question, and a second answer is refused. Removing an agent abandons every pending question it asked or was asked. A send or a reply repeated with its idempotency key is stored once, also after a daemon restart. Messages survive a daemon restart. `ripple inspect inbox` shows any agent's inbox, and `ripple inspect message` any message. See the [command line](/ripple/reference/cli/).
 - No binary has been released yet.
 

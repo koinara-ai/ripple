@@ -1,10 +1,8 @@
 // @ts-check
-import { existsSync } from 'node:fs';
 import starlight from '@astrojs/starlight';
 import { defineConfig } from 'astro/config';
 import starlightLinksValidator from 'starlight-links-validator';
 
-const hasChangelog = existsSync(new URL('./src/content/docs/project/changelog.md', import.meta.url));
 
 export default defineConfig({
 	site: 'https://ivanzamarro.github.io',
@@ -45,14 +43,6 @@ export default defineConfig({
 				{
 					label: 'Reference',
 					items: [{ autogenerate: { directory: 'reference' } }],
-				},
-				{
-					label: 'Project',
-					items: [
-						{ slug: 'project/architecture' },
-						{ slug: 'project/glossary' },
-						...(hasChangelog ? [{ slug: 'project/changelog' }] : []),
-					],
 				},
 			],
 		}),
