@@ -39,7 +39,7 @@ const createUseCases = () => {
       transaction,
       clock,
     ),
-    listConversations: new ListConversationsUseCase(messageRepository, transaction),
+    listConversations: new ListConversationsUseCase(messageLookup, messageRepository, transaction),
   };
 };
 
@@ -143,5 +143,19 @@ describe('Listing conversations', () => {
     expect(listed.conversations).toHaveLength(50);
     expect(listed).not.toHaveProperty('next_cursor');
   });
-  it.todo('refuses a cursor that is not a message the agent sent or received');
+  it('refuses a cursor that is not shaped like a message id, or not one the agent sent or received', async () => {
+    const { sendMessage, listConversations } = createUseCases();
+    const others = await sendMessage.execute(handoverTo('builder-2'));
+
+    const refusals = await Promise.all(
+      ['page-2', others.id].map((cursor) =>
+        listConversations.execute('builder-1', cursor).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([
+      { code: 'invalid_argument', details: { argument: 'cursor' } },
+      { code: 'invalid_argument', details: { argument: 'cursor' } },
+    ]);
+  });
 });

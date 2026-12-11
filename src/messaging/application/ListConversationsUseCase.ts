@@ -5,11 +5,13 @@ import { AgentName } from '../domain/value-objects/AgentName';
 import { MessageId } from '../domain/value-objects/MessageId';
 import type { ConversationListDto } from './ConversationListDto';
 import { ConversationMapper } from './ConversationMapper';
+import type { MessageLookupService } from './MessageLookupService';
 
 // Lists an agent's conversations by their latest message, newest first, without changing anything
 // (ADR 0014). A page ends at the latest message of its last conversation, the next page's cursor.
 export class ListConversationsUseCase {
   constructor(
+    private readonly messageLookup: MessageLookupService,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
   ) {}
@@ -19,6 +21,7 @@ export class ListConversationsUseCase {
     const agentName = AgentName.create(agent);
     const before = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));
     return this.transaction.run(async () => {
+      await this.messageLookup.checkCursor(agentName, before);
       // One more than a page tells whether another page follows.
       const listed = await this.messageRepository.findConversations(
         agentName,
