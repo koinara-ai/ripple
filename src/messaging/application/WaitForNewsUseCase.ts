@@ -1,12 +1,15 @@
 import type { Clock } from '../../shared/application/ports/Clock';
 import type { Transaction } from '../../shared/application/ports/Transaction';
+import { Maybe } from '../../shared/domain/Maybe';
 import type { Message } from '../domain/entities/Message';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { batchLimit, resultLimit, takeBatch } from '../domain/services/unreadBatch';
 import { AgentName } from '../domain/value-objects/AgentName';
+import { WaitTimeout } from '../domain/value-objects/WaitTimeout';
 import { MessageMapper } from './MessageMapper';
 import type { MessageSummaryDto } from './MessageSummaryDto';
 import type { NewsDto } from './NewsDto';
+import type { NewsSignal } from './ports/NewsSignal';
 import type { WaitForNewsRequest } from './WaitForNewsRequest';
 
 // The budget is measured on the result's text, its compact JSON (ADR 0017). unread_left gets the
@@ -22,37 +25,66 @@ const sizeOfMessage = (message: Message): number => sizeInResult(MessageMapper.t
 const sizeOfAll = (summaries: MessageSummaryDto[]): number =>
   summaries.reduce((size, summary) => size + sizeInResult(summary), 0);
 
+const noNews = (): NewsDto => ({ messages: [], abandoned: [], unread_left: 0 });
+
+type Watch = { waiter: AgentName; deadline: Date; abort: AbortSignal };
+
+// A wait reads the store, never an event queue: each raise of its signal sends it back to read,
+// and the first wait to commit takes the batch (ADR 0008).
 export class WaitForNewsUseCase {
   constructor(
     private readonly messageRepository: MessageRepository,
+    private readonly newsSignal: NewsSignal,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
   ) {}
 
   async execute(request: WaitForNewsRequest): Promise<NewsDto> {
-    const waiter = AgentName.create(request.waiter);
-    return this.transaction.run(async () => {
-      const abandoned = await this.messageRepository.findUntoldAbandonments(waiter);
-      // A question abandoned before it was read is both: one instance takes both marks.
-      const unread = (await this.messageRepository.findUnreadMessages(waiter, batchLimit)).map(
-        (message) => abandoned.find((question) => question.id.equals(message.id)) ?? message,
-      );
-      const room = roomForNews - sizeOfAll(abandoned.map(MessageMapper.toSummary));
-      const { taken } = takeBatch(unread, room, sizeOfMessage);
-      const now = this.clock.now();
-      for (const message of taken) {
-        message.readBy(waiter, now);
-        await this.messageRepository.save(message);
-      }
-      for (const question of abandoned) {
-        question.tellAbandonmentTo(waiter, now);
-        await this.messageRepository.save(question);
-      }
-      return {
-        messages: taken.map(MessageMapper.toMessage),
-        abandoned: abandoned.map(MessageMapper.toSummary),
-        unread_left: await this.messageRepository.countUnreadMessages(waiter),
-      };
+    const timeout = Maybe.fromNullable(request.timeoutSeconds).fold(
+      WaitTimeout.byDefault,
+      WaitTimeout.create,
+    );
+    return this.waitForNews({
+      waiter: AgentName.create(request.waiter),
+      deadline: timeout.deadlineFrom(this.clock.now()),
+      abort: request.abort,
+    });
+  }
+
+  // It subscribes before it reads, so a raise between the two is not lost.
+  private async waitForNews(watch: Watch): Promise<NewsDto> {
+    const signalled = this.newsSignal.next(watch.waiter, watch.deadline, watch.abort);
+    const news = await this.transaction.run(() => this.takeNews(watch.waiter));
+    if (news.isSome()) {
+      return news.getOrThrow();
+    }
+    return (await signalled) === 'raised' ? this.waitForNews(watch) : noNews();
+  }
+
+  private async takeNews(waiter: AgentName): Promise<Maybe<NewsDto>> {
+    const abandoned = await this.messageRepository.findUntoldAbandonments(waiter);
+    // A question abandoned before it was read is both: one instance takes both marks.
+    const unread = (await this.messageRepository.findUnreadMessages(waiter, batchLimit)).map(
+      (message) => abandoned.find((question) => question.id.equals(message.id)) ?? message,
+    );
+    if (unread.length === 0 && abandoned.length === 0) {
+      return Maybe.none();
+    }
+    const room = roomForNews - sizeOfAll(abandoned.map(MessageMapper.toSummary));
+    const { taken } = takeBatch(unread, room, sizeOfMessage);
+    const now = this.clock.now();
+    for (const message of taken) {
+      message.readBy(waiter, now);
+      await this.messageRepository.save(message);
+    }
+    for (const question of abandoned) {
+      question.tellAbandonmentTo(waiter, now);
+      await this.messageRepository.save(question);
+    }
+    return Maybe.some({
+      messages: taken.map(MessageMapper.toMessage),
+      abandoned: abandoned.map(MessageMapper.toSummary),
+      unread_left: await this.messageRepository.countUnreadMessages(waiter),
     });
   }
 }

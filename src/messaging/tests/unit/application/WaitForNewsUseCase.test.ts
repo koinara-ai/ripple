@@ -10,6 +10,7 @@ import { WaitForNewsUseCase } from '../../../application/WaitForNewsUseCase';
 import { WithdrawQuestionUseCase } from '../../../application/WithdrawQuestionUseCase';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
+import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
 import { InProcessNewsSignal } from '../../../infrastructure/adapters/InProcessNewsSignal';
 import { SilentNotifier } from '../../../infrastructure/adapters/SilentNotifier';
@@ -66,13 +67,22 @@ const createUseCases = async () => {
       newsSignal,
       newsAnnouncement,
     ),
-    waitForNews: new WaitForNewsUseCase(messageRepository, transaction, clock),
+    waitForNews: new WaitForNewsUseCase(messageRepository, newsSignal, transaction, clock),
   };
 };
 
 const note = (body: string) => ({ sender: 'coordinator', to: 'builder-1', kind: 'note', body });
 
 const stillOpen = () => new AbortController().signal;
+
+// Awaits an observable fact rather than a fixed delay (testing standards).
+const waitFor = async (condition: () => boolean) => {
+  while (!condition()) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};
+
+const builderName = AgentName.create('builder-1');
 
 const checkOf = (token: string) => ({
   waiter: 'builder-1',
@@ -227,7 +237,19 @@ describe('Waiting for news', () => {
     expect(news.abandoned).toHaveLength(210);
     expect(news.messages.map((message) => message.body)).toEqual(['Build the parser.']);
   });
-  it.todo('holds the call until news arrives, and returns it');
+  it('holds the call until news arrives, and returns it', async () => {
+    const { newsSignal, tokens, sendMessage, waitForNews } = await createUseCases();
+    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    await waitFor(() => newsSignal.isWaiting(builderName));
+
+    const sent = await sendMessage.execute(note('Build the parser.'));
+
+    expect(await waiting).toMatchObject({
+      messages: [{ id: sent.id, state: 'read' }],
+      abandoned: [],
+      unread_left: 0,
+    });
+  });
   it.todo('keeps waiting after a raise that brings it no news');
   it.todo('lets the first of two waits of one agent take the batch, while the other keeps waiting');
   it.todo('answers no news at its deadline');
