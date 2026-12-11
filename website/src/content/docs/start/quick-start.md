@@ -12,7 +12,8 @@ The end result: one Ripple daemon on your machine, a coordinator agent in Claude
 Download the archive for your system from the [latest release](https://github.com/ivanzamarro/ripple/releases/latest), check it against `SHA256SUMS`, and put `ripple` on your `PATH`:
 
 ```sh
-tar -xzf ripple-darwin-arm64.tar.gz
+shasum -a 256 --ignore-missing -c SHA256SUMS   # on Linux: sha256sum --ignore-missing -c SHA256SUMS
+tar -xzf ripple-darwin-arm64.tar.gz ripple
 sudo mv ripple /usr/local/bin/
 ripple --version
 ```

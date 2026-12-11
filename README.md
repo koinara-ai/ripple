@@ -60,14 +60,15 @@ Every message carried an idempotency key, the question was settled by its one an
 Download the archive for your system from the [latest release](https://github.com/ivanzamarro/ripple/releases/latest), check it, and put `ripple` on your `PATH`:
 
 ```sh
-curl -LO https://github.com/ivanzamarro/ripple/releases/latest/download/ripple-darwin-arm64.tar.gz
-curl -LO https://github.com/ivanzamarro/ripple/releases/latest/download/SHA256SUMS
-shasum -a 256 --ignore-missing -c SHA256SUMS
-tar -xzf ripple-darwin-arm64.tar.gz && sudo mv ripple /usr/local/bin/
+curl -fLO https://github.com/ivanzamarro/ripple/releases/latest/download/ripple-darwin-arm64.tar.gz
+curl -fLO https://github.com/ivanzamarro/ripple/releases/latest/download/SHA256SUMS
+shasum -a 256 --ignore-missing -c SHA256SUMS \
+  && tar -xzf ripple-darwin-arm64.tar.gz ripple \
+  && sudo mv ripple /usr/local/bin/
 ripple --version
 ```
 
-Archives: `ripple-{darwin,linux}-{arm64,x64}.tar.gz` and `ripple-windows-{arm64,x64}.zip`.
+Archives: `ripple-{darwin,linux}-{arm64,x64}.tar.gz` and `ripple-windows-{arm64,x64}.zip`. On Linux, check with `sha256sum --ignore-missing -c SHA256SUMS`.
 
 <details>
 <summary>Build from source</summary>

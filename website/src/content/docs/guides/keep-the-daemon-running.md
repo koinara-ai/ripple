@@ -9,7 +9,7 @@ The end result: `ripple serve` starts at login and restarts if it stops. Running
 
 ## macOS: launchd
 
-Save as `~/Library/LaunchAgents/dev.ripple.serve.plist`, with the path to your binary:
+Save as `~/Library/LaunchAgents/dev.ripple.serve.plist`, with the path to your binary and your own home in the log path (launchd does not expand `~`; a log under `/tmp` would be readable by other users):
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -21,7 +21,7 @@ Save as `~/Library/LaunchAgents/dev.ripple.serve.plist`, with the path to your b
   <array><string>/usr/local/bin/ripple</string><string>serve</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardErrorPath</key><string>/tmp/ripple-serve.log</string>
+  <key>StandardErrorPath</key><string>/Users/ada/Library/Logs/ripple-serve.log</string>
 </dict>
 </plist>
 ```
