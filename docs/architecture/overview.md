@@ -40,7 +40,7 @@ src/
 │   │   ├── value-objects/     # AgentName, Address, AgentToken, MessageId, Kind, Body, IdempotencyKey, ...
 │   │   ├── services/          # unreadBatch.ts: the batch that read and wait both return
 │   │   └── repositories/      # AgentRepository, MessageRepository, each with its InMemory implementation
-│   ├── application/           # the use cases, NewsAnnouncementService
+│   ├── application/           # the use cases, NewsAnnouncementService, AgentLookupService, MessageMapper
 │   │   └── ports/             # NewsSignal, Notifier
 │   ├── infrastructure/
 │   │   ├── adapters/          # SqliteAgentRepository, SqliteMessageRepository, InProcessNewsSignal, SilentNotifier
@@ -382,7 +382,7 @@ Results go to stdout and everything else to stderr. Exit codes stay those of [AD
 | `ripple serve` | nothing | `ripple <version> serving http://127.0.0.1:<port>/mcp with data in <data dir>` once it is ready, then its log |
 | `ripple agent add <name>` | the token and a newline | `Registered <name>. Its token is shown only this once: put it in the agent's MCP configuration as the header Authorization: Bearer <token>.` |
 | `ripple agent rotate <name>` | the token and a newline | `Rotated the token of <name>. The old token stopped working: put the new one in the agent's MCP configuration and reconnect it.` |
-| `ripple agent remove <name>` | `Removed <name> and abandoned <n> pending questions.`, `Removed <name>.` when it abandoned none, or `<name> was already removed.` | |
+| `ripple agent remove <name>` | `Removed <name> and abandoned <n> pending questions.` (`question` when it is one), `Removed <name>.` when it abandoned none, or `<name> was already removed.` | |
 | `ripple agent list` | a header `NAME  STATUS` and one line per agent, columns padded with spaces | `No agents yet. Register one with ripple agent add <name>.` when there are none |
 | `ripple inspect inbox <agent>` | a header `ID  SENT AT  FROM  KIND  STATE  CONVERSATION  QUESTION` and one line per open message, oldest first. `QUESTION` is `pending`, `answered by <id>` or `abandoned`, and empty for other kinds. The CLI follows `next_cursor` until the last page. | `<agent> has no open messages.` when there are none |
 | `ripple inspect message <id>` | one `label  value` line for each field that has a value (`id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`, `state`, `read at`, `acknowledged at`, `question`, `idempotency key`), a blank line, then the body as stored | |

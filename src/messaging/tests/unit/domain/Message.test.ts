@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'bun:test';
+import { Maybe } from '../../../../shared/domain/Maybe';
+import { Message, type MessagePrimitives } from '../../../domain/entities/Message';
+import { AgentName } from '../../../domain/value-objects/AgentName';
+import { Body } from '../../../domain/value-objects/Body';
+import { IdempotencyKey } from '../../../domain/value-objects/IdempotencyKey';
+import { Kind } from '../../../domain/value-objects/Kind';
+import { MessageId } from '../../../domain/value-objects/MessageId';
+
+const sentAt = new Date('2026-12-11T09:30:12.345Z');
+
+const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<IdempotencyKey>()) =>
+  Message.send({
+    sender: AgentName.create('coordinator'),
+    recipient: AgentName.create('builder-1'),
+    kind: Kind.createForFirstMessage(kind),
+    body: Body.create('Build the parser.'),
+    sentAt,
+    idempotencyKey,
+  });
+
+describe('Message', () => {
+  it('is sent unread as the first message of a conversation named after it', () => {
+    const message = sendFromCoordinator('note');
+
+    const primitives = message.toPrimitives();
+
+    expect(primitives).toEqual({
+      id: message.id.toPrimitives(),
+      kind: 'note',
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: message.id.toPrimitives(),
+      sentAt: '2026-12-11T09:30:12.345Z',
+      state: 'unread',
+      body: 'Build the parser.',
+    });
+  });
+
+  it('starts pending when it is a question', () => {
+    const message = sendFromCoordinator('question');
+
+    const primitives = message.toPrimitives();
+
+    expect(primitives.question).toEqual({ state: 'pending' });
+  });
+
+  it('keeps the idempotency key its sender gave it', () => {
+    const message = sendFromCoordinator('result', Maybe.some(IdempotencyKey.create('task-42')));
+
+    const primitives = message.toPrimitives();
+
+    expect(primitives.idempotencyKey).toBe('task-42');
+  });
+
+  it('refuses to be sent to its own sender', () => {
+    const builder = AgentName.create('builder-1');
+
+    const send = () =>
+      Message.send({
+        sender: builder,
+        recipient: builder,
+        kind: Kind.createForFirstMessage('note'),
+        body: Body.create('Note to self.'),
+        sentAt,
+        idempotencyKey: Maybe.none(),
+      });
+
+    expect(send).toThrow(
+      expect.objectContaining({
+        code: 'recipient_self',
+        message: 'You are builder-1: you cannot send a message to yourself.',
+      }),
+    );
+  });
+
+  it('is rebuilt from its primitives with every recipient and question state', () => {
+    const first = {
+      id: 'msg_3h8j2k5m7n9p1q4r6s8t',
+      kind: 'question',
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: 'msg_3h8j2k5m7n9p1q4r6s8t',
+      sentAt: '2026-12-11T09:30:12.345Z',
+      state: 'unread',
+      question: { state: 'pending' },
+      body: 'Which parser?',
+    } satisfies MessagePrimitives;
+    const stored: MessagePrimitives[] = [
+      first,
+      {
+        ...first,
+        id: 'msg_7k2m9x4q8r1t5v3w6y0z',
+        kind: 'answer',
+        sender: 'builder-1',
+        recipient: 'coordinator',
+        replyTo: first.id,
+        state: 'read',
+        readAt: '2026-12-11T09:31:00.000Z',
+        body: 'The fast one.',
+        idempotencyKey: 'answer-1',
+      },
+      {
+        ...first,
+        state: 'acknowledged',
+        readAt: '2026-12-11T09:31:00.000Z',
+        acknowledgedAt: '2026-12-11T09:32:00.000Z',
+        question: { state: 'answered', answer: 'msg_7k2m9x4q8r1t5v3w6y0z' },
+      },
+      { ...first, question: { state: 'abandoned', cause: 'withdrawn' } },
+      { ...first, question: { state: 'abandoned', cause: 'removed', removed: 'builder-1' } },
+    ];
+
+    const rebuilt = stored.map((primitives) => Message.fromPrimitives(primitives).toPrimitives());
+
+    expect(rebuilt).toEqual(stored);
+  });
+
+  it('was sent or received only by its two agents', () => {
+    const message = sendFromCoordinator('note');
+
+    const agents = ['coordinator', 'builder-1', 'builder-2'].map((name) =>
+      message.isSentOrReceivedBy(AgentName.create(name)),
+    );
+
+    expect(agents).toEqual([true, true, false]);
+  });
+
+  it('repeats a send only with the same recipient, kind, body and replied-to message', () => {
+    const message = sendFromCoordinator('note');
+    const same = {
+      to: 'builder-1',
+      kind: Kind.createForFirstMessage('note'),
+      body: Body.create('Build the parser.'),
+      replyTo: Maybe.none<MessageId>(),
+    };
+
+    const repeats = [
+      same,
+      { ...same, to: 'builder-2' },
+      { ...same, kind: Kind.createForFirstMessage('result') },
+      { ...same, body: Body.create('Build the lexer.') },
+      { ...same, replyTo: Maybe.some(MessageId.generate()) },
+    ].map((content) => message.repeats(content));
+
+    expect(repeats).toEqual([true, false, false, false, false]);
+  });
+});

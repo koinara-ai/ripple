@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'bun:test';
+import { MessageMapper } from '../../../application/MessageMapper';
+import { Message } from '../../../domain/entities/Message';
+
+describe('The message mapper', () => {
+  it('summarises a reply in the wire order, with the message it replies to and no body', () => {
+    const reply = Message.fromPrimitives({
+      id: 'msg_7k2m9x4q8r1t5v3w6y0z',
+      kind: 'answer',
+      sender: 'builder-1',
+      recipient: 'coordinator',
+      conversation: 'msg_3h8j2k5m7n9p1q4r6s8t',
+      replyTo: 'msg_3h8j2k5m7n9p1q4r6s8t',
+      sentAt: '2026-12-11T09:30:12.345Z',
+      state: 'read',
+      readAt: '2026-12-11T09:31:00.000Z',
+      body: 'The fast one.',
+    });
+
+    const summary = MessageMapper.toSummary(reply);
+
+    expect(JSON.stringify(summary)).toBe(
+      '{"id":"msg_7k2m9x4q8r1t5v3w6y0z","kind":"answer","from":"builder-1","to":"coordinator","conversation":"msg_3h8j2k5m7n9p1q4r6s8t","reply_to":"msg_3h8j2k5m7n9p1q4r6s8t","sent_at":"2026-12-11T09:30:12.345Z","state":"read"}',
+    );
+  });
+});

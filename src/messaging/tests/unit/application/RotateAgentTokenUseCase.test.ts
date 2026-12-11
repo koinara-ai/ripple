@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'bun:test';
+import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
+import { AgentLookupService } from '../../../application/AgentLookupService';
+import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
+import { RotateAgentTokenUseCase } from '../../../application/RotateAgentTokenUseCase';
+import { Agent } from '../../../domain/entities/Agent';
+import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
+import { AgentName } from '../../../domain/value-objects/AgentName';
+import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+
+const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
+  const transaction = new ImmediateTransaction();
+  return {
+    agentRepository,
+    addAgent: new AddAgentUseCase(agentRepository, transaction),
+    authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
+    rotateAgentToken: new RotateAgentTokenUseCase(
+      new AgentLookupService(agentRepository),
+      agentRepository,
+      transaction,
+    ),
+  };
+};
+
+describe('Rotating an agent token', () => {
+  it('gives the agent a new token that authenticates it, and the old one stops at once', async () => {
+    const { addAgent, authenticateAgent, rotateAgentToken } = createUseCases();
+    const oldToken = await addAgent.execute('builder-1');
+
+    const newToken = await rotateAgentToken.execute('builder-1');
+
+    expect(newToken).not.toBe(oldToken);
+    expect(await authenticateAgent.execute(newToken)).toBe('builder-1');
+    await expect(authenticateAgent.execute(oldToken)).rejects.toMatchObject({
+      code: 'token_invalid',
+    });
+  });
+
+  it('refuses a name that no agent has, well formed or not, and registers nothing', async () => {
+    const { agentRepository, rotateAgentToken } = createUseCases();
+
+    const refusals = await Promise.all(
+      ['nobody', 'Not-A-Name'].map((name) =>
+        rotateAgentToken.execute(name).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([{ code: 'agent_unknown' }, { code: 'agent_unknown' }]);
+    expect(await agentRepository.findAll()).toEqual([]);
+  });
+
+  it('refuses a removed agent and keeps it removed without a token', async () => {
+    const removed = Agent.fromPrimitives(AgentName.create('builder-1'), { status: 'removed' });
+    const { agentRepository, rotateAgentToken } = createUseCases(
+      new InMemoryAgentRepository([removed]),
+    );
+
+    const rotate = rotateAgentToken.execute('builder-1');
+
+    await expect(rotate).rejects.toMatchObject({ code: 'agent_removed' });
+    const stored = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
+    expect(stored.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
+  });
+});

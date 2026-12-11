@@ -6,4 +6,32 @@ export const migrations = [
     token_hash text unique,
     status text not null check (status in ('active', 'removed'))
   ) strict`,
+  // Messages, with every state later slices move (ADRs 0004, 0005, 0006, 0008). `sequence` only
+  // grows, so it is commit order (ADR 0012); `id` is the random message id (ADR 0018). Kinds and
+  // question states have no check, because SQLite can add one only by rebuilding the table and
+  // the wire may grow new ones (ADR 0019): the domain guards the values.
+  `create table messages (
+    sequence integer primary key autoincrement,
+    id text not null unique,
+    kind text not null,
+    sender text not null references agents (name),
+    recipient text not null references agents (name),
+    conversation text not null references messages (id),
+    reply_to text references messages (id),
+    sent_at text not null,
+    state text not null check (state in ('unread', 'read', 'acknowledged')),
+    read_at text,
+    acknowledged_at text,
+    question_state text,
+    answer text references messages (id),
+    abandon_cause text,
+    removed_agent text references agents (name),
+    abandonment_told_at text,
+    body text not null,
+    idempotency_key text,
+    unique (sender, idempotency_key)
+  ) strict;
+  create index messages_by_recipient on messages (recipient, sequence);
+  create index messages_by_sender on messages (sender, sequence);
+  create index messages_by_conversation on messages (conversation, sequence);`,
 ];

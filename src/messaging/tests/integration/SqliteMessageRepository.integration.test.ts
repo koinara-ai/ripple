@@ -1,0 +1,264 @@
+import { Database } from 'bun:sqlite';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { Maybe } from '../../../shared/domain/Maybe';
+import { migrations } from '../../../shared/infrastructure/sqlite/migrations';
+import { Agent } from '../../domain/entities/Agent';
+import { Message, type MessagePrimitives } from '../../domain/entities/Message';
+import { AgentName } from '../../domain/value-objects/AgentName';
+import { Body } from '../../domain/value-objects/Body';
+import { IdempotencyKey } from '../../domain/value-objects/IdempotencyKey';
+import { Kind } from '../../domain/value-objects/Kind';
+import { MessageId } from '../../domain/value-objects/MessageId';
+import { SqliteAgentRepository } from '../../infrastructure/adapters/SqliteAgentRepository';
+import { SqliteMessageRepository } from '../../infrastructure/adapters/SqliteMessageRepository';
+
+const builder = AgentName.create('builder-1');
+
+let database: Database;
+
+const createRepository = async () => {
+  const agents = new SqliteAgentRepository(database);
+  for (const name of ['coordinator', 'builder-1', 'builder-2']) {
+    await agents.save(Agent.register(AgentName.create(name), `hash-${name}`));
+  }
+  return new SqliteMessageRepository(database);
+};
+
+const acknowledged = (message: Message) =>
+  Message.fromPrimitives({ ...message.toPrimitives(), state: 'acknowledged' });
+
+const bodiesOf = (messages: Message[]) => messages.map((message) => message.toPrimitives().body);
+
+const noteTo = (recipient: string, body = 'Build the parser.') =>
+  Message.send({
+    sender: AgentName.create('coordinator'),
+    recipient: AgentName.create(recipient),
+    kind: Kind.createForFirstMessage('note'),
+    body: Body.create(body),
+    sentAt: new Date('2026-12-11T09:30:12.345Z'),
+    idempotencyKey: Maybe.none(),
+  });
+
+describe('The SQLite message repository', () => {
+  beforeEach(() => {
+    database = new Database(':memory:', { strict: true });
+    database.run('pragma foreign_keys = on');
+    for (const migration of migrations) {
+      database.run(migration);
+    }
+  });
+
+  afterEach(() => {
+    database.close();
+  });
+
+  it('finds a saved message by its id, and nothing for an id it never saved', async () => {
+    const repository = await createRepository();
+    const message = noteTo('builder-1');
+    await repository.save(message);
+
+    const [found, unknown] = await Promise.all([
+      repository.findById(message.id),
+      repository.findById(MessageId.generate()),
+    ]);
+
+    expect(found.getOrThrow().toPrimitives()).toEqual(message.toPrimitives());
+    expect(unknown.isNone()).toBe(true);
+  });
+
+  it('keeps every recipient state, question state, reply and idempotency key', async () => {
+    const repository = await createRepository();
+    const first = {
+      id: 'msg_3h8j2k5m7n9p1q4r6s8t',
+      kind: 'question',
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: 'msg_3h8j2k5m7n9p1q4r6s8t',
+      sentAt: '2026-12-11T09:30:12.345Z',
+      state: 'acknowledged',
+      readAt: '2026-12-11T09:31:00.000Z',
+      acknowledgedAt: '2026-12-11T09:32:00.000Z',
+      question: { state: 'answered', answer: 'msg_7k2m9x4q8r1t5v3w6y0z' },
+      body: 'Which parser?\n\tThe fast one or the small one?',
+      idempotencyKey: 'question-1',
+    } satisfies MessagePrimitives;
+    const stored: MessagePrimitives[] = [
+      {
+        id: 'msg_7k2m9x4q8r1t5v3w6y0z',
+        kind: 'answer',
+        sender: 'builder-1',
+        recipient: 'coordinator',
+        conversation: first.id,
+        replyTo: first.id,
+        sentAt: '2026-12-11T09:31:30.000Z',
+        state: 'read',
+        readAt: '2026-12-11T09:31:40.000Z',
+        body: 'The fast one.',
+      },
+      first,
+      {
+        ...first,
+        id: 'msg_0000000000000000000a',
+        conversation: 'msg_0000000000000000000a',
+        state: 'unread',
+        question: { state: 'abandoned', cause: 'withdrawn' },
+        idempotencyKey: 'question-2',
+      },
+      {
+        ...first,
+        id: 'msg_0000000000000000000b',
+        conversation: 'msg_0000000000000000000b',
+        state: 'unread',
+        question: { state: 'abandoned', cause: 'removed', removed: 'builder-2' },
+        idempotencyKey: 'question-3',
+      },
+    ];
+    // The question is stored pending before its answer exists, and answered after, as a reply
+    // would find and settle it.
+    const pending: MessagePrimitives = {
+      ...first,
+      state: 'unread',
+      question: { state: 'pending' },
+    };
+    for (const primitives of [pending, ...stored]) {
+      await repository.save(Message.fromPrimitives(primitives));
+    }
+
+    const found = await Promise.all(
+      stored.map(async (primitives) =>
+        (await repository.findById(MessageId.create(primitives.id, 'id')))
+          .getOrThrow()
+          .toPrimitives(),
+      ),
+    );
+
+    expect(found).toEqual(stored);
+  });
+
+  it("lists a recipient's open messages in commit order, leaving out acknowledged and others'", async () => {
+    const repository = await createRepository();
+    const messages = [
+      noteTo('builder-1', 'first'),
+      noteTo('builder-2', 'not yours'),
+      acknowledged(noteTo('builder-1', 'handled')),
+      noteTo('builder-1', 'second'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const open = await repository.findOpenMessages(builder, Maybe.none(), 100);
+
+    expect(bodiesOf(open)).toEqual(['first', 'second']);
+  });
+
+  it('lists at most the given number, starting after a given message of any agent', async () => {
+    const repository = await createRepository();
+    const messages = [
+      noteTo('builder-1', 'first'),
+      noteTo('builder-2', 'cursor'),
+      noteTo('builder-1', 'second'),
+      noteTo('builder-1', 'third'),
+      noteTo('builder-1', 'fourth'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+    const after = Maybe.some(messages[1]?.id ?? MessageId.generate());
+
+    const [firstPage, nextPage] = await Promise.all([
+      repository.findOpenMessages(builder, Maybe.none(), 2),
+      repository.findOpenMessages(builder, after, 2),
+    ]);
+
+    expect(bodiesOf(firstPage)).toEqual(['first', 'second']);
+    expect(bodiesOf(nextPage)).toEqual(['second', 'third']);
+  });
+
+  it('replaces the state of a message saved again, keeping its place in commit order', async () => {
+    const repository = await createRepository();
+    const [first, second] = [noteTo('builder-1', 'first'), noteTo('builder-1', 'second')];
+    await repository.save(first);
+    await repository.save(second);
+    const read = Message.fromPrimitives({
+      ...first.toPrimitives(),
+      state: 'read',
+      readAt: '2026-12-11T09:31:00.000Z',
+    });
+
+    await repository.save(read);
+
+    const open = await repository.findOpenMessages(builder, Maybe.none(), 100);
+    expect(open.map((message) => message.toPrimitives())).toEqual([
+      read.toPrimitives(),
+      second.toPrimitives(),
+    ]);
+  });
+
+  it("counts a recipient's open messages", async () => {
+    const repository = await createRepository();
+    const messages = [
+      noteTo('builder-1'),
+      noteTo('builder-2'),
+      acknowledged(noteTo('builder-1')),
+      noteTo('builder-1'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const open = await repository.countOpenMessages(builder);
+
+    expect(open).toBe(2);
+  });
+
+  it('refuses a message to an agent it does not know', async () => {
+    const repository = await createRepository();
+
+    const save = repository.save(noteTo('stranger'));
+
+    await expect(save).rejects.toThrow('FOREIGN KEY constraint failed');
+  });
+
+  it('finds a message by its sender and idempotency key, and only for that sender', async () => {
+    const repository = await createRepository();
+    const keyed = Message.send({
+      sender: AgentName.create('coordinator'),
+      recipient: builder,
+      kind: Kind.createForFirstMessage('question'),
+      body: Body.create('Which parser?'),
+      sentAt: new Date('2026-12-11T09:30:12.345Z'),
+      idempotencyKey: Maybe.some(IdempotencyKey.create('q-1')),
+    });
+    await repository.save(keyed);
+
+    const [found, otherSender, otherKey] = await Promise.all([
+      repository.findBySenderAndKey(AgentName.create('coordinator'), IdempotencyKey.create('q-1')),
+      repository.findBySenderAndKey(builder, IdempotencyKey.create('q-1')),
+      repository.findBySenderAndKey(AgentName.create('coordinator'), IdempotencyKey.create('q-2')),
+    ]);
+
+    expect(found.getOrThrow().toPrimitives()).toEqual(keyed.toPrimitives());
+    expect(otherSender.isNone()).toBe(true);
+    expect(otherKey.isNone()).toBe(true);
+  });
+
+  it('fails loudly on a stored question state that lacks its detail, rather than inventing one', async () => {
+    const repository = await createRepository();
+    const question = Message.fromPrimitives({
+      ...noteTo('builder-1').toPrimitives(),
+      kind: 'question',
+      question: { state: 'pending' },
+    });
+    await repository.save(question);
+    database
+      .query("update messages set question_state = 'answered' where id = $id")
+      .run({ id: question.id.value });
+
+    const find = repository.findById(question.id);
+
+    await expect(find).rejects.toThrow(
+      `The stored question state of message ${question.id.value} is incomplete`,
+    );
+  });
+});

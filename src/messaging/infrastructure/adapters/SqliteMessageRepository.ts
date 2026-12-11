@@ -1,0 +1,170 @@
+import type { Database } from 'bun:sqlite';
+import { Maybe } from '../../../shared/domain/Maybe';
+import {
+  Message,
+  type MessagePrimitives,
+  type QuestionState,
+  type RecipientState,
+} from '../../domain/entities/Message';
+import type { MessageRepository } from '../../domain/repositories/MessageRepository';
+import type { AgentName } from '../../domain/value-objects/AgentName';
+import type { IdempotencyKey } from '../../domain/value-objects/IdempotencyKey';
+import type { KindName } from '../../domain/value-objects/Kind';
+import type { MessageId } from '../../domain/value-objects/MessageId';
+
+type MessageRow = {
+  id: string;
+  kind: KindName;
+  sender: string;
+  recipient: string;
+  conversation: string;
+  reply_to: string | null;
+  sent_at: string;
+  state: RecipientState;
+  read_at: string | null;
+  acknowledged_at: string | null;
+  question_state: QuestionState['state'] | null;
+  answer: string | null;
+  abandon_cause: 'withdrawn' | 'removed' | null;
+  removed_agent: string | null;
+  body: string;
+  idempotency_key: string | null;
+};
+
+const columns = `id, kind, sender, recipient, conversation, reply_to, sent_at, state, read_at,
+  acknowledged_at, question_state, answer, abandon_cause, removed_agent, body, idempotency_key`;
+
+// The rows keep the order of insertion in `sequence`, which only grows: commit order (ADR 0012).
+export class SqliteMessageRepository implements MessageRepository {
+  constructor(private readonly database: Database) {}
+
+  async save(message: Message): Promise<void> {
+    this.database
+      .query(
+        `insert into messages (${columns}) values ($id, $kind, $sender, $recipient, $conversation,
+           $reply_to, $sent_at, $state, $read_at, $acknowledged_at, $question_state, $answer,
+           $abandon_cause, $removed_agent, $body, $idempotency_key)
+         on conflict (id) do update set state = excluded.state, read_at = excluded.read_at,
+           acknowledged_at = excluded.acknowledged_at, question_state = excluded.question_state,
+           answer = excluded.answer, abandon_cause = excluded.abandon_cause,
+           removed_agent = excluded.removed_agent`,
+      )
+      .run(this.toRow(message.toPrimitives()));
+  }
+
+  async findById(id: MessageId): Promise<Maybe<Message>> {
+    const row = this.database
+      .query<MessageRow, { id: string }>(`select ${columns} from messages where id = $id`)
+      .get({ id: id.value });
+    return Maybe.fromNullable(row).map((found) => this.toMessage(found));
+  }
+
+  async findBySenderAndKey(sender: AgentName, key: IdempotencyKey): Promise<Maybe<Message>> {
+    const row = this.database
+      .query<MessageRow, { sender: string; key: string }>(
+        `select ${columns} from messages where sender = $sender and idempotency_key = $key`,
+      )
+      .get({ sender: sender.value, key: key.value });
+    return Maybe.fromNullable(row).map((found) => this.toMessage(found));
+  }
+
+  async findOpenMessages(
+    recipient: AgentName,
+    after: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { recipient: string; after: string | null; limit: number }>(
+        `select ${columns} from messages
+         where recipient = $recipient and state != 'acknowledged'
+           and sequence > coalesce((select sequence from messages where id = $after), 0)
+         order by sequence limit $limit`,
+      )
+      .all({
+        recipient: recipient.value,
+        after: after.fold(
+          () => null,
+          (id) => id.value,
+        ),
+        limit,
+      })
+      .map((row) => this.toMessage(row));
+  }
+
+  async countOpenMessages(recipient: AgentName): Promise<number> {
+    const row = this.database
+      .query<{ open: number }, { recipient: string }>(
+        `select count(*) as open from messages
+         where recipient = $recipient and state != 'acknowledged'`,
+      )
+      .get({ recipient: recipient.value });
+    return row?.open ?? 0;
+  }
+
+  private toRow(primitives: MessagePrimitives): MessageRow {
+    const { question } = primitives;
+    return {
+      id: primitives.id,
+      kind: primitives.kind,
+      sender: primitives.sender,
+      recipient: primitives.recipient,
+      conversation: primitives.conversation,
+      reply_to: primitives.replyTo ?? null,
+      sent_at: primitives.sentAt,
+      state: primitives.state,
+      read_at: primitives.readAt ?? null,
+      acknowledged_at: primitives.acknowledgedAt ?? null,
+      question_state: question?.state ?? null,
+      answer: question?.state === 'answered' ? question.answer : null,
+      abandon_cause: question?.state === 'abandoned' ? question.cause : null,
+      removed_agent:
+        question?.state === 'abandoned' && question.cause === 'removed' ? question.removed : null,
+      body: primitives.body,
+      idempotency_key: primitives.idempotencyKey ?? null,
+    };
+  }
+
+  private toMessage(row: MessageRow): Message {
+    return Message.fromPrimitives({
+      id: row.id,
+      kind: row.kind,
+      sender: row.sender,
+      recipient: row.recipient,
+      conversation: row.conversation,
+      ...(row.reply_to === null ? {} : { replyTo: row.reply_to }),
+      sentAt: row.sent_at,
+      state: row.state,
+      ...(row.read_at === null ? {} : { readAt: row.read_at }),
+      ...(row.acknowledged_at === null ? {} : { acknowledgedAt: row.acknowledged_at }),
+      ...this.questionOf(row).fold(
+        () => ({}),
+        (question) => ({ question }),
+      ),
+      body: row.body,
+      ...(row.idempotency_key === null ? {} : { idempotencyKey: row.idempotency_key }),
+    });
+  }
+
+  private questionOf(row: MessageRow): Maybe<QuestionState> {
+    if (row.question_state === null) {
+      return Maybe.none();
+    }
+    if (row.question_state === 'pending') {
+      return Maybe.some({ state: 'pending' });
+    }
+    if (row.question_state === 'answered' && row.answer !== null) {
+      return Maybe.some({ state: 'answered', answer: row.answer });
+    }
+    if (row.question_state === 'abandoned' && row.abandon_cause === 'withdrawn') {
+      return Maybe.some({ state: 'abandoned', cause: 'withdrawn' });
+    }
+    if (
+      row.question_state === 'abandoned' &&
+      row.abandon_cause === 'removed' &&
+      row.removed_agent !== null
+    ) {
+      return Maybe.some({ state: 'abandoned', cause: 'removed', removed: row.removed_agent });
+    }
+    throw new Error(`The stored question state of message ${row.id} is incomplete`);
+  }
+}

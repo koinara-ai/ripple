@@ -1,15 +1,25 @@
 import type { Database } from 'bun:sqlite';
 import { AddAgentUseCase } from '../../messaging/application/AddAgentUseCase';
+import { AgentLookupService } from '../../messaging/application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../messaging/application/AuthenticateAgentUseCase';
 import { ListAgentsUseCase } from '../../messaging/application/ListAgentsUseCase';
+import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
+import { RemoveAgentUseCase } from '../../messaging/application/RemoveAgentUseCase';
+import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
+import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
+import { SqliteMessageRepository } from '../../messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
+import { InspectCommandHandler } from '../../messaging/infrastructure/cli/InspectCommandHandler';
 import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsToolHandler';
+import { InboxToolHandler } from '../../messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
+import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHandler';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
 import { DaemonClient } from './cli/DaemonClient';
 import { DaemonRequestHandler } from './daemon/DaemonRequestHandler';
 import type { OperatorToken } from './daemon/OperatorToken';
+import { SystemClock } from './SystemClock';
 import { SqliteTransaction } from './sqlite/SqliteTransaction';
 
 // The composition root. `ripple serve` builds the daemon's graph once; an operator command builds
@@ -21,17 +31,25 @@ export class Factory {
     version: string,
   ): DaemonRequestHandler {
     const agentRepository = new SqliteAgentRepository(store);
+    const messageRepository = new SqliteMessageRepository(store);
     const transaction = new SqliteTransaction(store);
     const authenticateAgent = new AuthenticateAgentUseCase(agentRepository, transaction);
-    const mcpEndpoint = new McpEndpoint(
-      version,
-      new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
-    );
-    const operatorController = new OperatorController(
-      operatorToken,
-      version,
-      new AddAgentUseCase(agentRepository, transaction),
-    );
+    const agentLookup = new AgentLookupService(agentRepository);
+    const listInbox = new ListInboxUseCase(agentLookup, messageRepository, transaction);
+    const mcpEndpoint = new McpEndpoint(version, {
+      agents: new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
+      send: new SendToolHandler(
+        new SendMessageUseCase(agentRepository, messageRepository, transaction, new SystemClock()),
+      ),
+      inbox: new InboxToolHandler(listInbox),
+    });
+    const operatorController = new OperatorController(operatorToken, version, {
+      addAgent: new AddAgentUseCase(agentRepository, transaction),
+      listAgents: new ListAgentsUseCase(agentRepository, transaction),
+      rotateAgentToken: new RotateAgentTokenUseCase(agentLookup, agentRepository, transaction),
+      removeAgent: new RemoveAgentUseCase(agentLookup, agentRepository, transaction),
+      listInbox,
+    });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),
       serveMcp: (request, agentName) => mcpEndpoint.handle(request, agentName),
@@ -46,5 +64,13 @@ export class Factory {
     version: string,
   ): AgentCommandHandler {
     return new AgentCommandHandler(new DaemonClient(dataDirectory, port, version));
+  }
+
+  static createInspectCommandHandler(
+    dataDirectory: string,
+    port: number,
+    version: string,
+  ): InspectCommandHandler {
+    return new InspectCommandHandler(new DaemonClient(dataDirectory, port, version));
   }
 }

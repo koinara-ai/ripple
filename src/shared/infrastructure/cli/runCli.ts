@@ -15,6 +15,10 @@ const usage = `usage: ripple <command>
 Commands:
   serve [--port <n>] [--data-dir <path>]   run the daemon in the foreground
   agent add <name>                         register an agent and print its token
+  agent rotate <name>                      print a new token; the old one stops working
+  agent remove <name>                      revoke an agent's token, keeping its messages
+  agent list                               list the agents with their status
+  inspect inbox <agent>                    list an agent's open messages, without content
   --version                                print the version
   --help                                   print this help
 `;
@@ -66,17 +70,55 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
   return { stdout: '', stderr: '' };
 };
 
-const agent = (args: string[]): Promise<CommandOutput> => {
-  const [subcommand, name, ...extra] = args;
-  if (subcommand !== 'add' || name === undefined || extra.length > 0) {
-    throw usageFailure('agent add <name>');
-  }
-  const commands = Factory.createAgentCommandHandler(
+const agentUsage = new Map([
+  ['add', 'agent add <name>'],
+  ['rotate', 'agent rotate <name>'],
+  ['remove', 'agent remove <name>'],
+  ['list', 'agent list'],
+]);
+
+const agentUsageFailure = (subcommand: string) =>
+  usageFailure(agentUsage.get(subcommand) ?? [...agentUsage.values()].join('\n       ripple '));
+
+const createAgentCommands = () =>
+  Factory.createAgentCommandHandler(
     dataDirectoryFrom(Maybe.none()),
     portFrom(Maybe.none()),
     version,
   );
-  return commands.add(name);
+
+const agent = (args: string[]): Promise<CommandOutput> => {
+  const [subcommand = '', ...operands] = args;
+  if (subcommand === 'list' && operands.length === 0) {
+    return createAgentCommands().list();
+  }
+  const [name, ...extra] = operands;
+  if (name === undefined || extra.length > 0) {
+    throw agentUsageFailure(subcommand);
+  }
+  switch (subcommand) {
+    case 'add':
+      return createAgentCommands().add(name);
+    case 'rotate':
+      return createAgentCommands().rotate(name);
+    case 'remove':
+      return createAgentCommands().remove(name);
+    default:
+      throw agentUsageFailure(subcommand);
+  }
+};
+
+const inspect = (args: string[]): Promise<CommandOutput> => {
+  const [subcommand, agentName, ...extra] = args;
+  if (subcommand !== 'inbox' || agentName === undefined || extra.length > 0) {
+    throw usageFailure('inspect inbox <agent>');
+  }
+  const commands = Factory.createInspectCommandHandler(
+    dataDirectoryFrom(Maybe.none()),
+    portFrom(Maybe.none()),
+    version,
+  );
+  return commands.inspectInbox(agentName);
 };
 
 const runCommand = (args: string[]): Promise<CommandOutput> => {
@@ -90,6 +132,8 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return serve(rest);
     case 'agent':
       return agent(rest);
+    case 'inspect':
+      return inspect(rest);
     default:
       throw new CommandFailure(usage.trimEnd(), 2);
   }

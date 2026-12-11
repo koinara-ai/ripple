@@ -1,5 +1,34 @@
-import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { type CallToolResult, createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { AgentsToolHandler } from './AgentsToolHandler';
+import { InboxToolHandler } from './InboxToolHandler';
+import { SendToolHandler } from './SendToolHandler';
+import type { toolSchema } from './toolResults';
+
+type ToolHandler = {
+  handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult>;
+};
+
+// Every Ripple tool advertises raw JSON Schemas and its hints (ADRs 0014 and 0017).
+type ToolDefinition = {
+  title: string;
+  description: string;
+  inputSchema: ReturnType<typeof toolSchema>;
+  outputSchema: ReturnType<typeof toolSchema>;
+  annotations: {
+    readOnlyHint: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint: boolean;
+  };
+};
+
+type ToolRegistration = { name: string; definition: ToolDefinition; tool: ToolHandler };
+
+export type McpTools = {
+  agents: AgentsToolHandler;
+  send: SendToolHandler;
+  inbox: InboxToolHandler;
+};
 
 // The agents' interface: MCP over Streamable HTTP, stateless, for both protocol eras (ADR 0003).
 // The daemon authenticates the request first and passes the agent name in as the client id.
@@ -10,7 +39,7 @@ export class McpEndpoint {
 
   constructor(
     private readonly version: string,
-    private readonly agentsTool: AgentsToolHandler,
+    private readonly tools: McpTools,
   ) {}
 
   handle(request: Request, agentName: string): Promise<Response> {
@@ -34,9 +63,16 @@ export class McpEndpoint {
         ].join('\n'),
       },
     );
-    server.registerTool('agents', AgentsToolHandler.definition, (args, context) =>
-      this.agentsTool.handle(this.callerOf(context.http?.authInfo?.clientId), args),
-    );
+    const registrations: ToolRegistration[] = [
+      { name: 'agents', definition: AgentsToolHandler.definition, tool: this.tools.agents },
+      { name: 'send', definition: SendToolHandler.definition, tool: this.tools.send },
+      { name: 'inbox', definition: InboxToolHandler.definition, tool: this.tools.inbox },
+    ];
+    for (const { name, definition, tool } of registrations) {
+      server.registerTool(name, definition, (args, context) =>
+        tool.handle(this.callerOf(context.http?.authInfo?.clientId), args),
+      );
+    }
     return server;
   }
 

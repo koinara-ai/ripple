@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CommandFailure } from '../../infrastructure/cli/CommandFailure';
 import { DaemonClient } from '../../infrastructure/cli/DaemonClient';
 
 // A stand-in daemon on a free port answers each case; the client is the real one.
@@ -86,5 +87,18 @@ describe('The daemon client', () => {
     const send = createClient().send('POST', '/operator/agents', { name: 'x' });
 
     await expect(send).rejects.toMatchObject({ exitCode: 1, message: 'The name is taken.' });
+  });
+  it('names the real status when a success lacks a field the command reads', async () => {
+    answer = () => Response.json({ name: 'builder-1' }, { status: 201 });
+    const created = await createClient().send('POST', '/operator/agents', { name: 'builder-1' });
+
+    const read = () => created.readText('token');
+
+    expect(read).toThrow(
+      new CommandFailure(
+        `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 201 without a Ripple body.`,
+        1,
+      ),
+    );
   });
 });

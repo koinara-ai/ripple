@@ -39,21 +39,3 @@ export const toolRefusal = (error: unknown): CallToolResult => {
       'Ripple failed on its side. Call the tool again once, and tell your operator if it fails again.',
   });
 };
-
-export const refuseUnknownArguments = (args: Record<string, unknown>, accepted: string[]): void => {
-  const unknown = Object.keys(args).find((name) => !accepted.includes(name));
-  if (unknown === undefined) {
-    return;
-  }
-  const takes =
-    accepted.length === 0
-      ? 'This tool takes no arguments.'
-      : `This tool takes ${accepted.join(', ')}.`;
-  throw DomainError.createValidation(
-    'invalid_argument',
-    `Unknown argument "${unknown}". ${takes}`,
-    {
-      argument: unknown,
-    },
-  );
-};

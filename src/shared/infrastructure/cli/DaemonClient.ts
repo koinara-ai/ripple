@@ -1,17 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { OperatorToken } from '../daemon/OperatorToken';
 import { CommandFailure } from './CommandFailure';
+import { DaemonAnswer } from './DaemonAnswer';
 
 // The CLI reaches the daemon's operator API over HTTP with the operator token from the data
 // directory and its own version (ADRs 0013, 0016, 0019). It turns transport failures into the
 // operator's words; the daemon's refusals keep the daemon's message.
 
-export type DaemonAnswer = { status: number; body: Record<string, unknown> };
-
 type HttpMethod = 'GET' | 'POST';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export class DaemonClient {
   constructor(
@@ -28,22 +24,14 @@ export class DaemonClient {
     const operatorToken = await this.readOperatorToken();
     const response = await this.request(method, path, operatorToken, body);
     const answer: unknown = await response.json().catch(() => undefined);
-    if (!isRecord(answer)) {
+    if (!DaemonAnswer.isObject(answer)) {
       throw this.notRippleBody(response.status);
     }
     this.refuseOnError(response.status, answer);
     if (!response.ok) {
       throw this.notRippleBody(response.status);
     }
-    return { status: response.status, body: answer };
-  }
-
-  readField(body: Record<string, unknown>, field: string): string {
-    const value = body[field];
-    if (typeof value !== 'string') {
-      throw this.notRippleBody(200);
-    }
-    return value;
+    return new DaemonAnswer(answer, { baseUrl: this.baseUrl(), status: response.status });
   }
 
   private notRippleBody(status: number): CommandFailure {
@@ -104,7 +92,7 @@ export class DaemonClient {
       );
     }
     const { error } = answer;
-    if (!isRecord(error)) {
+    if (!DaemonAnswer.isObject(error)) {
       return;
     }
     if (error.code === 'version_mismatch') {

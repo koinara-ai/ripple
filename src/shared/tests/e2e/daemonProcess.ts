@@ -1,7 +1,8 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { version } from '../../../../package.json' with { type: 'json' };
 
 // End-to-end support: the real binary entry point as child processes, and real MCP SDK clients.
 
@@ -88,6 +89,22 @@ export const operatorEnvironment = (daemon: RunningDaemon) => ({
   RIPPLE_PORT: String(daemon.port),
 });
 
+// A request to the operator API as the CLI sends it: the operator token and the same version.
+export const callOperatorApi = async (
+  daemon: RunningDaemon,
+  method: 'GET' | 'POST',
+  path: string,
+) => {
+  const operatorToken = (
+    await readFile(join(daemon.dataDirectory, 'operator.token'), 'utf8')
+  ).trim();
+  const response = await fetch(daemon.mcpUrl.replace('/mcp', path), {
+    method,
+    headers: { authorization: `Bearer ${operatorToken}`, 'ripple-version': version },
+  });
+  return { status: response.status, body: await response.json() };
+};
+
 export const connectAgent = async (
   daemon: RunningDaemon,
   token: string,
@@ -103,5 +120,8 @@ export const connectAgent = async (
     requestInit: { headers: { authorization: `Bearer ${token}` } },
   });
   await client.connect(transport);
+  // With the tool list cached, the client checks every structured result against its tool's
+  // outputSchema and throws on a mismatch (overview, How each part is tested).
+  await client.listTools();
   return client;
 };

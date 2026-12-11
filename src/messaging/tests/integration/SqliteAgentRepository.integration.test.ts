@@ -68,4 +68,22 @@ describe('The SQLite agent repository', () => {
       status: 'removed',
     });
   });
+
+  it('keeps removed agents without a token hash, so an old hash finds nobody', async () => {
+    const repository = createRepository();
+    const removed = ['builder-1', 'builder-2'].map((name) => {
+      const agent = Agent.register(AgentName.create(name), `hash-${name}`);
+      agent.remove();
+      return agent;
+    });
+
+    await Promise.all(removed.map((agent) => repository.save(agent)));
+
+    const agents = await repository.findAll();
+    expect(agents.map((agent) => agent.toPrimitives())).toEqual([
+      { name: 'builder-1', status: 'removed' },
+      { name: 'builder-2', status: 'removed' },
+    ]);
+    expect((await repository.findByTokenHash('hash-builder-1')).isNone()).toBe(true);
+  });
 });

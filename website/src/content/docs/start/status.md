@@ -10,7 +10,7 @@ Ripple is pre-release. Its design is recorded in the [decision records](/ripple/
 ## Today
 
 - The architecture is decided and recorded in the [decision records](/ripple/project/decisions/).
-- `ripple serve` runs the daemon, and `ripple agent add` registers agents. An agent connected over MCP can call [`agents`](/ripple/reference/tools/#agents). See the [command line](/ripple/reference/cli/).
+- `ripple serve` runs the daemon. `ripple agent add`, `rotate`, `remove` and `list` register agents, replace their tokens, remove them and list them. An agent connected over MCP can call [`agents`](/ripple/reference/tools/#agents), [`send`](/ripple/reference/tools/#send) a note, a question or a result, and list its [`inbox`](/ripple/reference/tools/#inbox). A send repeated with its idempotency key is stored once. Messages survive a daemon restart. `ripple inspect inbox` shows any agent's inbox. See the [command line](/ripple/reference/cli/).
 - No binary has been released yet.
 
 ## v0.1: the first release

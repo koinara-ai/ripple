@@ -1,0 +1,172 @@
+import { DomainError } from '../../../shared/domain/DomainError';
+import { Maybe } from '../../../shared/domain/Maybe';
+import { AgentName } from '../value-objects/AgentName';
+import { Body } from '../value-objects/Body';
+import { IdempotencyKey } from '../value-objects/IdempotencyKey';
+import { Kind, type KindName } from '../value-objects/Kind';
+import { MessageId } from '../value-objects/MessageId';
+
+export type RecipientState = 'unread' | 'read' | 'acknowledged';
+
+// The wire's question state (overview, Shapes): who settled the question, or why it never will be.
+export type QuestionState =
+  | { state: 'pending' }
+  | { state: 'answered'; answer: string }
+  | { state: 'abandoned'; cause: 'withdrawn' }
+  | { state: 'abandoned'; cause: 'removed'; removed: string };
+
+export type MessagePrimitives = {
+  id: string;
+  kind: KindName;
+  sender: string;
+  recipient: string;
+  conversation: string;
+  replyTo?: string;
+  sentAt: string;
+  state: RecipientState;
+  readAt?: string;
+  acknowledgedAt?: string;
+  question?: QuestionState;
+  body: string;
+  idempotencyKey?: string;
+};
+
+export type MessageDraft = {
+  sender: AgentName;
+  recipient: AgentName;
+  kind: Kind;
+  body: Body;
+  sentAt: Date;
+  idempotencyKey: Maybe<IdempotencyKey>;
+};
+
+// What makes a send the same message again (ADR 0005). The recipient is the address as sent, which
+// a retry repeats before Ripple judges it.
+export type MessageContent = {
+  to: string;
+  kind: Kind;
+  body: Body;
+  replyTo: Maybe<MessageId>;
+};
+
+type Envelope = {
+  kind: Kind;
+  sender: AgentName;
+  recipient: AgentName;
+  conversation: MessageId;
+  replyTo: Maybe<MessageId>;
+  sentAt: Date;
+  body: Body;
+  idempotencyKey: Maybe<IdempotencyKey>;
+};
+
+// What has happened to the message since it was sent: its recipient's state (ADR 0004) and, for a
+// question, its own (ADR 0006).
+type Handling = {
+  state: RecipientState;
+  readAt: Maybe<Date>;
+  acknowledgedAt: Maybe<Date>;
+  question: Maybe<QuestionState>;
+};
+
+// A field with no value is left out, never undefined (overview, Conventions).
+const absent = () => ({});
+
+const optionalDate = (value: string | undefined): Maybe<Date> =>
+  Maybe.fromNullable(value).map((text) => new Date(text));
+
+// A unit of communication from one agent to exactly one other (ADR 0001). Its envelope and body
+// never change (ADR 0004); only what happens to it moves forward. A stored message is rebuilt as
+// it was stored, so a rule tightened later never refuses a listing of older messages.
+export class Message {
+  private constructor(
+    readonly id: MessageId,
+    private readonly envelope: Envelope,
+    private readonly handling: Handling,
+  ) {}
+
+  static send(draft: MessageDraft): Message {
+    if (draft.recipient.equals(draft.sender)) {
+      throw DomainError.createValidation(
+        'recipient_self',
+        `You are ${draft.sender.value}: you cannot send a message to yourself.`,
+      );
+    }
+    const id = MessageId.generate();
+    const question: Maybe<QuestionState> = draft.kind.isQuestion()
+      ? Maybe.some({ state: 'pending' })
+      : Maybe.none();
+    return new Message(
+      id,
+      { ...draft, conversation: id, replyTo: Maybe.none() },
+      { state: 'unread', readAt: Maybe.none(), acknowledgedAt: Maybe.none(), question },
+    );
+  }
+
+  static fromPrimitives(primitives: MessagePrimitives): Message {
+    return new Message(
+      MessageId.fromPrimitives(primitives.id),
+      {
+        kind: Kind.fromPrimitives(primitives.kind),
+        sender: AgentName.fromPrimitives(primitives.sender),
+        recipient: AgentName.fromPrimitives(primitives.recipient),
+        conversation: MessageId.fromPrimitives(primitives.conversation),
+        replyTo: Maybe.fromNullable(primitives.replyTo).map(MessageId.fromPrimitives),
+        sentAt: new Date(primitives.sentAt),
+        body: Body.fromPrimitives(primitives.body),
+        idempotencyKey: Maybe.fromNullable(primitives.idempotencyKey).map(
+          IdempotencyKey.fromPrimitives,
+        ),
+      },
+      {
+        state: primitives.state,
+        readAt: optionalDate(primitives.readAt),
+        acknowledgedAt: optionalDate(primitives.acknowledgedAt),
+        question: Maybe.fromNullable(primitives.question),
+      },
+    );
+  }
+
+  repeats(content: MessageContent): boolean {
+    const { recipient, kind, body, replyTo } = this.envelope;
+    const repliesToSame = replyTo.fold(
+      () => content.replyTo.isNone(),
+      (id) =>
+        content.replyTo.fold(
+          () => false,
+          (other) => other.equals(id),
+        ),
+    );
+    return (
+      recipient.value === content.to &&
+      kind.value === content.kind.value &&
+      body.value === content.body.value &&
+      repliesToSame
+    );
+  }
+
+  isSentOrReceivedBy(agent: AgentName): boolean {
+    return this.envelope.sender.equals(agent) || this.envelope.recipient.equals(agent);
+  }
+
+  toPrimitives(): MessagePrimitives {
+    const { envelope, handling } = this;
+    return {
+      id: this.id.toPrimitives(),
+      kind: envelope.kind.toPrimitives(),
+      sender: envelope.sender.toPrimitives(),
+      recipient: envelope.recipient.toPrimitives(),
+      conversation: envelope.conversation.toPrimitives(),
+      ...envelope.replyTo.fold(absent, (replyTo) => ({ replyTo: replyTo.toPrimitives() })),
+      sentAt: envelope.sentAt.toISOString(),
+      state: handling.state,
+      ...handling.readAt.fold(absent, (readAt) => ({ readAt: readAt.toISOString() })),
+      ...handling.acknowledgedAt.fold(absent, (acknowledgedAt) => ({
+        acknowledgedAt: acknowledgedAt.toISOString(),
+      })),
+      ...handling.question.fold(absent, (question) => ({ question })),
+      body: envelope.body.toPrimitives(),
+      ...envelope.idempotencyKey.fold(absent, (key) => ({ idempotencyKey: key.toPrimitives() })),
+    };
+  }
+}
