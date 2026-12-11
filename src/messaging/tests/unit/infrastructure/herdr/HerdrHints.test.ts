@@ -48,4 +48,13 @@ describe('The Herdr delivery hints', () => {
     expect(hints.hintFor('builder').getOrThrow().pane).toBe('w1:p2');
     expect(hints.hintFor('reviewer').isNone()).toBe(true);
   });
+  it('replaces a hint with a newer one, and keeps it through requests without the headers', () => {
+    const hints = new HerdrHints();
+    hints.record('builder', request({ 'Ripple-Herdr-Pane': 'w1:p2' }));
+
+    hints.record('builder', request({ 'Ripple-Herdr-Pane': 'w2:p1' }));
+    hints.record('builder', request({}));
+
+    expect(hints.hintFor('builder').getOrThrow().pane).toBe('w2:p1');
+  });
 });
