@@ -301,6 +301,30 @@ describe('Waiting for news', () => {
     });
   }
 
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`keeps a wait for ten messages of 20,000 characters and an abandonment within 50,000 characters, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-budget-sender`, `${era}-budget-waiter`];
+      const { sending, waiting } = await connectPair(era, coordinator, builder);
+      const question = await send(sending, builder, 'question', 'Which parser?');
+      await waiting.callTool({ name: 'wait', arguments: { timeout_seconds: 0 } });
+      await sending.callTool({ name: 'withdraw', arguments: { question: question.id } });
+      for (const letter of 'abcdefghij') {
+        await send(sending, builder, 'note', letter.repeat(20_000));
+      }
+
+      const result = await waiting.callTool({ name: 'wait', arguments: { timeout_seconds: 0 } });
+
+      const news = successOf(result);
+      expect(textOf(result).length).toBeLessThanOrEqual(50_000);
+      expect(news).toMatchObject({ abandoned: [{ id: question.id }], unread_left: 8 });
+      expect(Array.from(Object(news).messages, (message) => Object(message).body[0])).toEqual([
+        'a',
+        'b',
+      ]);
+      await Promise.all([sending.close(), waiting.close()]);
+    });
+  }
+
   // The overview asks the client pinned to 2025-06-18 to run one full 50-second wait. It runs
   // beside a 2026-era one, so both outlive Bun's 10-second idle timeout and the suite pays once.
   it('runs a full wait of the default 50 seconds to the no-news result, in both protocol eras', async () => {
