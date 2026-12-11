@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   connectAgent,
+  createDataDirectory,
   operatorEnvironment,
   type ProtocolEra,
   type RunningDaemon,
@@ -186,4 +187,64 @@ describe('Sending messages and listing inboxes', () => {
       await Promise.all([client.close(), receiving.close()]);
     });
   }
+});
+
+describe('Messages across a daemon restart', () => {
+  it('stay open in the inbox with their kinds and states after the daemon stops and starts again', async () => {
+    const directory = await createDataDirectory();
+    const first = await startDaemon(directory);
+    const register = async (name: string) =>
+      (await runRipple(['agent', 'add', name], operatorEnvironment(first))).stdout.trim();
+    const senderToken = await register('coordinator');
+    const recipientToken = await register('builder-1');
+    const sending = await connectAgent(first, senderToken, 'modern');
+    const receipts = [
+      successOf(
+        await sending.callTool({
+          name: 'send',
+          arguments: { to: 'builder-1', kind: 'note', body: 'Kept.' },
+        }),
+      ),
+      successOf(
+        await sending.callTool({
+          name: 'send',
+          arguments: { to: 'builder-1', kind: 'question', body: 'Still pending?' },
+        }),
+      ),
+    ];
+    await sending.close();
+    await first.stop();
+
+    const second = await startDaemon(directory);
+    const receiving = await connectAgent(second, recipientToken, 'legacy');
+    const inbox = successOf(await receiving.callTool({ name: 'inbox', arguments: {} }));
+
+    expect(inbox).toEqual({
+      messages: [
+        {
+          id: receipts[0]?.id,
+          kind: 'note',
+          from: 'coordinator',
+          to: 'builder-1',
+          conversation: receipts[0]?.id,
+          sent_at: receipts[0]?.sent_at,
+          state: 'unread',
+        },
+        {
+          id: receipts[1]?.id,
+          kind: 'question',
+          from: 'coordinator',
+          to: 'builder-1',
+          conversation: receipts[1]?.id,
+          sent_at: receipts[1]?.sent_at,
+          state: 'unread',
+          question: { state: 'pending' },
+        },
+      ],
+      open: 2,
+    });
+    await receiving.close();
+    await second.stop();
+    await removeDataDirectory(directory);
+  });
 });
