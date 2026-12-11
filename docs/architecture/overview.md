@@ -1,13 +1,13 @@
 # Architecture overview
 
-This page ties Ripple's decision records together for whoever builds it. It covers what runs, which modules hold the code, how a request travels, where the state lives, and which seams keep a later deployment over several machines open. Each fact a record decides is summed up here and links to that record. Where they differ, the record is right and this page is out of date.
+This page ties Ripple's decision records together for whoever builds it. It covers what runs, which modules hold the code, how a request travels, where the state lives, how the daemon keeps out callers it does not serve, what travels on the wire, and which seams keep a later deployment over several machines open. Each fact a record decides is summed up here and links to that record. Where they differ, the record is right and this page is out of date.
 
 ## Components
 
 ```text
  Harness session (Claude Code, OpenCode, ...)        Operator's shell
    │  MCP over Streamable HTTP, both protocol eras     │  ripple agent ... / ripple inspect ...
-   │  Authorization: Bearer rpl_...                    │  HTTP and JSON, operator credential
+   │  Authorization: Bearer rpl_...                    │  Authorization: Bearer rpo_... (operator token)
    ▼                                                   ▼
  ┌────────────────────────── ripple serve: the daemon ──────────────────────────┐
  │   /mcp: MCP endpoint, ten tools            /operator/: operator API          │
@@ -23,9 +23,9 @@ This page ties Ripple's decision records together for whoever builds it. It cove
 ```
 
 - **The `ripple` binary** contains every component on this page: one executable per OS and architecture ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md), [ADR 0011](../adr/0011-releases-are-built-on-one-linux-runner.md)).
-- **The daemon**, `ripple serve`, owns the store and runs every use case ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md)). It serves agents at `/mcp` and the operator at `/operator/`, on one loopback listener, port 7475 by default ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)).
+- **The daemon**, `ripple serve`, owns the store and runs every use case ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md)). It serves agents at `/mcp` and the operator at `/operator/`, on one loopback listener, port 7475 by default ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)). Each path takes its own token ([Security](#security)).
 - **Harnesses** are MCP clients of `/mcp`. Each agent's harness configuration holds the URL and that agent's token ([ADR 0001](../adr/0001-messages-are-addressed-to-agents.md), [ADR 0002](../adr/0002-agents-prove-identity-with-a-bearer-token.md)).
-- **The CLI** is the same binary run with an operator command. It is an HTTP client of the daemon and never opens the store ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)).
+- **The CLI** is the same binary run with an operator command. It is an HTTP client of the daemon and never opens the store ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)). It proves that it speaks for the operator with the operator token, which it reads from the data directory ([ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md)).
 - **The skill** is embedded in the binary. `ripple skill install` writes it to the harnesses' skill folders and needs no daemon ([ADR 0007](../adr/0007-the-agent-skill-ships-inside-the-binary.md)).
 - **Notifier adapters** run inside the daemon, behind the `Notifier` port. In this version the port is bound to an adapter that does nothing ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)).
 
@@ -37,7 +37,7 @@ src/
 ├── messaging/                 # agents, messages, questions, conversations and news
 │   ├── domain/
 │   │   ├── entities/          # Agent, Message
-│   │   ├── value-objects/     # AgentName, Address, AgentToken, Kind, Body, IdempotencyKey, ...
+│   │   ├── value-objects/     # AgentName, Address, AgentToken, MessageId, Kind, Body, IdempotencyKey, ...
 │   │   ├── services/          # unreadBatch.ts: the batch that read and wait both return
 │   │   └── repositories/      # AgentRepository, MessageRepository, each with its InMemory implementation
 │   ├── application/           # the use cases, NewsAnnouncementService
@@ -45,7 +45,7 @@ src/
 │   ├── infrastructure/
 │   │   ├── adapters/          # SqliteAgentRepository, SqliteMessageRepository, InProcessNewsSignal, SilentNotifier
 │   │   ├── mcp/               # McpEndpoint, and one handler per tool
-│   │   ├── operator/          # OperatorController: the /operator/ routes
+│   │   ├── operator/          # OperatorController: the /operator/ routes, behind the operator token
 │   │   └── cli/               # ripple agent and ripple inspect, as clients of the operator API
 │   └── tests/                 # unit/, integration/, e2e/
 ├── skill/
@@ -58,8 +58,8 @@ src/
     │   ├── factory.ts         # the composition root
     │   ├── SystemClock.ts
     │   ├── sqlite/            # opening the store, migrations.ts, SqliteTransaction
-    │   ├── daemon/            # ripple serve: the listener, its routes, startup and stop
-    │   └── cli/               # argument parsing, DaemonClient, exit codes
+    │   ├── daemon/            # ripple serve: the listener, its Host and Origin checks, its routes, the operator token, startup and stop
+    │   └── cli/               # argument parsing, DaemonClient (reads operator.token), exit codes
     └── tests/
 ```
 
@@ -97,6 +97,7 @@ Every use case:
 
 - does all its store work in one `Transaction.run`, and checks every rule before its first write ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md));
 - takes primitives and returns primitives or plain data, never an entity;
+- refuses with a `DomainError` that carries a stable code from the catalogue in [Wire format](#wire-format), with that code's detail fields;
 - gives news, if it gives any, only after its commit, through `NewsAnnouncementService.announce(agents)`. The service raises `NewsSignal` for those agents and calls `Notifier.notify` for each one that had no live wait ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Send and reply announce to the recipient, withdraw to the question's recipient, and remove to the other agent of each question it abandons. Rotating a token or removing an agent also raises the signal for that agent, to end its waits. That is not news, so nobody is notified.
 
 The authorization rules live in the use cases: an agent reads, acknowledges, withdraws and lists only what it may (ADRs [0004](../adr/0004-messages-stay-open-until-acknowledged.md) and [0006](../adr/0006-only-questions-carry-an-obligation.md)). An adapter decides only whose request it is. The MCP endpoint passes the authenticated agent. An operator route passes the agent or message the operator named.
@@ -112,7 +113,7 @@ The authorization rules live in the use cases: an agent reads, acknowledges, wit
 
 ## Agent tools
 
-The full contract is [ADR 0014](../adr/0014-agents-use-ripple-through-ten-mcp-tools.md). Arguments and results are left to Wire format and versioning (below).
+The full contract is [ADR 0014](../adr/0014-agents-use-ripple-through-ten-mcp-tools.md). Their arguments, results and refusals are in [Wire format](#wire-format).
 
 | Tool | What it does | Use case |
 | --- | --- | --- |
@@ -153,13 +154,13 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 ### `send`
 
 1. The harness posts a `tools/call` for `send` to `/mcp`, with the agent's token in `Authorization`.
-2. The listener checks the request's `Host` and `Origin` (Local security model of the daemon) and turns off Bun's idle timeout for it ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
-3. The MCP endpoint resolves the token through `AuthenticateAgentUseCase`. A missing, unknown or revoked token is refused before any tool runs.
-4. The `send` handler checks the types of the arguments and calls `SendMessageUseCase`, with the authenticated agent as sender.
+2. The listener checks the request's `Host` and `Origin` ([ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md)) and turns off Bun's idle timeout for it ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
+3. The MCP endpoint resolves the token through `AuthenticateAgentUseCase`, before it reads the body. A missing, unknown or revoked token gets `401` before any tool runs. The endpoint passes the agent to `handler.fetch(request, { authInfo })`, and the tool handlers read it from `ctx.http.authInfo`.
+4. The `send` handler checks every argument against the rules in [Wire format](#wire-format), refusing the first that fails with `invalid_argument`, and calls `SendMessageUseCase`, with the authenticated agent as sender.
 5. In one `Transaction.run`, the use case first looks up the sender's idempotency key. A replay returns the first receipt ([ADR 0005](../adr/0005-retries-are-recognised-by-an-idempotency-key.md)). Otherwise the recipient must be an active agent other than the sender, and the kind must be one that starts a conversation. Then the message is saved and numbered.
 6. The commit returns with `synchronous = FULL`. Only now has the send succeeded ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
 7. `NewsAnnouncementService` raises the signal for the recipient, and every live wait of the recipient reads the store again. If it had no live wait, `Notifier.notify` runs, which does nothing in this version.
-8. The handler returns the receipt as the tool result. A `DomainError` becomes a tool error with its code (Wire format and versioning).
+8. The handler returns the receipt as the tool's structured content, and the SDK adds the same JSON as text. A `DomainError` becomes a tool error whose text is `{"error":{"code","message"}}` ([ADR 0017](../adr/0017-tool-results-are-json-and-refusals-carry-stable-codes.md)).
 
 ### `wait`
 
@@ -170,16 +171,16 @@ No command acts as an agent in this version. A later one for a hook or a backgro
    - a raise sends it back to step 2;
    - the deadline returns the no-news result;
    - the client's abort ends it, with nothing changed.
-5. Rotating the agent's token or removing the agent raises its signal. Step 3 then fails the token check, and the wait ends with the refusal its next call would get. A graceful stop ends every wait with the no-news result.
+5. Rotating the agent's token or removing the agent raises its signal. Step 3 then fails the token check, and the wait ends with a tool error with the code `token_invalid`, the code its next call would get as a `401` ([ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md), [ADR 0017](../adr/0017-tool-results-are-json-and-refusals-carry-stable-codes.md)). A graceful stop ends every wait with the no-news result.
 
 ## Persistence
 
 [ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md) holds the decision. In short:
 
 - **One file**, `ripple.db`, in the data directory, opened only by the daemon, with `locking_mode = EXCLUSIVE`, `journal_mode = WAL`, `synchronous = FULL` and `foreign_keys = ON`.
-- **Schema.** One ordered list of forward-only migrations in `shared/infrastructure/sqlite/migrations.ts`, counted in `PRAGMA user_version`. They run at startup, each in its own transaction, before the daemon listens. A store newer than the binary is refused. The tables are owned by their repository adapters: agents with their token hashes, and messages with their recipient state, question state and idempotency key.
+- **Schema.** One ordered list of forward-only migrations in `shared/infrastructure/sqlite/migrations.ts`, counted in `PRAGMA user_version`. They run at startup, each in its own transaction, before the daemon listens. A store newer than the binary is refused. The tables are owned by their repository adapters: agents with their token hashes, and messages with their recipient state, question state, idempotency key and the times they were sent, read and acknowledged.
 - **Transactions.** One per operation, run one at a time on the daemon's single connection. Reads use one too.
-- **Order.** A message gets its number at insert, from a counter that only grows. Since transactions run one at a time, that is commit order. The message id is a different value, unique forever (Wire format and versioning).
+- **Order.** A message gets its number at insert, from a counter that only grows. Since transactions run one at a time, that is commit order. The message id is a different value: random, and unique forever ([ADR 0018](../adr/0018-message-ids-are-random-and-bodies-are-plain-text.md)).
 - **Nothing is deleted** in this version ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
 
 ## Daemon lifecycle
@@ -187,55 +188,245 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 [ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md) holds the decision. In short:
 
 - **Start.** The operator runs `ripple serve`, before any agent session starts. Nothing starts it implicitly. To keep it running, use a terminal, a multiplexer pane, or a launchd or systemd user service that the setup docs show.
-- **Startup order.** It creates the data directory, opens the store exclusively, runs the migrations, listens, then prints its version, MCP URL and data directory on stderr. Another daemon on the same data directory, or a port already in use, makes it exit 1.
+- **Startup order.** On Linux and macOS it sets its umask to `077`. It then creates the data directory with mode `0700` (or checks that an existing one is private), opens the store exclusively, runs the migrations, listens, writes `operator.token`, then prints its version, MCP URL and data directory on stderr. A data directory open to other users, another daemon on the same data directory, or a port already in use makes it exit 1 ([ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md)).
 - **Defaults.** Port 7475 (`--port`, `RIPPLE_PORT`; 0 takes a free port). Data directory `$XDG_DATA_HOME/ripple`, by default `~/.local/share/ripple`, on Linux and macOS, and `%LOCALAPPDATA%\ripple` on Windows (`--data-dir`, `RIPPLE_DATA_DIR`). The harness URL is `http://127.0.0.1:7475/mcp`.
-- **Stop.** On SIGINT or SIGTERM it stops accepting requests and ends every wait with the no-news result. It then lets running requests finish, closes the store and exits 0. After a crash the next start finds every committed change.
+- **Stop.** On SIGINT or SIGTERM it stops accepting requests, deletes `operator.token` and ends every wait with the no-news result. It then lets running requests finish, closes the store and exits 0. After a crash the next start finds every committed change and replaces the stale `operator.token`.
 - **Down.** A CLI command fails with exit code 3 and tells the operator to run `ripple serve`. A harness session cannot connect the `ripple` MCP server, and the skill tells its agent to ask the operator.
 - **Upgrade.** Stop the daemon, replace the binary, start it again so that it migrates the store, then run `ripple skill install`.
+
+## Security
+
+[ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md) and [ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md) hold the decisions. In short:
+
+- **Trust.** The daemon serves the OS user who runs it, and trusts every process of that user. It keeps out other machines, web pages in that user's browser, and other OS users of the machine. Agent tokens keep agents apart against mistakes, not against each other ([ADR 0002](../adr/0002-agents-prove-identity-with-a-bearer-token.md)), and the operator token does not keep the user's own agents from operator work: offering them no operator tool does ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)).
+- **Listener.** `127.0.0.1` only, with no option to change it.
+- **Checks.** Every request passes these in order, before its body is read. The first that fails answers:
+
+  | Check | Passes when | Otherwise |
+  | --- | --- | --- |
+  | Host | the hostname is `127.0.0.1`, `localhost` or `[::1]`, on any port | `403`, the SDK's JSON-RPC error body |
+  | Origin | the request carries no `Origin` header | `403`, the SDK's JSON-RPC error body |
+  | Path | it is `/mcp` or under `/operator/` | `404`, no body |
+  | Credential | `/mcp`: the current token of an active agent. `/operator/`: the operator token | `401`, code `token_missing` or `token_invalid` |
+
+- **Credentials.**
+
+  | | Agent token | Operator token |
+  | --- | --- | --- |
+  | Form | `rpl_` + 43 base64url characters | `rpo_` + 43 base64url characters |
+  | Made by | `ripple agent add` and `ripple agent rotate` | `ripple serve`, at every start |
+  | Kept as | its SHA-256 in `ripple.db`, cleared when the agent is removed | in memory, and in `<data dir>/operator.token` while the daemon runs |
+  | Sent by | the harness, from its MCP configuration | the CLI, from `operator.token` |
+  | Opens | `/mcp` | `/operator/` |
+
+- **Refusal bodies.** On `/mcp`, a JSON-RPC error (`id: null`, code `-32001`) with the stable code in `error.data.code`, and `WWW-Authenticate: Bearer realm="ripple"`, plus `error="invalid_token"` when a token was sent. On `/operator/`, `{"error":{"code","message"}}` and the realm `ripple-operator`. The texts are in the two records.
+- **Files.** On Linux and macOS the data directory is `0700` and owned by the daemon's user, or `ripple serve` refuses to start. The daemon's umask of `077` makes `ripple.db`, its WAL and `operator.token` `0600`. On Windows the default data directory inherits the user profile's ACL, and Ripple sets and checks none.
+- **A caller without a token** learns that a Ripple daemon listens on the port, and that `/mcp` and `/operator/` exist. The daemon logs each refusal with its status, path and code, never a token, a hash or a body.
+- **Known gap.** Another OS user can listen on the port while the daemon is down and collect the agent tokens that harnesses send. The setup docs tell an operator on a shared machine to run the daemon as a user service.
+- **Code.** The `Host` and `Origin` checks and the routing live in `shared/infrastructure/daemon`, with the SDK's `hostHeaderValidationResponse` and `originValidationResponse`. The MCP endpoint authenticates through `AuthenticateAgentUseCase`, and the operator controller compares the operator token in constant time. Tokens come from `crypto.getRandomValues` and hashes from `crypto.subtle.digest`, Web Crypto globals that the layer rules allow ([ADR 0010](../adr/0010-bun-is-the-whole-toolchain.md)).
+
+## Wire format
+
+[ADR 0017](../adr/0017-tool-results-are-json-and-refusals-carry-stable-codes.md), [ADR 0018](../adr/0018-message-ids-are-random-and-bodies-are-plain-text.md) and [ADR 0019](../adr/0019-versions-are-checked-where-they-meet-and-the-wire-only-grows.md) hold the decisions. This section is the reference that the tool handlers, the operator controller, the CLI and the skill are built from.
+
+### Conventions
+
+- **JSON objects.** Every tool result, operator request body and operator response body is a JSON object. Names are lowercase `snake_case`. A field with no value is left out, never `null`.
+- **Tool results.** A handler returns only `structuredContent`. The SDK adds the text block, the same object as compact JSON. The 50,000-character budget of `read` and `wait` (ADR 0008) is measured on that text.
+- **Tool arguments.** Each tool advertises a JSON Schema with types, bounds, enums and `additionalProperties: false`, through `fromJsonSchema` with a validator that accepts everything. The handler checks every argument and refuses the first that fails with `invalid_argument`, naming it. Unknown arguments are refused.
+- **Output schemas.** Every tool declares one, with an object root. It never sets `additionalProperties: false` and never lists a string's values as an `enum`. `required` lists the fields that are always present.
+- **Refusals.** `isError: true` and one text block, `{"error":{"code":"...","message":"...", <detail fields>}}`, with no `structuredContent`. On the operator API the same object is the body.
+- **Use cases.** A refusal is a `DomainError` that carries its code and the code's detail fields. The MCP endpoint and the operator controller turn it into the error object, and the controller picks the HTTP status from the code. Neither reads the message to decide anything. Any other exception is logged on stderr and answered with `internal_error`.
+
+### Values
+
+| Value | Form | Otherwise |
+| --- | --- | --- |
+| Agent name | `^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$`, not `ripple` ([ADR 0001](../adr/0001-messages-are-addressed-to-agents.md)) | `invalid_argument` when registering |
+| Address (`to`) | an agent name | `address_unsupported` if it contains `@`, else `recipient_unknown` if no agent has that exact name |
+| Message id | `^msg_[0-9a-hjkmnp-tv-z]{20}$`: `msg_` and 20 random lowercase Crockford base32 characters | `invalid_argument` |
+| Conversation | the id of its first message | |
+| Kind | `note`, `question`, `answer`, `result` | `invalid_argument` |
+| Body | 1 to 20,000 UTF-16 code units, not only whitespace, well-formed Unicode, no control character except tab and line feed | `body_too_long` over 20,000, else `invalid_argument` |
+| Idempotency key | `^[A-Za-z0-9._:-]{1,128}$`, compared exactly | `invalid_argument` |
+| Timestamp | RFC 3339 UTC with milliseconds, `2026-12-11T09:30:12.345Z` | |
+| Cursor | the `next_cursor` of the previous page: a message id | `invalid_argument` if it is not a message the caller sent or received |
+| Version | the `version` of `package.json`, such as `0.3.0` | |
+
+### Shapes
+
+**Message**, as `read` and `wait` return it. Fields in this order, so a model reads the envelope before the body:
+
+| Field | Always | Value |
+| --- | --- | --- |
+| `id` | yes | message id |
+| `kind` | yes | `note`, `question`, `answer` or `result`. A client treats any other kind as a note. |
+| `from` | yes | the sender's agent name |
+| `to` | yes | the recipient's agent name |
+| `conversation` | yes | the id of the conversation's first message, its own id for a first message |
+| `reply_to` | for a reply | the id of the message it replies to |
+| `sent_at` | yes | when the send was committed |
+| `state` | yes | the recipient's state: `unread`, `read` or `acknowledged`. A sender reading its own message sees the recipient's state. |
+| `question` | for a question | its state, below |
+| `body` | yes | the body |
+
+**Question state:** `{"state":"pending"}`, `{"state":"answered","answer":"<id of the answer>"}`, `{"state":"abandoned","cause":"withdrawn"}` (its asker withdrew it) or `{"state":"abandoned","cause":"removed","removed":"<agent name>"}`.
+
+**Summary:** a message without `body`. Listings return summaries, so they never show content ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
+
+**Receipt**, as `send` and `reply` return it: `id`, `conversation`, `to`, `sent_at`, and `replay`, `true` when an idempotency key matched an earlier send and nothing was stored ([ADR 0005](../adr/0005-retries-are-recognised-by-an-idempotency-key.md)). A receipt means stored, never read.
+
+**Conversation entry**, as the `conversations` listing returns it:
+
+| Field | Value |
+| --- | --- |
+| `conversation` | the id of its first message |
+| `with` | the other agent |
+| `first` | its first message: `id`, `from`, `kind`, `sent_at` |
+| `latest` | its latest message, the same four fields |
+| `count` | how many messages it holds |
+| `open` | how many of them are addressed to the caller and not acknowledged |
+| `has_result` | whether one of them is a `result` |
+
+An example message, as the model sees it inside a result:
+
+```json
+{"id":"msg_7k2m9x4q8r1t5v3w6y0z","kind":"question","from":"builder-1","to":"coordinator","conversation":"msg_3h8j2k5m7n9p1q4r6s8t","reply_to":"msg_3h8j2k5m7n9p1q4r6s8t","sent_at":"2026-12-11T09:30:12.345Z","state":"unread","question":{"state":"pending"},"body":"Should the migration keep the old column?\nI need this before I touch schema.ts."}
+```
+
+### Tools
+
+The MCP server is named `ripple`, with the binary's version as its version. The first line of its instructions is `Ripple <version>: a shared inbox where agents send each other notes, questions, answers and results.`, followed by the pointer to the skill ([ADR 0007](../adr/0007-the-agent-skill-ships-inside-the-binary.md)): `Load the ripple skill before using these tools. If it is missing, ask your operator to run ripple skill install.`
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `agents` | none | `you`: your agent name. `version`: the daemon's version. `agents`: every agent, you included, in name order, each `{"name","status"}` with status `active` or `removed`. |
+| `send` | `to` (address, required), `kind` (`note`, `question` or `result`, required), `body` (required), `idempotency_key` (optional) | a receipt |
+| `reply` | `message` (the id of a message you received, required), `kind` (`note`, `question`, `answer` or `result`, required), `body` (required), `idempotency_key` (optional) | a receipt, whose `to` is the sender of `message` |
+| `inbox` | `cursor` (optional) | `messages`: summaries of your open messages, oldest first, at most 100. `open`: how many open messages you have in all. `next_cursor`, when more follow. |
+| `read` | `ids` (1 to 10 distinct message ids, optional) | `messages`: messages. `unread_left`: your unread messages after the call. `not_returned`: the ids left out to keep the result within budget, when there are any. |
+| `acknowledge` | `ids` (1 to 100 distinct message ids, required) | `acknowledged`: the ids, all now acknowledged |
+| `questions` | none | `owed`: summaries of the pending questions you must answer. `asked`: those you asked. Each oldest first, at most 50. `owed_more` and `asked_more` count the rest, when there are any. |
+| `withdraw` | `question` (message id, required) | `question`: the question's summary, now abandoned |
+| `conversations` | `conversation` (the id of any message in it, optional), `cursor` (optional) | Without `conversation`: `conversations`, entries ordered by latest message first, at most 50, and `next_cursor` when more follow. With it: `conversation` (its first message's id), `with`, `messages` (summaries, oldest first, at most 100) and `next_cursor` when more follow. |
+| `wait` | `timeout_seconds` (integer, 0 to 600, default 50) | `messages`: messages. `abandoned`: summaries of the questions whose abandonment you are told now. `unread_left`. With no news: `{"messages":[],"abandoned":[],"unread_left":0}`. |
+
+How each tool behaves at the edges:
+
+- **`send`** checks, in order, and refuses at the first failure: the arguments, where `kind: "answer"` is an `invalid_argument` because an answer is only ever a reply; the idempotency key, which returns the first receipt with `replay: true` when the content matches (recipient, kind, body, replied-to message) and refuses with `idempotency_key_conflict` when it does not; the address (`address_unsupported`); the recipient (`recipient_unknown`, `recipient_removed`, `recipient_self`).
+- **`reply`** checks, in order: the arguments; the idempotency key, as `send` does; `message` is one you sent or received (`message_unknown`) and you are its recipient (`not_recipient`); for an `answer`, `message` is a question (`not_a_question`) that is not answered (`question_answered`, with the answer's id) or abandoned (`question_abandoned`); its sender is still active (`recipient_removed`). It then stores the reply, acknowledges `message`, and settles the question when it is the first answer.
+- **`read`** without `ids` returns your oldest unread messages: up to 10, within 50,000 characters of result, and always at least one when you have any. With `ids` it returns those messages in the order given, stopping before the budget, but always at least one, and lists the rest in `not_returned`. It is all or nothing: one id that is not a message you sent or received refuses the call with `message_unknown` and changes nothing. Messages addressed to you become `read`; those you sent come back unchanged.
+- **`acknowledge`** is all or nothing too: `message_unknown`, or `not_recipient` for a message you sent. Acknowledging again succeeds and changes nothing.
+- **`withdraw`** refuses `message_unknown`, `not_a_question`, `not_sender` (you were asked, not the asker) and `question_answered`. Withdrawing an abandoned question succeeds and changes nothing, so its `cause` stays what it was.
+- **`conversations`** refuses `message_unknown` when `conversation` is not a message you sent or received.
+- **`wait`** refuses `invalid_argument` for a `timeout_seconds` outside 0 to 600, and ends with `token_invalid` when its agent's token is rotated or its agent removed while it waits. A graceful stop of the daemon ends it with the no-news result. Its messages are the batch of `read` without `ids`, with the abandonments it tells counted first against the 50,000 characters.
+- **Paging.** A listing that holds more than one page returns `next_cursor`. Calling the same tool again with `cursor` set to it returns the next page. The cursor is the id of the last message the page used: the last summary, or the `latest` message of the last conversation.
+
+Tool annotations: every tool sets `openWorldHint: false`. `agents`, `inbox`, `questions` and `conversations` set `readOnlyHint: true`. The others set `readOnlyHint: false`. Of those, `withdraw` sets `destructiveHint: true` and the rest `false`, and `acknowledge` and `withdraw` set `idempotentHint: true`.
+
+### Refusals of the tools
+
+The model sees each one as `{"error":{"code","message"}}`. The messages below are templates: `<...>` is filled in. The last column is what the skill teaches for each code.
+
+| Code | Raised by | Detail fields | Message | The agent |
+| --- | --- | --- | --- | --- |
+| `invalid_argument` | any tool | `argument` | `<argument> <what is wrong>.`, such as `timeout_seconds must be an integer from 0 to 600.` or `Unknown argument "timeout". This tool takes timeout_seconds.` | fixes the argument and calls again |
+| `body_too_long` | `send`, `reply` | `limit` | `The body has <n> characters, more than the limit of 20000. Put long evidence in a file or branch and send its path, or split the message.` | shortens the body |
+| `address_unsupported` | `send` | | `Ripple does not support addresses with "@" yet. Send to an agent name: agents lists them.` | uses a plain agent name |
+| `recipient_unknown` | `send` | | `No agent is named "<to>". Call agents for the names you can send to.` | calls `agents` and checks the name |
+| `recipient_removed` | `send`, `reply` | | `<to> was removed and will never read a message.` | gives up on that agent and tells whoever is waiting on it, or its operator |
+| `recipient_self` | `send` | | `You are <to>: you cannot send a message to yourself.` | sends to the agent it meant |
+| `message_unknown` | `reply`, `read`, `acknowledge`, `withdraw`, `conversations` | `id` | `<id> is not a message you sent or received.` | checks the id against `inbox` or `conversations` |
+| `not_recipient` | `reply`, `acknowledge` | `id` | `You sent <id>: only its recipient can reply to it or acknowledge it. Send a new message instead.` | sends a new message |
+| `not_sender` | `withdraw` | `id` | `<id> was asked by <from>: only its asker can withdraw it. Answer it instead.` | answers the question |
+| `not_a_question` | `reply` with `answer`, `withdraw` | `id` | `<id> is a <kind>, not a question: only a question takes an answer or can be withdrawn.` | replies with another kind |
+| `question_answered` | `reply` with `answer`, `withdraw` | `id`, `answer` | `<id> already has its answer, <answer>. A question takes one answer.` | reads that answer and answers nothing more |
+| `question_abandoned` | `reply` with `answer` | `id`, `cause`, `removed` when the cause is a removal | `<id> was abandoned: its asker withdrew it.` or `<id> was abandoned: <agent> was removed.` Both end with `It needs no answer.` | stops working on it and acknowledges it |
+| `idempotency_key_conflict` | `send`, `reply` | `existing` | `You already sent <existing> with the idempotency key "<key>" and other content. To retry, repeat the same arguments. For a new message, use a new key.` | repeats the first send exactly, or picks a new key |
+| `token_invalid` | `wait`, ended by rotation or removal | | ADR 0015's message | tells its operator |
+| `internal_error` | any tool | | `Ripple failed on its side. Call the tool again once, and tell your operator if it fails again.` | retries once, then tells its operator |
+
+`token_missing` and `token_invalid` on any other request are the `401` of [ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md), which never reaches a tool. A harness shows them in its own words, and the skill teaches telling the operator.
+
+### Operator API
+
+The CLI sends `Authorization: Bearer <operator token>` ([ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md)) and `Ripple-Version: <its version>` on every request, and `Content-Type: application/json` with a body. The daemon checks, in order: the token (`401`), the version (`409 version_mismatch`), then the route (`404 route_unknown`). Every response after the token check carries `Ripple-Version: <daemon version>`. A route is matched by method and path together. As in the tools, a `{name}` that no agent has, well formed or not, gets `agent_unknown`, and an `{id}` or `cursor` not shaped like a message id gets `invalid_argument`.
+
+| Route | Use case | Request body | Success | Refusals |
+| --- | --- | --- | --- | --- |
+| `POST /operator/agents` | `AddAgentUseCase` | `{"name":"builder-1"}` | `201 {"name","token"}` | `invalid_argument`, `agent_name_taken` |
+| `POST /operator/agents/{name}/rotate` | `RotateAgentTokenUseCase` | none | `200 {"name","token"}` | `agent_unknown`, `agent_removed` |
+| `POST /operator/agents/{name}/remove` | `RemoveAgentUseCase` | none | `200 {"name","abandoned":<questions abandoned>,"already_removed":<bool>}`. Removing a removed agent succeeds and changes nothing. | `agent_unknown` |
+| `GET /operator/agents` | `ListAgentsUseCase` | none | `200 {"agents":[{"name","status"}]}`, in name order | |
+| `GET /operator/agents/{name}/inbox?cursor=<id>` | `ListInboxUseCase` | none | `200 {"agent","messages","open","next_cursor"}`, as the `inbox` tool | `agent_unknown`, `invalid_argument` |
+| `GET /operator/messages/{id}` | `ShowMessageUseCase` | none | `200 {"message": <message>}`, plus `idempotency_key`, `read_at` and `acknowledged_at` when they have a value | `invalid_argument`, `message_unknown` |
+
+| Code | Status | Message |
+| --- | --- | --- |
+| `invalid_argument` | 400 | names the field and what is wrong, such as `"Builder-1" is not a valid agent name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-".` or `"ripple" is a reserved name.` |
+| `token_missing`, `token_invalid` | 401 | ADR 0016's messages |
+| `agent_unknown` | 404 | `No agent is named "<name>". ripple agent list shows the agents.` |
+| `message_unknown` | 404 | `No message has the id <id>.` |
+| `route_unknown` | 404 | `The Ripple daemon has no route <method> <path>.` |
+| `agent_name_taken` | 409 | `The name "<name>" is taken. Names are never reissued, even after removal: choose another.` |
+| `agent_removed` | 409 | `<name> was removed, so it cannot get a new token. Register a new name with ripple agent add.` |
+| `version_mismatch` | 409 | `This daemon runs Ripple <daemon> and serves only a CLI of the same version.`, with the detail fields `daemon` and `client` (`client` left out when the header was missing) |
+| `internal_error` | 500 | `The Ripple daemon failed. Its log on stderr has the details.` |
+
+### CLI output
+
+Results go to stdout and everything else to stderr. Exit codes stay those of [ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md): 0 done, 1 refused or failed, 2 usage error, 3 daemon unreachable.
+
+| Command | stdout | stderr |
+| --- | --- | --- |
+| `ripple serve` | nothing | `ripple <version> serving http://127.0.0.1:<port>/mcp with data in <data dir>` once it is ready, then its log |
+| `ripple agent add <name>` | the token and a newline | `Registered <name>. Its token is shown only this once: put it in the agent's MCP configuration as the header Authorization: Bearer <token>.` |
+| `ripple agent rotate <name>` | the token and a newline | `Rotated the token of <name>. The old token stopped working: put the new one in the agent's MCP configuration and reconnect it.` |
+| `ripple agent remove <name>` | `Removed <name> and abandoned <n> pending questions.`, `Removed <name>.` when it abandoned none, or `<name> was already removed.` | |
+| `ripple agent list` | a header `NAME  STATUS` and one line per agent, columns padded with spaces | `No agents yet. Register one with ripple agent add <name>.` when there are none |
+| `ripple inspect inbox <agent>` | a header `ID  SENT AT  FROM  KIND  STATE  CONVERSATION  QUESTION` and one line per open message, oldest first. `QUESTION` is `pending`, `answered by <id>` or `abandoned`, and empty for other kinds. The CLI follows `next_cursor` until the last page. | `<agent> has no open messages.` when there are none |
+| `ripple inspect message <id>` | one `label  value` line for each field that has a value (`id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`, `state`, `read at`, `acknowledged at`, `question`, `idempotency key`), a blank line, then the body as stored | |
+
+- **Refusals:** one line on stderr, exit 1. For a refusal of the daemon, the line is its `message`. The CLI writes its own words for:
+  - `version_mismatch`: `This ripple is <client>, but the daemon at <url> runs <daemon>. Restart the daemon with this binary: stop ripple serve, then start it again.` ([ADR 0019](../adr/0019-versions-are-checked-where-they-meet-and-the-wire-only-grows.md));
+  - `token_missing` and `token_invalid`, a missing or unreadable `operator.token`, and a daemon that does not answer: the messages and exit codes of [ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md) and [ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md);
+  - an answer that is not a Ripple JSON body: `The Ripple daemon at <url> answered HTTP <status> without a Ripple body.`
+- **Usage errors:** `usage: ripple <command> ...` for the command, on stderr, exit 2. The CLI checks only that the arguments are present. The daemon judges their values.
+
+### Versions
+
+[ADR 0019](../adr/0019-versions-are-checked-where-they-meet-and-the-wire-only-grows.md) holds the decision. In short:
+
+| Where | What shows the version | Check |
+| --- | --- | --- |
+| CLI and daemon | `Ripple-Version` on every operator request, and on every response after the token check | The daemon refuses any other version, or none, with `409 version_mismatch` before the route runs. |
+| Skill and daemon | `metadata.version` and the line `This skill is for Ripple <version>.` in the skill; `version` in the result of `agents` | The skill tells the agent to compare them at session start and, when they differ, tell its operator once and keep going, trusting the tools' own descriptions. |
+| Harness and daemon | MCP `serverInfo.version`, sent with every 2026-07-28 result and in the 2025-era `initialize` answer; the first line of the server instructions | none: MCP negotiates its own protocol version |
+
+Between releases the agent tools only grow: new result fields and values, new optional arguments, new codes. Clients ignore what they do not know, the daemon refuses arguments it does not know, and anything else is a breaking change released with its skill.
 
 ## Seams for a later deployment over several machines
 
 This version builds no distribution. It keeps the seams that let a later one arrive mostly as new ports and adapters, without reshaping the use cases.
 
 - **Addresses are strings with `@` reserved** ([ADR 0001](../adr/0001-messages-are-addressed-to-agents.md)). A later `name@daemon` resolves in the send use case through a new port. This version refuses it in the `Address` value object.
-- **Message ids are not the commit number** (Wire format and versioning), so messages from two daemons can meet.
+- **Message ids are random and not the commit number** ([ADR 0018](../adr/0018-message-ids-are-random-and-bodies-are-plain-text.md)), so messages from two daemons can meet.
 - **Order is promised only between one sender and one recipient** ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)), never across daemons.
 - **Repositories and `Transaction` are asynchronous ports** ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md)), so a networked store is a new pair of adapters.
 - **`NewsSignal` is a port.** Several daemon processes on one shared store would wake each other's waits through a cross-process adapter.
-- **The CLI reaches the daemon by URL** ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)). Pointing it at another machine is a question of configuration and credentials.
+- **The CLI reaches the daemon by URL** ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)) and sends the operator token as a bearer header ([ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md)). Pointing it at another machine needs a lasting credential and TLS, read from somewhere beside `operator.token`, not another protocol.
 - **A token belongs to the daemon that issued it** ([ADR 0002](../adr/0002-agents-prove-identity-with-a-bearer-token.md)).
 
-Not built: relaying messages between daemons, daemon identities, federated names, and any listener beyond loopback.
+Not built: relaying messages between daemons, daemon identities, federated names, TLS, and any listener beyond loopback.
 
 ## How each part is tested
 
 - **Domain:** value objects and entities, directly.
 - **Use cases:** on the in-memory repositories, with stubs or spies for `Clock`, `Transaction`, `Notifier` and, except in the wait tests, `NewsSignal`.
 - **SQLite adapters:** the repositories, the migrations and `SqliteTransaction`, against a real file in a temporary directory.
-- **End to end:** `ripple serve` runs as a child process on port 0 with a temporary data directory. The CLI commands run as child processes against it. MCP SDK clients call the tools in the 2026-07-28 era and in an `initialize`-era client pinned to 2025-06-18 ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
-
-## Left to later decisions
-
-These sections grow as their tickets close.
-
-### Local security model of the daemon
-
-[Local security model of the daemon](https://github.com/ivanzamarro/ripple/issues/17) decides:
-
-- the `Host` and `Origin` checks on the loopback listener, and whether anything beyond loopback is ever allowed;
-- the HTTP answer to a missing, unknown or revoked agent token, given the OAuth fallbacks of OpenCode and goose;
-- the operator's credential for `/operator/`, and how the CLI finds it;
-- the permissions of the data directory, the store and any file that holds a token, and how token hashes are kept.
-
-### Wire format and versioning
-
-[Wire format and versioning](https://github.com/ivanzamarro/ripple/issues/25) decides:
-
-- the arguments and results of the ten tools, including the fields of a conversation in the `conversations` listing and the result of `wait`;
-- the routes and bodies of the operator API;
-- the format of message ids, the body limit and the idempotency key's characters;
-- a stable code for every refusal, in tool errors and operator responses, and the messages the CLI prints for them;
-- how the daemon, the CLI and the skill notice that their versions differ.
+- **End to end:** `ripple serve` runs as a child process on port 0 with a temporary data directory. The CLI commands run as child processes against it, with `RIPPLE_DATA_DIR` and `RIPPLE_PORT` set. MCP SDK clients call the tools in the 2026-07-28 era and in an `initialize`-era client pinned to 2025-06-18 ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
+- **Security, end to end:** a foreign `Host` and any `Origin` get `403`; `/mcp` without a token, with a wrong one, or with the operator token gets `401`; `/operator/` with an agent token gets `401`; `operator.token` is `0600` while the daemon runs and gone after it stops; and on Linux and macOS `ripple serve` refuses a data directory with mode `0755`.
+- **Wire, end to end:** every tool result that a test produces matches its tool's `outputSchema`, and its text block is the same JSON; each refusal code in the catalogue is produced by one test, in both protocol eras; `timeout_seconds: 900` and an unknown argument get `invalid_argument`; a body of 20,001 characters gets `body_too_long`; a `read` of ten messages of 20,000 characters stays within 50,000 characters and returns at least one; and an operator request with another `Ripple-Version` gets `409 version_mismatch` and changes nothing.
 
 ## Decision records
 
@@ -253,3 +444,8 @@ These sections grow as their tickets close.
 - [0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md) The daemon is the only process that opens the store.
 - [0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md) The CLI is a client of a daemon that the operator starts.
 - [0014](../adr/0014-agents-use-ripple-through-ten-mcp-tools.md) Agents use Ripple through ten MCP tools.
+- [0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md) The daemon refuses browsers and every request without a valid token.
+- [0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md) The operator token is a file that only the daemon's OS user can read.
+- [0017](../adr/0017-tool-results-are-json-and-refusals-carry-stable-codes.md) Tool results are JSON, and every refusal carries a stable code.
+- [0018](../adr/0018-message-ids-are-random-and-bodies-are-plain-text.md) Message ids are random, and bodies are plain text of at most 20,000 characters.
+- [0019](../adr/0019-versions-are-checked-where-they-meet-and-the-wire-only-grows.md) Versions are checked where they meet, and the agent wire only grows.
