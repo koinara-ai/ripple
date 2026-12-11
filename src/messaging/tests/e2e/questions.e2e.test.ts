@@ -73,6 +73,58 @@ describe('Questions', () => {
   }
 
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`settles a question with its first answer and refuses a second, naming the first, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-settling`, `${era}-settled`];
+      const { asking, answering } = await connectPair(era, coordinator, builder);
+      const question = await ask(asking, builder);
+      const answer = successOf(
+        await answering.callTool({
+          name: 'reply',
+          arguments: { message: question.id, kind: 'answer', body: 'The fast one.' },
+        }),
+      );
+
+      const refusals = [
+        refusalOf(
+          await answering.callTool({
+            name: 'reply',
+            arguments: { message: question.id, kind: 'answer', body: 'The small one.' },
+          }),
+        ),
+        refusalOf(
+          await asking.callTool({ name: 'withdraw', arguments: { question: question.id } }),
+        ),
+      ];
+      const read = successOf(
+        await asking.callTool({ name: 'read', arguments: { ids: [question.id, answer.id] } }),
+      );
+
+      const answered = {
+        code: 'question_answered',
+        message: `${question.id} already has its answer, ${answer.id}. A question takes one answer.`,
+        id: question.id,
+        answer: answer.id,
+      };
+      expect(refusals).toEqual([answered, answered]);
+      expect(read).toMatchObject({
+        messages: [
+          { id: question.id, question: { state: 'answered', answer: answer.id } },
+          { id: answer.id, kind: 'answer', reply_to: question.id, body: 'The fast one.' },
+        ],
+      });
+      expect(successOf(await asking.callTool({ name: 'inbox', arguments: {} }))).toMatchObject({
+        messages: [{ id: answer.id }],
+        open: 1,
+      });
+      expect(successOf(await asking.callTool({ name: 'questions', arguments: {} }))).toEqual({
+        owed: [],
+        asked: [],
+      });
+      await Promise.all([asking.close(), answering.close()]);
+    });
+  }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`withdraws a pending question, which then refuses an answer and stays as it is, in the ${era} protocol era`, async () => {
       const [coordinator, builder] = [`${era}-withdrawing`, `${era}-withdrawn-from`];
       const { asking, answering } = await connectPair(era, coordinator, builder);
