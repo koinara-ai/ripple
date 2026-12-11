@@ -42,15 +42,19 @@ const createUseCases = () => {
 const findStored = async (messageRepository: InMemoryMessageRepository, id: string) =>
   (await messageRepository.findById(MessageId.create(id, 'id'))).getOrThrow().toPrimitives();
 
+const fromCoordinator = {
+  sender: 'coordinator',
+  to: 'builder-1',
+  kind: 'note',
+  body: 'Build the parser.',
+};
+
+const fromBuilder = { replier: 'builder-1', kind: 'note', body: 'On it.' };
+
 describe('Replying to a message', () => {
   it("stores the reply in its sender's inbox, in its conversation, and gives a receipt", async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute({
-      sender: 'coordinator',
-      to: 'builder-1',
-      kind: 'note',
-      body: 'Build the parser.',
-    });
+    const handover = await sendMessage.execute(fromCoordinator);
 
     const receipt = await replyToMessage.execute({
       replier: 'builder-1',
@@ -80,7 +84,17 @@ describe('Replying to a message', () => {
     });
   });
 
-  it.todo('acknowledges the message it replies to, in the same call');
+  it('acknowledges the message it replies to, in the same call', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+
+    await replyToMessage.execute({ ...fromBuilder, message: handover.id });
+
+    expect(await findStored(messageRepository, handover.id)).toMatchObject({
+      state: 'acknowledged',
+      acknowledgedAt: repliedAt,
+    });
+  });
   it.todo('joins the conversation of the first message when it replies to a reply');
   it.todo('refuses a message the replier neither sent nor received, storing nothing');
   it.todo('refuses a reply to a message the replier sent, storing nothing');

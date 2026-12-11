@@ -25,8 +25,11 @@ export class ReplyToMessageUseCase {
     const replier = AgentName.create(request.replier);
     return this.transaction.run(async () => {
       const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
-      const reply = original.reply({ replier, kind, body, sentAt: this.clock.now() });
+      const now = this.clock.now();
+      const reply = original.reply({ replier, kind, body, sentAt: now });
+      original.acknowledgeBy(replier, now);
       await this.messageRepository.save(reply);
+      await this.messageRepository.save(original);
       return MessageMapper.toReceipt(reply);
     });
   }
