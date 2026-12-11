@@ -44,11 +44,18 @@ export class WaitForNewsUseCase {
       WaitTimeout.byDefault,
       WaitTimeout.create,
     );
-    return this.waitForNews({
-      waiter: AgentName.create(request.waiter),
-      deadline: timeout.deadlineFrom(this.clock.now()),
-      abort: request.abort,
-    });
+    // Once the wait returns, its last subscription ends too, so the agent no longer counts as
+    // waiting and a later notification can reach it (ADR 0009).
+    const done = new AbortController();
+    try {
+      return await this.waitForNews({
+        waiter: AgentName.create(request.waiter),
+        deadline: timeout.deadlineFrom(this.clock.now()),
+        abort: AbortSignal.any([request.abort, done.signal]),
+      });
+    } finally {
+      done.abort();
+    }
   }
 
   // It subscribes before it reads, so a raise between the two is not lost.

@@ -259,6 +259,13 @@ describe('Waiting for news', () => {
   it.todo('ends with token_invalid when the waiter is removed while it waits');
   it.todo("refuses a token that is no longer its agent's, reading nothing");
   it.todo('refuses a timeout outside 0 to 600, reading nothing');
-  it.todo('leaves no subscription behind once it returns');
+  it('leaves no live wait behind once it returns its news', async () => {
+    const { newsSignal, tokens, sendMessage, waitForNews } = await createUseCases();
+    await sendMessage.execute(note('Build the parser.'));
+
+    await waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+
+    expect(newsSignal.isWaiting(builderName)).toBe(false);
+  });
   it.todo('answers no news when the daemon stops');
 });
