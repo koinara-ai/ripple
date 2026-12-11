@@ -129,8 +129,37 @@ describe('Replying to a message', () => {
     ]);
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
   });
-  it.todo('refuses a reply to a message the replier sent, storing nothing');
-  it.todo('refuses an answer to a message that is not a question, storing nothing');
+  it('refuses a reply to a message the replier sent, storing nothing', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+
+    const reply = replyToMessage.execute({
+      ...fromBuilder,
+      replier: 'coordinator',
+      message: handover.id,
+    });
+
+    await expect(reply).rejects.toMatchObject({
+      code: 'not_recipient',
+      details: { id: handover.id },
+    });
+    expect(await openCount(messageRepository, 'builder-1')).toBe(1);
+    expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
+  });
+  it('refuses an answer to a message that is not a question, storing nothing', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+
+    const answer = replyToMessage.execute({ ...fromBuilder, kind: 'answer', message: handover.id });
+
+    await expect(answer).rejects.toMatchObject({
+      code: 'not_a_question',
+      message: `${handover.id} is a note, not a question: only a question takes an answer or can be withdrawn.`,
+      details: { id: handover.id },
+    });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(0);
+    expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
+  });
   it.todo('refuses a reply to a removed agent, storing nothing and acknowledging nothing');
   it.todo(
     'refuses a kind, a body or a message id that breaks its rules, before judging the message',
