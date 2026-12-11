@@ -178,7 +178,18 @@ describe('Message', () => {
   });
 
   it.todo('goes from unread straight to acknowledged');
-  it.todo('keeps the time it was first acknowledged when acknowledged again');
+  it('keeps the time it was first acknowledged when acknowledged again', () => {
+    const builder = AgentName.create('builder-1');
+    const message = sendFromCoordinator('note');
+    message.acknowledgeBy(builder, readAt);
+
+    message.acknowledgeBy(builder, later);
+
+    expect(message.toPrimitives()).toMatchObject({
+      state: 'acknowledged',
+      acknowledgedAt: '2026-12-11T09:31:00.000Z',
+    });
+  });
   it.todo('refuses to be acknowledged by its sender');
 
   it('repeats a send only with the same recipient, kind, body and replied-to message', () => {

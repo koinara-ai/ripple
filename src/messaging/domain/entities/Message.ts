@@ -152,8 +152,11 @@ export class Message {
     }
   }
 
+  // Acknowledging again changes nothing (ADR 0004).
   acknowledgeBy(_recipient: AgentName, at: Date): void {
-    this.handling = { ...this.handling, state: 'acknowledged', acknowledgedAt: Maybe.some(at) };
+    if (this.handling.state !== 'acknowledged') {
+      this.handling = { ...this.handling, state: 'acknowledged', acknowledgedAt: Maybe.some(at) };
+    }
   }
 
   isSentOrReceivedBy(agent: AgentName): boolean {
