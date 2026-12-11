@@ -27,7 +27,7 @@ The code lives in `src/<module>/{domain,application,infrastructure,tests}` (see 
 
 [Open an issue](https://github.com/ivanzamarro/ripple/issues/new/choose) with the form that fits: a bug report, a feature request, an idea, a documentation problem or a planned task. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) explains, never in an issue.
 
-A pull request fills in its template: a summary, the evidence that it works, and what a bad merge would break. It closes its issue with `Closes #n`. Development is test-first: a behaviour change comes with the test that drove it.
+A pull request fills in its template: a summary, the evidence that it works, and what a bad merge would break. It closes its issue with `Closes #n`. Pull requests are squash-merged: the title becomes the one commit on `main` and the one line in the changelog, so it is a Conventional Commit that a user can read. Development is test-first: a behaviour change comes with the test that drove it.
 
 ## Commit messages
 
