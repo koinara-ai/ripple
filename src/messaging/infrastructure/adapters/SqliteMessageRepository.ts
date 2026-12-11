@@ -28,12 +28,14 @@ type MessageRow = {
   answer: string | null;
   abandon_cause: 'withdrawn' | 'removed' | null;
   removed_agent: string | null;
+  abandonment_told_at: string | null;
   body: string;
   idempotency_key: string | null;
 };
 
 const columns = `id, kind, sender, recipient, conversation, reply_to, sent_at, state, read_at,
-  acknowledged_at, question_state, answer, abandon_cause, removed_agent, body, idempotency_key`;
+  acknowledged_at, question_state, answer, abandon_cause, removed_agent, abandonment_told_at, body,
+  idempotency_key`;
 
 // The rows keep the order of insertion in `sequence`, which only grows: commit order (ADR 0012).
 export class SqliteMessageRepository implements MessageRepository {
@@ -44,11 +46,12 @@ export class SqliteMessageRepository implements MessageRepository {
       .query(
         `insert into messages (${columns}) values ($id, $kind, $sender, $recipient, $conversation,
            $reply_to, $sent_at, $state, $read_at, $acknowledged_at, $question_state, $answer,
-           $abandon_cause, $removed_agent, $body, $idempotency_key)
+           $abandon_cause, $removed_agent, $abandonment_told_at, $body, $idempotency_key)
          on conflict (id) do update set state = excluded.state, read_at = excluded.read_at,
            acknowledged_at = excluded.acknowledged_at, question_state = excluded.question_state,
            answer = excluded.answer, abandon_cause = excluded.abandon_cause,
-           removed_agent = excluded.removed_agent`,
+           removed_agent = excluded.removed_agent,
+           abandonment_told_at = excluded.abandonment_told_at`,
       )
       .run(this.toRow(message.toPrimitives()));
   }
@@ -188,6 +191,22 @@ export class SqliteMessageRepository implements MessageRepository {
       .map((row) => this.toMessage(row));
   }
 
+  // The agent told of an abandonment is the one that did not cause it: the agent asked when its
+  // asker withdrew the question, or the agent of the question that was not removed (ADR 0008).
+  async findUntoldAbandonments(agent: AgentName): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { agent: string }>(
+        `select ${columns} from messages
+         where question_state = 'abandoned' and abandonment_told_at is null
+           and ((abandon_cause = 'withdrawn' and recipient = $agent)
+             or (abandon_cause = 'removed' and removed_agent != $agent
+               and (sender = $agent or recipient = $agent)))
+         order by sequence`,
+      )
+      .all({ agent: agent.value })
+      .map((row) => this.toMessage(row));
+  }
+
   private toRow(primitives: MessagePrimitives): MessageRow {
     const { question } = primitives;
     return {
@@ -206,6 +225,7 @@ export class SqliteMessageRepository implements MessageRepository {
       abandon_cause: question?.state === 'abandoned' ? question.cause : null,
       removed_agent:
         question?.state === 'abandoned' && question.cause === 'removed' ? question.removed : null,
+      abandonment_told_at: primitives.abandonmentToldAt ?? null,
       body: primitives.body,
       idempotency_key: primitives.idempotencyKey ?? null,
     };
@@ -227,6 +247,7 @@ export class SqliteMessageRepository implements MessageRepository {
         () => ({}),
         (question) => ({ question }),
       ),
+      ...(row.abandonment_told_at === null ? {} : { abandonmentToldAt: row.abandonment_told_at }),
       body: row.body,
       ...(row.idempotency_key === null ? {} : { idempotencyKey: row.idempotency_key }),
     });

@@ -306,4 +306,36 @@ describe('The in-memory message repository', () => {
 
     expect(bodiesOf(pending)).toEqual(['asked of builder', 'asked by builder']);
   });
+
+  it('lists the abandonments an agent did not cause and was not told of, in commit order', async () => {
+    const repository = new InMemoryMessageRepository();
+    const abandon = (asked: Message, abandoning: (message: Message) => void) => {
+      abandoning(asked);
+      return asked;
+    };
+    const told = withdrawn(question('coordinator', 'builder-1', 'told'));
+    told.tellAbandonmentTo(builder, new Date('2026-12-11T09:32:00.000Z'));
+    const messages = [
+      withdrawn(question('coordinator', 'builder-1', 'withdrawn from builder')),
+      abandon(question('builder-1', 'coordinator', 'withdrawn by builder'), (asked) =>
+        asked.withdrawBy(builder),
+      ),
+      abandon(question('builder-1', 'coordinator', 'coordinator removed'), (asked) =>
+        asked.abandonOnRemovalOf(AgentName.create('coordinator')),
+      ),
+      abandon(question('coordinator', 'builder-1', 'builder removed'), (asked) =>
+        asked.abandonOnRemovalOf(builder),
+      ),
+      told,
+      question('coordinator', 'builder-1', 'pending'),
+      withdrawn(question('coordinator', 'builder-2', 'not builder')),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const untold = await repository.findUntoldAbandonments(builder);
+
+    expect(bodiesOf(untold)).toEqual(['withdrawn from builder', 'coordinator removed']);
+  });
 });
