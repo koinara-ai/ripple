@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { formatTable } from '../../../infrastructure/cli/formatTable';
+import { formatColumns, formatTable } from '../../../infrastructure/cli/formatTable';
 
 describe('A table for the terminal', () => {
   it('pads every column but the last to its widest cell, two spaces apart', () => {
@@ -23,5 +23,16 @@ describe('A table for the terminal', () => {
     const table = formatTable(header, rows);
 
     expect(table).toBe('ID     QUESTION\nmsg_1\n');
+  });
+
+  it('aligns lines that have no header, as label and value pairs', () => {
+    const lines = [
+      ['id', 'msg_1'],
+      ['acknowledged at', '2026-12-11T09:32:00.000Z'],
+    ];
+
+    const columns = formatColumns(lines);
+
+    expect(columns).toBe('id               msg_1\nacknowledged at  2026-12-11T09:32:00.000Z\n');
   });
 });

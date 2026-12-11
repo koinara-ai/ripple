@@ -54,6 +54,7 @@ describe('ripple', () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('serve [--port <n>] [--data-dir <path>]');
     expect(result.stdout).toContain('agent add <name>');
+    expect(result.stdout).toContain('inspect message <id>');
   });
 
   it('exits with a usage error for malformed agent and serve commands', async () => {
