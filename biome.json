@@ -1,25 +1,56 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "defaultBranch": "main" },
-  "files": { "includes": ["**", "!**/*.md", "!!website", "!!**/dist"] },
-  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
-  "javascript": {
-    "formatter": { "quoteStyle": "single", "trailingCommas": "all", "semicolons": "always" }
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true,
+    "defaultBranch": "main"
   },
-  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "files": {
+    "includes": ["**", "!**/*.md", "!!website", "!!**/dist"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "trailingCommas": "all",
+      "semicolons": "always"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
   "linter": {
     "enabled": true,
     "rules": {
       "preset": "recommended",
-      "complexity": { "noExcessiveCognitiveComplexity": "error", "noStaticOnlyClass": "off" },
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "error",
+        "noStaticOnlyClass": "off"
+      },
       "correctness": {
         "noUnusedImports": "error",
         "noUnusedVariables": "error",
         "noUnusedFunctionParameters": "error",
         "noUnusedPrivateClassMembers": "error"
       },
-      "nursery": { "noFloatingPromises": "error", "noMisusedPromises": "error" },
-      "performance": { "noBarrelFile": "error", "noReExportAll": "error" },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
+      },
+      "performance": {
+        "noBarrelFile": "error",
+        "noReExportAll": "error"
+      },
       "style": {
         "noDefaultExport": "error",
         "noEnum": "error",
@@ -32,20 +63,37 @@
         "useExportType": "error",
         "useFilenamingConvention": {
           "level": "error",
-          "options": { "filenameCases": ["camelCase", "export"] }
+          "options": {
+            "filenameCases": ["camelCase", "export"]
+          }
         },
         "useNamingConvention": {
           "level": "error",
           "options": {
             "conventions": [
-              { "selector": { "kind": "objectLiteralProperty" }, "match": ".*" },
-              { "selector": { "kind": "typeProperty" }, "match": ".*" },
               {
-                "selector": { "kind": "const", "scope": "global" },
+                "selector": {
+                  "kind": "objectLiteralProperty"
+                },
+                "match": ".*"
+              },
+              {
+                "selector": {
+                  "kind": "typeProperty"
+                },
+                "match": ".*"
+              },
+              {
+                "selector": {
+                  "kind": "const",
+                  "scope": "global"
+                },
                 "formats": ["camelCase", "PascalCase"]
               },
               {
-                "selector": { "kind": "classMember" },
+                "selector": {
+                  "kind": "classMember"
+                },
                 "match": "([^_].*)",
                 "formats": ["camelCase"]
               }
@@ -80,6 +128,10 @@
                   {
                     "group": ["**", "!./**", "!../**"],
                     "message": "The domain imports no runtime module and no library."
+                  },
+                  {
+                    "group": ["**/node_modules/**"],
+                    "message": "Packages are reached only from infrastructure."
                   }
                 ]
               }
@@ -90,7 +142,8 @@
                 "deniedGlobals": {
                   "Bun": "Bun APIs live only in infrastructure adapters.",
                   "process": "Process state reaches the domain through a port.",
-                  "Buffer": "Use Uint8Array in the domain."
+                  "Buffer": "Use Uint8Array in the domain.",
+                  "globalThis": "Reach runtime globals only from infrastructure adapters."
                 }
               }
             }
@@ -112,12 +165,16 @@
                     "message": "The application layer does not import infrastructure."
                   },
                   {
-                    "group": ["**/*UseCase"],
+                    "group": ["**/*UseCase", "**/*UseCase.*"],
                     "message": "A use case never calls another use case."
                   },
                   {
                     "group": ["**", "!./**", "!../**"],
                     "message": "The application layer imports no runtime module and no library."
+                  },
+                  {
+                    "group": ["**/node_modules/**"],
+                    "message": "Packages are reached only from infrastructure."
                   }
                 ]
               }
@@ -128,7 +185,8 @@
                 "deniedGlobals": {
                   "Bun": "Bun APIs live only in infrastructure adapters.",
                   "process": "Process state reaches the application through a port.",
-                  "Buffer": "Use Uint8Array in the application."
+                  "Buffer": "Use Uint8Array in the application.",
+                  "globalThis": "Reach runtime globals only from infrastructure adapters."
                 }
               }
             }
@@ -138,7 +196,13 @@
     },
     {
       "includes": ["src/*/infrastructure/**"],
-      "linter": { "rules": { "suspicious": { "noConsole": "off" } } }
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
     },
     {
       "includes": ["src/*/tests/**"],
@@ -147,7 +211,9 @@
           "style": {
             "useFilenamingConvention": {
               "level": "error",
-              "options": { "filenameCases": ["camelCase", "PascalCase"] }
+              "options": {
+                "filenameCases": ["camelCase", "PascalCase"]
+              }
             }
           }
         }
@@ -160,10 +226,14 @@
           "style": {
             "useFilenamingConvention": {
               "level": "error",
-              "options": { "filenameCases": ["kebab-case"] }
+              "options": {
+                "filenameCases": ["kebab-case"]
+              }
             }
           },
-          "suspicious": { "noConsole": "off" }
+          "suspicious": {
+            "noConsole": "off"
+          }
         }
       }
     }
