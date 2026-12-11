@@ -2,13 +2,22 @@ import { describe, expect, it } from 'bun:test';
 import { ListInboxUseCase } from '../../../application/ListInboxUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { Agent } from '../../../domain/entities/Agent';
+import { Message } from '../../../domain/entities/Message';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
+import { MessageId } from '../../../domain/value-objects/MessageId';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
+
+const note = (sender: string, to: string, body = 'Build the parser.') => ({
+  sender,
+  to,
+  kind: 'note',
+  body,
+});
 
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
@@ -74,7 +83,22 @@ describe('Listing an inbox', () => {
     });
   });
 
-  it.todo('leaves out the messages the agent sent and those it acknowledged');
+  it('leaves out the messages the agent sent and those it acknowledged', async () => {
+    const { messageRepository, sendMessage, listInbox } = createUseCases();
+    await sendMessage.execute(note('builder-1', 'coordinator', 'sent by builder-1'));
+    const handled = await sendMessage.execute(note('coordinator', 'builder-1', 'handled'));
+    const stored = await messageRepository.findById(MessageId.create(handled.id, 'id'));
+    await messageRepository.save(
+      Message.fromPrimitives({ ...stored.getOrThrow().toPrimitives(), state: 'acknowledged' }),
+    );
+    const open = await sendMessage.execute(note('coordinator', 'builder-1', 'open'));
+
+    const inbox = await listInbox.execute('builder-1');
+
+    expect(inbox.messages.map((message) => message.id)).toEqual([open.id]);
+    expect(inbox.open).toBe(1);
+  });
+
   it.todo('pages 100 at a time, with a cursor to the next page and the open count of all');
   it.todo('changes nothing: listed messages stay unread');
   it('refuses an agent that no one registered, well formed or not', async () => {
