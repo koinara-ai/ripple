@@ -54,7 +54,14 @@ export class SendMessageUseCase {
         `No agent is named "${to}". Call agents for the names you can send to.`,
       );
     }
-    return found.getOrThrow();
+    const recipient = found.getOrThrow();
+    if (!recipient.isActive()) {
+      throw DomainError.createConflict(
+        'recipient_removed',
+        `${to} was removed and will never read a message.`,
+      );
+    }
+    return recipient;
   }
 
   private receiptOf(message: Message): ReceiptDto {

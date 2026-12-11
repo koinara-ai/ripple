@@ -36,6 +36,7 @@ const statusOfRefusal: Record<RefusalCode, number> = {
   recipient_unknown: 404,
   agent_name_taken: 409,
   agent_removed: 409,
+  recipient_removed: 409,
 };
 
 const errorResponse = (status: number, error: Record<string, unknown>) =>

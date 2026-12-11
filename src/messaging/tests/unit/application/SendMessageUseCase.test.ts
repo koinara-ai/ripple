@@ -99,7 +99,18 @@ describe('Sending a message', () => {
     expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(0);
   });
 
-  it.todo('refuses a removed recipient');
+  it('refuses a removed recipient, which will never read a message, and stores nothing', async () => {
+    const { messageRepository, sendMessage } = createUseCase();
+
+    const send = sendMessage.execute({ ...fromCoordinator, to: 'retired' });
+
+    await expect(send).rejects.toMatchObject({
+      code: 'recipient_removed',
+      message: 'retired was removed and will never read a message.',
+    });
+    expect(await messageRepository.countOpenMessages(AgentName.create('retired'))).toBe(0);
+  });
+
   it.todo('refuses a message to its own sender');
   it.todo('refuses an address with @ before looking for its agent');
   it.todo('refuses an answer, which is only ever a reply, before judging the address');
