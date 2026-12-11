@@ -16,4 +16,11 @@ describe('harnessEnvironment', () => {
 
     expect(environment).toEqual({ PATH: '/usr/bin', HOME: '/home/ada' });
   });
+  it('leaves out the variables the parent does not set', () => {
+    const parent = { PATH: '/usr/bin' };
+
+    const environment = harnessEnvironment(parent);
+
+    expect(Object.keys(environment)).toEqual(['PATH']);
+  });
 });
