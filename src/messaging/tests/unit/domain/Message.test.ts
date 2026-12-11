@@ -163,7 +163,20 @@ describe('Message', () => {
 
   it.todo('stays acknowledged when its recipient reads it');
 
-  it.todo('becomes acknowledged when its recipient acknowledges it, recording when');
+  it('becomes acknowledged when its recipient acknowledges it, recording when', () => {
+    const builder = AgentName.create('builder-1');
+    const message = sendFromCoordinator('note');
+    message.readBy(builder, readAt);
+
+    message.acknowledgeBy(builder, later);
+
+    expect(message.toPrimitives()).toMatchObject({
+      state: 'acknowledged',
+      readAt: '2026-12-11T09:31:00.000Z',
+      acknowledgedAt: '2026-12-11T09:40:00.000Z',
+    });
+  });
+
   it.todo('goes from unread straight to acknowledged');
   it.todo('keeps the time it was first acknowledged when acknowledged again');
   it.todo('refuses to be acknowledged by its sender');

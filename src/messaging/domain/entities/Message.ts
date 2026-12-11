@@ -152,6 +152,10 @@ export class Message {
     }
   }
 
+  acknowledgeBy(_recipient: AgentName, at: Date): void {
+    this.handling = { ...this.handling, state: 'acknowledged', acknowledgedAt: Maybe.some(at) };
+  }
+
   isSentOrReceivedBy(agent: AgentName): boolean {
     return this.envelope.sender.equals(agent) || this.envelope.recipient.equals(agent);
   }
