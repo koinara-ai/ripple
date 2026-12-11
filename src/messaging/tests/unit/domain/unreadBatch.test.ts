@@ -30,7 +30,14 @@ describe('The unread batch', () => {
     expect(batch.left).toEqual([]);
   });
 
-  it.todo('takes at most 10 messages, leaving the rest');
+  it('takes at most 10 messages, leaving the rest', () => {
+    const messages = Array.from({ length: 12 }, (_, position) => noteOf(`note ${position + 1}`));
+
+    const batch = takeBatch(messages, 50_000, sizeOfBody);
+
+    expect(bodiesOf(batch.taken)).toEqual(bodiesOf(messages.slice(0, 10)));
+    expect(bodiesOf(batch.left)).toEqual(['note 11', 'note 12']);
+  });
   it.todo('stops before the message that would overflow the room, leaving it and every later one');
   it.todo('always takes the first message, even one larger than the room');
   it.todo('takes nothing from no messages');
