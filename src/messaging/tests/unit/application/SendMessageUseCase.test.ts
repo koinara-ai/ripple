@@ -269,5 +269,15 @@ describe('Sending a message', () => {
     expect(events).toEqual(['commit', 'raise builder-1']);
   });
 
-  it.todo('announces nothing for a refused send or a replay');
+  it('announces nothing for a refused send or a replay, which store nothing new', async () => {
+    const { newsSignal, sendMessage } = createUseCase();
+    const keyed = { ...fromCoordinator, idempotencyKey: 'k-1' };
+    await sendMessage.execute(keyed);
+    const raise = spyOn(newsSignal, 'raise');
+
+    await sendMessage.execute(keyed);
+    await sendMessage.execute({ ...fromCoordinator, to: 'retired' }).catch(() => 'refused');
+
+    expect(raise).not.toHaveBeenCalled();
+  });
 });

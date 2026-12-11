@@ -25,10 +25,13 @@ export class SendMessageUseCase {
     private readonly newsAnnouncement: NewsAnnouncementService,
   ) {}
 
-  // The recipient learns of the message only after it is committed (ADR 0008).
+  // The recipient learns of a new message only after it is committed (ADR 0008). A replay stores
+  // nothing, so it is no news.
   async execute(request: SendMessageRequest): Promise<ReceiptDto> {
     const receipt = await this.store(request);
-    this.newsAnnouncement.announce([AgentName.fromPrimitives(receipt.to)]);
+    if (!receipt.replay) {
+      this.newsAnnouncement.announce([AgentName.fromPrimitives(receipt.to)]);
+    }
     return receipt;
   }
 
