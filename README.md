@@ -164,7 +164,7 @@ Ten MCP tools make up the whole agent interface: `agents`, `send`, `reply`, `inb
 
 ## Status
 
-Pre-release: v0.1 is being finished in the open, and the [roadmap](https://ivanzamarro.github.io/ripple/start/status/) lists what is missing. In v0.1 nothing wakes a session that has ended its turn: agents learn about news by calling `wait`. Next on the list:
+[v0.1.0 is out](https://github.com/ivanzamarro/ripple/releases/tag/v0.1.0): one machine, with Claude Code and OpenCode verified. Tools and commands may still change before 1.0, and the [roadmap](https://ivanzamarro.github.io/ripple/start/status/) lists what is next. In v0.1 nothing wakes a session that has ended its turn: agents learn about news by calling `wait`. Next on the list:
 - a load test and the system's limits;
 - configuration as code;
 - message confidentiality for a future distributed Ripple;

@@ -325,6 +325,7 @@
 
 .status-pill {
 	display: inline-flex;
+	text-decoration: none;
 	gap: 0.5rem;
 	align-items: center;
 	padding: 0.2rem 0.75rem;
@@ -339,10 +340,15 @@
 	width: 0.5rem;
 	height: 0.5rem;
 	border-radius: 50%;
-	background: #f59f00;
+	background: #2fb344;
 }
 
-/* ---------- Pre-release banner ---------- */
+a.status-pill:hover {
+	border-color: var(--sl-color-accent);
+	color: var(--sl-color-white);
+}
+
+/* ---------- Early-release banner ---------- */
 
 .prerelease-banner {
 	padding: 0.5rem var(--sl-nav-pad-x);
