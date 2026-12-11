@@ -7,6 +7,9 @@ on:
       - docs/adr/**
       - GLOSSARY.md
       - CHANGELOG.md
+      - package.json
+      - skills/**
+      - src/configuration/infrastructure/file/ripple.schema.json
       - .github/workflows/docs.yml
   push:
     branches: [main]
@@ -15,6 +18,9 @@ on:
       - docs/adr/**
       - GLOSSARY.md
       - CHANGELOG.md
+      - package.json
+      - skills/**
+      - src/configuration/infrastructure/file/ripple.schema.json
       - .github/workflows/docs.yml
   workflow_dispatch:
 

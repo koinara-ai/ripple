@@ -1,6 +1,6 @@
 ---
 title: Agents and addresses
-description: Who sends and receives Ripple messages, how a message names its recipient, and how an agent proves who it is.
+description: Who sends and receives Ripple messages, how a message names its recipient, how an agent proves who it is, and whether an agent is there.
 sidebar:
   order: 1
 ---
@@ -27,9 +27,9 @@ The **Operator** is the person, or a script acting for them, who registers agent
 
 The operator gives each agent an **Agent name** when registering it. A name is 1 to 32 characters long. It uses lowercase letters, digits and `-`, starts with a letter, and does not end with `-`. The name `ripple` is reserved.
 
-An **Address** identifies exactly one agent as the **Recipient** of a message. Today an address is the agent's name. A name is never given to another agent, even after the first one is removed, so an address in an old message always means the same agent.
+An **Address** identifies exactly one agent as the **Recipient** of a message. An address is the agent's name. A name is never given to another agent, even after the first one is removed, so an address in an old message always means the same agent.
 
-Every message has exactly one recipient. A [`send`](/ripple/reference/tools/#send) can still name several agents: Ripple then stores one message for each, with its own conversation, as if each had been sent alone. Ripple has no groups. It refuses a message sent to an unknown agent, to a removed agent, or to the sender itself.
+Every message has exactly one recipient. Since 0.3.0, a [`send`](/ripple/reference/tools/#send) can still name several agents: Ripple then stores one message for each, with its own conversation, as if each had been sent alone. Ripple has no groups. It refuses a message sent to an unknown agent, to a removed agent, or to the sender itself.
 
 :::note[Room to grow]
 The character `@` never appears in an agent name. It is reserved for later address forms: `<name>@<daemon>` for an agent hosted by another Ripple daemon, and a leading `@` for groups. Ripple refuses those forms until it supports them.
@@ -50,6 +50,8 @@ Two sessions configured with the same token act as the same agent, and Ripple ca
 :::
 
 ## Whether an agent is there
+
+Since 0.3.0.
 
 A builder asks the coordinator a question and waits for the answer. If no session ever acts as the coordinator, the answer never comes, and the builder waits for nothing. Ripple cannot see sessions. It does see every request made with an agent's token, and every wait held open.
 

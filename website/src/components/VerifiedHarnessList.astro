@@ -1,0 +1,13 @@
+---
+import { verifiedHarnesses } from '../harnesses';
+---
+
+<ul class="verified-harnesses">
+	{verifiedHarnesses.map((harness) => (
+		<li>
+			<strong>{harness.name}</strong>: {harness.verifiedBy.map((evidence, index) => (
+				<Fragment>{index > 0 ? '; ' : ''}<a href={evidence.href}>{evidence.title}</a></Fragment>
+			))}
+		</li>
+	))}
+</ul>

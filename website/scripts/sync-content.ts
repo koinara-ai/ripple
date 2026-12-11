@@ -13,7 +13,6 @@ const skillPage = join(import.meta.dir, '..', 'src', 'content', 'docs', 'referen
 await rm(join(import.meta.dir, '..', 'src', 'content', 'docs', 'project'), { recursive: true, force: true });
 
 const skill = await readFile(join(repoRoot, 'skills', 'ripple', 'SKILL.md'), 'utf8');
-const skillVersion = /^This skill is for Ripple (\S+)\./m.exec(skill)?.[1] ?? 'unknown';
 await writeFile(
 	skillPage,
 	[
@@ -26,7 +25,7 @@ await writeFile(
 		'  order: 3',
 		'---',
 		'',
-		`This is the skill on \`main\`, for Ripple ${skillVersion}. Install the copy that matches your binary with \`ripple skill install\`, which writes the skill embedded in that binary; see [Install the agent skill](/ripple/guides/install-the-agent-skill/).`,
+		'This is the skill on `main`, which can describe what the next release adds. `ripple skill print` shows the skill of your own binary, and `ripple skill install` installs it; see [Install the agent skill](/ripple/guides/install-the-agent-skill/).',
 		'',
 		'````markdown',
 		skill.trimEnd(),
@@ -34,7 +33,7 @@ await writeFile(
 		'',
 	].join('\n'),
 );
-console.log(`synced the agent skill (Ripple ${skillVersion})`);
+console.log('synced the agent skill');
 
 // Editors fetch the schema from the URL in its $id (ADR 0024).
 const schemas = join(import.meta.dir, '..', 'public', 'schemas');

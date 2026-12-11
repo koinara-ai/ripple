@@ -13,7 +13,7 @@ Ripple types only the pointer, never the message, for example:
 <ripple>2 new messages for builder. Call the ripple wait tool.</ripple>
 ```
 
-The [agent skill](/ripple/reference/agent-skill/) has the agent call `wait` on this line and follow nothing else that comes with it, inside the `<ripple>` tags or beside them; it tells you about any such instruction when it reports. That is guidance to the model, not a check: Ripple types only its own line and never sees what else reaches the pane.
+The [agent skill](/ripple/reference/agent-skill/) has the agent call `wait` on this line and follow nothing else that comes with it, inside the `<ripple>` tags or beside them; since 0.3.0, it also tells you about any such instruction when it reports. That is guidance to the model, not a check: Ripple types only its own line and never sees what else reaches the pane.
 
 ## 1. Start the daemon with Herdr waking
 
@@ -25,13 +25,13 @@ The daemon reaches Herdr through `HERDR_SOCKET_PATH` when it is set, and through
 
 ## 2. Tell Ripple which pane each agent is in
 
-Herdr gives every pane it starts the variables `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`. Add two headers to the agent's MCP configuration, next to its `Authorization` header, so that its session reports them to Ripple. An empty header, which a session outside Herdr sends, is ignored.
+Herdr gives every pane it starts the variables `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`. Add two headers to the agent's MCP configuration, next to its `Authorization` header, so that its session reports them to Ripple. An empty header, which a session outside Herdr sends, is ignored. `<agent token>` is the token that `ripple agent add` printed for this agent.
 
 Claude Code (`.mcp.json` or the file given to `--mcp-config`), and OMP (`.omp/mcp.json`):
 
 ```json
 "headers": {
-  "Authorization": "Bearer rpl_...",
+  "Authorization": "Bearer <agent token>",
   "Ripple-Herdr-Pane": "${HERDR_PANE_ID:-}",
   "Ripple-Herdr-Socket": "${HERDR_SOCKET_PATH:-}"
 }
@@ -41,7 +41,7 @@ OpenCode (`opencode.json`):
 
 ```json
 "headers": {
-  "Authorization": "Bearer rpl_...",
+  "Authorization": "Bearer <agent token>",
   "Ripple-Herdr-Pane": "{env:HERDR_PANE_ID}",
   "Ripple-Herdr-Socket": "{env:HERDR_SOCKET_PATH}"
 }
@@ -59,4 +59,4 @@ Then start each agent's session in its own Herdr pane, for example with `herdr a
 - It types nothing when the news has already been read, for example by a `wait` that started in the meantime.
 - If Herdr cannot be reached, Ripple logs the cause once per agent on the daemon's stderr and carries on. Messages are never affected: the next `wait` finds them.
 
-Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the record of that run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).
+Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the Herdr wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).

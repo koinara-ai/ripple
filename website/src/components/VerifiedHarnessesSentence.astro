@@ -1,0 +1,13 @@
+---
+import { verifiedHarnesses } from '../harnesses';
+import { chooseVerb, joinInSentence } from '../sentence';
+
+// The names stay plain text: a harness name as link text reads as the vendor's site. The one link
+// goes to the verified list, which links each run by name.
+const names = verifiedHarnesses.map((harness) => harness.name);
+const listHref = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/start/status/#verified-harnesses`;
+---
+
+{names.length > 0 && (
+	<Fragment>{`${joinInSentence(names)} ${chooseVerb(names.length, 'is', 'are')} `}<a href={listHref}>verified end to end</a>.</Fragment>
+)}

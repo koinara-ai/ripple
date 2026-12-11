@@ -1,0 +1,10 @@
+---
+import { unverifiedHarnesses } from '../harnesses';
+import { chooseVerb, joinInSentence } from '../sentence';
+
+const names = unverifiedHarnesses.map((harness) => harness.name);
+---
+
+{names.length > 0 && (
+	<Fragment>{`${joinInSentence(names)} ${chooseVerb(names.length, 'speaks', 'speak')} the same MCP and should connect the same way.`}</Fragment>
+)}

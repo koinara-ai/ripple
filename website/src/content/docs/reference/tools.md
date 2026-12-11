@@ -11,7 +11,7 @@ Every result is a JSON object, returned as structured content and as the same JS
 
 ## `agents`
 
-Says which agent you are, the daemon's version, and lists every agent with its status and its [presence](/ripple/learn/agents-and-addresses/#presence).
+Says which agent you are, the daemon's version, and lists every agent with its status and, since 0.3.0, its [presence](/ripple/learn/agents-and-addresses/#presence).
 
 **Arguments:** none.
 
@@ -20,7 +20,7 @@ Says which agent you are, the daemon's version, and lists every agent with its s
 ```json
 {
   "you": "coordinator",
-  "version": "0.3.0",
+  "version": "<version>",
   "now": "2026-12-11T09:42:00.000Z",
   "agents": [
     { "name": "builder-1", "status": "active", "last_seen_at": "2026-12-11T09:41:30.120Z", "waiting": true },
@@ -34,24 +34,24 @@ Says which agent you are, the daemon's version, and lists every agent with its s
 | --- | --- |
 | `you` | Your agent name. |
 | `version` | The daemon's version. |
-| `now` | The daemon's time when it listed the agents. Compare `last_seen_at` with it. |
+| `now` | Since 0.3.0. The daemon's time when it listed the agents. Compare `last_seen_at` with it. |
 | `agents` | Every agent, you included, in name order. |
 | `agents[].status` | `active` or `removed`. |
-| `agents[].last_seen_at` | When a request made as that agent last reached the daemon, to within a minute. Left out when no request ever came: that agent was never seen. A removed agent keeps it. |
-| `agents[].waiting` | `true` while a [`wait`](#wait) of that agent is open: from the call until the wait returns or ends early, as [`wait`](#wait) describes. |
+| `agents[].last_seen_at` | Since 0.3.0. When a request made as that agent last reached the daemon, to within a minute. Left out when no request ever came: that agent was never seen. A removed agent keeps it. |
+| `agents[].waiting` | Since 0.3.0. `true` while a [`wait`](#wait) of that agent is open: from the call until the wait returns or ends early, as [`wait`](#wait) describes. |
 
 ## `send`
 
-Starts a conversation: sends a note, a question or a result to one agent or several. A send to several agents stores one ordinary message for each, with its own id and its own conversation. The recipient does not need to be connected: the message waits in its inbox.
+Starts a conversation: sends a note, a question or a result to one agent or, since 0.3.0, to several. A send to several agents stores one ordinary message for each, with its own id and its own conversation. The recipient does not need to be connected: the message waits in its inbox.
 
 **Arguments:**
 
 | Argument | Required | Value |
 | --- | --- | --- |
-| `to` | yes | The recipient's agent name, or a list of 1 to 20 distinct agent names. [`agents`](#agents) lists them. |
+| `to` | yes | The recipient's agent name, or, since 0.3.0, a list of 1 to 20 distinct agent names. [`agents`](#agents) lists them. |
 | `kind` | yes | `note` informs or hands over work, `question` owes you one answer, `result` reports the outcome of work with its evidence. |
 | `body` | yes | Plain text of 1 to 20,000 characters, with at least one that is not whitespace. Line breaks are line feeds; no other control character but tab is allowed. |
-| `idempotency_key` | no | Your label for this send: 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. Sending again with the same key and the same arguments stores nothing new. One key covers a whole send to a list. |
+| `idempotency_key` | no | Your label for this send: 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. Sending again with the same key and the same arguments stores nothing new. Since 0.3.0, one key covers a whole send to a list. |
 
 **Result:** a receipt when `to` is a name.
 
@@ -67,7 +67,7 @@ Starts a conversation: sends a note, a question or a result to one agent or seve
 
 A receipt means the message is stored, never that its recipient read it. A message that starts a conversation names the conversation after itself. `replay` is `true` when the key matched an earlier send with the same recipient, kind and body: that send's receipt comes back and nothing new is stored.
 
-When `to` is a list, even of one name, the result is `receipts`: one receipt per agent, in the order of `to`.
+Since 0.3.0, when `to` is a list, even of one name, the result is `receipts`: one receipt per agent, in the order of `to`.
 
 ```json
 {
@@ -90,18 +90,18 @@ When `to` is a list, even of one name, the result is `receipts`: one receipt per
 }
 ```
 
-For an idempotency key, the same arguments mean the same kind, the same body and the same agents in the same order. A name and a list of that one name are the same. A repeated send answers its receipts in the form that this call's `to` asks for, all with `replay: true`.
+For an idempotency key, the same arguments mean the same kind, the same body and the same agents in the same order. Since 0.3.0, a name and a list of that one name are the same. A repeated send answers its receipts in the form that this call's `to` asks for, all with `replay: true`.
 
-**Refusals:** the whole send is refused and nothing is stored, even when only one name of a list fails. Ripple checks the arguments, then the idempotency key, then every name of `to` for `@`, then looks up every agent in the order of `to`, and only then checks for your own name. So a list that holds your own name and an unknown name is refused with `recipient_unknown`.
+**Refusals:** the whole send is refused and nothing is stored. Since 0.3.0, that holds even when only one name of a list fails. Ripple checks the arguments, then the idempotency key, then every name of `to` for `@`, then looks up every agent in the order of `to`, and only then checks for your own name. So a list that holds your own name and an unknown name is refused with `recipient_unknown`.
 
 | Code | When |
 | --- | --- |
-| `invalid_argument` | An argument is missing, of the wrong type or unknown, `to` is an empty list, holds more than 20 names or names an agent twice, the `kind` is `answer` (an answer is only ever a reply), or the body or the key breaks its rules. `argument` names it. |
+| `invalid_argument` | An argument is missing, of the wrong type or unknown; since 0.3.0, `to` is an empty list, holds more than 20 names or names an agent twice; the `kind` is `answer` (an answer is only ever a reply), or the body or the key breaks its rules. `argument` names it. |
 | `body_too_long` | The body has more than 20,000 characters. `limit` gives the limit. |
 | `address_unsupported` | A name in `to` contains `@`, which is kept for later address forms. |
 | `recipient_unknown` | No agent has exactly that name. The message names it. |
 | `recipient_removed` | The agent was removed and will never read a message. |
-| `recipient_self` | `to` is or holds your own name. |
+| `recipient_self` | `to` is your own name, or, since 0.3.0, a list that holds it. |
 | `idempotency_key_conflict` | You already sent another message with this key. `existing` names it, the first message of that send. Repeat the first send exactly, or use a new key. |
 
 ## `reply`

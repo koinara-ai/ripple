@@ -1,14 +1,16 @@
 ---
 import Default from '@astrojs/starlight/components/Banner.astro';
+import { findReleaseLine, isEarlyRelease, mainVersion } from '../release';
 
 const { banner, template } = Astro.locals.starlightRoute.entry.data;
 const statusHref = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/start/status/`;
+const showsEarlyRelease = template === 'doc' && isEarlyRelease(mainVersion);
 ---
 
 {banner ? (
 	<Default />
-) : template === 'splash' ? null : (
+) : showsEarlyRelease ? (
 	<div class="prerelease-banner" data-pagefind-ignore>
-		Ripple 0.1 is an early release: tools and commands may still change before 1.0. <a href={statusHref}>See what works today and what is next.</a>
+		Ripple {findReleaseLine(mainVersion)} is an early release: tools and commands may still change before 1.0. <a href={statusHref}>See each release and the roadmap.</a>
 	</div>
-)}
+) : null}

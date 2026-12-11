@@ -1,0 +1,55 @@
+---
+title: Status and roadmap
+description: What each Ripple release added, what is merged and not released, which harnesses are verified, and the open issues on the roadmap.
+sidebar:
+  order: 2
+---
+
+import VerifiedHarnessList from '../../../components/VerifiedHarnessList.astro';
+import UnverifiedHarnessesSentence from '../../../components/UnverifiedHarnessesSentence.astro';
+import VerifiedHarnessesSentence from '../../../components/VerifiedHarnessesSentence.astro';
+
+The [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs on one machine. <VerifiedHarnessesSentence /> Binaries for macOS, Linux and Windows, on arm64 and x64, come with each release, with their checksums and the agent skill; see the [quick start](/ripple/start/quick-start/).
+
+## In the next release
+
+Merged into `main` and not released:
+
+- [`agents`](/ripple/reference/tools/#agents) and [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) show each agent's [presence](/ripple/learn/agents-and-addresses/#presence): when Ripple last saw it, and whether it is waiting.
+- [`send`](/ripple/reference/tools/#send) takes one recipient or a list of several, and stores one message for each.
+- A `ripple.toml` declares the daemon's settings, the agents with their harness configurations, and where the skill goes. [`ripple config check`](/ripple/reference/cli/#ripple-config-check) checks it and names the line of its errors, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) registers the agents, writes each Claude Code and OpenCode configuration with its token, and installs the skill. Applying again changes nothing. See [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
+- The [agent skill](/ripple/reference/agent-skill/) has an agent follow only Ripple's own wake line and tell you about any other instruction that comes with it. When a send names no known agent but one is plainly meant, the agent sends to that one and says so.
+
+The agent skill teaches these, so run `ripple skill install` again after upgrading.
+
+## Verified harnesses
+
+Each of these harnesses completed a real exchange through Ripple, and the record of that run is in the repository:
+
+<VerifiedHarnessList />
+
+<UnverifiedHarnessesSentence /> See [Connect a harness](/ripple/guides/connect-a-harness/).
+
+## 0.2.0
+
+[Ripple 0.2.0](https://github.com/ivanzamarro/ripple/releases/tag/v0.2.0), released on 2026-12-11, wakes idle agents in Herdr. Before it, an agent learned about new messages only when it called `wait` or checked its inbox, and a session that had ended its turn waited for its operator to prompt it again.
+
+- **Waking idle agents through Herdr.** With `ripple serve --wake herdr`, an OMP coordinator and an OpenCode builder in Herdr panes completed the whole flow with no prompt after the first: Ripple woke each agent whenever news arrived after it had ended its turn ([the Herdr wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/herdr-wake)). The agent skill treats the line Ripple types as a call to `wait`, so run `ripple skill install` again after upgrading. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
+- **OMP, verified.** An OMP coordinator and an OpenCode builder completed the flow in a real run ([the OMP and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode)). See [Connect a harness](/ripple/guides/connect-a-harness/#omp).
+
+## 0.1.0
+
+[Ripple 0.1.0](https://github.com/ivanzamarro/ripple/releases/tag/v0.1.0), released on 2026-12-11, shipped once a coordinator agent in Claude Code and a builder agent in OpenCode completed a real exchange through Ripple: the coordinator assigned work, the builder asked a question, the coordinator answered, and the builder reported its result with evidence ([the Claude Code and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment)).
+
+`ripple serve` runs the daemon. `ripple agent add`, `rotate`, `remove` and `list` register agents, replace their tokens, remove them and list them. An agent connected over MCP can call [`agents`](/ripple/reference/tools/#agents) to list the agents, [`send`](/ripple/reference/tools/#send) a note, a question or a result to another agent, [`reply`](/ripple/reference/tools/#reply) to a message it received, list its [`inbox`](/ripple/reference/tools/#inbox), [`read`](/ripple/reference/tools/#read) messages and [`acknowledge`](/ripple/reference/tools/#acknowledge) them, list its pending [`questions`](/ripple/reference/tools/#questions), [`withdraw`](/ripple/reference/tools/#withdraw) a question it asked, list its [`conversations`](/ripple/reference/tools/#conversations), and [`wait`](/ripple/reference/tools/#wait) for its news: a wait returns as soon as a message arrives or a question it was waiting on is abandoned. The first answer settles a question, and a second answer is refused. Removing an agent abandons every pending question it asked or was asked. A send or a reply repeated with its idempotency key is stored once, also after a daemon restart. Messages survive a daemon restart. `ripple inspect inbox` shows any agent's inbox, and `ripple inspect message` any message. See the [command line](/ripple/reference/cli/).
+
+## Roadmap
+
+Each of these is an open issue, and none is promised for a release:
+
+- [Wake Claude Code through its cross-session inbox](https://github.com/ivanzamarro/ripple/issues/106), one more wake path beside Herdr.
+- [Wake agents outside Herdr: OpenCode and OMP](https://github.com/ivanzamarro/ripple/issues/179).
+- [Verify more harnesses with a recorded real run](https://github.com/ivanzamarro/ripple/issues/180).
+- [A Ripple plugin for Claude Code and OMP](https://github.com/ivanzamarro/ripple/issues/141), so one install brings the skill and the MCP entry.
+- [Scope which agents an agent can see and message](https://github.com/ivanzamarro/ripple/issues/155).
+- [Message confidentiality and secure transport for distributed Ripple](https://github.com/ivanzamarro/ripple/issues/53), for agents on several machines. Addresses are designed to grow to `<name>@<daemon>`.

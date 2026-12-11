@@ -23,13 +23,13 @@ Coordinator: You are the agent "coordinator" in Ripple; your workers are "builde
 Worker: You are the agent "builder-1" in Ripple and your coordinator is "coordinator". Do the work in the handover note in your inbox; reply to that note with a question for any decision you cannot take alone, and finish with a result reply that gives the branch, the commits and the test command with its outcome.
 ```
 
-Left to other tools: starting the workers, their worktrees, and noticing a worker that stopped. Ripple's [real runs](/ripple/start/status/) use this pattern.
+Left to other tools: starting the workers, their worktrees, and noticing a worker that stopped. Ripple's [real runs](/ripple/start/status/#verified-harnesses) use this pattern.
 
 ## Fan-out and fan-in
 
 Also called parallelization, scatter-gather or map-reduce. One lead sends the same kind of work to several workers, then combines their results, for example a review of one pull request from several angles.
 
-1. The lead sends each worker its `note`. When every worker gets the same note, one [`send`](/ripple/reference/tools/#send) with the workers' names in `to` gives each its own message and conversation, under one idempotency key. Different tasks still take one `send` each, each with its own key.
+1. The lead sends each worker its `note`. Since 0.3.0, when every worker gets the same note, one [`send`](/ripple/reference/tools/#send) with the workers' names in `to` gives each its own message and conversation, under one idempotency key. Different tasks still take one `send` each, each with its own key.
 2. Each worker replies to its note with a `result`, and writes long findings to a file it names.
 3. The lead calls `wait` until it holds every result, then writes the synthesis itself.
 
@@ -84,7 +84,7 @@ Left to other tools: running the checks between rounds, and enforcing a round li
 
 ## Routing
 
-Also called triage or dispatch. One agent receives requests and passes each to the right specialist. The routing table lives in the triage agent's prompt: [`agents`](/ripple/reference/tools/#agents) lists names, status and presence, not skills. A question settles only with its recipient, so when triage is asked something it cannot answer, it asks the specialist its own question and answers the original itself.
+Also called triage or dispatch. One agent receives requests and passes each to the right specialist. The routing table lives in the triage agent's prompt: [`agents`](/ripple/reference/tools/#agents) lists names, status and, since 0.3.0, presence, but not skills. A question settles only with its recipient, so when triage is asked something it cannot answer, it asks the specialist its own question and answers the original itself.
 
 ```text
 Triage: You are "triage" in Ripple; your specialists are "backend", "frontend" and "infra". For each request in your inbox, send the right specialist a note with the request, the requester's name and the message id, and answer any question you owe yourself, after asking the specialist a question if you need to.

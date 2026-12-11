@@ -31,10 +31,10 @@ The default data directory is `$XDG_DATA_HOME/ripple` (by default `~/.local/shar
 ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]
 ```
 
-Runs the daemon in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints one line on stderr:
+Runs the daemon in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints one line on stderr, where `<version>` is this binary's version, as [`ripple --version`](#ripple---version) prints it:
 
 ```text
-ripple 0.1.0 serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/share/ripple
+ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/share/ripple
 ```
 
 - It listens on `127.0.0.1` only.
@@ -57,7 +57,7 @@ Registers an agent and prints its token on stdout, once. Ripple keeps only a has
 (umask 077; ripple agent add builder-1 > builder-1.token)
 ```
 
-Put the token in that agent's MCP configuration as the header `Authorization: Bearer <token>`. A name is 1 to 32 lowercase letters, digits and `-`, starting with a letter and not ending with `-`. A name is never reissued, even after its agent is removed. See [Agents and addresses](/ripple/learn/agents-and-addresses/).
+Put the token in that agent's MCP configuration as the header `Authorization: Bearer <agent token>`, where `<agent token>` is the token this command printed. A name is 1 to 32 lowercase letters, digits and `-`, starting with a letter and not ending with `-`. A name is never reissued, even after its agent is removed. See [Agents and addresses](/ripple/learn/agents-and-addresses/).
 
 ## `ripple agent rotate`
 
@@ -87,7 +87,7 @@ It prints `Removed builder-1.` when no question was pending. Removing an agent t
 ripple agent list
 ```
 
-Lists every agent in name order with its status, `active` or `removed`, and its [presence](/ripple/learn/agents-and-addresses/#presence):
+Lists every agent in name order with its status, `active` or `removed`, and, since 0.3.0, its [presence](/ripple/learn/agents-and-addresses/#presence):
 
 ```text
 NAME         STATUS   LAST SEEN                 WAITING
@@ -213,7 +213,7 @@ Writes the agent skill embedded in this binary to stdout.
 
 ## `ripple --version`
 
-Prints the version, such as `0.1.0`.
+Prints this binary's version, in the form `<major>.<minor>.<patch>`.
 
 ## `ripple --help`
 

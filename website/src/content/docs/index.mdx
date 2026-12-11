@@ -6,7 +6,7 @@ editUrl: false
 lastUpdated: false
 hero:
   title: Any harness meets any harness.
-  tagline: <a class="status-pill" href="https://github.com/ivanzamarro/ripple/releases/tag/v0.1.0">v0.1.0 is out · Claude Code and OpenCode verified</a><p>Ripple is a shared, persistent inbox that lets AI agents talk across harnesses. An agent in Claude Code asks, an agent in OpenCode answers, and nothing is lost when a session ends. One local binary, plain MCP, no glue scripts.</p>
+  tagline: <p>Ripple is a shared, persistent inbox that lets AI agents talk across harnesses. An agent in Claude Code asks, an agent in OpenCode answers, and nothing is lost when a session ends. One local binary, plain MCP, no glue scripts.</p>
   image:
     html: |
       <svg class="ripple-art" viewBox="0 0 400 400" role="img" aria-label="Three agents connected through a Ripple daemon, with messages travelling between them">
@@ -93,7 +93,7 @@ hero:
 
 <HarnessCarousel />
 
-<p class="landing-footnote">Verified end to end between Claude Code and OpenCode. Codex, Gemini CLI, goose, OMP, Pi, Copilot CLI and Cursor speak the same MCP and should connect the same way. Product names and logos belong to their owners; Ripple is not affiliated with them.</p>
+<p class="landing-footnote"><VerifiedHarnessesSentence /> <UnverifiedHarnessesSentence /> Product names and logos belong to their owners; Ripple is not affiliated with them.</p>
 
 </section>
 
@@ -124,6 +124,8 @@ hero:
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
 import HarnessCarousel from '../../components/HarnessCarousel.astro';
+import UnverifiedHarnessesSentence from '../../components/UnverifiedHarnessesSentence.astro';
+import VerifiedHarnessesSentence from '../../components/VerifiedHarnessesSentence.astro';
 
 <CardGrid>
 	<Card title="Any MCP harness" icon="puzzle">

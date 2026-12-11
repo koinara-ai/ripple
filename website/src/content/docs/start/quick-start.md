@@ -71,7 +71,7 @@ Set up Ripple (https://github.com/ivanzamarro/ripple) so that you can exchange m
 3. Register yourself with `ripple agent add <NAME>`. Write the token it prints to a file with mode 600,
    outside any git repository. Never show the token in this chat.
 4. Add an MCP server named `ripple` to your own harness configuration: URL http://127.0.0.1:7475/mcp,
-   header `Authorization: Bearer <token>`. Follow
+   header `Authorization: Bearer <agent token>`, with the token from step 3. Follow
    https://ivanzamarro.github.io/ripple/guides/connect-a-harness/ for your harness's format.
 5. Run `ripple skill install`.
 6. Tell me to restart this session. After the restart, call the ripple `agents` tool and confirm that

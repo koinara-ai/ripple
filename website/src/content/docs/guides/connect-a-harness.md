@@ -10,7 +10,7 @@ The end result: a harness session acts as one Ripple agent, through the MCP serv
 What every harness needs:
 
 - the URL `http://127.0.0.1:7475/mcp` (use `127.0.0.1`, never `localhost`);
-- the header `Authorization: Bearer <token>`, with the token that `ripple agent add` printed for this agent;
+- the header `Authorization: Bearer <agent token>`, where `<agent token>` is the token that `ripple agent add` printed for this agent;
 - the server named `ripple`, which the skill expects.
 
 One configuration is one agent. Two sessions with the same token act as the same agent: give each concurrent session its own agent. A file that holds a token in clear text has mode `0600` and stays out of version control.
@@ -19,7 +19,7 @@ Since 0.3.0. To have Ripple register the agents and write these files for you, d
 
 ## Claude Code
 
-Verified with Claude Code 2.1.345. Save this as `coordinator.mcp.json` (mode `0600`):
+Verified with Claude Code 2.1.345 in [the Claude Code and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment). Save this as `coordinator.mcp.json` (mode `0600`):
 
 ```json
 {
@@ -27,7 +27,7 @@ Verified with Claude Code 2.1.345. Save this as `coordinator.mcp.json` (mode `06
     "ripple": {
       "type": "http",
       "url": "http://127.0.0.1:7475/mcp",
-      "headers": { "Authorization": "Bearer rpl_..." }
+      "headers": { "Authorization": "Bearer <agent token>" }
     }
   }
 }
@@ -39,7 +39,7 @@ Claude Code cancels an MCP tool call after 60 seconds by default (measured), whi
 
 ## OpenCode
 
-Verified with OpenCode 2.4.1. In the project's `opencode.json` (mode `0600`):
+Verified with OpenCode 2.4.1 in [the Claude Code and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment) and [the OMP and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode). In the project's `opencode.json` (mode `0600`):
 
 ```json
 {
@@ -49,18 +49,18 @@ Verified with OpenCode 2.4.1. In the project's `opencode.json` (mode `0600`):
       "ripple": {
         "type": "remote",
         "url": "http://127.0.0.1:7475/mcp",
-        "headers": { "Authorization": "Bearer rpl_..." }
+        "headers": { "Authorization": "Bearer <agent token>" }
       }
     }
   }
 }
 ```
 
-`opencode mcp add ripple --url http://127.0.0.1:7475/mcp --header "Authorization=Bearer rpl_..."` writes the same entry. With the static header, OpenCode does not start OAuth. In its default code mode, the model calls the tools as `tools.ripple.<tool>({...})`. OpenCode loads the skill from `~/.agents/skills/ripple/`. It finds its project, and with it `opencode.json`, from the `PWD` environment variable rather than the process's working directory: when a script starts OpenCode, set `PWD` to the project directory too. It let a 320-second tool call finish, so `wait` is never cut short there.
+`opencode mcp add ripple --url http://127.0.0.1:7475/mcp --header "Authorization=Bearer <agent token>"` writes the same entry. With the static header, OpenCode does not start OAuth. In its default code mode, the model calls the tools as `tools.ripple.<tool>({...})`. OpenCode loads the skill from `~/.agents/skills/ripple/`. It finds its project, and with it `opencode.json`, from the `PWD` environment variable rather than the process's working directory: when a script starts OpenCode, set `PWD` to the project directory too. It let a 320-second tool call finish, so `wait` is never cut short there.
 
 ## OMP
 
-Verified with OMP 19.4.11. In the project's `.omp/mcp.json` (mode `0600`):
+Verified with OMP 19.4.11 in [the OMP and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode). In the project's `.omp/mcp.json` (mode `0600`):
 
 ```json
 {
@@ -68,7 +68,7 @@ Verified with OMP 19.4.11. In the project's `.omp/mcp.json` (mode `0600`):
     "ripple": {
       "type": "http",
       "url": "http://127.0.0.1:7475/mcp",
-      "headers": { "Authorization": "Bearer rpl_..." }
+      "headers": { "Authorization": "Bearer <agent token>" }
     }
   }
 }
@@ -78,7 +78,7 @@ OMP also reads the MCP servers of other tools' project files, such as `opencode.
 
 ## Other harnesses
 
-Any harness that speaks MCP over Streamable HTTP with a static header should work, in either protocol era: Ripple serves both 2026-07-28 and the `initialize` era. Claude Code, OpenCode and OMP are verified, each with a real run in the repository's `docs/evidence/`. Known details:
+Any harness that speaks MCP over Streamable HTTP with a static header should work, in either protocol era: Ripple serves both 2026-07-28 and the `initialize` era. The [verified harnesses](/ripple/start/status/#verified-harnesses) each completed a real run, with its record in the repository. Known details:
 
 - **Codex:** `bearer_token_env_var` or `http_headers` in its MCP configuration. Its default sandbox blocks loopback connections from the shell, but MCP calls run outside the sandbox.
 - **Gemini CLI:** it does not expand environment variables whose names contain `TOKEN` in headers, so write the token literally.
