@@ -62,4 +62,12 @@ describe('The Herdr socket client', () => {
       },
     ]);
   });
+  it('rejects with the code of an error Herdr answers', async () => {
+    herdr = startHerdr(() => ({ error: { code: 'agent_blocked', message: 'agent is blocked' } }));
+    const client = new SocketHerdrClient('/nowhere/herdr.sock');
+
+    const prompting = client.prompt(hintIn(herdr.path), 'text');
+
+    await expect(prompting).rejects.toThrow('herdr agent.prompt: agent_blocked: agent is blocked');
+  });
 });

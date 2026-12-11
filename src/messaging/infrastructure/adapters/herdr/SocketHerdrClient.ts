@@ -35,7 +35,12 @@ export class SocketHerdrClient implements HerdrClient {
           buffered += data.toString();
           const end = buffered.indexOf('\n');
           if (end >= 0) {
-            resolve(JSON.parse(buffered.slice(0, end)) as Answer);
+            const answer = JSON.parse(buffered.slice(0, end)) as Answer;
+            if (answer.error === undefined) {
+              resolve(answer);
+            } else {
+              reject(new Error(`herdr ${method}: ${answer.error.code}: ${answer.error.message}`));
+            }
             socket.end();
           }
         },
