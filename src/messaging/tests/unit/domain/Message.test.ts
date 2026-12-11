@@ -21,6 +21,13 @@ const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<Idempoten
     idempotencyKey,
   });
 
+const replyOf = (replier: string, kind: string) => ({
+  replier: AgentName.create(replier),
+  kind: Kind.create(kind),
+  body: Body.create('A reply.'),
+  sentAt: readAt,
+});
+
 describe('Message', () => {
   it('is sent unread as the first message of a conversation named after it', () => {
     const message = sendFromCoordinator('note');
@@ -265,8 +272,20 @@ describe('Message', () => {
     });
   });
 
-  it.todo('keeps the conversation of the first message when replying to a reply');
-  it.todo('starts a reply pending when it is a question');
+  it('keeps the conversation of the first message when replying to a reply, a question pending', () => {
+    const note = sendFromCoordinator('note');
+    const reply = note.reply(replyOf('builder-1', 'note'));
+
+    const counter = reply.reply(replyOf('coordinator', 'question'));
+
+    expect(counter.toPrimitives()).toMatchObject({
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: note.id.toPrimitives(),
+      replyTo: reply.id.toPrimitives(),
+      question: { state: 'pending' },
+    });
+  });
   it.todo('refuses a reply by its own sender');
   it.todo('refuses an answer to a message that is not a question');
 });
