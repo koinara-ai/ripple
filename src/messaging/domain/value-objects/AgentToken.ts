@@ -16,12 +16,8 @@ export class AgentToken {
     return new AgentToken(`rpl_${bytes.toBase64({ alphabet: 'base64url', omitPadding: true })}`);
   }
 
-  static isWellFormed(value: string): boolean {
-    return agentTokenFormat.test(value);
-  }
-
   static create(value: string): AgentToken {
-    if (!AgentToken.isWellFormed(value)) {
+    if (!agentTokenFormat.test(value)) {
       throw AgentToken.refusal();
     }
     return new AgentToken(value);
