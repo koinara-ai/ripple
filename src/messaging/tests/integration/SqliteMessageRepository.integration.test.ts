@@ -61,6 +61,33 @@ const noteTo = (recipient: string, body = 'Build the parser.') =>
     idempotencyKey: Maybe.none(),
   });
 
+const question = (sender: string, recipient: string, body: string) =>
+  Message.send({
+    sender: AgentName.create(sender),
+    recipient: AgentName.create(recipient),
+    kind: Kind.createForFirstMessage('question'),
+    body: Body.create(body),
+    sentAt: new Date('2026-12-11T09:30:12.345Z'),
+    idempotencyKey: Maybe.none(),
+  });
+
+const withdrawn = (asked: Message) => {
+  asked.withdrawBy(AgentName.create('coordinator'));
+  return asked;
+};
+
+// The answer is stored before the question that names it, as replying does.
+const answerAndSave = async (repository: SqliteMessageRepository, asked: Message) => {
+  const answer = asked.reply({
+    replier: AgentName.create('builder-1'),
+    kind: Kind.createForReply('answer'),
+    body: Body.create('The fast one.'),
+    sentAt: new Date('2026-12-11T09:31:00.000Z'),
+  });
+  await repository.save(answer);
+  await repository.save(asked);
+};
+
 describe('The SQLite message repository', () => {
   beforeEach(() => {
     database = new Database(':memory:', { strict: true });
@@ -373,5 +400,26 @@ describe('The SQLite message repository', () => {
     const conversations = await repository.findConversations(builder, Maybe.some(reply.id), 10);
 
     expect(conversations.map(outlineOf)).toEqual([['newer', 'newer', 1]]);
+  });
+
+  it('lists the pending questions an agent asked or was asked, in commit order', async () => {
+    const repository = await createRepository();
+    const answered = question('coordinator', 'builder-1', 'answered');
+    const messages = [
+      question('coordinator', 'builder-1', 'asked of builder'),
+      noteTo('builder-1', 'a note'),
+      question('coordinator', 'builder-2', 'not builder'),
+      question('builder-1', 'coordinator', 'asked by builder'),
+      answered,
+      withdrawn(question('coordinator', 'builder-1', 'withdrawn')),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+    await answerAndSave(repository, answered);
+
+    const pending = await repository.findPendingQuestions(builder);
+
+    expect(bodiesOf(pending)).toEqual(['asked of builder', 'asked by builder']);
   });
 });

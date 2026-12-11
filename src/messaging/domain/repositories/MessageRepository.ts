@@ -30,6 +30,8 @@ export interface MessageRepository {
     before: Maybe<MessageId>,
     limit: number,
   ): Promise<Conversation[]>;
+  // Every pending question the agent asked or was asked (ADR 0006).
+  findPendingQuestions(agent: AgentName): Promise<Message[]>;
 }
 
 // The reference implementation. It stores snapshots in commit order, so a change counts only once
@@ -112,6 +114,16 @@ export class InMemoryMessageRepository implements MessageRepository {
       .toSorted((one, other) => other.latest - one.latest)
       .slice(0, limit)
       .map(({ conversation }) => Conversation.create(this.messagesIn(conversation)));
+  }
+
+  async findPendingQuestions(agent: AgentName): Promise<Message[]> {
+    return this.messages
+      .filter(
+        (stored) =>
+          stored.question?.state === 'pending' &&
+          (stored.sender === agent.value || stored.recipient === agent.value),
+      )
+      .map(Message.fromPrimitives);
   }
 
   private unreadMessagesOf(recipient: AgentName): MessagePrimitives[] {
