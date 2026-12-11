@@ -89,20 +89,23 @@ const agentCommands = () =>
 
 const agent = (args: string[]): Promise<CommandOutput> => {
   const [subcommand = '', ...operands] = args;
-  const [name] = operands;
-  if (subcommand === 'add' && operands.length === 1 && name !== undefined) {
-    return agentCommands().add(name);
-  }
-  if (subcommand === 'rotate' && operands.length === 1 && name !== undefined) {
-    return agentCommands().rotate(name);
-  }
-  if (subcommand === 'remove' && operands.length === 1 && name !== undefined) {
-    return agentCommands().remove(name);
-  }
   if (subcommand === 'list' && operands.length === 0) {
     return agentCommands().list();
   }
-  throw agentUsageFailure(subcommand);
+  const [name, ...extra] = operands;
+  if (name === undefined || extra.length > 0) {
+    throw agentUsageFailure(subcommand);
+  }
+  switch (subcommand) {
+    case 'add':
+      return agentCommands().add(name);
+    case 'rotate':
+      return agentCommands().rotate(name);
+    case 'remove':
+      return agentCommands().remove(name);
+    default:
+      throw agentUsageFailure(subcommand);
+  }
 };
 
 const runCommand = (args: string[]): Promise<CommandOutput> => {
