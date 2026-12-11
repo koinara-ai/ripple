@@ -23,10 +23,13 @@ const outsideCode = (markdown: string, change: (text: string) => string): string
     .join('');
 
 const rewriteLinks = (text: string, anchors: Map<string, string>): string =>
-  text.replace(/\]\(\/ripple\/([^)#]+?)\/?\)/g, (link, slug: string) => {
-    const anchor = anchors.get(slug);
-    return anchor === undefined ? link : `](#${anchor})`;
-  });
+  text.replace(
+    /\]\(\/ripple\/([^)#]+?)\/?(#[^)]+)?\)/g,
+    (link, slug: string, section: string | undefined) => {
+      const anchor = anchors.get(slug);
+      return anchor === undefined ? link : `](${section ?? `#${anchor}`})`;
+    },
+  );
 
 const renderPage = (page: GuidePage, anchors: Map<string, string>): string => {
   const body = page.markdown.slice(frontmatter.exec(page.markdown)?.[0].length ?? 0).trim();
