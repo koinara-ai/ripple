@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { InProcessNewsSignal } from '../../../infrastructure/adapters/InProcessNewsSignal';
+import { FixedClock } from '../../fakes/FixedClock';
 
 const now = new Date('2026-12-11T09:30:12.345Z');
 const builder = AgentName.create('builder-1');
@@ -9,7 +10,7 @@ const coordinator = AgentName.create('coordinator');
 // A deadline far enough away that only a raise, an abort or a stop can end a subscription first.
 const farDeadline = new Date(now.getTime() + 60_000);
 
-const createSignal = () => new InProcessNewsSignal();
+const createSignal = () => new InProcessNewsSignal(new FixedClock(now));
 
 describe('The in-process news signal', () => {
   it('ends a subscription of an agent when its signal is raised', async () => {
@@ -48,7 +49,18 @@ describe('The in-process news signal', () => {
     abort.abort();
     await coordinatorSession;
   });
-  it.todo('ends a subscription at its deadline');
+  it('ends a subscription at its deadline, read on the clock, and at once when it has passed', async () => {
+    const signal = createSignal();
+    const abort = new AbortController().signal;
+
+    const ends = await Promise.all([
+      signal.next(builder, new Date(now.getTime() + 20), abort),
+      signal.next(builder, new Date(now.getTime() - 1_000), abort),
+    ]);
+
+    expect(ends).toEqual(['deadline', 'deadline']);
+    expect(signal.isWaiting(builder)).toBe(false);
+  });
   it('ends a subscription when its client aborts, and at once when it already had', async () => {
     const signal = createSignal();
     const [live, gone] = [new AbortController(), new AbortController()];

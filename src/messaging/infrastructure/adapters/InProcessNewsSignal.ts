@@ -1,3 +1,4 @@
+import type { Clock } from '../../../shared/application/ports/Clock';
 import type { NewsSignal, SignalEnd } from '../../application/ports/NewsSignal';
 import type { AgentName } from '../../domain/value-objects/AgentName';
 
@@ -8,6 +9,8 @@ type Subscription = { agent: AgentName; end: (how: SignalEnd) => void };
 export class InProcessNewsSignal implements NewsSignal {
   private subscriptions: Subscription[] = [];
 
+  constructor(private readonly clock: Clock) {}
+
   raise(agents: AgentName[]): void {
     const raised = this.subscriptions.filter((subscription) =>
       agents.some((agent) => agent.equals(subscription.agent)),
@@ -17,15 +20,20 @@ export class InProcessNewsSignal implements NewsSignal {
     }
   }
 
-  next(agent: AgentName, _deadline: Date, abort: AbortSignal): Promise<SignalEnd> {
+  next(agent: AgentName, deadline: Date, abort: AbortSignal): Promise<SignalEnd> {
     if (abort.aborted) {
       return Promise.resolve('aborted');
     }
     const { promise, resolve } = Promise.withResolvers<SignalEnd>();
     const onAbort = () => subscription.end('aborted');
+    const timer = setTimeout(
+      () => subscription.end('deadline'),
+      Math.max(0, deadline.getTime() - this.clock.now().getTime()),
+    );
     const subscription: Subscription = {
       agent,
       end: (how) => {
+        clearTimeout(timer);
         abort.removeEventListener('abort', onAbort);
         this.subscriptions = this.subscriptions.filter((live) => live !== subscription);
         resolve(how);
