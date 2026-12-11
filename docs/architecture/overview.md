@@ -1,13 +1,13 @@
 # Architecture overview
 
-This page ties Ripple's decision records together for whoever builds it. It covers what runs, which modules hold the code, how a request travels, where the state lives, and which seams keep a later deployment over several machines open. Each fact a record decides is summed up here and links to that record. Where they differ, the record is right and this page is out of date.
+This page ties Ripple's decision records together for whoever builds it. It covers what runs, which modules hold the code, how a request travels, where the state lives, how the daemon keeps out callers it does not serve, and which seams keep a later deployment over several machines open. Each fact a record decides is summed up here and links to that record. Where they differ, the record is right and this page is out of date.
 
 ## Components
 
 ```text
  Harness session (Claude Code, OpenCode, ...)        Operator's shell
    │  MCP over Streamable HTTP, both protocol eras     │  ripple agent ... / ripple inspect ...
-   │  Authorization: Bearer rpl_...                    │  HTTP and JSON, operator credential
+   │  Authorization: Bearer rpl_...                    │  Authorization: Bearer rpo_... (operator token)
    ▼                                                   ▼
  ┌────────────────────────── ripple serve: the daemon ──────────────────────────┐
  │   /mcp: MCP endpoint, ten tools            /operator/: operator API          │
@@ -23,9 +23,9 @@ This page ties Ripple's decision records together for whoever builds it. It cove
 ```
 
 - **The `ripple` binary** contains every component on this page: one executable per OS and architecture ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md), [ADR 0011](../adr/0011-releases-are-built-on-one-linux-runner.md)).
-- **The daemon**, `ripple serve`, owns the store and runs every use case ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md)). It serves agents at `/mcp` and the operator at `/operator/`, on one loopback listener, port 7475 by default ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)).
+- **The daemon**, `ripple serve`, owns the store and runs every use case ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md)). It serves agents at `/mcp` and the operator at `/operator/`, on one loopback listener, port 7475 by default ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)). Each path takes its own token ([Security](#security)).
 - **Harnesses** are MCP clients of `/mcp`. Each agent's harness configuration holds the URL and that agent's token ([ADR 0001](../adr/0001-messages-are-addressed-to-agents.md), [ADR 0002](../adr/0002-agents-prove-identity-with-a-bearer-token.md)).
-- **The CLI** is the same binary run with an operator command. It is an HTTP client of the daemon and never opens the store ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)).
+- **The CLI** is the same binary run with an operator command. It is an HTTP client of the daemon and never opens the store ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)). It proves that it speaks for the operator with the operator token, which it reads from the data directory ([ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md)).
 - **The skill** is embedded in the binary. `ripple skill install` writes it to the harnesses' skill folders and needs no daemon ([ADR 0007](../adr/0007-the-agent-skill-ships-inside-the-binary.md)).
 - **Notifier adapters** run inside the daemon, behind the `Notifier` port. In this version the port is bound to an adapter that does nothing ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)).
 
@@ -45,7 +45,7 @@ src/
 │   ├── infrastructure/
 │   │   ├── adapters/          # SqliteAgentRepository, SqliteMessageRepository, InProcessNewsSignal, SilentNotifier
 │   │   ├── mcp/               # McpEndpoint, and one handler per tool
-│   │   ├── operator/          # OperatorController: the /operator/ routes
+│   │   ├── operator/          # OperatorController: the /operator/ routes, behind the operator token
 │   │   └── cli/               # ripple agent and ripple inspect, as clients of the operator API
 │   └── tests/                 # unit/, integration/, e2e/
 ├── skill/
@@ -58,8 +58,8 @@ src/
     │   ├── factory.ts         # the composition root
     │   ├── SystemClock.ts
     │   ├── sqlite/            # opening the store, migrations.ts, SqliteTransaction
-    │   ├── daemon/            # ripple serve: the listener, its routes, startup and stop
-    │   └── cli/               # argument parsing, DaemonClient, exit codes
+    │   ├── daemon/            # ripple serve: the listener, its Host and Origin checks, its routes, the operator token, startup and stop
+    │   └── cli/               # argument parsing, DaemonClient (reads operator.token), exit codes
     └── tests/
 ```
 
@@ -153,8 +153,8 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 ### `send`
 
 1. The harness posts a `tools/call` for `send` to `/mcp`, with the agent's token in `Authorization`.
-2. The listener checks the request's `Host` and `Origin` (Local security model of the daemon) and turns off Bun's idle timeout for it ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
-3. The MCP endpoint resolves the token through `AuthenticateAgentUseCase`. A missing, unknown or revoked token is refused before any tool runs.
+2. The listener checks the request's `Host` and `Origin` ([ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md)) and turns off Bun's idle timeout for it ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
+3. The MCP endpoint resolves the token through `AuthenticateAgentUseCase`, before it reads the body. A missing, unknown or revoked token gets `401` before any tool runs. The endpoint passes the agent to `handler.fetch(request, { authInfo })`, and the tool handlers read it from `ctx.http.authInfo`.
 4. The `send` handler checks the types of the arguments and calls `SendMessageUseCase`, with the authenticated agent as sender.
 5. In one `Transaction.run`, the use case first looks up the sender's idempotency key. A replay returns the first receipt ([ADR 0005](../adr/0005-retries-are-recognised-by-an-idempotency-key.md)). Otherwise the recipient must be an active agent other than the sender, and the kind must be one that starts a conversation. Then the message is saved and numbered.
 6. The commit returns with `synchronous = FULL`. Only now has the send succeeded ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
@@ -170,7 +170,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
    - a raise sends it back to step 2;
    - the deadline returns the no-news result;
    - the client's abort ends it, with nothing changed.
-5. Rotating the agent's token or removing the agent raises its signal. Step 3 then fails the token check, and the wait ends with the refusal its next call would get. A graceful stop ends every wait with the no-news result.
+5. Rotating the agent's token or removing the agent raises its signal. Step 3 then fails the token check, and the wait ends with `token_invalid`, the refusal its next call would get ([ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md)). A graceful stop ends every wait with the no-news result.
 
 ## Persistence
 
@@ -187,11 +187,42 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 [ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md) holds the decision. In short:
 
 - **Start.** The operator runs `ripple serve`, before any agent session starts. Nothing starts it implicitly. To keep it running, use a terminal, a multiplexer pane, or a launchd or systemd user service that the setup docs show.
-- **Startup order.** It creates the data directory, opens the store exclusively, runs the migrations, listens, then prints its version, MCP URL and data directory on stderr. Another daemon on the same data directory, or a port already in use, makes it exit 1.
+- **Startup order.** On Linux and macOS it sets its umask to `077`. It then creates the data directory with mode `0700` (or checks that an existing one is private), opens the store exclusively, runs the migrations, listens, writes `operator.token`, then prints its version, MCP URL and data directory on stderr. A data directory open to other users, another daemon on the same data directory, or a port already in use makes it exit 1 ([ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md)).
 - **Defaults.** Port 7475 (`--port`, `RIPPLE_PORT`; 0 takes a free port). Data directory `$XDG_DATA_HOME/ripple`, by default `~/.local/share/ripple`, on Linux and macOS, and `%LOCALAPPDATA%\ripple` on Windows (`--data-dir`, `RIPPLE_DATA_DIR`). The harness URL is `http://127.0.0.1:7475/mcp`.
-- **Stop.** On SIGINT or SIGTERM it stops accepting requests and ends every wait with the no-news result. It then lets running requests finish, closes the store and exits 0. After a crash the next start finds every committed change.
+- **Stop.** On SIGINT or SIGTERM it stops accepting requests, deletes `operator.token` and ends every wait with the no-news result. It then lets running requests finish, closes the store and exits 0. After a crash the next start finds every committed change and replaces the stale `operator.token`.
 - **Down.** A CLI command fails with exit code 3 and tells the operator to run `ripple serve`. A harness session cannot connect the `ripple` MCP server, and the skill tells its agent to ask the operator.
 - **Upgrade.** Stop the daemon, replace the binary, start it again so that it migrates the store, then run `ripple skill install`.
+
+## Security
+
+[ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md) and [ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md) hold the decisions. In short:
+
+- **Trust.** The daemon serves the OS user who runs it, and trusts every process of that user. It keeps out other machines, web pages in that user's browser, and other OS users of the machine. Agent tokens keep agents apart against mistakes, not against each other ([ADR 0002](../adr/0002-agents-prove-identity-with-a-bearer-token.md)), and the operator token does not keep the user's own agents from operator work: offering them no operator tool does ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)).
+- **Listener.** `127.0.0.1` only, with no option to change it.
+- **Checks.** Every request passes these in order, before its body is read. The first that fails answers:
+
+  | Check | Passes when | Otherwise |
+  | --- | --- | --- |
+  | Host | the hostname is `127.0.0.1`, `localhost` or `[::1]`, on any port | `403`, the SDK's JSON-RPC error body |
+  | Origin | the request carries no `Origin` header | `403`, the SDK's JSON-RPC error body |
+  | Path | it is `/mcp` or under `/operator/` | `404`, no body |
+  | Credential | `/mcp`: the current token of an active agent. `/operator/`: the operator token | `401`, code `token_missing` or `token_invalid` |
+
+- **Credentials.**
+
+  | | Agent token | Operator token |
+  | --- | --- | --- |
+  | Form | `rpl_` + 43 base64url characters | `rpo_` + 43 base64url characters |
+  | Made by | `ripple agent add` and `ripple agent rotate` | `ripple serve`, at every start |
+  | Kept as | its SHA-256 in `ripple.db`, cleared when the agent is removed | in memory, and in `<data dir>/operator.token` while the daemon runs |
+  | Sent by | the harness, from its MCP configuration | the CLI, from `operator.token` |
+  | Opens | `/mcp` | `/operator/` |
+
+- **Refusal bodies.** On `/mcp`, a JSON-RPC error (`id: null`, code `-32001`) with the stable code in `error.data.code`, and `WWW-Authenticate: Bearer realm="ripple"`, plus `error="invalid_token"` when a token was sent. On `/operator/`, `{"error":{"code","message"}}` and the realm `ripple-operator`. The texts are in the two records.
+- **Files.** On Linux and macOS the data directory is `0700` and owned by the daemon's user, or `ripple serve` refuses to start. The daemon's umask of `077` makes `ripple.db`, its WAL and `operator.token` `0600`. On Windows the default data directory inherits the user profile's ACL, and Ripple sets and checks none.
+- **A caller without a token** learns that a Ripple daemon listens on the port, and that `/mcp` and `/operator/` exist. The daemon logs each refusal with its status, path and code, never a token, a hash or a body.
+- **Known gap.** Another OS user can listen on the port while the daemon is down and collect the agent tokens that harnesses send. The setup docs tell an operator on a shared machine to run the daemon as a user service.
+- **Code.** The `Host` and `Origin` checks and the routing live in `shared/infrastructure/daemon`, with the SDK's `hostHeaderValidationResponse` and `originValidationResponse`. The MCP endpoint authenticates through `AuthenticateAgentUseCase`, and the operator controller compares the operator token in constant time. Tokens come from `crypto.getRandomValues` and hashes from `crypto.subtle.digest`, Web Crypto globals that the layer rules allow ([ADR 0010](../adr/0010-bun-is-the-whole-toolchain.md)).
 
 ## Seams for a later deployment over several machines
 
@@ -202,30 +233,22 @@ This version builds no distribution. It keeps the seams that let a later one arr
 - **Order is promised only between one sender and one recipient** ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)), never across daemons.
 - **Repositories and `Transaction` are asynchronous ports** ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md)), so a networked store is a new pair of adapters.
 - **`NewsSignal` is a port.** Several daemon processes on one shared store would wake each other's waits through a cross-process adapter.
-- **The CLI reaches the daemon by URL** ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)). Pointing it at another machine is a question of configuration and credentials.
+- **The CLI reaches the daemon by URL** ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)) and sends the operator token as a bearer header ([ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md)). Pointing it at another machine needs a lasting credential and TLS, read from somewhere beside `operator.token`, not another protocol.
 - **A token belongs to the daemon that issued it** ([ADR 0002](../adr/0002-agents-prove-identity-with-a-bearer-token.md)).
 
-Not built: relaying messages between daemons, daemon identities, federated names, and any listener beyond loopback.
+Not built: relaying messages between daemons, daemon identities, federated names, TLS, and any listener beyond loopback.
 
 ## How each part is tested
 
 - **Domain:** value objects and entities, directly.
 - **Use cases:** on the in-memory repositories, with stubs or spies for `Clock`, `Transaction`, `Notifier` and, except in the wait tests, `NewsSignal`.
 - **SQLite adapters:** the repositories, the migrations and `SqliteTransaction`, against a real file in a temporary directory.
-- **End to end:** `ripple serve` runs as a child process on port 0 with a temporary data directory. The CLI commands run as child processes against it. MCP SDK clients call the tools in the 2026-07-28 era and in an `initialize`-era client pinned to 2025-06-18 ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
+- **End to end:** `ripple serve` runs as a child process on port 0 with a temporary data directory. The CLI commands run as child processes against it, with `RIPPLE_DATA_DIR` and `RIPPLE_PORT` set. MCP SDK clients call the tools in the 2026-07-28 era and in an `initialize`-era client pinned to 2025-06-18 ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
+- **Security, end to end:** a foreign `Host` and any `Origin` get `403`; `/mcp` without a token, with a wrong one, or with the operator token gets `401`; `/operator/` with an agent token gets `401`; `operator.token` is `0600` while the daemon runs and gone after it stops; and on Linux and macOS `ripple serve` refuses a data directory with mode `0755`.
 
 ## Left to later decisions
 
 These sections grow as their tickets close.
-
-### Local security model of the daemon
-
-[Local security model of the daemon](https://github.com/ivanzamarro/ripple/issues/17) decides:
-
-- the `Host` and `Origin` checks on the loopback listener, and whether anything beyond loopback is ever allowed;
-- the HTTP answer to a missing, unknown or revoked agent token, given the OAuth fallbacks of OpenCode and goose;
-- the operator's credential for `/operator/`, and how the CLI finds it;
-- the permissions of the data directory, the store and any file that holds a token, and how token hashes are kept.
 
 ### Wire format and versioning
 
@@ -234,8 +257,8 @@ These sections grow as their tickets close.
 - the arguments and results of the ten tools, including the fields of a conversation in the `conversations` listing and the result of `wait`;
 - the routes and bodies of the operator API;
 - the format of message ids, the body limit and the idempotency key's characters;
-- a stable code for every refusal, in tool errors and operator responses, and the messages the CLI prints for them;
-- how the daemon, the CLI and the skill notice that their versions differ.
+- a stable code for every refusal, in tool errors and operator responses, and the messages the CLI prints for them. The catalogue keeps `token_missing` and `token_invalid` ([ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md)), and operator refusals use the body of [ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md);
+- how the daemon, the CLI and the skill notice that their versions differ, on authenticated requests only.
 
 ## Decision records
 
@@ -253,3 +276,5 @@ These sections grow as their tickets close.
 - [0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md) The daemon is the only process that opens the store.
 - [0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md) The CLI is a client of a daemon that the operator starts.
 - [0014](../adr/0014-agents-use-ripple-through-ten-mcp-tools.md) Agents use Ripple through ten MCP tools.
+- [0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md) The daemon refuses browsers and every request without a valid token.
+- [0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md) The operator token is a file that only the daemon's OS user can read.
