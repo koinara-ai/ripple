@@ -376,7 +376,14 @@ describe('A question', () => {
 
   it.todo('refuses an answer once its asker withdrew it');
   it.todo('refuses an answer once an agent of it was removed, naming that agent');
-  it.todo('is withdrawn by its asker, becoming abandoned');
+  it('is withdrawn by its asker, becoming abandoned', () => {
+    const question = sendFromCoordinator('question');
+
+    question.withdrawBy(AgentName.create('coordinator'));
+
+    expect(question.toPrimitives().question).toEqual({ state: 'abandoned', cause: 'withdrawn' });
+  });
+
   it.todo('stays as it was when withdrawn again after its abandonment');
   it.todo('refuses to be withdrawn by the agent it was asked of');
   it.todo('refuses to be withdrawn once answered, naming the answer');

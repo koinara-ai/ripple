@@ -156,6 +156,14 @@ export class Message {
     return reply;
   }
 
+  // Its asker no longer needs the answer (ADR 0006).
+  withdrawBy(_asker: AgentName): void {
+    this.handling = {
+      ...this.handling,
+      question: Maybe.some({ state: 'abandoned', cause: 'withdrawn' }),
+    };
+  }
+
   // Only the recipient's reading moves its state, and states only move forward (ADR 0004).
   readBy(reader: AgentName, at: Date): void {
     if (reader.equals(this.envelope.recipient) && this.handling.state === 'unread') {
