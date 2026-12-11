@@ -125,4 +125,44 @@ describe('The Herdr notifier', () => {
       '<ripple>2 new messages for builder. Call the ripple wait tool.</ripple>',
     ]);
   });
+  it('keeps a working agent pending through a blocked turn, and types once when the pane turns idle', async () => {
+    let status: HerdrStatus = 'working';
+    const prompts: string[] = [];
+    const client: HerdrClient = {
+      status: async () => status,
+      prompt: async (_hint, text) => {
+        prompts.push(text);
+      },
+    };
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    await notifier.deliver(builder);
+
+    status = 'blocked';
+    await notifier.statusChanged('w1:p2', 'blocked');
+    status = 'idle';
+    await notifier.statusChanged('w1:p2', 'idle');
+    await notifier.statusChanged('w1:p2', 'idle');
+
+    expect(prompts).toHaveLength(1);
+  });
+
+  it('types nothing when the pane of a pending agent turns idle after a wait took the news', async () => {
+    let status: HerdrStatus = 'working';
+    let unread = 2;
+    const herdrPrompts: string[] = [];
+    const client: HerdrClient = {
+      status: async () => status,
+      prompt: async (_hint, text) => {
+        herdrPrompts.push(text);
+      },
+    };
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => unread);
+    await notifier.deliver(builder);
+
+    unread = 0;
+    status = 'idle';
+    await notifier.statusChanged('w1:p2', 'idle');
+
+    expect(herdrPrompts).toEqual([]);
+  });
 });
