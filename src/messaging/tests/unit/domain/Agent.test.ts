@@ -51,4 +51,26 @@ describe('Agent', () => {
       }),
     );
   });
+
+  it('holds only its current token, refusing a rotated one and any once removed', () => {
+    const rotated = Agent.register(AgentName.create('builder-1'), 'old-hash');
+    rotated.rotateToken('new-hash');
+    const removed = Agent.register(AgentName.create('builder-2'), 'hash-2');
+    removed.remove();
+
+    const checks = [
+      () => rotated.checkToken('new-hash'),
+      () => rotated.checkToken('old-hash'),
+      () => removed.checkToken('hash-2'),
+    ];
+
+    const refusal = expect.objectContaining({
+      code: 'token_invalid',
+      message:
+        'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
+    });
+    expect(checks[0]).not.toThrow();
+    expect(checks[1]).toThrow(refusal);
+    expect(checks[2]).toThrow(refusal);
+  });
 });
