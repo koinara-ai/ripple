@@ -4,6 +4,8 @@ import { AddAgentUseCase } from '../../messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '../../messaging/application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../messaging/application/AuthenticateAgentUseCase';
 import { ListAgentsUseCase } from '../../messaging/application/ListAgentsUseCase';
+import { ListConversationMessagesUseCase } from '../../messaging/application/ListConversationMessagesUseCase';
+import { ListConversationsUseCase } from '../../messaging/application/ListConversationsUseCase';
 import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
 import { MessageLookupService } from '../../messaging/application/MessageLookupService';
 import { ReadMessagesUseCase } from '../../messaging/application/ReadMessagesUseCase';
@@ -18,6 +20,7 @@ import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCom
 import { InspectCommandHandler } from '../../messaging/infrastructure/cli/InspectCommandHandler';
 import { AcknowledgeToolHandler } from '../../messaging/infrastructure/mcp/AcknowledgeToolHandler';
 import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsToolHandler';
+import { ConversationsToolHandler } from '../../messaging/infrastructure/mcp/ConversationsToolHandler';
 import { InboxToolHandler } from '../../messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
 import { ReadToolHandler } from '../../messaging/infrastructure/mcp/ReadToolHandler';
@@ -71,6 +74,10 @@ export class Factory {
       ),
       acknowledge: new AcknowledgeToolHandler(
         new AcknowledgeMessagesUseCase(messageLookup, messageRepository, transaction, clock),
+      ),
+      conversations: new ConversationsToolHandler(
+        new ListConversationsUseCase(messageLookup, messageRepository, transaction),
+        new ListConversationMessagesUseCase(messageLookup, messageRepository, transaction),
       ),
     });
     const operatorController = new OperatorController(operatorToken, version, {

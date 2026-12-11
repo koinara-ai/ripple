@@ -162,7 +162,74 @@ describe('Replying and following conversations', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
-  it.todo('lists conversations by latest activity, and the summaries of one conversation');
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`lists conversations by latest activity, and the summaries of one conversation, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-listing`, `${era}-listed`];
+      const { sending, receiving } = await connectPair(era, coordinator, builder);
+      const handover = await send(sending, builder);
+      const later = await send(sending, builder);
+      const result = successOf(
+        await receiving.callTool({
+          name: 'reply',
+          arguments: { message: handover.id, kind: 'result', body: 'Parser done.' },
+        }),
+      );
+
+      const listed = successOf(await sending.callTool({ name: 'conversations', arguments: {} }));
+      const one = successOf(
+        await sending.callTool({ name: 'conversations', arguments: { conversation: result.id } }),
+      );
+
+      expect(listed).toEqual({
+        conversations: [
+          {
+            conversation: handover.id,
+            with: builder,
+            first: { id: handover.id, from: coordinator, kind: 'note', sent_at: handover.sent_at },
+            latest: { id: result.id, from: builder, kind: 'result', sent_at: result.sent_at },
+            count: 2,
+            open: 1,
+            has_result: true,
+          },
+          {
+            conversation: later.id,
+            with: builder,
+            first: { id: later.id, from: coordinator, kind: 'note', sent_at: later.sent_at },
+            latest: { id: later.id, from: coordinator, kind: 'note', sent_at: later.sent_at },
+            count: 1,
+            open: 0,
+            has_result: false,
+          },
+        ],
+      });
+      expect(one).toEqual({
+        conversation: handover.id,
+        with: builder,
+        messages: [
+          {
+            id: handover.id,
+            kind: 'note',
+            from: coordinator,
+            to: builder,
+            conversation: handover.id,
+            sent_at: handover.sent_at,
+            state: 'acknowledged',
+          },
+          {
+            id: result.id,
+            kind: 'result',
+            from: builder,
+            to: coordinator,
+            conversation: handover.id,
+            reply_to: handover.id,
+            sent_at: result.sent_at,
+            state: 'unread',
+          },
+        ],
+      });
+      await Promise.all([sending.close(), receiving.close()]);
+    });
+  }
   it.todo('refuses a conversation or a cursor it cannot serve, with its code');
   it.todo('advertises reply and conversations with their arguments and hints');
 });

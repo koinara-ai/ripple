@@ -1,6 +1,7 @@
 import { type CallToolResult, createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { AcknowledgeToolHandler } from './AcknowledgeToolHandler';
 import { AgentsToolHandler } from './AgentsToolHandler';
+import { ConversationsToolHandler } from './ConversationsToolHandler';
 import { InboxToolHandler } from './InboxToolHandler';
 import { ReadToolHandler } from './ReadToolHandler';
 import { ReplyToolHandler } from './ReplyToolHandler';
@@ -34,6 +35,7 @@ export type McpTools = {
   inbox: InboxToolHandler;
   read: ReadToolHandler;
   acknowledge: AcknowledgeToolHandler;
+  conversations: ConversationsToolHandler;
 };
 
 // The agents' interface: MCP over Streamable HTTP, stateless, for both protocol eras (ADR 0003).
@@ -79,6 +81,11 @@ export class McpEndpoint {
         name: 'acknowledge',
         definition: AcknowledgeToolHandler.definition,
         tool: this.tools.acknowledge,
+      },
+      {
+        name: 'conversations',
+        definition: ConversationsToolHandler.definition,
+        tool: this.tools.conversations,
       },
     ];
     for (const { name, definition, tool } of registrations) {
