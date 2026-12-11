@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { MessageLookupService } from '../../../application/MessageLookupService';
 import { ReadMessagesUseCase } from '../../../application/ReadMessagesUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { Agent } from '../../../domain/entities/Agent';
@@ -41,6 +42,7 @@ const createUseCases = () => {
       new FixedClock(new Date(sentAt)),
     ),
     readMessages: new ReadMessagesUseCase(
+      new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
       new FixedClock(new Date(readAt)),
@@ -190,6 +192,29 @@ describe('Reading messages', () => {
     );
     expect(left.map((message) => message.state)).toEqual(['unread', 'unread']);
   });
-  it.todo('refuses the whole call when one id is not a message the reader sent or received');
+  it('refuses the whole call when one id is not a message the reader sent or received, reading nothing', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const mine = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const others = await sendMessage.execute(note('coordinator', 'builder-2'));
+    const unknown = MessageId.generate().toPrimitives();
+
+    const refusals = await Promise.all(
+      [others.id, unknown].map((id) =>
+        readMessages.execute('builder-1', [mine.id, id]).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([
+      {
+        code: 'message_unknown',
+        message: `${others.id} is not a message you sent or received.`,
+        details: { id: others.id },
+      },
+      { code: 'message_unknown', details: { id: unknown } },
+    ]);
+    expect((await findStored(messageRepository, mine.id)).toPrimitives()).toMatchObject({
+      state: 'unread',
+    });
+  });
   it.todo('refuses ids that are none, too many, repeated or malformed');
 });

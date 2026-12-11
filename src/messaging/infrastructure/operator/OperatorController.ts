@@ -172,6 +172,7 @@ export class OperatorController {
       token_invalid: 401,
       agent_unknown: 404,
       recipient_unknown: 404,
+      message_unknown: 404,
       agent_name_taken: 409,
       agent_removed: 409,
       recipient_removed: 409,

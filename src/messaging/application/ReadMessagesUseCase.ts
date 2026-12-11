@@ -6,6 +6,7 @@ import type { MessageRepository } from '../domain/repositories/MessageRepository
 import { batchLimit, resultLimit, takeBatch } from '../domain/services/unreadBatch';
 import { AgentName } from '../domain/value-objects/AgentName';
 import { MessageIds } from '../domain/value-objects/MessageIds';
+import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
 import type { ReadResultDto } from './ReadResultDto';
 
@@ -26,6 +27,7 @@ const sizeInResult = (message: Message): number =>
 
 export class ReadMessagesUseCase {
   constructor(
+    private readonly messageLookup: MessageLookupService,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
@@ -37,7 +39,7 @@ export class ReadMessagesUseCase {
     return this.transaction.run(async () => {
       const candidates = await named.fold(
         () => this.messageRepository.findUnreadMessages(readerName, batchLimit),
-        (messageIds) => this.findNamed(messageIds),
+        (messageIds) => this.findNamed(readerName, messageIds),
       );
       const { taken, left } = takeBatch(candidates, roomForMessages(), sizeInResult);
       const readAt = this.clock.now();
@@ -55,9 +57,8 @@ export class ReadMessagesUseCase {
     });
   }
 
-  private findNamed(ids: MessageIds): Promise<Message[]> {
-    return Promise.all(
-      ids.list().map(async (id) => (await this.messageRepository.findById(id)).getOrThrow()),
-    );
+  // All or nothing (ADR 0004): every id is checked before any message is marked read.
+  private findNamed(reader: AgentName, ids: MessageIds): Promise<Message[]> {
+    return Promise.all(ids.list().map((id) => this.messageLookup.findSentOrReceivedBy(reader, id)));
   }
 }
