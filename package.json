@@ -11,8 +11,7 @@
     "fix": "biome check --write",
     "typecheck": "tsc",
     "validate": "bun run check && bun run typecheck && bun test",
-    "build": "bun build src/main.ts --compile --minify --sourcemap --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/ripple",
-    "release:build": "bun scripts/build-release.ts"
+    "build": "bun build src/main.ts --compile --minify --sourcemap --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/ripple"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
