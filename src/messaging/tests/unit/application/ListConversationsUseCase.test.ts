@@ -132,6 +132,16 @@ describe('Listing conversations', () => {
     expect(conversationsOf(nextPage)).toEqual(newestFirst.slice(50));
     expect(nextPage).not.toHaveProperty('next_cursor');
   });
-  it.todo('gives no cursor when the only page is exactly full');
+  it('gives no cursor when the only page is exactly full', async () => {
+    const { sendMessage, listConversations } = createUseCases();
+    for (let count = 0; count < 50; count += 1) {
+      await sendMessage.execute(handoverTo('builder-1'));
+    }
+
+    const listed = await listConversations.execute('builder-1');
+
+    expect(listed.conversations).toHaveLength(50);
+    expect(listed).not.toHaveProperty('next_cursor');
+  });
   it.todo('refuses a cursor that is not a message the agent sent or received');
 });
