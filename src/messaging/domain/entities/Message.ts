@@ -229,6 +229,13 @@ export class Message {
     );
   }
 
+  isPendingQuestion(): boolean {
+    return this.handling.question.fold(
+      () => false,
+      (question) => question.state === 'pending',
+    );
+  }
+
   otherAgentThan(agent: AgentName): AgentName {
     return agent.equals(this.envelope.sender) ? this.envelope.recipient : this.envelope.sender;
   }
@@ -356,13 +363,6 @@ export class Message {
     return question.cause === 'withdrawn'
       ? this.envelope.sender
       : AgentName.fromPrimitives(question.removed);
-  }
-
-  private isPendingQuestion(): boolean {
-    return this.handling.question.fold(
-      () => false,
-      (question) => question.state === 'pending',
-    );
   }
 
   private answeredRefusal(answer: string): DomainError {

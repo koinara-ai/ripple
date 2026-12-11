@@ -614,6 +614,23 @@ describe('A question', () => {
     expect([answered.toPrimitives(), withdrawn.toPrimitives()]).toEqual(before);
   });
 
+  it('is pending until it is answered or abandoned, and a note never is', () => {
+    const [pending, answered, withdrawn, note] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+      sendFromCoordinator('note'),
+    ];
+    answered.settleBy(answered.reply(replyOf('builder-1', 'answer')));
+    withdrawn.withdrawBy(AgentName.create('coordinator'));
+
+    const states = [pending, answered, withdrawn, note].map((message) =>
+      message.isPendingQuestion(),
+    );
+
+    expect(states).toEqual([true, false, false, false]);
+  });
+
   it('is news for the agent it was asked of once its asker withdraws it, never for its asker', () => {
     const question = sendFromCoordinator('question');
 

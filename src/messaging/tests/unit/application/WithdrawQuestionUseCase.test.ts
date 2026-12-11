@@ -237,4 +237,15 @@ describe('Withdrawing a question', () => {
 
     expect(raise.mock.calls.flatMap(([agents]) => agents)).toEqual([]);
   });
+
+  it('announces nothing when it withdraws again a question already withdrawn, which changes nothing', async () => {
+    const { newsSignal, sendMessage, withdrawQuestion } = createUseCases();
+    const question = await sendMessage.execute(questionFor('builder-1'));
+    await withdrawQuestion.execute('coordinator', question.id);
+    const raise = spyOn(newsSignal, 'raise');
+
+    await withdrawQuestion.execute('coordinator', question.id);
+
+    expect(raise.mock.calls.flatMap(([agents]) => agents)).toEqual([]);
+  });
 });

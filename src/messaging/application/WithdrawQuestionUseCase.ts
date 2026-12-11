@@ -10,7 +10,8 @@ import type { NewsAnnouncementService } from './NewsAnnouncementService';
 type Withdrawal = { question: MessageSummaryDto; toldOf: AgentName[] };
 
 // Only the asker withdraws its pending question, which becomes abandoned (ADR 0006). The agent it
-// was asked of learns of it once committed, while it has not been told (ADR 0008).
+// was asked of learns of it once committed. Withdrawing an abandoned question changes nothing, so
+// it is no news (ADR 0008).
 export class WithdrawQuestionUseCase {
   constructor(
     private readonly messageLookup: MessageLookupService,
@@ -31,12 +32,12 @@ export class WithdrawQuestionUseCase {
   private withdraw(asker: AgentName, questionId: MessageId): Promise<Withdrawal> {
     return this.transaction.run(async () => {
       const asked = await this.messageLookup.findSentOrReceivedBy(asker, questionId);
+      const isAbandonedNow = asked.isPendingQuestion();
       asked.withdrawBy(asker);
       await this.messageRepository.save(asked);
-      const recipient = asked.otherAgentThan(asker);
       return {
         question: MessageMapper.toSummary(asked),
-        toldOf: asked.isUntoldAbandonmentFor(recipient) ? [recipient] : [],
+        toldOf: isAbandonedNow ? [asked.otherAgentThan(asker)] : [],
       };
     });
   }
