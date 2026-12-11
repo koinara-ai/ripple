@@ -176,7 +176,7 @@ Pre-release: v0.1 is being finished in the open, and the [roadmap](https://ivanz
 
 ```sh
 brew install gitleaks  # or a release from github.com/gitleaks/gitleaks; the git hooks require it
-bun install            # also points git at the repository's hooks
+bun install            # also points git at the repository's hooks; after a pull that changes a lockfile, they reinstall
 bun run validate       # Biome, strict TypeScript, the full test suite
 ```
 
