@@ -9,4 +9,11 @@ describe('harnessEnvironment', () => {
 
     expect(environment).toEqual({ PATH: '/usr/bin', HOME: '/home/ada' });
   });
+  it('drops everything else, such as a session token', () => {
+    const parent = { PATH: '/usr/bin', HOME: '/home/ada', HOST_SESSION_TOKEN: 'secret' };
+
+    const environment = harnessEnvironment(parent);
+
+    expect(environment).toEqual({ PATH: '/usr/bin', HOME: '/home/ada' });
+  });
 });
