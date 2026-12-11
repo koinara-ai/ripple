@@ -236,6 +236,16 @@
           }
         }
       }
+    },
+    {
+      "includes": ["src/skill/infrastructure/markdown.d.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
     }
   ]
 }

@@ -140,6 +140,18 @@ The fields are `id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`
 
 A refusal is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
 
+## `ripple skill install`
+
+```sh
+ripple skill install [--dir <path>]...
+```
+
+Writes the agent skill embedded in this binary to `~/.agents/skills/ripple/SKILL.md` and `~/.claude/skills/ripple/SKILL.md`, or to `<path>/ripple/SKILL.md` for each `--dir`. It needs no daemon. See [Install the agent skill](/ripple/guides/install-the-agent-skill/).
+
+## `ripple skill print`
+
+Writes the agent skill embedded in this binary to stdout.
+
 ## `ripple --version`
 
 Prints the version, such as `0.1.0`.

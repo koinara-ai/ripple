@@ -151,6 +151,29 @@ await writePage(
 	},
 	rewriteRelativeLinks('docs/architecture', splitTitle(architecture).body),
 );
+const skill = await readFile(join(repoRoot, 'skills', 'ripple', 'SKILL.md'), 'utf8');
+const skillVersion = /^This skill is for Ripple (\S+)\./m.exec(skill)?.[1] ?? 'unknown';
+const skillPage = join(import.meta.dir, '..', 'src', 'content', 'docs', 'reference', 'agent-skill.md');
+await writeFile(
+	skillPage,
+	[
+		'---',
+		'title: Agent skill',
+		'description: The SKILL.md that teaches an agent to use Ripple, as it is on main.',
+		`editUrl: ${JSON.stringify(`${editBase}/skills/ripple/SKILL.md`)}`,
+		'lastUpdated: false',
+		'sidebar:',
+		'  order: 3',
+		'---',
+		'',
+		`This is the skill on \`main\`, for Ripple ${skillVersion}. Install the copy that matches your binary with \`ripple skill install\`, which writes the skill embedded in that binary; see [Install the agent skill](/ripple/guides/install-the-agent-skill/).`,
+		'',
+		'````markdown',
+		skill.trimEnd(),
+		'````',
+		'',
+	].join('\n'),
+);
 const changelog = await syncRootDocument(
 	'CHANGELOG.md',
 	'changelog.md',

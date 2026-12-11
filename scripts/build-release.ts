@@ -1,5 +1,6 @@
 // Builds the release assets into dist/release: one archive per target, holding the binary,
-// LICENSE and THIRD_PARTY_NOTICES.md, plus SHA256SUMS over every asset (ADR 0011).
+// LICENSE and THIRD_PARTY_NOTICES.md, plus SKILL.md (ADR 0007) and SHA256SUMS over every other
+// asset (ADR 0011).
 
 import { copyFile, mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -106,5 +107,7 @@ for (const target of targets) {
   assets.push(await buildTarget(target));
   console.log(`built ${target.name}`);
 }
+await copyFile(join(root, 'skills', 'ripple', 'SKILL.md'), join(releaseDirectory, 'SKILL.md'));
+assets.push('SKILL.md');
 await writeChecksums(assets);
 console.log(`SHA256SUMS covers ${assets.length} assets`);

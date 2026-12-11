@@ -36,6 +36,7 @@ import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHand
 import { WaitToolHandler } from '../../messaging/infrastructure/mcp/WaitToolHandler';
 import { WithdrawToolHandler } from '../../messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
+import { SkillCommandHandler } from '../../skill/infrastructure/cli/SkillCommandHandler';
 import { DaemonClient } from './cli/DaemonClient';
 import { DaemonRequestHandler } from './daemon/DaemonRequestHandler';
 import type { OperatorToken } from './daemon/OperatorToken';
@@ -155,5 +156,9 @@ export class Factory {
     version: string,
   ): InspectCommandHandler {
     return new InspectCommandHandler(new DaemonClient(dataDirectory, port, version));
+  }
+
+  static createSkillCommandHandler(version: string, homeDirectory: string): SkillCommandHandler {
+    return new SkillCommandHandler(version, homeDirectory);
   }
 }

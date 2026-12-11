@@ -20,6 +20,8 @@ Commands:
   agent list                               list the agents with their status
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
+  skill install [--dir <path>]...          install the agent skill for the harnesses
+  skill print                              print the agent skill
   --version                                print the version
   --help                                   print this help
 `;
@@ -129,6 +131,42 @@ const inspect = (args: string[]): Promise<CommandOutput> => {
   return subcommand === 'inbox' ? commands.inspectInbox(operand) : commands.inspectMessage(operand);
 };
 
+const skillUsage = new Map([
+  ['install', 'skill install [--dir <path>]...'],
+  ['print', 'skill print'],
+]);
+
+const failSkillUsage = (subcommand: string | undefined) =>
+  usageFailure(
+    skillUsage.get(subcommand ?? '') ?? [...skillUsage.values()].join('\n       ripple '),
+  );
+
+const runSkillCommand = (args: string[]): Promise<CommandOutput> => {
+  const [subcommand, ...rest] = args;
+  const handler = Factory.createSkillCommandHandler(version, homedir());
+  if (subcommand === 'print') {
+    if (rest.length > 0) {
+      throw failSkillUsage(subcommand);
+    }
+    return Promise.resolve(handler.print());
+  }
+  if (subcommand !== 'install') {
+    throw failSkillUsage(subcommand);
+  }
+  const parsed = (() => {
+    try {
+      return parseArgs({
+        args: rest,
+        options: { dir: { type: 'string', multiple: true } },
+        strict: true,
+      });
+    } catch {
+      throw failSkillUsage(subcommand);
+    }
+  })();
+  return handler.install(parsed.values.dir ?? []);
+};
+
 const runCommand = (args: string[]): Promise<CommandOutput> => {
   const [command, ...rest] = args;
   switch (command) {
@@ -142,6 +180,8 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return agent(rest);
     case 'inspect':
       return inspect(rest);
+    case 'skill':
+      return runSkillCommand(rest);
     default:
       throw new CommandFailure(usage.trimEnd(), 2);
   }

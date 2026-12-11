@@ -24,3 +24,5 @@ jobs:
       - run: bun run validate
       - run: bun run build
       - run: ./dist/ripple --version
+      # The skill must be embedded in the compiled binary, byte for byte (ADR 0007).
+      - run: ./dist/ripple skill print | cmp - skills/ripple/SKILL.md
