@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
+  callOperatorApi,
   connectAgent,
   createDataDirectory,
   operatorEnvironment,
@@ -89,6 +90,40 @@ describe('Sending messages and listing inboxes', () => {
     });
   }
 
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`advertises send and inbox with their arguments and hints, in the ${era} protocol era`, async () => {
+      const client = await connectAgent(daemon, await register(`${era}-listing`), era);
+
+      const { tools } = await client.listTools();
+
+      const send = tools.find((tool) => tool.name === 'send');
+      const inbox = tools.find((tool) => tool.name === 'inbox');
+      expect(send).toMatchObject({
+        inputSchema: {
+          type: 'object',
+          properties: {
+            to: { type: 'string' },
+            kind: { type: 'string', enum: ['note', 'question', 'result'] },
+            body: { type: 'string', minLength: 1, maxLength: 20000 },
+            idempotency_key: { type: 'string', pattern: '^[A-Za-z0-9._:-]{1,128}$' },
+          },
+          required: ['to', 'kind', 'body'],
+          additionalProperties: false,
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      });
+      expect(inbox).toMatchObject({
+        inputSchema: {
+          type: 'object',
+          properties: { cursor: { type: 'string', pattern: '^msg_[0-9a-hjkmnp-tv-z]{20}$' } },
+          additionalProperties: false,
+        },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      });
+      await client.close();
+    });
+  }
+
   it('shows a question pending in the inbox, and a result as sent', async () => {
     const [sender, recipient] = ['asking-builder', 'asked-coordinator'];
     const sending = await connectAgent(daemon, await register(sender), 'modern');
@@ -115,6 +150,8 @@ describe('Sending messages and listing inboxes', () => {
     ];
     const inbox = successOf(await receiving.callTool({ name: 'inbox', arguments: {} }));
 
+    const text = JSON.stringify(inbox);
+    expect(text).not.toContain('Which parser?');
     expect(inbox).toMatchObject({
       messages: [
         { id: receipts[0]?.id, kind: 'question', question: { state: 'pending' } },
@@ -122,7 +159,6 @@ describe('Sending messages and listing inboxes', () => {
       ],
       open: 2,
     });
-    expect(JSON.stringify(inbox)).not.toContain('Which parser?');
     await Promise.all([sending.close(), receiving.close()]);
   });
 
@@ -143,6 +179,7 @@ describe('Sending messages and listing inboxes', () => {
         { name: 'send', arguments: { ...note, to: retired } },
         { name: 'send', arguments: { ...note, to: sender } },
         { name: 'inbox', arguments: { cursor: 'page-2' } },
+        { name: 'inbox', arguments: { page: 2 } },
       ];
 
       const refusals = [];
@@ -181,9 +218,22 @@ describe('Sending messages and listing inboxes', () => {
           message: `You are ${sender}: you cannot send a message to yourself.`,
         },
         expect.objectContaining({ code: 'invalid_argument', argument: 'cursor' }),
+        {
+          code: 'invalid_argument',
+          message: 'Unknown argument "page". This tool takes cursor.',
+          argument: 'page',
+        },
       ]);
-      const inbox = successOf(await receiving.callTool({ name: 'inbox', arguments: {} }));
-      expect(inbox).toEqual({ messages: [], open: 0 });
+      const inboxes = [
+        successOf(await receiving.callTool({ name: 'inbox', arguments: {} })),
+        successOf(await client.callTool({ name: 'inbox', arguments: {} })),
+        (await callOperatorApi(daemon, 'GET', `/operator/agents/${retired}/inbox`)).body,
+      ];
+      expect(inboxes).toEqual([
+        { messages: [], open: 0 },
+        { messages: [], open: 0 },
+        { agent: retired, messages: [], open: 0 },
+      ]);
       await Promise.all([client.close(), receiving.close()]);
     });
   }
