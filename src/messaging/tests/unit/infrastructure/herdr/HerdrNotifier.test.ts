@@ -230,6 +230,56 @@ describe('The Herdr notifier', () => {
 
     expect(lines).toHaveLength(2);
   });
+  it('announces news to an idle pane once, whatever the pane reports after the pointer', async () => {
+    let status: HerdrStatus = 'idle';
+    const prompts: string[] = [];
+    const client: HerdrClient = {
+      status: async () => status,
+      watch: noWatch,
+      prompt: async (_hint, text) => {
+        prompts.push(text);
+      },
+    };
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+
+    notifier.notify(builder);
+    await settle(() => prompts.length === 1);
+    status = 'done';
+    await notifier.statusChanged('w1:p2', 'done');
+    status = 'idle';
+    await notifier.statusChanged('w1:p2', 'idle');
+
+    expect(prompts).toEqual([
+      '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
+    ]);
+  });
+  it('announces news to a working pane once, when its turn reports done and then idle', async () => {
+    let status: HerdrStatus = 'working';
+    let report: (status: HerdrStatus) => void = () => undefined;
+    const prompts: string[] = [];
+    const client: HerdrClient = {
+      status: async () => status,
+      watch: (_hint, onStatus) => {
+        report = onStatus;
+        return () => undefined;
+      },
+      prompt: async (_hint, text) => {
+        prompts.push(text);
+      },
+    };
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    await notifier.deliver(builder);
+
+    status = 'done';
+    report('done');
+    status = 'idle';
+    report('idle');
+    await settle(() => prompts.length > 1);
+
+    expect(prompts).toEqual([
+      '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
+    ]);
+  });
   it('watches the pane of a working agent and wakes it once Herdr reports the turn over', async () => {
     let status: HerdrStatus = 'working';
     let report: (status: HerdrStatus) => void = () => undefined;
