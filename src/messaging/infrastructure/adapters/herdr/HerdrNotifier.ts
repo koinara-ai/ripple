@@ -1,0 +1,25 @@
+import type { Notifier } from '@/messaging/application/ports/Notifier';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { HerdrClient } from './HerdrClient';
+import type { HerdrHints } from './HerdrHints';
+
+export class HerdrNotifier implements Notifier {
+  constructor(
+    private readonly hints: HerdrHints,
+    private readonly client: HerdrClient,
+    private readonly countUnread: (agent: AgentName) => Promise<number>,
+  ) {}
+
+  notify(agent: AgentName): void {
+    void this.deliver(agent);
+  }
+
+  async deliver(agent: AgentName): Promise<void> {
+    const hint = this.hints.hintFor(agent.value).getOrThrow();
+    const unread = await this.countUnread(agent);
+    await this.client.prompt(
+      hint,
+      `<ripple>${unread} new messages for ${agent.value}. Call the ripple wait tool.</ripple>`,
+    );
+  }
+}

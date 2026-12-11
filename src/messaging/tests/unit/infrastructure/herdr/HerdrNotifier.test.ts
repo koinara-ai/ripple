@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'bun:test';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type {
+  HerdrClient,
+  HerdrStatus,
+} from '@/messaging/infrastructure/adapters/herdr/HerdrClient';
+import { HerdrHints } from '@/messaging/infrastructure/adapters/herdr/HerdrHints';
+import { HerdrNotifier } from '@/messaging/infrastructure/adapters/herdr/HerdrNotifier';
+
+const builder = AgentName.create('builder');
+
+const herdrReporting = (status: HerdrStatus) => {
+  const prompts: { pane: string; text: string }[] = [];
+  const client: HerdrClient = {
+    status: async () => status,
+    prompt: async (hint, text) => {
+      prompts.push({ pane: hint.pane, text });
+    },
+  };
+  return { client, prompts };
+};
+
+const hintsWithBuilderIn = (pane: string) => {
+  const hints = new HerdrHints();
+  hints.record('builder', new Headers({ 'Ripple-Herdr-Pane': pane }));
+  return hints;
+};
+
+describe('The Herdr notifier', () => {
+  it('types a pointer to the news into the pane of an idle agent', async () => {
+    const herdr = herdrReporting('idle');
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), herdr.client, async () => 2);
+
+    await notifier.deliver(builder);
+
+    expect(herdr.prompts).toEqual([
+      {
+        pane: 'w1:p2',
+        text: '<ripple>2 new messages for builder. Call the ripple wait tool.</ripple>',
+      },
+    ]);
+  });
+});
