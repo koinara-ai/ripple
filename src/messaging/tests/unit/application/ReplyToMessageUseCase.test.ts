@@ -103,16 +103,16 @@ describe('Replying to a message', () => {
   it('joins the conversation of the first message when it replies to a reply', async () => {
     const { sendMessage, replyToMessage } = createUseCases();
     const handover = await sendMessage.execute(fromCoordinator);
-    const question = await replyToMessage.execute({ ...fromBuilder, message: handover.id });
+    const reply = await replyToMessage.execute({ ...fromBuilder, message: handover.id });
 
-    const answer = await replyToMessage.execute({
+    const counterReply = await replyToMessage.execute({
       replier: 'coordinator',
-      message: question.id,
+      message: reply.id,
       kind: 'note',
-      body: 'The fast one.',
+      body: 'Keep it small.',
     });
 
-    expect(answer).toMatchObject({ conversation: handover.id, to: 'builder-1' });
+    expect(counterReply).toMatchObject({ conversation: handover.id, to: 'builder-1' });
   });
 
   it('answers a question the replier received, back to its asker', async () => {
@@ -246,7 +246,7 @@ describe('Replying to a message', () => {
   });
 
   it('judges an answer before whether its recipient was removed', async () => {
-    const { agentRepository, sendMessage, replyToMessage } = createUseCases();
+    const { agentRepository, messageRepository, sendMessage, replyToMessage } = createUseCases();
     const handover = await sendMessage.execute(fromCoordinator);
     const coordinator = (
       await agentRepository.findByName(AgentName.create('coordinator'))
@@ -257,5 +257,6 @@ describe('Replying to a message', () => {
     const answer = replyToMessage.execute({ ...fromBuilder, kind: 'answer', message: handover.id });
 
     await expect(answer).rejects.toMatchObject({ code: 'not_a_question' });
+    expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
   });
 });
