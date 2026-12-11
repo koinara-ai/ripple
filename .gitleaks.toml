@@ -23,7 +23,7 @@ description = "Idempotency keys are labels agents choose (ADR 0005), never secre
 condition = "AND"
 regexTarget = "line"
 regexes = ['''idempotency_key''']
-rules = ["generic-api-key"]
+targetRules = ["generic-api-key"]
 
 # Personal data: harness transcripts and local paths must never be committed either. These rules
 # catch them at pre-commit, before a pull request, so history never needs rewriting.

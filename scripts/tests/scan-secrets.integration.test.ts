@@ -177,6 +177,15 @@ describe('The pre-push secret scan', () => {
     expect(result.exitCode).toBe(1);
   });
 
+  it('still finds a secret on a line that names an idempotency key', async () => {
+    await commitFile('config.txt', `idempotency_key = ${agentToken}\n`);
+
+    const result = scan(['all']);
+
+    expect(result.output).toMatch(leaked);
+    expect(result.exitCode).toBe(1);
+  });
+
   it('asks for gitleaks when it is not installed', () => {
     const result = scan(['all'], '', { ...isolated(), PATH: '/nonexistent' });
 
