@@ -58,4 +58,12 @@ describe('The Herdr notifier', () => {
 
     expect(herdr.prompts).toHaveLength(1);
   });
+  it('types nothing for an agent whose session is not in Herdr', async () => {
+    const herdr = herdrReporting('idle');
+    const notifier = new HerdrNotifier(new HerdrHints(), herdr.client, async () => 2);
+
+    await notifier.deliver(builder);
+
+    expect(herdr.prompts).toEqual([]);
+  });
 });
