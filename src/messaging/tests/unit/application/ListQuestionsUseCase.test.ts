@@ -83,6 +83,50 @@ describe('Listing questions', () => {
     });
   });
 
-  it.todo('lists nothing for an agent with no pending question');
-  it.todo('lists at most 50 of each, counting the rest');
+  it('lists nothing for an agent with no pending question', async () => {
+    const { sendMessage, listQuestions } = createUseCases();
+    await sendMessage.execute(question('coordinator', 'builder-2'));
+
+    const questions = await listQuestions.execute('builder-1');
+
+    expect(questions).toEqual({ owed: [], asked: [] });
+  });
+
+  it('lists the 50 oldest of each, counting the rest', async () => {
+    const { sendMessage, listQuestions } = createUseCases();
+    const owed = [];
+    for (let count = 0; count < 52; count += 1) {
+      owed.push((await sendMessage.execute(question('coordinator', 'builder-1'))).id);
+    }
+    const asked = [];
+    for (let count = 0; count < 51; count += 1) {
+      asked.push((await sendMessage.execute(question('builder-1', 'builder-2'))).id);
+    }
+
+    const questions = await listQuestions.execute('builder-1');
+
+    expect({
+      owed: questions.owed.map((summary) => summary.id),
+      asked: questions.asked.map((summary) => summary.id),
+      owed_more: questions.owed_more,
+      asked_more: questions.asked_more,
+    }).toEqual({
+      owed: owed.slice(0, 50),
+      asked: asked.slice(0, 50),
+      owed_more: 2,
+      asked_more: 1,
+    });
+  });
+
+  it('lists exactly 50 with nothing more to count', async () => {
+    const { sendMessage, listQuestions } = createUseCases();
+    for (let count = 0; count < 50; count += 1) {
+      await sendMessage.execute(question('coordinator', 'builder-1'));
+    }
+
+    const questions = await listQuestions.execute('builder-1');
+
+    expect(questions.owed).toHaveLength(50);
+    expect(questions).not.toHaveProperty('owed_more');
+  });
 });
