@@ -142,6 +142,8 @@ const startSession = (name: string, command: string[]): Session => {
   const transcript = join(runDirectory, `${name}.jsonl`);
   const child = Bun.spawn(command, {
     cwd: workspace,
+    // OpenCode finds its project (opencode.json, .agents/skills) from PWD, not the process cwd.
+    env: { ...process.env, PWD: workspace },
     stdout: Bun.file(transcript),
     stderr: Bun.file(join(runDirectory, `${name}.stderr.log`)),
   });
