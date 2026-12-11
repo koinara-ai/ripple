@@ -83,7 +83,10 @@ export class SqliteMessageRepository implements MessageRepository {
       )
       .all({
         recipient: recipient.value,
-        after: this.idOrNull(after),
+        after: after.fold(
+          () => null,
+          (id) => id.value,
+        ),
         limit,
       })
       .map((row) => this.toMessage(row));
@@ -131,7 +134,14 @@ export class SqliteMessageRepository implements MessageRepository {
            and sequence > coalesce((select sequence from messages where id = $after), 0)
          order by sequence limit $limit`,
       )
-      .all({ conversation: conversation.value, after: this.idOrNull(after), limit })
+      .all({
+        conversation: conversation.value,
+        after: after.fold(
+          () => null,
+          (id) => id.value,
+        ),
+        limit,
+      })
       .map((row) => this.toMessage(row));
   }
 
@@ -154,16 +164,16 @@ export class SqliteMessageRepository implements MessageRepository {
          select ${columns} from messages join page on conversation = page_conversation
          order by latest desc, sequence`,
       )
-      .all({ agent: agent.value, before: this.idOrNull(before), limit });
+      .all({
+        agent: agent.value,
+        before: before.fold(
+          () => null,
+          (id) => id.value,
+        ),
+        limit,
+      });
     return [...Map.groupBy(rows, (row) => row.conversation).values()].map((conversationRows) =>
       Conversation.create(conversationRows.map((row) => this.toMessage(row))),
-    );
-  }
-
-  private idOrNull(id: Maybe<MessageId>): string | null {
-    return id.fold(
-      () => null,
-      (present) => present.value,
     );
   }
 
