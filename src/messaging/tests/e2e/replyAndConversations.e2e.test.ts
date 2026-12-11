@@ -270,5 +270,35 @@ describe('Replying and following conversations', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
-  it.todo('advertises reply and conversations with their arguments and hints');
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`advertises reply and conversations with their arguments and hints, in the ${era} protocol era`, async () => {
+      const client = await connectAgent(daemon, await register(`${era}-advertised`), era);
+      const messageId = { type: 'string', pattern: '^msg_[0-9a-hjkmnp-tv-z]{20}$' };
+
+      const { tools } = await client.listTools();
+
+      expect(tools.find((tool) => tool.name === 'reply')).toMatchObject({
+        inputSchema: {
+          type: 'object',
+          properties: {
+            message: messageId,
+            kind: { type: 'string', enum: ['note', 'question', 'answer', 'result'] },
+            body: { type: 'string', minLength: 1, maxLength: 20000 },
+          },
+          required: ['message', 'kind', 'body'],
+          additionalProperties: false,
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      });
+      expect(tools.find((tool) => tool.name === 'conversations')).toMatchObject({
+        inputSchema: {
+          type: 'object',
+          properties: { conversation: messageId, cursor: messageId },
+          additionalProperties: false,
+        },
+        annotations: { readOnlyHint: true, openWorldHint: false },
+      });
+      await client.close();
+    });
+  }
 });
