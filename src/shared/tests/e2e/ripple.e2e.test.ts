@@ -101,4 +101,18 @@ describe('ripple', () => {
       ].join('\n'),
     ]);
   });
+
+  it('names the usage of inspect inbox when its agent is missing or another subcommand is given', async () => {
+    const malformed = [['inspect'], ['inspect', 'inbox'], ['inspect', 'outbox', 'a']];
+
+    const results = await Promise.all(malformed.map((args) => runRipple(args)));
+
+    expect(results).toEqual(
+      malformed.map(() => ({
+        stdout: '',
+        stderr: 'usage: ripple inspect inbox <agent>\n',
+        exitCode: 2,
+      })),
+    );
+  });
 });
