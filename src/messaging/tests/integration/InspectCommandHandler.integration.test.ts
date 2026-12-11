@@ -18,21 +18,36 @@ describe('The inspect commands', () => {
     state: 'read',
     question,
   });
+  const inspectedReply = {
+    message: {
+      ...summary('msg_0000000000000000000d', {
+        state: 'answered',
+        answer: 'msg_0000000000000000000e',
+      }),
+      conversation: 'msg_0000000000000000000a',
+      reply_to: 'msg_0000000000000000000a',
+      state: 'acknowledged',
+      body: 'Which one?',
+    },
+    acknowledged_at: '2026-12-11T09:40:00.000Z',
+  };
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    fetch: () =>
-      Response.json({
-        agent: 'coordinator',
-        messages: [
-          summary('msg_0000000000000000000a', {
-            state: 'answered',
-            answer: 'msg_0000000000000000000b',
+    fetch: (request) =>
+      new URL(request.url).pathname.startsWith('/operator/messages/')
+        ? Response.json(inspectedReply)
+        : Response.json({
+            agent: 'coordinator',
+            messages: [
+              summary('msg_0000000000000000000a', {
+                state: 'answered',
+                answer: 'msg_0000000000000000000b',
+              }),
+              summary('msg_0000000000000000000c', { state: 'abandoned', cause: 'withdrawn' }),
+            ],
+            open: 2,
           }),
-          summary('msg_0000000000000000000c', { state: 'abandoned', cause: 'withdrawn' }),
-        ],
-        open: 2,
-      }),
   });
 
   beforeAll(async () => {
@@ -58,5 +73,32 @@ describe('The inspect commands', () => {
       'abandoned',
       '',
     ]);
+  });
+
+  it('show a reply with the message it replies to, its answer and when it was acknowledged', async () => {
+    const commands = new InspectCommandHandler(
+      new DaemonClient(directory, server.port ?? 0, '1.2.3'),
+    );
+
+    const output = await commands.inspectMessage('msg_0000000000000000000d');
+
+    expect(output).toEqual({
+      stdout: [
+        'id               msg_0000000000000000000d',
+        'kind             question',
+        'from             builder-1',
+        'to               coordinator',
+        'conversation     msg_0000000000000000000a',
+        'reply to         msg_0000000000000000000a',
+        'sent at          2026-12-11T09:30:12.345Z',
+        'state            acknowledged',
+        'acknowledged at  2026-12-11T09:40:00.000Z',
+        'question         answered by msg_0000000000000000000e',
+        '',
+        'Which one?',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
   });
 });
