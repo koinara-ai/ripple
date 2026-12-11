@@ -40,7 +40,7 @@ const bodiesOf = (messages: Message[]) => messages.map((message) => message.toPr
 const replyFrom = (message: Message, replier: string, body: string) =>
   message.reply({
     replier: AgentName.create(replier),
-    kind: Kind.create('note'),
+    kind: Kind.createForReply('note'),
     body: Body.create(body),
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
   });

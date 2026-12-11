@@ -23,7 +23,7 @@ export class ReplyToMessageUseCase {
   ) {}
 
   async execute(request: ReplyToMessageRequest): Promise<ReceiptDto> {
-    const kind = Kind.create(request.kind);
+    const kind = Kind.createForReply(request.kind);
     const body = Body.create(request.body);
     const repliedTo = MessageId.create(request.message, 'message');
     const replier = AgentName.create(request.replier);

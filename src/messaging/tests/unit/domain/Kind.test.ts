@@ -56,7 +56,7 @@ describe('Kind', () => {
   it('replies as any kind, an answer included', () => {
     const values = ['note', 'question', 'answer', 'result'];
 
-    const kinds = values.map((value) => Kind.create(value).toPrimitives());
+    const kinds = values.map((value) => Kind.createForReply(value).toPrimitives());
 
     expect(kinds).toEqual(['note', 'question', 'answer', 'result']);
   });
@@ -66,7 +66,7 @@ describe('Kind', () => {
 
     const refusals = values.map((value) => {
       try {
-        return Kind.create(value).toPrimitives();
+        return Kind.createForReply(value).toPrimitives();
       } catch (error) {
         return error instanceof DomainError
           ? { refusal: error.code, ...error.details, message: error.message }

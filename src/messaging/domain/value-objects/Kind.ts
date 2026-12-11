@@ -34,7 +34,7 @@ export class Kind {
     return new Kind(value);
   }
 
-  static create(value: string): Kind {
+  static createForReply(value: string): Kind {
     if (!isReplyKind(value)) {
       throw DomainError.createValidation(
         'invalid_argument',

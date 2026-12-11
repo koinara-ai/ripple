@@ -23,7 +23,7 @@ const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<Idempoten
 
 const replyOf = (replier: string, kind: string) => ({
   replier: AgentName.create(replier),
-  kind: Kind.create(kind),
+  kind: Kind.createForReply(kind),
   body: Body.create('A reply.'),
   sentAt: readAt,
 });
@@ -256,7 +256,7 @@ describe('Message', () => {
 
     const reply = note.reply({
       replier: AgentName.create('builder-1'),
-      kind: Kind.create('note'),
+      kind: Kind.createForReply('note'),
       body: Body.create('On it.'),
       sentAt: readAt,
     });

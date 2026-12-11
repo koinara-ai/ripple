@@ -21,7 +21,12 @@ const handover = () =>
   });
 
 const replyTo = (message: Message, replier: AgentName, kind: string) =>
-  message.reply({ replier, kind: Kind.create(kind), body: Body.create('A reply.'), sentAt: at });
+  message.reply({
+    replier,
+    kind: Kind.createForReply(kind),
+    body: Body.create('A reply.'),
+    sentAt: at,
+  });
 
 describe('A conversation', () => {
   it('is named after its first message, and knows its latest message and how many it holds', () => {
