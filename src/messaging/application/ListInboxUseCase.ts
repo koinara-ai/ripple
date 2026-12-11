@@ -1,11 +1,10 @@
 import type { Transaction } from '../../shared/application/ports/Transaction';
 import { DomainError } from '../../shared/domain/DomainError';
 import { Maybe } from '../../shared/domain/Maybe';
-import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import type { AgentName } from '../domain/value-objects/AgentName';
 import { MessageId } from '../domain/value-objects/MessageId';
-import { AgentLookupService } from './AgentLookupService';
+import type { AgentLookupService } from './AgentLookupService';
 import type { InboxDto } from './InboxDto';
 import { MessageMapper } from './MessageMapper';
 
@@ -13,15 +12,11 @@ const pageSize = 100;
 
 // Lists an inbox without changing anything (ADR 0004), for its agent and for the operator alike.
 export class ListInboxUseCase {
-  private readonly agentLookup: AgentLookupService;
-
   constructor(
-    agentRepository: AgentRepository,
+    private readonly agentLookup: AgentLookupService,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
-  ) {
-    this.agentLookup = new AgentLookupService(agentRepository);
-  }
+  ) {}
 
   async execute(agent: string, cursor?: string): Promise<InboxDto> {
     const after = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
+import { AgentLookupService } from '../../../application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
 import { RotateAgentTokenUseCase } from '../../../application/RotateAgentTokenUseCase';
 import { Agent } from '../../../domain/entities/Agent';
@@ -13,7 +14,11 @@ const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
     agentRepository,
     addAgent: new AddAgentUseCase(agentRepository, transaction),
     authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
-    rotateAgentToken: new RotateAgentTokenUseCase(agentRepository, transaction),
+    rotateAgentToken: new RotateAgentTokenUseCase(
+      new AgentLookupService(agentRepository),
+      agentRepository,
+      transaction,
+    ),
   };
 };
 

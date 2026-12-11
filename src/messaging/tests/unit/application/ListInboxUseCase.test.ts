@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { AgentLookupService } from '../../../application/AgentLookupService';
 import { ListInboxUseCase } from '../../../application/ListInboxUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { Agent } from '../../../domain/entities/Agent';
@@ -38,7 +39,11 @@ const createUseCases = () => {
       transaction,
       new FixedClock(new Date(sentAt)),
     ),
-    listInbox: new ListInboxUseCase(agentRepository, messageRepository, transaction),
+    listInbox: new ListInboxUseCase(
+      new AgentLookupService(agentRepository),
+      messageRepository,
+      transaction,
+    ),
   };
 };
 

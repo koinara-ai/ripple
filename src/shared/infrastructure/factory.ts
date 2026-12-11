@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { AddAgentUseCase } from '../../messaging/application/AddAgentUseCase';
+import { AgentLookupService } from '../../messaging/application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../messaging/application/AuthenticateAgentUseCase';
 import { ListAgentsUseCase } from '../../messaging/application/ListAgentsUseCase';
 import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
@@ -33,7 +34,8 @@ export class Factory {
     const messageRepository = new SqliteMessageRepository(store);
     const transaction = new SqliteTransaction(store);
     const authenticateAgent = new AuthenticateAgentUseCase(agentRepository, transaction);
-    const listInbox = new ListInboxUseCase(agentRepository, messageRepository, transaction);
+    const agentLookup = new AgentLookupService(agentRepository);
+    const listInbox = new ListInboxUseCase(agentLookup, messageRepository, transaction);
     const mcpEndpoint = new McpEndpoint(version, {
       agents: new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
       send: new SendToolHandler(
@@ -44,8 +46,8 @@ export class Factory {
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
       listAgents: new ListAgentsUseCase(agentRepository, transaction),
-      rotateAgentToken: new RotateAgentTokenUseCase(agentRepository, transaction),
-      removeAgent: new RemoveAgentUseCase(agentRepository, transaction),
+      rotateAgentToken: new RotateAgentTokenUseCase(agentLookup, agentRepository, transaction),
+      removeAgent: new RemoveAgentUseCase(agentLookup, agentRepository, transaction),
       listInbox,
     });
     return new DaemonRequestHandler({
