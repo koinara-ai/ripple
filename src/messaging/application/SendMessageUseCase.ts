@@ -1,0 +1,62 @@
+import type { Clock } from '../../shared/application/ports/Clock';
+import type { Transaction } from '../../shared/application/ports/Transaction';
+import { DomainError } from '../../shared/domain/DomainError';
+import { Maybe } from '../../shared/domain/Maybe';
+import type { Agent } from '../domain/entities/Agent';
+import { Message } from '../domain/entities/Message';
+import type { AgentRepository } from '../domain/repositories/AgentRepository';
+import type { MessageRepository } from '../domain/repositories/MessageRepository';
+import { Address } from '../domain/value-objects/Address';
+import { AgentName } from '../domain/value-objects/AgentName';
+import { Body } from '../domain/value-objects/Body';
+import { Kind } from '../domain/value-objects/Kind';
+import type { ReceiptDto } from './ReceiptDto';
+import type { SendMessageRequest } from './SendMessageRequest';
+
+export class SendMessageUseCase {
+  constructor(
+    private readonly agentRepository: AgentRepository,
+    private readonly messageRepository: MessageRepository,
+    private readonly transaction: Transaction,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(request: SendMessageRequest): Promise<ReceiptDto> {
+    const kind = Kind.startingConversation(request.kind);
+    const body = Body.create(request.body);
+    return this.transaction.run(async () => {
+      const recipient = await this.findRecipient(request.to);
+      const message = Message.send({
+        sender: AgentName.create(request.sender),
+        recipient: recipient.name,
+        kind,
+        body,
+        sentAt: this.clock.now(),
+        idempotencyKey: Maybe.none(),
+      });
+      await this.messageRepository.save(message);
+      return this.receiptOf(message);
+    });
+  }
+
+  private async findRecipient(to: string): Promise<Agent> {
+    const found = await Address.create(to)
+      .agentName()
+      .fold(
+        () => Promise.resolve(Maybe.none<Agent>()),
+        (name) => this.agentRepository.findByName(name),
+      );
+    if (found.isNone()) {
+      throw DomainError.createNotFound(
+        'recipient_unknown',
+        `No agent is named "${to}". Call agents for the names you can send to.`,
+      );
+    }
+    return found.getOrThrow();
+  }
+
+  private receiptOf(message: Message): ReceiptDto {
+    const { id, conversation, recipient, sentAt } = message.toPrimitives();
+    return { id, conversation, to: recipient, sent_at: sentAt, replay: false };
+  }
+}

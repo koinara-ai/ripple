@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'bun:test';
+import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
+import { Agent } from '../../../domain/entities/Agent';
+import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
+import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
+import { AgentName } from '../../../domain/value-objects/AgentName';
+import { MessageId } from '../../../domain/value-objects/MessageId';
+import { FixedClock } from '../../fakes/FixedClock';
+import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+
+const sentAt = '2026-12-11T09:30:12.345Z';
+
+const createUseCase = () => {
+  const removed = Agent.register(AgentName.create('retired'), 'hash-r');
+  removed.remove();
+  const agentRepository = new InMemoryAgentRepository([
+    Agent.register(AgentName.create('coordinator'), 'hash-c'),
+    Agent.register(AgentName.create('builder-1'), 'hash-b'),
+    removed,
+  ]);
+  const messageRepository = new InMemoryMessageRepository();
+  return {
+    messageRepository,
+    sendMessage: new SendMessageUseCase(
+      agentRepository,
+      messageRepository,
+      new ImmediateTransaction(),
+      new FixedClock(new Date(sentAt)),
+    ),
+  };
+};
+
+const fromCoordinator = { sender: 'coordinator', to: 'builder-1', kind: 'note', body: 'Build it.' };
+
+describe('Sending a message', () => {
+  it('stores a note in the recipient inbox, unread, and gives the sender a receipt', async () => {
+    const { messageRepository, sendMessage } = createUseCase();
+
+    const receipt = await sendMessage.execute(fromCoordinator);
+
+    expect(receipt).toEqual({
+      id: receipt.id,
+      conversation: receipt.id,
+      to: 'builder-1',
+      sent_at: sentAt,
+      replay: false,
+    });
+    const stored = await messageRepository.findById(MessageId.create(receipt.id, 'id'));
+    expect(stored.getOrThrow().toPrimitives()).toEqual({
+      id: receipt.id,
+      kind: 'note',
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: receipt.id,
+      sentAt,
+      state: 'unread',
+      body: 'Build it.',
+    });
+  });
+
+  it.todo('stores a question pending, and a result, with the idempotency key given');
+  it('refuses a recipient that no agent is named, well formed or not, and stores nothing', async () => {
+    const { messageRepository, sendMessage } = createUseCase();
+
+    const refusals = await Promise.all(
+      ['nobody', 'Builder-1'].map((to) =>
+        sendMessage.execute({ ...fromCoordinator, to }).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([
+      {
+        code: 'recipient_unknown',
+        message: 'No agent is named "nobody". Call agents for the names you can send to.',
+      },
+      { code: 'recipient_unknown' },
+    ]);
+    expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(0);
+  });
+
+  it.todo('refuses a removed recipient');
+  it.todo('refuses a message to its own sender');
+  it.todo('refuses an address with @ before looking for its agent');
+  it.todo('refuses an answer, which is only ever a reply, before judging the address');
+  it.todo('refuses a body that is too long, empty or holds a control character');
+  it.todo('refuses a malformed idempotency key');
+});

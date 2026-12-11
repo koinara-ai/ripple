@@ -33,6 +33,7 @@ const statusOfRefusal: Record<RefusalCode, number> = {
   recipient_self: 400,
   token_invalid: 401,
   agent_unknown: 404,
+  recipient_unknown: 404,
   agent_name_taken: 409,
   agent_removed: 409,
 };
