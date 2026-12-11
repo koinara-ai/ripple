@@ -129,10 +129,23 @@ const describeOpenCodeTool = (tool: string, state: Event): string[] => {
 
 export const renderOmpTranscript = (raw: string, agent: string): string =>
   parseLines(raw)
-    .map((event) => asRecord(event.message))
-    .filter((message) => message.role === 'assistant' && textOf(message.content).trim() !== '')
-    .map((message) => `**${agent}:** ${textOf(message.content).trim()}`)
+    .flatMap((event) => renderOmpEvent(event, agent))
     .join('\n\n');
+
+const renderOmpEvent = (event: Event, agent: string): string[] => {
+  if (event.type === 'message_end') {
+    const message = asRecord(event.message);
+    const text = textOf(message.content).trim();
+    return message.role === 'assistant' && text !== '' ? [`**${agent}:** ${text}`] : [];
+  }
+  if (event.type === 'tool_execution_start' && event.toolName === 'bash') {
+    return [`→ shell \`${String(asRecord(event.args).command ?? '')}\``];
+  }
+  if (event.type === 'tool_execution_end' && event.toolName === 'bash') {
+    return [fence(textOf(asRecord(event.result).content))];
+  }
+  return [];
+};
 
 // `bun scripts/transcripts.ts <coordinator.jsonl> <builder.jsonl>` prints both curated transcripts.
 if (import.meta.main) {

@@ -42,4 +42,28 @@ describe('The curated OMP transcript', () => {
 
     expect(transcript).toBe('**coordinator:** Done.');
   });
+  it('shows a shell call with its command and its output', () => {
+    const raw = lines(
+      {
+        type: 'tool_execution_start',
+        toolCallId: 't1',
+        toolName: 'bash',
+        args: { command: 'bun test' },
+      },
+      {
+        type: 'tool_execution_end',
+        toolCallId: 't1',
+        toolName: 'bash',
+        result: {
+          content: [{ type: 'text', text: ' 5 pass\n 0 fail\n' }],
+          details: { wallTimeMs: 12 },
+        },
+        isError: false,
+      },
+    );
+
+    const transcript = renderOmpTranscript(raw, 'coordinator');
+
+    expect(transcript).toBe('→ shell `bun test`\n\n```text\n 5 pass\n 0 fail\n```');
+  });
 });
