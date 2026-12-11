@@ -42,6 +42,9 @@ const createUseCases = () => {
 const findStored = async (messageRepository: InMemoryMessageRepository, id: string) =>
   (await messageRepository.findById(MessageId.create(id, 'id'))).getOrThrow().toPrimitives();
 
+const openCount = (messageRepository: InMemoryMessageRepository, agent: string) =>
+  messageRepository.countOpenMessages(AgentName.create(agent));
+
 const fromCoordinator = {
   sender: 'coordinator',
   to: 'builder-1',
@@ -95,8 +98,37 @@ describe('Replying to a message', () => {
       acknowledgedAt: repliedAt,
     });
   });
-  it.todo('joins the conversation of the first message when it replies to a reply');
-  it.todo('refuses a message the replier neither sent nor received, storing nothing');
+  it('joins the conversation of the first message when it replies to a reply', async () => {
+    const { sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+    const question = await replyToMessage.execute({ ...fromBuilder, message: handover.id });
+
+    const answer = await replyToMessage.execute({
+      replier: 'coordinator',
+      message: question.id,
+      kind: 'note',
+      body: 'The fast one.',
+    });
+
+    expect(answer).toMatchObject({ conversation: handover.id, to: 'builder-1' });
+  });
+  it('refuses a message the replier neither sent nor received, storing nothing', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const others = await sendMessage.execute({ ...fromCoordinator, to: 'builder-2' });
+    const unknown = MessageId.generate().toPrimitives();
+
+    const refusals = await Promise.all(
+      [others.id, unknown].map((message) =>
+        replyToMessage.execute({ ...fromBuilder, message }).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([
+      { code: 'message_unknown', details: { id: others.id } },
+      { code: 'message_unknown', details: { id: unknown } },
+    ]);
+    expect(await openCount(messageRepository, 'coordinator')).toBe(0);
+  });
   it.todo('refuses a reply to a message the replier sent, storing nothing');
   it.todo('refuses an answer to a message that is not a question, storing nothing');
   it.todo('refuses a reply to a removed agent, storing nothing and acknowledging nothing');
