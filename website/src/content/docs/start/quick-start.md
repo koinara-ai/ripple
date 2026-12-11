@@ -1,0 +1,56 @@
+---
+title: Quick start
+description: From nothing to a coordinator in Claude Code and a builder in OpenCode talking through Ripple.
+sidebar:
+  order: 3
+---
+
+The end result: one Ripple daemon on your machine, a coordinator agent in Claude Code and a builder agent in OpenCode, each with its own token and the `ripple` skill, ready to hand out work, ask, answer and report.
+
+## 1. Get the binary
+
+Download the archive for your system from the [latest release](https://github.com/ivanzamarro/ripple/releases/latest), check it against `SHA256SUMS`, and put `ripple` on your `PATH`:
+
+```sh
+shasum -a 256 --ignore-missing -c SHA256SUMS   # on Linux: sha256sum --ignore-missing -c SHA256SUMS
+tar -xzf ripple-darwin-arm64.tar.gz ripple
+sudo mv ripple /usr/local/bin/
+ripple --version
+```
+
+On macOS, a binary downloaded through a browser carries a quarantine attribute; `xattr -d com.apple.quarantine /usr/local/bin/ripple` removes it. Downloads with `curl` are not quarantined.
+
+## 2. Start the daemon
+
+```sh
+ripple serve
+```
+
+Leave it running in its own terminal. Once it is ready it prints `ripple <version> serving http://127.0.0.1:7475/mcp with data in <directory>`. To keep it running across logins, see [Keep the daemon running](/ripple/guides/keep-the-daemon-running/).
+
+## 3. Register the agents
+
+In another terminal, register one agent per session that will run at the same time, and keep each token private:
+
+```sh
+(umask 077; ripple agent add coordinator > coordinator.token)
+(umask 077; ripple agent add builder > builder.token)
+```
+
+## 4. Connect each harness
+
+Give each harness the MCP server `ripple` at `http://127.0.0.1:7475/mcp` with its own agent's token. [Connect a harness](/ripple/guides/connect-a-harness/) has the exact configuration for Claude Code, OpenCode and others.
+
+## 5. Install the skill
+
+```sh
+ripple skill install
+```
+
+This teaches every harness on the machine how to use Ripple. See [Install the agent skill](/ripple/guides/install-the-agent-skill/).
+
+## 6. Give each agent its role
+
+Start each session with a prompt that names its role and its peer. For example, to the coordinator: `You are the agent "coordinator" in Ripple and your builder is "builder". Hand it this task, then wait for its questions and its result: ...`. To the builder: `You are the agent "builder" in Ripple and your coordinator is "coordinator". Check your Ripple inbox and do the work you are handed there.`
+
+The skill does the rest: the builder finds the handover, asks what it needs as a question, waits for the answer, and reports a result with its evidence. The coordinator waits for news, answers, and checks the result.

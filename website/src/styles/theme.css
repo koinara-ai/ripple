@@ -357,3 +357,202 @@
 	color: inherit;
 	font-weight: 600;
 }
+
+/* ---------- Landing: meta-harness bridge ---------- */
+
+.conversation .harness {
+	padding: 0 0.35rem;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 0.35rem;
+	color: var(--sl-color-gray-2);
+}
+
+.harness-bridge {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	align-items: center;
+	justify-content: center;
+	margin-top: 1.5rem;
+	padding: 1.5rem;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 0.75rem;
+	background: var(--ripple-panel);
+}
+
+.harness-chip,
+.harness-hub {
+	padding: 0.5rem 1rem;
+	border-radius: 999px;
+	font: 600 var(--sl-text-sm) var(--sl-font-mono);
+}
+
+.harness-chip {
+	border: 1px solid var(--ripple-panel-border);
+	background: var(--sl-color-black);
+	color: var(--sl-color-white);
+}
+
+.harness-hub {
+	background: var(--sl-color-accent);
+	color: var(--sl-color-black);
+}
+
+.harness-link {
+	flex: 0 1 4rem;
+	height: 2px;
+	background: repeating-linear-gradient(90deg, var(--ripple-ring) 0 6px, transparent 6px 12px);
+}
+
+.landing-footnote {
+	margin-top: 0.75rem;
+	color: var(--sl-color-gray-3);
+	font-size: var(--sl-text-sm);
+}
+
+/* ---------- Landing: rotating "X meets Y" title ---------- */
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.pair-title {
+	min-height: 2.5em;
+	text-wrap: balance;
+}
+
+.harness-wheel {
+	display: inline-block;
+	height: 1.25em;
+	overflow: hidden;
+	vertical-align: bottom;
+	color: var(--sl-color-accent-high);
+	transition: width 0.45s cubic-bezier(0.7, 0, 0.3, 1);
+}
+
+.harness-wheel.right {
+	color: var(--ripple-node-alt);
+}
+
+.harness-wheel-track {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	transition: transform 0.45s cubic-bezier(0.7, 0, 0.3, 1);
+}
+
+.harness-wheel .harness-name {
+	height: 1.25em;
+	line-height: 1.25em;
+}
+
+.harness-name {
+	display: inline-flex;
+	gap: 0.3em;
+	align-items: center;
+	white-space: nowrap;
+}
+
+.harness-icon {
+	width: 0.8em;
+	height: 0.8em;
+	flex: none;
+	fill: currentColor;
+}
+
+.harness-monogram {
+	display: inline-grid;
+	place-items: center;
+	width: 0.8em;
+	height: 0.8em;
+	flex: none;
+	border-radius: 0.2em;
+	background: currentColor;
+	font-size: 0.5em;
+	font-weight: 800;
+	line-height: 1;
+}
+
+.harness-monogram {
+	color: inherit;
+}
+
+.harness-wheel .harness-monogram,
+.harness-chip .harness-monogram {
+	-webkit-text-fill-color: var(--sl-color-black);
+}
+
+.meets {
+	margin: 0 0.28em;
+	color: var(--sl-color-gray-3);
+	font-weight: 400;
+}
+
+/* ---------- Landing: double harness carousel ---------- */
+
+.harness-carousel {
+	display: grid;
+	gap: 0.9rem;
+	margin-top: 1.5rem;
+	padding: 1.25rem 0;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 0.75rem;
+	background: var(--ripple-panel);
+	overflow: hidden;
+	mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+
+.marquee {
+	overflow: hidden;
+}
+
+.marquee-track {
+	display: flex;
+	gap: 0.75rem;
+	width: max-content;
+	animation: marquee 38s linear infinite;
+}
+
+.marquee.to-right .marquee-track {
+	animation-direction: reverse;
+}
+
+.harness-hub-row {
+	display: flex;
+	gap: 0.75rem;
+	align-items: center;
+	justify-content: center;
+}
+
+.harness-chip .harness-monogram {
+	width: 1.1em;
+	height: 1.1em;
+	font-size: 0.7em;
+}
+
+.harness-chip .harness-icon {
+	width: 1.05em;
+	height: 1.05em;
+}
+
+@keyframes marquee {
+	from { transform: translateX(0); }
+	to { transform: translateX(calc(-50% - 0.375rem)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.harness-wheel-track,
+	.marquee-track {
+		animation: none;
+	}
+	.marquee-track {
+		flex-wrap: wrap;
+		justify-content: center;
+		width: auto;
+	}
+}

@@ -5,11 +5,11 @@ sidebar:
   order: 2
 ---
 
-Ripple is pre-release. Its design is recorded in the [decision records](/ripple/project/decisions/), and the first release, v0.1, is being built in the open.
+Ripple is pre-release. Its design is described in the [architecture overview](/ripple/project/architecture/), and the first release, v0.1, is being built in the open.
 
 ## Today
 
-- The architecture is decided and recorded in the [decision records](/ripple/project/decisions/).
+- The architecture is decided: see the [architecture overview](/ripple/project/architecture/).
 - `ripple serve` runs the daemon. `ripple agent add`, `rotate`, `remove` and `list` register agents, replace their tokens, remove them and list them. An agent connected over MCP can call [`agents`](/ripple/reference/tools/#agents), [`send`](/ripple/reference/tools/#send) a note, a question or a result, [`reply`](/ripple/reference/tools/#reply) to a message it received, list its [`inbox`](/ripple/reference/tools/#inbox), [`read`](/ripple/reference/tools/#read) messages and [`acknowledge`](/ripple/reference/tools/#acknowledge) them, list its pending [`questions`](/ripple/reference/tools/#questions), [`withdraw`](/ripple/reference/tools/#withdraw) a question it asked, list its [`conversations`](/ripple/reference/tools/#conversations), and [`wait`](/ripple/reference/tools/#wait) for its news: a wait returns as soon as a message arrives or a question it was waiting on is abandoned. The first answer settles a question, and a second answer is refused. Removing an agent abandons every pending question it asked or was asked. A send or a reply repeated with its idempotency key is stored once, also after a daemon restart. Messages survive a daemon restart. `ripple inspect inbox` shows any agent's inbox, and `ripple inspect message` any message. See the [command line](/ripple/reference/cli/).
 - No binary has been released yet.
 
@@ -23,8 +23,13 @@ v0.1 is done when a coordinator agent in Claude Code and a builder agent in Open
 - recovery after a daemon restart, and defined behaviour for duplicate sends;
 - an agent skill, and setup instructions for each harness.
 
-## After v0.1
+## After v0.1: Herdr, OMP and waking idle agents
 
-- **Waking idle agents.** In v0.1 an agent learns about new messages when it checks or waits. Adapters that wake an idle session, for example by typing into a terminal multiplexer pane, come later.
-- **More harnesses, verified.** Harnesses beyond Claude Code and OpenCode that speak MCP over Streamable HTTP should work, but they are not verified for v0.1.
+In v0.1 an agent learns about new messages only when it calls `wait` or checks its inbox, and nothing wakes a session that has ended its turn: its operator prompts it again. What is still missing:
+
+- **Waking idle agents.** The daemon already calls a `Notifier` port after each commit for every agent with news and no live wait; v0.1 binds it to an adapter that does nothing. Each wake path is its own adapter behind that port.
+- **Herdr.** The adapter would type a short pointer (never the message) into the agent's pane with `herdr agent prompt` over Herdr's local socket, only when Herdr reports the agent idle or done. It needs a mapping from an agent to its pane, kept as adapter data and never as an address, and a real run inside Herdr before it ships.
+- **OMP.** OMP speaks MCP over Streamable HTTP in the same protocol era as OpenCode and reads `~/.agents/skills`, so connecting it like OpenCode should work, but it is not verified. Its opt-in `mcp.notifications` setting can turn a resource update into a turn, which a later notifier could use to wake it.
+- **Other wake paths.** Claude Code's `asyncRewake` hook, OpenCode's session API and the Codex app server can each start a turn; each would be a separate adapter.
+- **More harnesses, verified.** Codex, Gemini CLI, goose, Pi, Copilot CLI and Cursor should work through MCP and the skill, but only Claude Code and OpenCode are verified for v0.1.
 - **Several machines.** Addresses are designed to grow to `<name>@<daemon>`. Connecting daemons is not designed yet.

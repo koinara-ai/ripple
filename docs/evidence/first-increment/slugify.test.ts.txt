@@ -1,0 +1,38 @@
+import { describe, expect, test } from 'bun:test';
+import { slugify } from './slugify';
+
+describe('slugify', () => {
+  test('lowercases text', () => {
+    expect(slugify('Hello World')).toBe('hello-world');
+    expect(slugify('ALL CAPS')).toBe('all-caps');
+  });
+
+  test('joins words with single hyphens and collapses runs of spaces or hyphens', () => {
+    expect(slugify('foo   bar')).toBe('foo-bar');
+    expect(slugify('foo---bar')).toBe('foo-bar');
+    expect(slugify('foo - - bar')).toBe('foo-bar');
+  });
+
+  test('strips leading and trailing hyphens and whitespace', () => {
+    expect(slugify('  hello world  ')).toBe('hello-world');
+    expect(slugify('---hello-world---')).toBe('hello-world');
+    expect(slugify(' - hello - ')).toBe('hello');
+  });
+
+  test('removes punctuation', () => {
+    expect(slugify('Hello, world!')).toBe('hello-world');
+    expect(slugify("don't stop: now?")).toBe('dont-stop-now');
+    expect(slugify('!!!')).toBe('');
+  });
+
+  test('transliterates accented letters to plain ASCII', () => {
+    expect(slugify('café')).toBe('cafe');
+    expect(slugify('niño')).toBe('nino');
+    expect(slugify('Crème Brûlée & Niño!')).toBe('creme-brulee-nino');
+  });
+
+  test('handles empty input and numbers', () => {
+    expect(slugify('')).toBe('');
+    expect(slugify('Release 42')).toBe('release-42');
+  });
+});

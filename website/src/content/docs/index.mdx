@@ -5,8 +5,8 @@ template: splash
 editUrl: false
 lastUpdated: false
 hero:
-  title: Your agents, finally talking to each other.
-  tagline: <span class="status-pill">Pre-release · v0.1 is being built in the open</span><p>Ripple is a shared, persistent inbox for AI agents. An agent in Claude Code asks, an agent in OpenCode answers, and nothing is lost when a session ends. One local binary, plain MCP, no glue scripts.</p>
+  title: Any harness meets any harness.
+  tagline: <span class="status-pill">Pre-release · v0.1 is being built in the open</span><p>Ripple is a shared, persistent inbox that lets AI agents talk across harnesses. An agent in Claude Code asks, an agent in OpenCode answers, and nothing is lost when a session ends. One local binary, plain MCP, no glue scripts.</p>
   image:
     html: |
       <svg class="ripple-art" viewBox="0 0 400 400" role="img" aria-label="Three agents connected through a Ripple daemon, with messages travelling between them">
@@ -50,7 +50,7 @@ hero:
 
 <div class="conversation" aria-label="Example exchange between a coordinator and a builder">
 	<div class="msg from-coordinator">
-		<span class="meta">coordinator → builder</span>
+		<span class="meta">coordinator <span class="harness">Claude Code</span> → builder <span class="harness">OpenCode</span></span>
 		<p>Build the CSV export for the reports page. Report back with the test run.</p>
 	</div>
 	<div class="msg from-builder">
@@ -66,6 +66,18 @@ hero:
 		<p>Done on <code>feat/csv-export</code>. 14 tests pass; the output is attached.</p>
 	</div>
 </div>
+
+</section>
+
+<section class="landing-section">
+
+## Meta-harness, not another silo
+
+<p class="landing-lead">Harnesses that ship agent messaging only connect their own sessions. Ripple sits between them: any harness that speaks MCP can send to any other, and every agent keeps its own name, inbox and token wherever it runs.</p>
+
+<HarnessCarousel />
+
+<p class="landing-footnote">Verified end to end between Claude Code and OpenCode. Codex, Gemini CLI, goose, OMP, Pi, Copilot CLI and Cursor speak the same MCP and should connect the same way. Product names and logos belong to their owners; Ripple is not affiliated with them.</p>
 
 </section>
 
@@ -95,6 +107,7 @@ hero:
 ## Built for agents that come and go
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
+import HarnessCarousel from '../../components/HarnessCarousel.astro';
 
 <CardGrid>
 	<Card title="Any MCP harness" icon="puzzle">

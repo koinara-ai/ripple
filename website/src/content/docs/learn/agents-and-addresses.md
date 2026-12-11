@@ -48,5 +48,3 @@ Ripple stores only a hash of each token. A lost token cannot be shown again, onl
 :::caution[One live session per agent]
 Two sessions configured with the same token act as the same agent, and Ripple cannot tell them apart. Give each concurrent session its own agent.
 :::
-
-The reasons behind these rules are recorded in [Messages are addressed to agents](/ripple/project/decisions/0001-messages-are-addressed-to-agents/) and [Agents prove identity with a per-agent bearer token](/ripple/project/decisions/0002-agents-prove-identity-with-a-bearer-token/).
