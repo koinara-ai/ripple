@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { ListInboxUseCase } from '../../../application/ListInboxUseCase';
+import { MessageLookupService } from '../../../application/MessageLookupService';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { Agent } from '../../../domain/entities/Agent';
 import { Message } from '../../../domain/entities/Message';
@@ -41,6 +42,7 @@ const createUseCases = () => {
     ),
     listInbox: new ListInboxUseCase(
       new AgentLookupService(agentRepository),
+      new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
     ),

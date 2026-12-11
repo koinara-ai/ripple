@@ -43,7 +43,12 @@ export class Factory {
     const agentLookup = new AgentLookupService(agentRepository);
     const messageLookup = new MessageLookupService(messageRepository);
     const clock = new SystemClock();
-    const listInbox = new ListInboxUseCase(agentLookup, messageRepository, transaction);
+    const listInbox = new ListInboxUseCase(
+      agentLookup,
+      messageLookup,
+      messageRepository,
+      transaction,
+    );
     const mcpEndpoint = new McpEndpoint(version, {
       agents: new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
       send: new SendToolHandler(

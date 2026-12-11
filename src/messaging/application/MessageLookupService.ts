@@ -1,4 +1,5 @@
 import { DomainError } from '../../shared/domain/DomainError';
+import type { Maybe } from '../../shared/domain/Maybe';
 import type { Message } from '../domain/entities/Message';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import type { AgentName } from '../domain/value-objects/AgentName';
@@ -19,5 +20,21 @@ export class MessageLookupService {
       );
     }
     return found.getOrThrow();
+  }
+
+  // A page starts after a message the agent sent or received, as the previous page ended.
+  async checkCursor(agent: AgentName, after: Maybe<MessageId>): Promise<void> {
+    if (after.isNone()) {
+      return;
+    }
+    const cursor = after.getOrThrow();
+    const message = await this.messageRepository.findById(cursor);
+    if (message.isNone() || !message.getOrThrow().isSentOrReceivedBy(agent)) {
+      throw DomainError.createValidation(
+        'invalid_argument',
+        `cursor must be the next_cursor of an earlier page: ${cursor.value} is not a message ${agent.value} sent or received.`,
+        { argument: 'cursor' },
+      );
+    }
   }
 }
