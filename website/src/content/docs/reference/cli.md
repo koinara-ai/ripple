@@ -94,6 +94,22 @@ coordinator  removed
 
 Before any agent is registered, it prints nothing on stdout and says so on stderr.
 
+## `ripple inspect inbox`
+
+```sh
+ripple inspect inbox <agent>
+```
+
+Lists an agent's open messages, oldest first, without their content, as the agent's [`inbox`](/ripple/reference/tools/#inbox) tool does. It changes nothing, and it shows every page:
+
+```text
+ID                        SENT AT                   FROM         KIND      STATE   CONVERSATION              QUESTION
+msg_3h8j2k5m7n9p1q4r6s8t  2026-12-11T09:30:12.345Z  coordinator  note      unread  msg_3h8j2k5m7n9p1q4r6s8t
+msg_7k2m9x4q8r1t5v3w6y0z  2026-12-11T09:31:02.118Z  coordinator  question  unread  msg_7k2m9x4q8r1t5v3w6y0z  pending
+```
+
+`QUESTION` is `pending`, `answered by <id>` or `abandoned` for a question, and empty for any other kind. An agent with no open messages prints nothing on stdout and says so on stderr. A removed agent's inbox can still be inspected.
+
 ## Refusals
 
 A refusal is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
