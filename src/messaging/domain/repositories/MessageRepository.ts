@@ -1,5 +1,6 @@
 import { Maybe } from '../../../shared/domain/Maybe';
 import { Message, type MessagePrimitives } from '../entities/Message';
+import type { AgentName } from '../value-objects/AgentName';
 import type { MessageId } from '../value-objects/MessageId';
 
 // Messages are never deleted in this version (ADR 0004). Every list is in commit order: the order
@@ -7,6 +8,11 @@ import type { MessageId } from '../value-objects/MessageId';
 export interface MessageRepository {
   save(message: Message): Promise<void>;
   findById(id: MessageId): Promise<Maybe<Message>>;
+  findOpenMessages(
+    recipient: AgentName,
+    after: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Message[]>;
 }
 
 // The reference implementation. It stores snapshots in commit order, so a change counts only once
@@ -22,5 +28,15 @@ export class InMemoryMessageRepository implements MessageRepository {
     return Maybe.fromNullable(this.messages.find((stored) => stored.id === id.value)).map(
       Message.fromPrimitives,
     );
+  }
+
+  async findOpenMessages(
+    recipient: AgentName,
+    _after: Maybe<MessageId>,
+    _limit: number,
+  ): Promise<Message[]> {
+    return this.messages
+      .filter((stored) => stored.recipient === recipient.value && stored.state !== 'acknowledged')
+      .map(Message.fromPrimitives);
   }
 }
