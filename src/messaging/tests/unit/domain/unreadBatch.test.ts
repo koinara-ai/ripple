@@ -46,6 +46,18 @@ describe('The unread batch', () => {
     expect(batch.taken).toEqual(messages.slice(0, 2));
     expect(batch.left).toEqual(messages.slice(2));
   });
-  it.todo('always takes the first message, even one larger than the room');
-  it.todo('takes nothing from no messages');
+  it('always takes the first message, even one larger than the room', () => {
+    const messages = ['x'.repeat(150), 'x'].map(noteOf);
+
+    const batch = takeBatch(messages, 100, sizeOfBody);
+
+    expect(batch.taken).toEqual(messages.slice(0, 1));
+    expect(batch.left).toEqual(messages.slice(1));
+  });
+
+  it('takes nothing from no messages', () => {
+    const batch = takeBatch([], 100, sizeOfBody);
+
+    expect(batch).toEqual({ taken: [], left: [] });
+  });
 });
