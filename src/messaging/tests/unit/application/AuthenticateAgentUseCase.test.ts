@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
 import { Agent } from '../../../domain/entities/Agent';
@@ -30,15 +30,21 @@ describe('Authenticating an agent', () => {
 
     const authenticate = authenticateAgent.execute(AgentToken.generate().toPrimitives());
 
-    await expect(authenticate).rejects.toThrow('refused this agent token');
+    await expect(authenticate).rejects.toMatchObject({ code: 'token_invalid' });
   });
 
   it('refuses a value that is not shaped like an agent token, without a lookup', async () => {
-    const { authenticateAgent } = createUseCases();
+    const transaction = new ImmediateTransaction();
+    const run = spyOn(transaction, 'run');
+    const authenticateAgent = new AuthenticateAgentUseCase(
+      new InMemoryAgentRepository(),
+      transaction,
+    );
 
     const authenticate = authenticateAgent.execute('rpo_operator-token');
 
-    await expect(authenticate).rejects.toThrow('refused this agent token');
+    await expect(authenticate).rejects.toMatchObject({ code: 'token_invalid' });
+    expect(run).not.toHaveBeenCalled();
   });
 
   it('refuses the token of a removed agent', async () => {
@@ -51,6 +57,6 @@ describe('Authenticating an agent', () => {
 
     const authenticate = authenticateAgent.execute(token.toPrimitives());
 
-    await expect(authenticate).rejects.toThrow('refused this agent token');
+    await expect(authenticate).rejects.toMatchObject({ code: 'token_invalid' });
   });
 });

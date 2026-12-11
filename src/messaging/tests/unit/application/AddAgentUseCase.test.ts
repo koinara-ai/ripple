@@ -27,13 +27,15 @@ describe('Adding an agent', () => {
     });
   });
 
-  it('refuses a name that is already taken', async () => {
-    const { addAgent } = createUseCase();
-    await addAgent.execute('builder-1');
+  it('refuses a name that is already taken and keeps the first agent unchanged', async () => {
+    const { agentRepository, addAgent } = createUseCase();
+    const firstToken = await addAgent.execute('builder-1');
 
     const addAgain = addAgent.execute('builder-1');
 
-    await expect(addAgain).rejects.toThrow('is taken');
+    await expect(addAgain).rejects.toMatchObject({ code: 'agent_name_taken' });
+    const stored = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
+    expect(stored.toPrimitives().tokenHash).toBe(await AgentToken.create(firstToken).hash());
   });
 
   it('refuses an invalid agent name before storing anything', async () => {
@@ -41,7 +43,10 @@ describe('Adding an agent', () => {
 
     const add = addAgent.execute('Builder');
 
-    await expect(add).rejects.toThrow('is not a valid agent name');
+    await expect(add).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'name' },
+    });
     expect(await agentRepository.findAll()).toEqual([]);
   });
 });

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'bun:test';
+import { DomainError } from '../../../../shared/domain/DomainError';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 
-const refusalOf = (name: string) => {
+const refusalOf = (name: string): Record<string, unknown> => {
   try {
     AgentName.create(name);
-    return 'accepted';
+    return { name, refusal: 'accepted' };
   } catch (error) {
-    return error instanceof Error ? error.message : 'unknown';
+    return error instanceof DomainError
+      ? { name, refusal: error.code, ...error.details, message: error.message }
+      : { name, refusal: 'unknown' };
   }
 };
 
@@ -32,7 +35,14 @@ describe('AgentName', () => {
 
     const refusals = invalidNames.map(refusalOf);
 
-    expect(refusals.every((refusal) => refusal.includes('is not a valid agent name'))).toBe(true);
+    expect(refusals).toEqual(
+      invalidNames.map((name) => ({
+        name,
+        refusal: 'invalid_argument',
+        argument: 'name',
+        message: `"${name}" is not a valid agent name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-".`,
+      })),
+    );
   });
 
   it('refuses the reserved name ripple', () => {
@@ -40,7 +50,12 @@ describe('AgentName', () => {
 
     const refusal = refusalOf(name);
 
-    expect(refusal).toContain('reserved');
+    expect(refusal).toEqual({
+      name,
+      refusal: 'invalid_argument',
+      argument: 'name',
+      message: '"ripple" is a reserved name.',
+    });
   });
 
   it('is equal to another agent name with the same text', () => {

@@ -41,10 +41,46 @@ describe('Registering an agent that then sees itself', () => {
 
       const result = await client.callTool({ name: 'agents', arguments: {} });
 
-      expect(result.structuredContent).toMatchObject({ you: 'coordinator', version });
-      expect(result.structuredContent).toHaveProperty('agents');
+      const text = JSON.stringify(result.structuredContent);
+      expect(result.content).toEqual([{ type: 'text', text }]);
+      expect(JSON.parse(text)).toMatchObject({
+        you: 'coordinator',
+        version,
+        agents: expect.arrayContaining([{ name: 'coordinator', status: 'active' }]),
+      });
+      await client.close();
+    });
+
+    it(`announces itself as ripple with its version and points to the skill, in the ${era} protocol era`, async () => {
+      const client = await connectAgent(daemon, token, era);
+
+      const [serverVersion, instructions] = [client.getServerVersion(), client.getInstructions()];
+
+      expect(serverVersion).toMatchObject({ name: 'ripple', version });
+      expect(instructions).toBe(
+        `Ripple ${version}: a shared inbox where agents send each other notes, questions, answers and results.\nLoad the ripple skill before using these tools. If it is missing, ask your operator to run ripple skill install.`,
+      );
+      await client.close();
+    });
+
+    it(`refuses an unknown argument with invalid_argument, in the ${era} protocol era`, async () => {
+      const client = await connectAgent(daemon, token, era);
+
+      const result = await client.callTool({ name: 'agents', arguments: { verbose: true } });
+
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toBeUndefined();
       expect(result.content).toEqual([
-        { type: 'text', text: JSON.stringify(result.structuredContent) },
+        {
+          type: 'text',
+          text: JSON.stringify({
+            error: {
+              code: 'invalid_argument',
+              message: 'Unknown argument "verbose". This tool takes no arguments.',
+              argument: 'verbose',
+            },
+          }),
+        },
       ]);
       await client.close();
     });

@@ -44,16 +44,20 @@ describe('The SQLite transaction', () => {
   it('runs works one at a time in arrival order, even when they await', async () => {
     const database = createStore();
     const transaction = new SqliteTransaction(database);
+    const gate = Promise.withResolvers<void>();
     const slowWork = async () => {
       database.run("insert into events (label) values ('first-start')");
-      await Bun.sleep(5);
+      await gate.promise;
       database.run("insert into events (label) values ('first-end')");
     };
     const fastWork = async () => {
       database.run("insert into events (label) values ('second')");
     };
 
-    await Promise.all([transaction.run(slowWork), transaction.run(fastWork)]);
+    const runs = [transaction.run(slowWork), transaction.run(fastWork)];
+    // Opens the gate only after every pending microtask ran, when an unserialized second work would have.
+    setImmediate(() => gate.resolve());
+    await Promise.all(runs);
 
     expect(labels(database)).toEqual(['first-start', 'first-end', 'second']);
   });
