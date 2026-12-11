@@ -5,10 +5,12 @@ name: Release
 # Starting it by hand on any branch is a dry run: build and smoke test, no release (ADR 0011).
 # If a release run fails after tagging, use "Re-run failed jobs", or start the workflow by hand
 # with the tag: re-running all jobs re-runs release-please, which then finds no new release.
-# release-please opens its PR with GITHUB_TOKEN, which starts no workflow, so CI never runs on
-# it. Whenever release-please creates or updates that PR, the release-pr job validates its head
-# and reports a "validate (release PR)" status on it (issue #69). Starting the workflow by hand
-# with an empty tag also re-validates the open release PR, e.g. right after a workflow fix (#211).
+# release-please opens its PR with GITHUB_TOKEN, and a pull_request run on such a PR waits for a
+# person to approve it. Whenever release-please creates or updates that PR, the release-pr job
+# dispatches CI and Commits on its branch, so the checks main's ruleset requires (validate,
+# secrets, conventional) run on its head (ADR 0034).
+# Starting the workflow by hand with an empty tag dispatches them again on the open release PR,
+# e.g. right after a workflow fix (#211).
 
 on:
   push:
@@ -49,56 +51,24 @@ jobs:
     if: ${{ !cancelled() && ((needs.release-please.outputs.prs_created == 'true' && needs.release-please.outputs.pr != '') || (github.event_name == 'workflow_dispatch' && inputs.tag == '')) }}
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      actions: write
       pull-requests: read
-      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
-      CONTEXT: validate (release PR)
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       # On a push, release-please names its PR; by hand, find the open one by release-please's label.
-      - id: pr
+      # A dispatch starts its run without approval, even when GITHUB_TOKEN raises it.
+      - name: Run CI and Commits on the release PR
         env:
           BRANCH: ${{ fromJSON(needs.release-please.outputs.pr || '{}').headBranchName }}
         run: |
-          branch="${BRANCH:-$(gh pr list --repo "${{ github.repository }}" --state open --label "autorelease: pending" --json headRefName --jq '.[0].headRefName // ""')}"
-          if [ -z "$branch" ]; then echo "::notice::No open release PR to validate."; fi
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
-      - if: steps.pr.outputs.branch != ''
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ steps.pr.outputs.branch }}
-      - id: head
-        if: steps.pr.outputs.branch != ''
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Mark the release PR as being validated
-        if: steps.head.outputs.sha != ''
-        run: >-
-          gh api "repos/${{ github.repository }}/statuses/${{ steps.head.outputs.sha }}"
-          -f state=pending -f context="$CONTEXT" -f target_url="$RUN_URL"
-          -f description="bun run validate on the release PR"
-      - if: steps.head.outputs.sha != ''
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-      - if: steps.head.outputs.sha != ''
-        run: bun install --frozen-lockfile
-      # The pre-push scan's tests run the real gitleaks.
-      - if: steps.head.outputs.sha != ''
-        uses: ./.github/actions/install-gitleaks
-      - if: steps.head.outputs.sha != ''
-        id: validate
-        run: bun run validate
-      - name: Report the result on the release PR
-        if: always() && steps.head.outputs.sha != ''
-        env:
-          OUTCOME: ${{ steps.validate.outcome }}
-        run: |
-          if [ "$OUTCOME" = "success" ]; then state=success; else state=failure; fi
-          gh api "repos/${{ github.repository }}/statuses/${{ steps.head.outputs.sha }}" \
-            -f state="$state" -f context="$CONTEXT" -f target_url="$RUN_URL" \
-            -f description="bun run validate: $OUTCOME"
+          branch="${BRANCH:-$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label "autorelease: pending" --json headRefName --jq '.[0].headRefName // ""')}"
+          if [ -z "$branch" ]; then
+            echo "::notice::No open release PR to check."
+            exit 0
+          fi
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+          gh workflow run commits.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
 
   build:
     needs: release-please
@@ -116,9 +86,9 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      # The pre-push scan's tests run the real gitleaks.
+      # The release PR's head passed the required checks, but with the strict policy off main may
+      # have moved under it before the squash: validate what is built. Its tests run the real gitleaks.
       - uses: ./.github/actions/install-gitleaks
-      # Release PRs are opened with GITHUB_TOKEN, so CI never ran on them: validate here.
       - run: bun run validate
       # A release must print its tag's version; a dry run prints package.json's.
       - id: version

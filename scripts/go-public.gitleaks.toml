@@ -1,0 +1,19 @@
+# The go-public audit's text scan (issue #72): the repository's rules, plus the one reviewed
+# false positive found in the text GitHub shows. Kept apart, so .gitleaks.toml stays unchanged.
+title = "ripple go-public text scan"
+
+[extend]
+# Relative to the working directory: the audit runs gitleaks from the repository root.
+path = ".gitleaks.toml"
+
+[[allowlists]]
+description = "Comment 7614562035 on PR #63 describes the harness-session-metadata rule by naming its own patterns: it explains the rule, it holds no transcript"
+condition = "AND"
+paths = ['''(?:^|/)issuecomment-7614562035(?:\.rev-\d+)?\.md$''']
+targetRules = ["harness-session-metadata"]
+
+[[allowlists]]
+description = "PR #181's body reports that the pre-commit hook blocked a fixture holding a harness-session-metadata pattern, and names the pattern: it reports the block, it holds no transcript"
+condition = "AND"
+paths = ['''(?:^|/)pull-181(?:\.rev-\d+)?\.md$''']
+targetRules = ["harness-session-metadata"]

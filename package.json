@@ -17,6 +17,7 @@
     "skill-evals": "bun scripts/skill-evals.ts",
     "load-test": "bun scripts/load-test.ts",
     "labels:check": "bun scripts/labels.ts check",
+    "go-public:audit": "bun scripts/go-public-audit.ts",
     "settings:check": "bun scripts/settings.ts check",
     "settings:diff": "bun scripts/settings.ts diff",
     "settings:sync": "bun scripts/settings.ts sync",

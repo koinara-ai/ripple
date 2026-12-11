@@ -1,9 +1,13 @@
 name: CI
 
+# main's ruleset (.github/rulesets/main.json) requires the validate and secrets checks. The
+# release workflow dispatches this one on a release PR's branch, because a pull_request run on
+# a PR that GITHUB_TOKEN opened waits for a person to approve it (ADR 0034).
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -4,15 +4,21 @@ name: Commits
 # and a commit that releases a new binary changes the product: each commit by its own files, the
 # title by the files of the whole pull request, which is squash-merged into one commit under it.
 # Its own workflow, so editing a title re-runs only this cheap check.
+# main's ruleset requires its conventional check. The release workflow dispatches it on a release
+# PR's branch, because a pull_request run on a PR that GITHUB_TOKEN opened waits for a person to
+# approve it (ADR 0034). Dispatched, it checks the branch's commits since its merge base with
+# main, and the title of the branch's open PR.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: commits-${{ github.event.pull_request.number }}
+  group: commits-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,14 +31,26 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - name: Every commit of the pull request
+      # One step with shell variables: a title passed through $GITHUB_OUTPUT could end its value
+      # early and add outputs of its own.
+      - name: Every commit and the title of the pull request
         env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-        run: bun scripts/check-commits.ts --range "$BASE..$HEAD"
-      - name: The pull request title
-        env:
           TITLE: ${{ github.event.pull_request.title }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-        run: bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD"
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            HEAD="$(git rev-parse HEAD)"
+            BASE="$(git merge-base origin/main HEAD)"
+            # A fork may open a PR from a branch of the same name: only this repository's PR counts.
+            TITLE="$(gh pr list --head "$BRANCH" --state open --json title,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].title // ""')"
+            if [ -z "$TITLE" ]; then
+              echo "::error::no open pull request has $BRANCH as its head"
+              exit 1
+            fi
+          fi
+          bun scripts/check-commits.ts --range "$BASE..$HEAD"
+          bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD"

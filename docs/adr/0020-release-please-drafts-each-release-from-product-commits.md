@@ -22,4 +22,4 @@ Each release is drafted continuously, the way a changelog drafter works: release
 
 - A docs-site change is published by the docs workflow when it merges, without a release.
 - A change to the skill is under `skills/`, not `website/`, so it always drafts a release (ADR 0007).
-- The release pull request runs no CI, because release-please opens it with `GITHUB_TOKEN`. Until that is fixed (issue #69), it is validated by hand before merging.
+- release-please opens the release pull request with `GITHUB_TOKEN`, whose pull request events start no unapproved run. The release workflow dispatches the checks `main` requires on it instead (ADR 0034). (Amended: the release pull request was validated by hand until issue #69; ADR 0034's dispatch replaces that, and the release-pr job's own `validate (release PR)` status.)

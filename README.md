@@ -40,7 +40,7 @@ The site documents how to use Ripple. This repository documents how it is built:
 | [`docs/evidence/`](docs/evidence/) | Records of real runs with real harnesses |
 | [`docs/research/`](docs/research/) | Sourced research, such as the comparison with alternatives |
 | [`website/`](website/) | The documentation site (Astro Starlight) |
-| [`scripts/`](scripts/) | The release build, the real run, the skill evals and the repository checks |
+| [`scripts/`](scripts/) | The release build, the real run, the skill evals, the repository checks and the go-public audit |
 | [`.github/repository.yml`](.github/repository.yml) | The repository's own settings: a repository admin compares them with `bun run settings:diff` and applies them with `bun run settings:sync` |
 
 Humans and coding agents start the same way: [CONTRIBUTING.md](CONTRIBUTING.md) for the setup, the hooks, the commit format and pull requests, then the architecture overview, the ADRs and the glossary before changing a behaviour.
