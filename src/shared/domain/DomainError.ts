@@ -12,7 +12,8 @@ export type RefusalCode =
   | 'token_invalid'
   | 'agent_name_taken'
   | 'agent_unknown'
-  | 'agent_removed';
+  | 'agent_removed'
+  | 'body_too_long';
 
 export type RefusalDetails = Record<string, string | number>;
 
