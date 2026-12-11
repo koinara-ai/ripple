@@ -8,11 +8,19 @@ import { HerdrHints } from '@/messaging/infrastructure/adapters/herdr/HerdrHints
 import { HerdrNotifier } from '@/messaging/infrastructure/adapters/herdr/HerdrNotifier';
 
 const builder = AgentName.create('builder');
+const noWatch = () => () => undefined;
+
+const settle = async (condition: () => boolean) => {
+  for (let attempt = 0; attempt < 100 && !condition(); attempt++) {
+    await Bun.sleep(1);
+  }
+};
 
 const herdrReporting = (status: HerdrStatus) => {
   const prompts: { pane: string; text: string }[] = [];
   const client: HerdrClient = {
     status: async () => status,
+    watch: noWatch,
     prompt: async (hint, text) => {
       prompts.push({ pane: hint.pane, text });
     },
@@ -90,6 +98,7 @@ describe('The Herdr notifier', () => {
       status: async () => {
         throw new Error('connect ENOENT herdr.sock');
       },
+      watch: noWatch,
       prompt: async () => undefined,
     };
     const notifier = new HerdrNotifier(
@@ -110,6 +119,7 @@ describe('The Herdr notifier', () => {
     const prompts: string[] = [];
     const client: HerdrClient = {
       status: async () => status,
+      watch: noWatch,
       prompt: async (_hint, text) => {
         prompts.push(text);
       },
@@ -130,6 +140,7 @@ describe('The Herdr notifier', () => {
     const prompts: string[] = [];
     const client: HerdrClient = {
       status: async () => status,
+      watch: noWatch,
       prompt: async (_hint, text) => {
         prompts.push(text);
       },
@@ -152,6 +163,7 @@ describe('The Herdr notifier', () => {
     const herdrPrompts: string[] = [];
     const client: HerdrClient = {
       status: async () => status,
+      watch: noWatch,
       prompt: async (_hint, text) => {
         herdrPrompts.push(text);
       },
@@ -171,6 +183,7 @@ describe('The Herdr notifier', () => {
       status: async () => {
         throw new Error('connect ENOENT herdr.sock');
       },
+      watch: noWatch,
       prompt: async () => undefined,
     };
     const notifier = new HerdrNotifier(
@@ -197,6 +210,7 @@ describe('The Herdr notifier', () => {
         }
         return 'idle';
       },
+      watch: noWatch,
       prompt: async () => undefined,
     };
     const notifier = new HerdrNotifier(
@@ -215,5 +229,36 @@ describe('The Herdr notifier', () => {
     await notifier.deliver(builder);
 
     expect(lines).toHaveLength(2);
+  });
+  it('watches the pane of a working agent and wakes it once Herdr reports the turn over', async () => {
+    let status: HerdrStatus = 'working';
+    let report: (status: HerdrStatus) => void = () => undefined;
+    let watching = false;
+    const prompts: string[] = [];
+    const client: HerdrClient = {
+      status: async () => status,
+      watch: (_hint, onStatus) => {
+        watching = true;
+        report = onStatus;
+        return () => {
+          watching = false;
+        };
+      },
+      prompt: async (_hint, text) => {
+        prompts.push(text);
+      },
+    };
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    await notifier.deliver(builder);
+    expect(watching).toBe(true);
+
+    status = 'idle';
+    report('idle');
+    await settle(() => prompts.length === 1);
+
+    expect(prompts).toEqual([
+      '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
+    ]);
+    expect(watching).toBe(false);
   });
 });

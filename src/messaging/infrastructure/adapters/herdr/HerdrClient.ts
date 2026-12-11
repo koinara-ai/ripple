@@ -7,4 +7,6 @@ export type HerdrStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
 export interface HerdrClient {
   status(hint: HerdrHint): Promise<HerdrStatus>;
   prompt(hint: HerdrHint, text: string): Promise<void>;
+  // Reports the pane's status changes until the returned function is called.
+  watch(hint: HerdrHint, onStatus: (status: HerdrStatus) => void): () => void;
 }

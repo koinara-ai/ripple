@@ -10,6 +10,8 @@ export class HerdrNotifier implements Notifier {
   private readonly pending = new Map<string, AgentName>();
   // The last failure logged for each agent, so a Herdr that stays unreachable fills no log.
   private readonly lastFailure = new Map<string, string>();
+  // One watch of Herdr's status events per pane with pending agents, closed once they are woken.
+  private readonly watches = new Map<string, () => void>();
 
   constructor(
     private readonly hints: HerdrHints,
@@ -27,11 +29,24 @@ export class HerdrNotifier implements Notifier {
     if (status !== 'idle' && status !== 'done') {
       return;
     }
+    this.watches.get(pane)?.();
+    this.watches.delete(pane);
     for (const agent of [...this.pending.values()]) {
       if (this.isInPane(agent, pane)) {
         this.pending.delete(agent.value);
         await this.deliver(agent);
       }
+    }
+  }
+
+  private watchPane(hint: HerdrHint): void {
+    if (!this.watches.has(hint.pane)) {
+      this.watches.set(
+        hint.pane,
+        this.client.watch(hint, (status) => {
+          void this.statusChanged(hint.pane, status);
+        }),
+      );
     }
   }
 
@@ -61,6 +76,7 @@ export class HerdrNotifier implements Notifier {
     const status = await this.client.status(hint);
     if (status === 'working') {
       this.pending.set(agent.value, agent);
+      this.watchPane(hint);
     }
     if (status !== 'idle' && status !== 'done') {
       return;
