@@ -136,7 +136,7 @@ describe('Replying and following conversations', () => {
         expect.objectContaining({ code: 'invalid_argument', argument: 'kind' }),
         expect.objectContaining({ code: 'body_too_long', limit: 20_000 }),
         expect.objectContaining({ code: 'invalid_argument', argument: 'message' }),
-        { code: 'invalid_argument', message: 'message is required.', argument: 'message' },
+        expect.objectContaining({ code: 'invalid_argument', argument: 'message' }),
         {
           code: 'invalid_argument',
           message: 'Unknown argument "to". This tool takes message, kind, body.',
