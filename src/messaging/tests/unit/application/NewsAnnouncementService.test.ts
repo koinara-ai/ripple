@@ -27,5 +27,19 @@ describe('Announcing news', () => {
     expect(notifier.notify).toHaveBeenCalledWith(coordinator);
   });
 
-  it.todo('stops a failing notification, so the news stands');
+  it('lets a failed notification change nothing, and notifies the next agent', () => {
+    const notifier: Notifier = {
+      notify: mock((agent: AgentName) => {
+        if (agent.equals(coordinator)) {
+          throw new Error('The wake path is down');
+        }
+      }),
+    };
+    const announcement = new NewsAnnouncementService(new QuietNewsSignal(), notifier);
+
+    const announce = () => announcement.announce([coordinator, builder]);
+
+    expect(announce).not.toThrow();
+    expect(notifier.notify).toHaveBeenLastCalledWith(builder);
+  });
 });

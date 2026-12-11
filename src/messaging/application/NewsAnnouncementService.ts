@@ -15,7 +15,17 @@ export class NewsAnnouncementService {
     const idle = this.distinct(agents).filter((agent) => !this.newsSignal.isWaiting(agent));
     this.newsSignal.raise(agents);
     for (const agent of idle) {
+      this.notifyHint(agent);
+    }
+  }
+
+  // ADR 0004: a notification is a hint, and one that fails changes nothing. The send has already
+  // succeeded, and the next wait finds the news.
+  private notifyHint(agent: AgentName): void {
+    try {
       this.notifier.notify(agent);
+    } catch {
+      return;
     }
   }
 
