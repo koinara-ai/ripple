@@ -30,7 +30,7 @@ export class HerdrNotifier implements Notifier {
     }
     await this.client.prompt(
       hint,
-      `<ripple>${unread} new messages for ${agent.value}. Call the ripple wait tool.</ripple>`,
+      `<ripple>${unread} new ${unread === 1 ? 'message' : 'messages'} for ${agent.value}. Call the ripple wait tool.</ripple>`,
     );
   }
 }

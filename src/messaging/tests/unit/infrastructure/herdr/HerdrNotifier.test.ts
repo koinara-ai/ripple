@@ -74,4 +74,14 @@ describe('The Herdr notifier', () => {
 
     expect(herdr.prompts).toEqual([]);
   });
+  it('says message in the singular for one', async () => {
+    const herdr = herdrReporting('idle');
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), herdr.client, async () => 1);
+
+    await notifier.deliver(builder);
+
+    expect(herdr.prompts[0]?.text).toBe(
+      '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
+    );
+  });
 });
