@@ -17,15 +17,20 @@ export class WaitForNewsUseCase {
   async execute(request: WaitForNewsRequest): Promise<NewsDto> {
     const waiter = AgentName.create(request.waiter);
     return this.transaction.run(async () => {
+      const abandoned = await this.messageRepository.findUntoldAbandonments(waiter);
       const unread = await this.messageRepository.findUnreadMessages(waiter, batchLimit);
-      const readAt = this.clock.now();
+      const now = this.clock.now();
       for (const message of unread) {
-        message.readBy(waiter, readAt);
+        message.readBy(waiter, now);
         await this.messageRepository.save(message);
+      }
+      for (const question of abandoned) {
+        question.tellAbandonmentTo(waiter, now);
+        await this.messageRepository.save(question);
       }
       return {
         messages: unread.map(MessageMapper.toMessage),
-        abandoned: [],
+        abandoned: abandoned.map(MessageMapper.toSummary),
         unread_left: await this.messageRepository.countUnreadMessages(waiter),
       };
     });

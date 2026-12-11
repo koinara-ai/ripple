@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
+import { MessageLookupService } from '../../../application/MessageLookupService';
 import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { WaitForNewsUseCase } from '../../../application/WaitForNewsUseCase';
+import { WithdrawQuestionUseCase } from '../../../application/WithdrawQuestionUseCase';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
+import { MessageId } from '../../../domain/value-objects/MessageId';
 import { InProcessNewsSignal } from '../../../infrastructure/adapters/InProcessNewsSignal';
 import { SilentNotifier } from '../../../infrastructure/adapters/SilentNotifier';
 import { FixedClock } from '../../fakes/FixedClock';
@@ -38,6 +41,12 @@ const createUseCases = async () => {
       clock,
       newsAnnouncement,
     ),
+    withdrawQuestion: new WithdrawQuestionUseCase(
+      new MessageLookupService(messageRepository),
+      messageRepository,
+      transaction,
+      newsAnnouncement,
+    ),
     waitForNews: new WaitForNewsUseCase(messageRepository, transaction, clock),
   };
 };
@@ -45,6 +54,13 @@ const createUseCases = async () => {
 const note = (body: string) => ({ sender: 'coordinator', to: 'builder-1', kind: 'note', body });
 
 const stillOpen = () => new AbortController().signal;
+
+const checkOf = (token: string) => ({
+  waiter: 'builder-1',
+  token,
+  timeoutSeconds: 0,
+  abort: stillOpen(),
+});
 
 describe('Waiting for news', () => {
   it('gives the waiter its unread messages with their content, now read, at once', async () => {
@@ -76,8 +92,39 @@ describe('Waiting for news', () => {
     });
   });
 
-  it.todo('answers no news at once when the timeout is 0 and there is none');
-  it.todo('tells the abandonments the waiter did not cause, once');
+  it('tells the waiter of the abandonments it did not cause, once, marking them told', async () => {
+    const { messageRepository, tokens, sendMessage, withdrawQuestion, waitForNews } =
+      await createUseCases();
+    const question = await sendMessage.execute({ ...note('Which parser?'), kind: 'question' });
+    await waitForNews.execute(checkOf(tokens.builder));
+    await withdrawQuestion.execute('coordinator', question.id);
+
+    const [news, again] = [
+      await waitForNews.execute(checkOf(tokens.builder)),
+      await waitForNews.execute(checkOf(tokens.builder)),
+    ];
+
+    expect(news).toEqual({
+      messages: [],
+      abandoned: [
+        {
+          id: question.id,
+          kind: 'question',
+          from: 'coordinator',
+          to: 'builder-1',
+          conversation: question.id,
+          sent_at: sentAt,
+          state: 'read',
+          question: { state: 'abandoned', cause: 'withdrawn' },
+        },
+      ],
+      unread_left: 0,
+    });
+    expect(again).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    const stored = await messageRepository.findById(MessageId.create(question.id, 'id'));
+    expect(stored.getOrThrow().toPrimitives().abandonmentToldAt).toBe(sentAt);
+  });
+
   it.todo('returns the batch of read without ids, counting the unread messages left');
   it.todo('counts the abandonments first against the 50,000 characters');
   it.todo('returns one message even when the abandonments fill the budget');
