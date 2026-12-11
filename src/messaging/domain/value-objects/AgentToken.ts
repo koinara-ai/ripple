@@ -22,12 +22,18 @@ export class AgentToken {
 
   static create(value: string): AgentToken {
     if (!AgentToken.isWellFormed(value)) {
-      throw DomainError.createValidation(
-        'token_invalid',
-        'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
-      );
+      throw AgentToken.refusal();
     }
     return new AgentToken(value);
+  }
+
+  // ADR 0015: every refusal of a token reads the same, so a caller cannot tell an unknown token
+  // from a rotated or revoked one.
+  static refusal(): DomainError {
+    return DomainError.createNotFound(
+      'token_invalid',
+      'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
+    );
   }
 
   async hash(): Promise<string> {

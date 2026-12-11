@@ -1,6 +1,7 @@
 import { DomainError } from '../../../shared/domain/DomainError';
 import { Maybe } from '../../../shared/domain/Maybe';
 import type { AgentName } from '../value-objects/AgentName';
+import { AgentToken } from '../value-objects/AgentToken';
 
 export type AgentStatus = 'active' | 'removed';
 
@@ -60,10 +61,7 @@ export class Agent {
       (current) => current === tokenHash,
     );
     if (!isCurrent) {
-      throw DomainError.createNotFound(
-        'token_invalid',
-        'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
-      );
+      throw AgentToken.refusal();
     }
   }
 
