@@ -638,7 +638,33 @@ describe('A question', () => {
     ]).toEqual([true, false, true, false]);
   });
 
-  it.todo('is no abandonment news while pending or answered, nor is a note');
-  it.todo('tells its abandonment once, recording when, and is news no more');
+  it('is no abandonment news while pending or answered, nor is a note', () => {
+    const builder = AgentName.create('builder-1');
+    const [pending, answered, note] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+      sendFromCoordinator('note'),
+    ];
+    answered.settleBy(answered.reply(replyOf('builder-1', 'answer')));
+
+    const news = [pending, answered, note].map((message) =>
+      message.isUntoldAbandonmentFor(builder),
+    );
+
+    expect(news).toEqual([false, false, false]);
+  });
+
+  it('tells its abandonment once, recording when, and is news no more', () => {
+    const builder = AgentName.create('builder-1');
+    const question = sendFromCoordinator('question');
+    question.withdrawBy(AgentName.create('coordinator'));
+
+    question.tellAbandonmentTo(builder, readAt);
+    question.tellAbandonmentTo(builder, later);
+
+    expect(question.toPrimitives().abandonmentToldAt).toBe('2026-12-11T09:31:00.000Z');
+    expect(question.isUntoldAbandonmentFor(builder)).toBe(false);
+  });
+
   it.todo('tells its abandonment only to the agent that did not cause it');
 });

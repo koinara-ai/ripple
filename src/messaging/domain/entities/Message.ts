@@ -27,6 +27,7 @@ export type MessagePrimitives = {
   readAt?: string;
   acknowledgedAt?: string;
   question?: QuestionState;
+  abandonmentToldAt?: string;
   body: string;
   idempotencyKey?: string;
 };
@@ -65,12 +66,13 @@ type Envelope = {
 };
 
 // What has happened to the message since it was sent: its recipient's state (ADR 0004) and, for a
-// question, its own (ADR 0006).
+// question, its own (ADR 0006), with when the agent that did not abandon it was told (ADR 0008).
 type Handling = {
   state: RecipientState;
   readAt: Maybe<Date>;
   acknowledgedAt: Maybe<Date>;
   question: Maybe<QuestionState>;
+  abandonmentToldAt: Maybe<Date>;
 };
 
 // A field with no value is left out, never undefined (overview, Conventions).
@@ -120,6 +122,7 @@ export class Message {
         readAt: optionalDate(primitives.readAt),
         acknowledgedAt: optionalDate(primitives.acknowledgedAt),
         question: Maybe.fromNullable(primitives.question),
+        abandonmentToldAt: optionalDate(primitives.abandonmentToldAt),
       },
     );
   }
@@ -206,6 +209,13 @@ export class Message {
     }
   }
 
+  // Telling an abandonment is recorded once, for the agent it is news for (ADR 0008).
+  tellAbandonmentTo(agent: AgentName, at: Date): void {
+    if (this.isUntoldAbandonmentFor(agent)) {
+      this.handling = { ...this.handling, abandonmentToldAt: Maybe.some(at) };
+    }
+  }
+
   // An abandonment is news for the agent that did not cause it, until it is told (ADR 0008): the
   // agent asked, when its asker withdrew the question, or the agent that was not removed.
   isUntoldAbandonmentFor(agent: AgentName): boolean {
@@ -213,6 +223,7 @@ export class Message {
       () => false,
       (question) =>
         question.state === 'abandoned' &&
+        this.handling.abandonmentToldAt.isNone() &&
         this.isSentOrReceivedBy(agent) &&
         !agent.equals(this.abandonerOf(question)),
     );
@@ -264,6 +275,9 @@ export class Message {
         acknowledgedAt: acknowledgedAt.toISOString(),
       })),
       ...handling.question.fold(absent, (question) => ({ question })),
+      ...handling.abandonmentToldAt.fold(absent, (toldAt) => ({
+        abandonmentToldAt: toldAt.toISOString(),
+      })),
       body: envelope.body.toPrimitives(),
       ...envelope.idempotencyKey.fold(absent, (key) => ({ idempotencyKey: key.toPrimitives() })),
     };
@@ -298,6 +312,7 @@ export class Message {
       readAt: Maybe.none(),
       acknowledgedAt: Maybe.none(),
       question,
+      abandonmentToldAt: Maybe.none(),
     });
   }
 
