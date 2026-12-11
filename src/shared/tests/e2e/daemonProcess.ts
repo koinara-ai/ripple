@@ -81,6 +81,16 @@ export const startDaemon = async (dataDirectory?: string): Promise<RunningDaemon
   };
 };
 
+// The daemon's stderr reaches the test through a pipe, so a line it logged before answering can
+// arrive after the answer. This waits for the line, for at most two seconds, and returns the log.
+export const logOnceItShows = async (daemon: RunningDaemon, line: string): Promise<string> => {
+  const deadline = Date.now() + 2_000;
+  while (!daemon.log().includes(line) && Date.now() < deadline) {
+    await Bun.sleep(10);
+  }
+  return daemon.log();
+};
+
 export const removeDataDirectory = (directory: string) =>
   rm(directory, { recursive: true, force: true });
 
