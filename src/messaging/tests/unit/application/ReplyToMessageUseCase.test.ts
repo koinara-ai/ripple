@@ -395,7 +395,20 @@ describe('Replying to a message', () => {
     expect(events).toEqual(['commit', 'raise coordinator']);
   });
 
-  it.todo('announces nothing for a refused reply or a replay');
+  it('announces nothing for a refused reply or a replay, which store nothing new', async () => {
+    const { newsSignal, sendMessage, replyToMessage } = createUseCases();
+    const note = await sendMessage.execute(fromCoordinator);
+    const keyed = { ...fromBuilder, message: note.id, idempotencyKey: 'reply-1' };
+    await replyToMessage.execute(keyed);
+    const raise = spyOn(newsSignal, 'raise');
+
+    await replyToMessage.execute(keyed);
+    await replyToMessage
+      .execute({ ...fromBuilder, kind: 'answer', message: note.id })
+      .catch(() => 'refused');
+
+    expect(raise).not.toHaveBeenCalled();
+  });
 });
 
 describe('Replying again with an idempotency key', () => {
