@@ -70,7 +70,7 @@ export class SendMessageUseCase {
 
   // ADR 0005: the same content stores nothing new and answers the first receipt.
   private replay(earlier: Message, content: { to: string; kind: Kind; body: Body }): ReceiptDto {
-    earlier.checkRepeatedBy({ ...content, replyTo: Maybe.none() });
+    earlier.checkRepeatedBy(content);
     return { ...MessageMapper.toReceipt(earlier), replay: true };
   }
 }

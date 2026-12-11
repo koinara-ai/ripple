@@ -48,14 +48,10 @@ export type ReplyDraft = {
   idempotencyKey: Maybe<IdempotencyKey>;
 };
 
-// What makes a send the same message again (ADR 0005). The recipient is the address as sent, which
-// a retry repeats before Ripple judges it.
-export type MessageContent = {
-  to: string;
-  kind: Kind;
-  body: Body;
-  replyTo: Maybe<MessageId>;
-};
+// What makes a send or a reply the same message again (ADR 0005). A first message names its
+// recipient by the address as sent, which a retry repeats before Ripple judges it. A reply names the
+// message it replies to, whose sender is the reply's recipient.
+export type MessageContent = { kind: Kind; body: Body } & ({ to: string } | { replyTo: MessageId });
 
 type Envelope = {
   kind: Kind;
@@ -251,21 +247,23 @@ export class Message {
   }
 
   private repeats(content: MessageContent): boolean {
-    const { recipient, kind, body, replyTo } = this.envelope;
-    const repliesToSame = replyTo.fold(
-      () => content.replyTo.isNone(),
-      (id) =>
-        content.replyTo.fold(
-          () => false,
-          (other) => other.equals(id),
-        ),
-    );
+    const { kind, body } = this.envelope;
     return (
-      recipient.value === content.to &&
       kind.value === content.kind.value &&
       body.value === content.body.value &&
-      repliesToSame
+      this.goesTheSameWayAs(content)
     );
+  }
+
+  private goesTheSameWayAs(content: MessageContent): boolean {
+    const { recipient, replyTo } = this.envelope;
+    if ('replyTo' in content) {
+      return replyTo.fold(
+        () => false,
+        (id) => id.equals(content.replyTo),
+      );
+    }
+    return replyTo.isNone() && recipient.value === content.to;
   }
 
   private static unread(id: MessageId, envelope: Envelope): Message {

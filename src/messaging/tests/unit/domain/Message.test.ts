@@ -238,7 +238,6 @@ describe('Message', () => {
       to: 'builder-1',
       kind: Kind.createForFirstMessage('note'),
       body: Body.create('Build the parser.'),
-      replyTo: Maybe.none<MessageId>(),
     };
 
     const judged = [
@@ -246,7 +245,7 @@ describe('Message', () => {
       { ...same, to: 'builder-2' },
       { ...same, kind: Kind.createForFirstMessage('result') },
       { ...same, body: Body.create('Build the lexer.') },
-      { ...same, replyTo: Maybe.some(MessageId.generate()) },
+      { kind: same.kind, body: same.body, replyTo: MessageId.generate() },
     ].map((content) => {
       try {
         message.checkRepeatedBy(content);
@@ -325,6 +324,40 @@ describe('Message', () => {
         details: { id: result.id.value },
       }),
     );
+  });
+
+  it('is repeated by a reply only with the same kind, body and replied-to message', () => {
+    const note = sendFromCoordinator('note');
+    const reply = note.reply({
+      ...replyOf('builder-1', 'result'),
+      idempotencyKey: Maybe.some(IdempotencyKey.create('result-1')),
+    });
+    const same = {
+      kind: Kind.createForReply('result'),
+      body: Body.create('A reply.'),
+      replyTo: note.id,
+    };
+
+    const judged = [
+      same,
+      { ...same, replyTo: MessageId.generate() },
+      { ...same, kind: Kind.createForReply('note') },
+      { ...same, body: Body.create('Another reply.') },
+      { to: 'coordinator', kind: same.kind, body: same.body },
+    ].map((content) => {
+      try {
+        reply.checkRepeatedBy(content);
+        return 'repeated';
+      } catch (error) {
+        return error;
+      }
+    });
+
+    const conflict = expect.objectContaining({
+      code: 'idempotency_key_conflict',
+      details: { existing: reply.id.value },
+    });
+    expect(judged).toEqual(['repeated', conflict, conflict, conflict, conflict]);
   });
 
   it('keeps the idempotency key its replier gave the reply', () => {
