@@ -34,17 +34,33 @@
     <circle cx="180" cy="150" r="9" fill="#19b4c4"/>
     <circle class="agent" cx="104" cy="106" r="11"/>
     <circle class="agent alt" cx="256" cy="106" r="11"/>
-    <circle class="agent" cx="180" cy="238" r="11" opacity=".6"/>
+    <circle class="agent" cx="180" cy="238" r="11"/>
     <text class="label" x="104" y="82" text-anchor="middle">Claude Code</text>
     <text class="label" x="256" y="82" text-anchor="middle">OpenCode</text>
     <text class="label" x="180" y="272" text-anchor="middle">any MCP harness</text>
     <circle class="packet" r="4.5" fill="#19b4c4" opacity="0">
-      <animateMotion dur="4.5s" repeatCount="indefinite" path="M104 106 L180 150 L256 106"/>
-      <animate attributeName="opacity" dur="4.5s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;.12;.88;1"/>
+      <animateMotion id="leg1" dur="1.8s" begin="0s;leg6.begin+1.5s" fill="freeze" path="M104 106 L180 150 L256 106"/>
+      <animate attributeName="opacity" dur="1.8s" begin="leg1.begin" fill="freeze" values="0;1;1;0" keyTimes="0;.12;.88;1"/>
     </circle>
     <circle class="packet" r="4.5" fill="#8fb4ff" opacity="0">
-      <animateMotion dur="4.5s" begin="2.25s" repeatCount="indefinite" path="M256 106 L180 150 L104 106"/>
-      <animate attributeName="opacity" dur="4.5s" begin="2.25s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;.12;.88;1"/>
+      <animateMotion id="leg2" dur="1.8s" begin="leg1.begin+1.5s" fill="freeze" path="M256 106 L180 150 L180 238"/>
+      <animate attributeName="opacity" dur="1.8s" begin="leg2.begin" fill="freeze" values="0;1;1;0" keyTimes="0;.12;.88;1"/>
+    </circle>
+    <circle class="packet" r="4.5" fill="#19b4c4" opacity="0">
+      <animateMotion id="leg3" dur="1.8s" begin="leg2.begin+1.5s" fill="freeze" path="M180 238 L180 150 L104 106"/>
+      <animate attributeName="opacity" dur="1.8s" begin="leg3.begin" fill="freeze" values="0;1;1;0" keyTimes="0;.12;.88;1"/>
+    </circle>
+    <circle class="packet" r="4.5" fill="#19b4c4" opacity="0">
+      <animateMotion id="leg4" dur="1.8s" begin="leg3.begin+1.5s" fill="freeze" path="M104 106 L180 150 L180 238"/>
+      <animate attributeName="opacity" dur="1.8s" begin="leg4.begin" fill="freeze" values="0;1;1;0" keyTimes="0;.12;.88;1"/>
+    </circle>
+    <circle class="packet" r="4.5" fill="#19b4c4" opacity="0">
+      <animateMotion id="leg5" dur="1.8s" begin="leg4.begin+1.5s" fill="freeze" path="M180 238 L180 150 L256 106"/>
+      <animate attributeName="opacity" dur="1.8s" begin="leg5.begin" fill="freeze" values="0;1;1;0" keyTimes="0;.12;.88;1"/>
+    </circle>
+    <circle class="packet" r="4.5" fill="#8fb4ff" opacity="0">
+      <animateMotion id="leg6" dur="1.8s" begin="leg5.begin+1.5s" fill="freeze" path="M256 106 L180 150 L104 106"/>
+      <animate attributeName="opacity" dur="1.8s" begin="leg6.begin" fill="freeze" values="0;1;1;0" keyTimes="0;.12;.88;1"/>
     </circle>
   </g>
   <text class="word" x="380" y="138">Ripple</text>
