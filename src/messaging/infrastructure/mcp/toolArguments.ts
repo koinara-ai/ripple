@@ -1,4 +1,5 @@
 import { DomainError } from '../../../shared/domain/DomainError';
+import { Maybe } from '../../../shared/domain/Maybe';
 
 // ADR 0017: a tool refuses an argument it does not take, never ignoring it, and names it.
 export const refuseUnknownArguments = (args: Record<string, unknown>, accepted: string[]): void => {
@@ -18,3 +19,27 @@ export const refuseUnknownArguments = (args: Record<string, unknown>, accepted: 
     },
   );
 };
+
+// The tool checks only an argument's type; the use case judges its value (ADR 0012).
+export const readOptionalText = (args: Record<string, unknown>, name: string): Maybe<string> => {
+  const value = args[name];
+  if (value === undefined) {
+    return Maybe.none();
+  }
+  if (typeof value !== 'string') {
+    throw DomainError.createValidation('invalid_argument', `${name} must be a string.`, {
+      argument: name,
+    });
+  }
+  return Maybe.some(value);
+};
+
+export const readText = (args: Record<string, unknown>, name: string): string =>
+  readOptionalText(args, name).fold(
+    () => {
+      throw DomainError.createValidation('invalid_argument', `${name} is required.`, {
+        argument: name,
+      });
+    },
+    (value) => value,
+  );
