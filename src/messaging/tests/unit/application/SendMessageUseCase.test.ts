@@ -111,9 +111,61 @@ describe('Sending a message', () => {
     expect(await messageRepository.countOpenMessages(AgentName.create('retired'))).toBe(0);
   });
 
-  it.todo('refuses a message to its own sender');
-  it.todo('refuses an address with @ before looking for its agent');
-  it.todo('refuses an answer, which is only ever a reply, before judging the address');
-  it.todo('refuses a body that is too long, empty or holds a control character');
-  it.todo('refuses a malformed idempotency key');
+  it('refuses a message to its own sender', async () => {
+    const { messageRepository, sendMessage } = createUseCase();
+
+    const send = sendMessage.execute({ ...fromCoordinator, to: 'coordinator' });
+
+    await expect(send).rejects.toMatchObject({ code: 'recipient_self' });
+    expect(await messageRepository.countOpenMessages(AgentName.create('coordinator'))).toBe(0);
+  });
+
+  it('refuses an address with @ before looking for its agent', async () => {
+    const { sendMessage } = createUseCase();
+
+    const send = sendMessage.execute({ ...fromCoordinator, to: 'builder-1@laptop' });
+
+    await expect(send).rejects.toMatchObject({ code: 'address_unsupported' });
+  });
+
+  it('refuses an answer, which is only ever a reply, before judging the address', async () => {
+    const { sendMessage } = createUseCase();
+
+    const send = sendMessage.execute({ ...fromCoordinator, to: 'nobody@laptop', kind: 'answer' });
+
+    await expect(send).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'kind' },
+    });
+  });
+
+  it('refuses a body that is too long or not plain text, before judging the address', async () => {
+    const { sendMessage } = createUseCase();
+    const bodies = ['y'.repeat(20_001), '   ', 'line\r\n'];
+
+    const refusals = await Promise.all(
+      bodies.map((body) =>
+        sendMessage
+          .execute({ ...fromCoordinator, to: 'nobody', body })
+          .catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([
+      { code: 'body_too_long', details: { limit: 20_000 } },
+      { code: 'invalid_argument', details: { argument: 'body' } },
+      { code: 'invalid_argument', details: { argument: 'body' } },
+    ]);
+  });
+
+  it('refuses a malformed idempotency key, before judging the address', async () => {
+    const { sendMessage } = createUseCase();
+
+    const send = sendMessage.execute({ ...fromCoordinator, to: 'nobody', idempotencyKey: 'a b' });
+
+    await expect(send).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'idempotency_key' },
+    });
+  });
 });
