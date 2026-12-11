@@ -1,7 +1,8 @@
 import type { Conversation } from '../domain/entities/Conversation';
 import type { Message } from '../domain/entities/Message';
 import type { AgentName } from '../domain/value-objects/AgentName';
-import type { ConversationEntryDto, MessageOutlineDto } from './ConversationListDto';
+import type { ConversationEntryDto } from './ConversationEntryDto';
+import type { MessageOutlineDto } from './MessageOutlineDto';
 
 // Builds a conversation's entry in the conversations listing, as one of its two agents sees it.
 export class ConversationMapper {
