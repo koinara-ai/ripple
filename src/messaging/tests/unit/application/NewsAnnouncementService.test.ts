@@ -17,7 +17,7 @@ describe('Announcing news', () => {
     expect(raise).toHaveBeenCalledWith([builder, coordinator]);
   });
 
-  it('notifies each agent that had no live wait, once, and never one that waits', () => {
+  it('notifies each agent that had no live wait, once, and never one that waited, though the raise ends its wait', () => {
     const notifier: Notifier = { notify: mock() };
     const announcement = new NewsAnnouncementService(new QuietNewsSignal(['builder-1']), notifier);
 
