@@ -21,4 +21,10 @@ describe('The offline guide', () => {
 
     expect(guide).toContain('### 1. Get the binary');
   });
+  it('leaves code blocks as they are', () => {
+    const code = '```sh\n# keep this comment\nripple serve\n```';
+    const guide = buildOfflineGuide('Guide', [page('start/quick-start', 'Quick start', code)]);
+
+    expect(guide).toContain(code);
+  });
 });

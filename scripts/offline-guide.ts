@@ -5,13 +5,19 @@ export type GuidePage = { slug: string; markdown: string };
 
 const frontmatter = /^---\n([\s\S]*?)\n---\n+/;
 
+// Applies a change to the prose only: fenced code blocks pass through as they are.
+const outsideCode = (markdown: string, change: (text: string) => string): string =>
+  markdown
+    .split(/(```[\s\S]*?```)/)
+    .map((part) => (part.startsWith('```') ? part : change(part)))
+    .join('');
+
 const renderPage = (page: GuidePage): string => {
   const match = frontmatter.exec(page.markdown);
   const title = /^title: (.+)$/m.exec(match?.[1] ?? '')?.[1] ?? page.slug;
-  const body = page.markdown
-    .slice(match?.[0].length ?? 0)
-    .trim()
-    .replace(/^(#+ )/gm, '#$1');
+  const body = outsideCode(page.markdown.slice(match?.[0].length ?? 0).trim(), (text) =>
+    text.replace(/^(#+ )/gm, '#$1'),
+  );
   return `## ${title}\n\n${body}`;
 };
 
