@@ -54,7 +54,7 @@ Verified with OpenCode 2.4.1. In the project's `opencode.json` (mode `0600`):
 }
 ```
 
-`opencode mcp add ripple --url http://127.0.0.1:7475/mcp --header "Authorization=Bearer rpl_..."` writes the same entry. With the static header, OpenCode does not start OAuth. In its default code mode, the model calls the tools as `tools.ripple.<tool>({...})`. OpenCode loads the skill from `~/.agents/skills/ripple/`. It let a 320-second tool call finish, so `wait` is never cut short there.
+`opencode mcp add ripple --url http://127.0.0.1:7475/mcp --header "Authorization=Bearer rpl_..."` writes the same entry. With the static header, OpenCode does not start OAuth. In its default code mode, the model calls the tools as `tools.ripple.<tool>({...})`. OpenCode loads the skill from `~/.agents/skills/ripple/`. It finds its project, and with it `opencode.json`, from the `PWD` environment variable rather than the process's working directory: when a script starts OpenCode, set `PWD` to the project directory too. It let a 320-second tool call finish, so `wait` is never cut short there.
 
 ## Other harnesses
 
