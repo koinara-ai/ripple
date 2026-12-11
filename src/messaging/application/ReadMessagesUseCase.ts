@@ -1,9 +1,11 @@
 import type { Clock } from '../../shared/application/ports/Clock';
 import type { Transaction } from '../../shared/application/ports/Transaction';
+import { Maybe } from '../../shared/domain/Maybe';
 import type { Message } from '../domain/entities/Message';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { batchLimit, resultLimit, takeBatch } from '../domain/services/unreadBatch';
 import { AgentName } from '../domain/value-objects/AgentName';
+import { MessageIds } from '../domain/value-objects/MessageIds';
 import { MessageMapper } from './MessageMapper';
 import type { ReadResultDto } from './ReadResultDto';
 
@@ -29,11 +31,15 @@ export class ReadMessagesUseCase {
     private readonly clock: Clock,
   ) {}
 
-  async execute(reader: string): Promise<ReadResultDto> {
+  async execute(reader: string, ids?: string[]): Promise<ReadResultDto> {
     const readerName = AgentName.create(reader);
+    const named = Maybe.fromNullable(ids).map((values) => MessageIds.create(values, batchLimit));
     return this.transaction.run(async () => {
-      const unread = await this.messageRepository.findUnreadMessages(readerName, batchLimit);
-      const { taken } = takeBatch(unread, roomForMessages(), sizeInResult);
+      const candidates = await named.fold(
+        () => this.messageRepository.findUnreadMessages(readerName, batchLimit),
+        (messageIds) => this.findNamed(messageIds),
+      );
+      const { taken } = takeBatch(candidates, roomForMessages(), sizeInResult);
       const readAt = this.clock.now();
       for (const message of taken) {
         message.readBy(readerName, readAt);
@@ -44,5 +50,11 @@ export class ReadMessagesUseCase {
         unread_left: await this.messageRepository.countUnreadMessages(readerName),
       };
     });
+  }
+
+  private findNamed(ids: MessageIds): Promise<Message[]> {
+    return Promise.all(
+      ids.list().map(async (id) => (await this.messageRepository.findById(id)).getOrThrow()),
+    );
   }
 }

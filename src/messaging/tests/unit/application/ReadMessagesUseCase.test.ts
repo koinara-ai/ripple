@@ -116,8 +116,30 @@ describe('Reading messages', () => {
     expect(result.messages).toHaveLength(2);
     expect(result.unread_left).toBe(8);
   });
-  it.todo('returns no messages when the reader has none unread');
-  it.todo('returns the messages named, in the order given, whoever of the two sent them');
+  it('returns no messages when the reader has none unread', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    await sendMessage.execute(note('builder-1', 'coordinator'));
+
+    const result = await readMessages.execute('builder-1');
+
+    expect(result).toEqual({ messages: [], unread_left: 0 });
+  });
+
+  it('returns the messages named, in the order given, whoever of the two sent them', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    const received = await sendMessage.execute(note('coordinator', 'builder-1', 'Build it.'));
+    const sent = await sendMessage.execute(note('builder-1', 'coordinator', 'Which parser?'));
+
+    const result = await readMessages.execute('builder-1', [sent.id, received.id]);
+
+    expect(result).toEqual({
+      messages: [
+        expect.objectContaining({ id: sent.id, from: 'builder-1', body: 'Which parser?' }),
+        expect.objectContaining({ id: received.id, from: 'coordinator', body: 'Build it.' }),
+      ],
+      unread_left: 0,
+    });
+  });
   it.todo('leaves the messages the reader sent, and those already handled, as they were');
   it.todo('lists in not_returned the named messages left out to stay within budget');
   it.todo('refuses the whole call when one id is not a message the reader sent or received');
