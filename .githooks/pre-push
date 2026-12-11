@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
-# The whole history is scanned again before anything leaves this machine (issue #62).
-gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="--all" .
+# Every commit this push sends is scanned before it leaves this machine (issues #62 and #135). Local
+# refs it does not send, such as work-in-progress checkpoints, are not: CI scans the whole history,
+# and `bun run secrets:scan` scans every local ref on demand.
+bun scripts/scan-secrets.ts pushed "$1"
 # The full validate output is kept, so a failure that does not repeat can still be read (issue #94).
 log="$(git rev-parse --git-common-dir)/ripple-validate.log"
 if ! bun run validate > "$log" 2>&1; then

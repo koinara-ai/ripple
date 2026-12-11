@@ -1,0 +1,17 @@
+name: Install gitleaks
+description: Puts gitleaks on the PATH, verified against its published checksum.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GITLEAKS_VERSION: 8.30.1
+      working-directory: ${{ runner.temp }}
+      run: |
+        base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+        curl -sSfLO "${base}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+        curl -sSfLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+        sha256sum --ignore-missing -c "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+        mkdir -p gitleaks-bin
+        tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -C gitleaks-bin gitleaks
+        echo "${RUNNER_TEMP}/gitleaks-bin" >> "$GITHUB_PATH"

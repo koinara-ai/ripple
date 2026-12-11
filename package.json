@@ -16,6 +16,7 @@
     "real-run": "bun scripts/real-run.ts",
     "labels:check": "bun scripts/labels.ts check",
     "version-lines:check": "bun scripts/check-version-lines.ts",
+    "secrets:scan": "bun scripts/scan-secrets.ts all",
     "test:scripts": "bun test ./scripts",
     "tester-kit": "bun scripts/tester-kit.ts"
   },

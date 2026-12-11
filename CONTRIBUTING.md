@@ -14,7 +14,7 @@ Bun, at the version in `.bun-version`, is the whole toolchain. The hooks in `.gi
 | --- | --- |
 | `pre-commit` | gitleaks on the staged changes, Biome on the staged files, `tsc` |
 | `commit-msg` | the commit message check below |
-| `pre-push` | gitleaks on the whole history, `bun run validate` |
+| `pre-push` | gitleaks on the commits the push sends, `bun run validate` |
 | `post-merge` | `bun install` when a pull changed a lockfile |
 
 CI runs the same checks on every pull request. Never bypass a hook: fix what it reports.
@@ -72,7 +72,7 @@ Merge commits and the reverts git writes (`Revert "…"`) are exempt. `fixup!` a
 
 ## Secrets and personal data
 
-Secrets and personal data never enter the repository. [gitleaks](https://github.com/gitleaks/gitleaks) refuses a commit that stages a token, an API key, a home path, an email address or raw harness session metadata, and the push hook and CI scan the whole history again. The rules are in [`.gitleaks.toml`](.gitleaks.toml). If a scan flags a false positive, fix the content. If the content is legitimate, widen the allowlist in its own reviewed change.
+Secrets and personal data never enter the repository. [gitleaks](https://github.com/gitleaks/gitleaks) refuses a commit that stages a token, an API key, a home path, an email address or raw harness session metadata, the push hook scans every commit the push sends, and CI scans the whole history again. `bun run secrets:scan` scans every local ref on demand. The rules are in [`.gitleaks.toml`](.gitleaks.toml). If a scan flags a false positive, fix the content. If the content is legitimate, widen the allowlist in its own reviewed change.
 
 ## Labels
 
