@@ -8,6 +8,7 @@ import { Kind } from '../../../domain/value-objects/Kind';
 import { MessageId } from '../../../domain/value-objects/MessageId';
 
 const sentAt = new Date('2026-12-11T09:30:12.345Z');
+const readAt = new Date('2026-12-11T09:31:00.000Z');
 
 const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<IdempotencyKey>()) =>
   Message.send({
@@ -125,6 +126,25 @@ describe('Message', () => {
 
     expect(agents).toEqual([true, true, false]);
   });
+
+  it('becomes read when its recipient reads it, recording when', () => {
+    const message = sendFromCoordinator('note');
+
+    message.readBy(AgentName.create('builder-1'), readAt);
+
+    expect(message.toPrimitives()).toMatchObject({
+      state: 'read',
+      readAt: '2026-12-11T09:31:00.000Z',
+    });
+  });
+
+  it.todo('stays as it is when its sender reads it');
+  it.todo('keeps the time it was first read when its recipient reads it again');
+  it.todo('stays acknowledged when its recipient reads it');
+  it.todo('becomes acknowledged when its recipient acknowledges it, recording when');
+  it.todo('goes from unread straight to acknowledged');
+  it.todo('keeps the time it was first acknowledged when acknowledged again');
+  it.todo('refuses to be acknowledged by its sender');
 
   it('repeats a send only with the same recipient, kind, body and replied-to message', () => {
     const message = sendFromCoordinator('note');

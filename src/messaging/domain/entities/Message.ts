@@ -82,7 +82,7 @@ export class Message {
   private constructor(
     readonly id: MessageId,
     private readonly envelope: Envelope,
-    private readonly handling: Handling,
+    private handling: Handling,
   ) {}
 
   static send(draft: MessageDraft): Message {
@@ -143,6 +143,12 @@ export class Message {
       body.value === content.body.value &&
       repliesToSame
     );
+  }
+
+  readBy(reader: AgentName, at: Date): void {
+    if (reader.equals(this.envelope.recipient)) {
+      this.handling = { ...this.handling, state: 'read', readAt: Maybe.some(at) };
+    }
   }
 
   isSentOrReceivedBy(agent: AgentName): boolean {
