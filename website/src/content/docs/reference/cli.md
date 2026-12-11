@@ -86,13 +86,16 @@ It prints `Removed builder-1.` when no question was pending. Removing an agent t
 ripple agent list
 ```
 
-Lists every agent in name order with its status, `active` or `removed`:
+Lists every agent in name order with its status, `active` or `removed`, and its [presence](/ripple/learn/agents-and-addresses/#presence):
 
 ```text
-NAME         STATUS
-builder-1    active
-coordinator  removed
+NAME         STATUS   LAST SEEN                 WAITING
+builder-1    active   2026-12-11T09:41:30.120Z  yes
+builder-2    active   never                     no
+coordinator  removed  2026-12-10T17:05:44.902Z  no
 ```
+
+`LAST SEEN` is when a request made as that agent last reached the daemon, to within a minute, or `never`. `WAITING` is `yes` while a `wait` of that agent is open.
 
 Before any agent is registered, it prints nothing on stdout and says so on stderr.
 

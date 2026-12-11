@@ -5,15 +5,42 @@ import { join } from 'node:path';
 import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 
-// A stand-in daemon answers what a later version of the daemon can answer; the client is real.
+// A stand-in daemon answers what a later version of the daemon can answer, one fixed answer per
+// route; the client is real.
+const answers: Record<string, Record<string, unknown>> = {
+  'POST /operator/agents/builder-1/remove': {
+    name: 'builder-1',
+    abandoned: 1,
+    already_removed: false,
+  },
+  'POST /operator/agents/builder-3/remove': {
+    name: 'builder-3',
+    abandoned: 3,
+    already_removed: false,
+  },
+  'GET /operator/agents': {
+    agents: [
+      {
+        name: 'builder-1',
+        status: 'active',
+        last_seen_at: '2026-12-11T09:30:12.345Z',
+        waiting: true,
+      },
+      { name: 'coordinator', status: 'removed', waiting: false },
+    ],
+  },
+};
+
 describe('The agent commands', () => {
   let directory: string;
-  let removal: Record<string, unknown>;
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    fetch: () => Response.json(removal),
+    fetch: (request) =>
+      Response.json(answers[`${request.method} ${new URL(request.url).pathname}`] ?? {}),
   });
+  const createCommands = () =>
+    new AgentCommandHandler(new DaemonClient(directory, server.port ?? 0, '1.2.3'));
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), 'ripple-commands-'));
@@ -26,19 +53,28 @@ describe('The agent commands', () => {
   });
 
   it('say how many pending questions a removal abandoned', async () => {
-    const commands = new AgentCommandHandler(
-      new DaemonClient(directory, server.port ?? 0, '1.2.3'),
-    );
-    const outputs: string[] = [];
+    const commands = createCommands();
 
-    for (const abandoned of [1, 3]) {
-      removal = { name: 'builder-1', abandoned, already_removed: false };
-      outputs.push((await commands.remove('builder-1')).stdout);
-    }
+    const outputs = [await commands.remove('builder-1'), await commands.remove('builder-3')];
 
-    expect(outputs).toEqual([
+    expect(outputs.map((output) => output.stdout)).toEqual([
       'Removed builder-1 and abandoned 1 pending question.\n',
-      'Removed builder-1 and abandoned 3 pending questions.\n',
+      'Removed builder-3 and abandoned 3 pending questions.\n',
     ]);
+  });
+
+  it('list when each agent was last seen, or never, and whether it is waiting', async () => {
+    const commands = createCommands();
+
+    const listed = await commands.list();
+
+    expect(listed).toEqual({
+      stdout: [
+        'NAME         STATUS   LAST SEEN                 WAITING\n',
+        'builder-1    active   2026-12-11T09:30:12.345Z  yes\n',
+        'coordinator  removed  never                     no\n',
+      ].join(''),
+      stderr: '',
+    });
   });
 });

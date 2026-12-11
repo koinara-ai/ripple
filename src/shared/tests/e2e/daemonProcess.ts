@@ -94,15 +94,30 @@ export const startDaemon = async (
   };
 };
 
+// What the daemon does in answer to a client can show a moment later. This reads again, every
+// 10 ms, until the reading settles or the deadline passes, and returns the last reading.
+export const readOnceSettled = async <Reading>(
+  read: () => Promise<Reading>,
+  isSettled: (reading: Reading) => boolean,
+  deadlineMs: number,
+): Promise<Reading> => {
+  const deadline = Date.now() + deadlineMs;
+  let reading = await read();
+  while (!isSettled(reading) && Date.now() < deadline) {
+    await Bun.sleep(10);
+    reading = await read();
+  }
+  return reading;
+};
+
 // The daemon's stderr reaches the test through a pipe, so a line it logged before answering can
 // arrive after the answer. This waits for the line, for at most two seconds, and returns the log.
-export const logOnceItShows = async (daemon: RunningDaemon, line: string): Promise<string> => {
-  const deadline = Date.now() + 2_000;
-  while (!daemon.log().includes(line) && Date.now() < deadline) {
-    await Bun.sleep(10);
-  }
-  return daemon.log();
-};
+export const logOnceItShows = (daemon: RunningDaemon, line: string): Promise<string> =>
+  readOnceSettled(
+    async () => daemon.log(),
+    (log) => log.includes(line),
+    2_000,
+  );
 
 export const removeDataDirectory = (directory: string) =>
   rm(directory, { recursive: true, force: true });

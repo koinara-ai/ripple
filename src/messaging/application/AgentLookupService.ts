@@ -4,8 +4,9 @@ import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 
-// Finds the agent an operator names. A malformed name names no agent, so it gets agent_unknown
-// like any other name that no agent has (overview, Operator API). Removed agents are found.
+// Finds an agent by its name: the one an operator names, or the authenticated agent's own. A
+// malformed name names no agent, so it gets agent_unknown like any other name that no agent has
+// (overview, Operator API). Removed agents are found.
 export class AgentLookupService {
   constructor(private readonly agentRepository: AgentRepository) {}
 

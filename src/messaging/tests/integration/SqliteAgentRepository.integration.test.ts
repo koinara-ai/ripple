@@ -3,6 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
+import { Maybe } from '@/shared/domain/Maybe';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 
 const createRepository = () => {
@@ -26,6 +27,39 @@ describe('The SQLite agent repository', () => {
 
     expect(byName.getOrThrow().toPrimitives()).toEqual(agent.toPrimitives());
     expect(byHash.getOrThrow().toPrimitives()).toEqual(agent.toPrimitives());
+  });
+
+  it('keeps when an agent was last seen, through every lookup', async () => {
+    const repository = createRepository();
+    const agent = Agent.register(AgentName.create('builder-1'), 'hash-1');
+    agent.markSeenAt(new Date('2026-12-11T09:30:12.345Z'));
+    await repository.save(agent);
+
+    const found = [
+      await repository.findByName(AgentName.create('builder-1')),
+      await repository.findByTokenHash('hash-1'),
+      Maybe.fromNullable((await repository.findAll())[0]),
+    ];
+
+    expect(found.map((each) => each.getOrThrow().toPrimitives().lastSeenAt)).toEqual([
+      '2026-12-11T09:30:12.345Z',
+      '2026-12-11T09:30:12.345Z',
+      '2026-12-11T09:30:12.345Z',
+    ]);
+  });
+
+  it('saves a later time an agent was seen over the stored one', async () => {
+    const repository = createRepository();
+    const agent = Agent.register(AgentName.create('builder-1'), 'hash-1');
+    await repository.save(agent);
+    agent.markSeenAt(new Date('2026-12-11T09:30:12.345Z'));
+    await repository.save(agent);
+    agent.markSeenAt(new Date('2026-12-11T09:31:20.000Z'));
+
+    await repository.save(agent);
+
+    const found = await repository.findByName(AgentName.create('builder-1'));
+    expect(found.getOrThrow().toPrimitives().lastSeenAt).toBe('2026-12-11T09:31:20.000Z');
   });
 
   it('finds nothing for an unknown name or token hash', async () => {

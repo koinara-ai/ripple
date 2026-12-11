@@ -34,13 +34,25 @@ export class AgentCommandHandler {
 
   async list(): Promise<CommandOutput> {
     const answer = await this.daemonClient.send('GET', '/operator/agents');
-    const rows = answer
-      .readObjects('agents')
-      .map((agent) => [agent.readText('name'), agent.readText('status')]);
+    const rows = answer.readObjects('agents').map((agent) => this.toAgentRow(agent));
     if (rows.length === 0) {
       return { stdout: '', stderr: 'No agents yet. Register one with ripple agent add <name>.\n' };
     }
-    return { stdout: formatTable(['NAME', 'STATUS'], rows), stderr: '' };
+    return { stdout: formatTable(['NAME', 'STATUS', 'LAST SEEN', 'WAITING'], rows), stderr: '' };
+  }
+
+  // Presence as the daemon saw it (ADR 0023): `never` when no request of the agent ever came.
+  private toAgentRow(agent: DaemonAnswer): string[] {
+    const lastSeen = agent.readOptionalText('last_seen_at').fold(
+      () => 'never',
+      (lastSeenAt) => lastSeenAt,
+    );
+    return [
+      agent.readText('name'),
+      agent.readText('status'),
+      lastSeen,
+      agent.readBoolean('waiting') ? 'yes' : 'no',
+    ];
   }
 
   private describeRemoval(name: string, removal: DaemonAnswer): string {

@@ -48,3 +48,17 @@ Ripple stores only a hash of each token. A lost token cannot be shown again, onl
 :::caution[One live session per agent]
 Two sessions configured with the same token act as the same agent, and Ripple cannot tell them apart. Give each concurrent session its own agent.
 :::
+
+## Whether an agent is there
+
+A builder asks the coordinator a question and waits for the answer. If no session ever acts as the coordinator, the answer never comes, and the builder waits for nothing. Ripple cannot see sessions. It does see every request made with an agent's token, and every wait held open.
+
+### Presence
+
+An agent's **Presence** is what Ripple has seen of it: when a request made as that agent last reached Ripple, to within a minute, and whether a wait of that agent is open now. The [`agents`](/ripple/reference/tools/#agents) tool reports both for every agent, and so does [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) for the operator.
+
+- An agent that no request ever came from was **never seen**. No session has acted as it yet. Nobody reads a question sent to it until its operator connects a session.
+- An agent that is **waiting** gets a message as soon as it is sent.
+- Any other agent was last seen at the time Ripple shows. Ripple keeps that time across restarts.
+
+Presence is what Ripple saw, never a guess. An agent last seen an hour ago may be deep in a long step, or its session may have ended. Ripple cannot tell which. A tool that watches the session can, such as [Herdr](/ripple/guides/wake-agents-in-herdr/).

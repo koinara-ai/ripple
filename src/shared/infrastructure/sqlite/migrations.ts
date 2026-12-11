@@ -34,4 +34,7 @@ export const migrations = [
   create index messages_by_recipient on messages (recipient, sequence);
   create index messages_by_sender on messages (sender, sequence);
   create index messages_by_conversation on messages (conversation, sequence);`,
+  // When each agent was last seen, kept to within a minute (ADR 0023). Agents already stored were
+  // never seen by this column, so they start without a value.
+  'alter table agents add column last_seen_at text',
 ];

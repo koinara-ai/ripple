@@ -140,7 +140,8 @@ export class OperatorController {
   }
 
   private async listAgents(): Promise<Response> {
-    return Response.json({ agents: await this.useCases.listAgents.execute() });
+    const { agents } = await this.useCases.listAgents.execute();
+    return Response.json({ agents });
   }
 
   private async rotateAgentToken(name: string): Promise<Response> {

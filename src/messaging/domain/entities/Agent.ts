@@ -9,6 +9,7 @@ export type AgentPrimitives = {
   name: string;
   tokenHash?: string;
   status: AgentStatus;
+  lastSeenAt?: string;
 };
 
 // An agent's identity is its name, never reissued (ADR 0001). Ripple keeps only its token's hash
@@ -18,14 +19,20 @@ export class Agent {
     readonly name: AgentName,
     private tokenHash: Maybe<string>,
     private status: AgentStatus,
+    private lastSeenAt: Maybe<Date>,
   ) {}
 
   static register(name: AgentName, tokenHash: string): Agent {
-    return new Agent(name, Maybe.some(tokenHash), 'active');
+    return new Agent(name, Maybe.some(tokenHash), 'active', Maybe.none());
   }
 
   static fromPrimitives(name: AgentName, primitives: Omit<AgentPrimitives, 'name'>): Agent {
-    return new Agent(name, Maybe.fromNullable(primitives.tokenHash), primitives.status);
+    return new Agent(
+      name,
+      Maybe.fromNullable(primitives.tokenHash),
+      primitives.status,
+      Maybe.fromNullable(primitives.lastSeenAt).map((lastSeenAt) => new Date(lastSeenAt)),
+    );
   }
 
   rotateToken(tokenHash: string): void {
@@ -36,6 +43,24 @@ export class Agent {
       );
     }
     this.tokenHash = Maybe.some(tokenHash);
+  }
+
+  // When an agent was last seen is kept to within a minute, so an agent that calls often costs the
+  // store one write a minute, not one per request (ADR 0023). A time ahead of the clock, after the
+  // clock was set back, is outdated too, or it would stay frozen until the clock caught up.
+  isLastSeenOutdatedAt(at: Date): boolean {
+    const aMinute = 60_000;
+    return this.lastSeenAt.fold(
+      () => true,
+      (lastSeenAt) => {
+        const elapsed = at.getTime() - lastSeenAt.getTime();
+        return elapsed < 0 || elapsed >= aMinute;
+      },
+    );
+  }
+
+  markSeenAt(at: Date): void {
+    this.lastSeenAt = Maybe.some(at);
   }
 
   remove(): void {
@@ -70,9 +95,12 @@ export class Agent {
   }
 
   toPrimitives(): AgentPrimitives {
-    return this.tokenHash.fold(
-      () => ({ name: this.name.toPrimitives(), status: this.status }),
-      (tokenHash) => ({ name: this.name.toPrimitives(), tokenHash, status: this.status }),
-    );
+    const absent = () => ({});
+    return {
+      name: this.name.toPrimitives(),
+      ...this.tokenHash.fold(absent, (tokenHash) => ({ tokenHash })),
+      status: this.status,
+      ...this.lastSeenAt.fold(absent, (lastSeenAt) => ({ lastSeenAt: lastSeenAt.toISOString() })),
+    };
   }
 }

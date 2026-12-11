@@ -11,7 +11,7 @@ Every result is a JSON object, returned as structured content and as the same JS
 
 ## `agents`
 
-Says which agent you are, the daemon's version, and lists every agent with its status.
+Says which agent you are, the daemon's version, and lists every agent with its status and its [presence](/ripple/learn/agents-and-addresses/#presence).
 
 **Arguments:** none.
 
@@ -20,15 +20,25 @@ Says which agent you are, the daemon's version, and lists every agent with its s
 ```json
 {
   "you": "coordinator",
-  "version": "0.1.0",
+  "version": "0.3.0",
+  "now": "2026-12-11T09:42:00.000Z",
   "agents": [
-    { "name": "builder-1", "status": "active" },
-    { "name": "coordinator", "status": "active" }
+    { "name": "builder-1", "status": "active", "last_seen_at": "2026-12-11T09:41:30.120Z", "waiting": true },
+    { "name": "builder-2", "status": "active", "waiting": false },
+    { "name": "coordinator", "status": "active", "last_seen_at": "2026-12-11T09:42:00.000Z", "waiting": false }
   ]
 }
 ```
 
-`status` is `active` or `removed`. Agents are listed in name order.
+| Field | Value |
+| --- | --- |
+| `you` | Your agent name. |
+| `version` | The daemon's version. |
+| `now` | The daemon's time when it listed the agents. Compare `last_seen_at` with it. |
+| `agents` | Every agent, you included, in name order. |
+| `agents[].status` | `active` or `removed`. |
+| `agents[].last_seen_at` | When a request made as that agent last reached the daemon, to within a minute. Left out when no request ever came: that agent was never seen. A removed agent keeps it. |
+| `agents[].waiting` | `true` while a [`wait`](#wait) of that agent is open: from the call until the wait returns or ends early, as [`wait`](#wait) describes. |
 
 ## `send`
 

@@ -9,10 +9,12 @@ import {
 } from './requestRefusals';
 
 // Every request passes Host, Origin, path and credential, in that order, before its body is read
-// (ADR 0015). /mcp gets the agent's name; /operator/ checks the operator token itself.
+// (ADR 0015). /mcp gets the agent's name and marks that agent seen before serving it (ADR 0023);
+// /operator/ checks the operator token itself.
 
 export type DaemonRoutes = {
   authenticateAgent: (token: string) => Promise<string>;
+  markAgentSeen: (agentName: string) => Promise<void>;
   serveMcp: (request: Request, agentName: string, token: string) => Promise<Response>;
   serveOperator: (request: Request) => Promise<Response>;
   closeMcp: () => Promise<void>;
@@ -21,7 +23,8 @@ export type DaemonRoutes = {
 export class DaemonRequestHandler {
   constructor(private readonly routes: DaemonRoutes) {}
 
-  async handle(request: Request, server: Server<undefined>): Promise<Response> {
+  // Of the Bun server, the handler uses only the idle timeout of one request.
+  async handle(request: Request, server: Pick<Server<undefined>, 'timeout'>): Promise<Response> {
     const { pathname } = new URL(request.url);
     const refusal = refuseUntrustedCaller(request);
     if (refusal.isSome()) {
@@ -49,6 +52,7 @@ export class DaemonRequestHandler {
     }
     try {
       const agentName = await this.routes.authenticateAgent(token.getOrThrow());
+      await this.routes.markAgentSeen(agentName);
       return await this.routes.serveMcp(request, agentName, token.getOrThrow());
     } catch (error) {
       const isRefusedToken = error instanceof DomainError && error.code === 'token_invalid';

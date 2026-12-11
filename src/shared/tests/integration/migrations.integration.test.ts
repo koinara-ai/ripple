@@ -37,4 +37,22 @@ describe("Ripple's migrations", () => {
     expect(messages.get()).toEqual({ count: 0 });
     upgraded.close();
   });
+
+  it('bring a store of the 0.2.0 schema up to date, with its agents never seen', () => {
+    const released = openStore(path, migrations.slice(0, 2));
+    released.run(
+      "insert into agents (name, token_hash, status) values ('builder-1', 'hash', 'active')",
+    );
+    released.close();
+
+    const upgraded = openStore(path, migrations);
+
+    const agents = upgraded
+      .query<{ name: string; last_seen_at: string | null }, []>(
+        'select name, last_seen_at from agents',
+      )
+      .all();
+    expect(agents).toEqual([{ name: 'builder-1', last_seen_at: null }]);
+    upgraded.close();
+  });
 });

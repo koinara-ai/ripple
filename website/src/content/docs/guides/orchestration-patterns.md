@@ -84,7 +84,7 @@ Left to other tools: running the checks between rounds, and enforcing a round li
 
 ## Routing
 
-Also called triage or dispatch. One agent receives requests and passes each to the right specialist. The routing table lives in the triage agent's prompt: [`agents`](/ripple/reference/tools/#agents) lists names and status, not skills. A question settles only with its recipient, so when triage is asked something it cannot answer, it asks the specialist its own question and answers the original itself.
+Also called triage or dispatch. One agent receives requests and passes each to the right specialist. The routing table lives in the triage agent's prompt: [`agents`](/ripple/reference/tools/#agents) lists names, status and presence, not skills. A question settles only with its recipient, so when triage is asked something it cannot answer, it asks the specialist its own question and answers the original itself.
 
 ```text
 Triage: You are "triage" in Ripple; your specialists are "backend", "frontend" and "infra". For each request in your inbox, send the right specialist a note with the request, the requester's name and the message id, and answer any question you owe yourself, after asking the specialist a question if you need to.

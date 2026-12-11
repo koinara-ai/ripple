@@ -148,6 +148,10 @@ _Avoid_: events, updates, activity
 A request in which an **Agent** asks for its **News** and, when there is none, is held until some arrives or its time runs out. A wait never **Acknowledges** anything.
 _Avoid_: poll, listen, subscribe, sleep
 
+**Presence**:
+What Ripple has seen of an **Agent**: when a request made as that **Agent** last reached it, to within a minute, and whether a **Wait** of it is open now. An **Agent** that never made a request was never seen. Presence is what Ripple saw, never a guess at whether a **Session** is alive.
+_Avoid_: online, liveness, heartbeat, status
+
 **Wake**:
 To make an idle **Session** start working again from outside it, so that its **Agent** can act on its **News**. A **Wait** that ends wakes no one, because its **Session** was never idle.
 _Avoid_: nudge, ping, poke

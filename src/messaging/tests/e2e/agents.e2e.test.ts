@@ -46,7 +46,9 @@ describe('Registering an agent that then sees itself', () => {
       expect(JSON.parse(text)).toMatchObject({
         you: 'coordinator',
         version,
-        agents: expect.arrayContaining([{ name: 'coordinator', status: 'active' }]),
+        agents: expect.arrayContaining([
+          expect.objectContaining({ name: 'coordinator', status: 'active' }),
+        ]),
       });
       await client.close();
     });

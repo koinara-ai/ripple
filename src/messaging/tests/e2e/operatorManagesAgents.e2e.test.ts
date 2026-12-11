@@ -5,10 +5,12 @@ import {
   operatorEnvironment,
   type ProtocolEra,
   type RunningDaemon,
+  readOnceSettled,
   removeDataDirectory,
   runRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
+import { timestampFormat } from './toolCalls';
 
 // What /mcp answers a token before any tool runs.
 const mcpAnswerTo = async (daemon: RunningDaemon, token: string) => {
@@ -68,11 +70,13 @@ describe('The operator managing agents', () => {
       const client = await connectAgent(daemon, watcherToken, era);
       const result = await client.callTool({ name: 'agents', arguments: {} });
       expect(result.structuredContent).toMatchObject({
-        agents: expect.arrayContaining([{ name: 'leaving', status: 'removed' }]),
+        agents: expect.arrayContaining([
+          expect.objectContaining({ name: 'leaving', status: 'removed' }),
+        ]),
       });
       await client.close();
     }
-    expect((await ripple('agent', 'list')).stdout).toMatch(/^leaving +removed$/m);
+    expect((await ripple('agent', 'list')).stdout).toMatch(/^leaving +removed +never +no$/m);
     expect(await ripple('agent', 'add', 'leaving')).toEqual({
       stdout: '',
       stderr:
@@ -122,7 +126,7 @@ describe('The operator managing agents', () => {
 });
 
 describe('Listing agents', () => {
-  it('lists the agents in name order with their status, under a header', async () => {
+  it('lists the agents in name order with their status and presence, under a header', async () => {
     const daemon = await startDaemon();
     for (const name of ['coordinator', 'builder-1']) {
       await runRipple(['agent', 'add', name], operatorEnvironment(daemon));
@@ -131,7 +135,11 @@ describe('Listing agents', () => {
     const listed = await runRipple(['agent', 'list'], operatorEnvironment(daemon));
 
     expect(listed).toEqual({
-      stdout: 'NAME         STATUS\nbuilder-1    active\ncoordinator  active\n',
+      stdout: [
+        'NAME         STATUS  LAST SEEN  WAITING\n',
+        'builder-1    active  never      no\n',
+        'coordinator  active  never      no\n',
+      ].join(''),
       stderr: '',
       exitCode: 0,
     });
@@ -185,8 +193,8 @@ describe('The operator API for agents', () => {
         status: 200,
         body: {
           agents: [
-            { name: 'builder-1', status: 'active' },
-            { name: 'gone', status: 'removed' },
+            { name: 'builder-1', status: 'active', waiting: false },
+            { name: 'gone', status: 'removed', waiting: false },
           ],
         },
       },
@@ -212,5 +220,45 @@ describe('The operator API for agents', () => {
       { status: 409, body: { error: { code: 'agent_removed' } } },
       { status: 404, body: { error: { code: 'route_unknown' } } },
     ]);
+  });
+});
+
+describe('The operator API for agents, with presence', () => {
+  it('answers the agents route with when each agent was last seen and whether it is waiting', async () => {
+    const daemon = await startDaemon();
+    const token = (
+      await runRipple(['agent', 'add', 'builder-1'], operatorEnvironment(daemon))
+    ).stdout.trim();
+    const builder = await connectAgent(daemon, token, 'modern');
+    const leftWaiting = builder
+      .callTool({ name: 'wait', arguments: { timeout_seconds: 30 } })
+      .catch(() => 'disconnected');
+    // A wait subscribes a moment after the client sends it: this asks the route again until it
+    // shows the agent waiting, for at most two seconds.
+    await readOnceSettled(
+      () => callOperatorApi(daemon, 'GET', '/operator/agents'),
+      (answer) => JSON.stringify(answer).includes('"waiting":true'),
+      2_000,
+    );
+
+    const answer = await callOperatorApi(daemon, 'GET', '/operator/agents');
+
+    expect(answer).toEqual({
+      status: 200,
+      body: {
+        agents: [
+          {
+            name: 'builder-1',
+            status: 'active',
+            last_seen_at: expect.stringMatching(timestampFormat),
+            waiting: true,
+          },
+        ],
+      },
+    });
+    await builder.close();
+    await leftWaiting;
+    await daemon.stop();
+    await removeDataDirectory(daemon.dataDirectory);
   });
 });

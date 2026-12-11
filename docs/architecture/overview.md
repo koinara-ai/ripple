@@ -63,7 +63,7 @@ src/
     └── tests/
 ```
 
-- **One business module, `messaging`.** Agents and messages share a module because every operation on an agent changes messaging state in the same transaction. Removing an agent abandons its pending questions ([ADR 0006](../adr/0006-only-questions-carry-an-obligation.md)). Rotating its token or removing it ends its waits ([ADR 0008](../adr/0008-agents-learn-of-news-by-waiting.md)). Sending checks that the recipient is an active agent ([ADR 0001](../adr/0001-messages-are-addressed-to-agents.md)). Split into `agents` and `messages`, each module would import the other's repository and ports, and no seam between them varies on its own. The identity seam that can vary later, another credential or a remote daemon, is the `AgentRepository` and the authentication at the MCP endpoint.
+- **One business module, `messaging`.** Agents and messages share a module because every operation on an agent changes messaging state in the same transaction. Removing an agent abandons its pending questions ([ADR 0006](../adr/0006-only-questions-carry-an-obligation.md)). Rotating its token or removing it ends its waits ([ADR 0008](../adr/0008-agents-learn-of-news-by-waiting.md)). Sending checks that the recipient is an active agent ([ADR 0001](../adr/0001-messages-are-addressed-to-agents.md)). Split into `agents` and `messages`, each module would import the other's repository and ports, and no seam between them varies on its own. The identity seam that can vary later, another credential or a remote daemon, is the `AgentRepository` and the authentication at the daemon's `/mcp` route.
 - **`skill`** has only an infrastructure layer. The skill is a file embedded at build time, and its two commands write it to disk or print it.
 - **`shared`** holds the scaffolding every module uses and the infrastructure of the process: the composition root, the store, the daemon and the command-line plumbing.
 - **Layers** sit directly under each module, where the Biome overrides check the direction of imports ([ADR 0010](../adr/0010-bun-is-the-whole-toolchain.md)). The domain and application layers import no package and no Bun API ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
@@ -79,7 +79,8 @@ Each use case has one `execute`. The tools call theirs from the MCP endpoint, an
 | `RotateAgentTokenUseCase` | `ripple agent rotate` |
 | `RemoveAgentUseCase` | `ripple agent remove` |
 | `ListAgentsUseCase` | `ripple agent list`, the `agents` tool |
-| `AuthenticateAgentUseCase` | the MCP endpoint, on every request |
+| `AuthenticateAgentUseCase` | the daemon's `/mcp` route, on every request |
+| `MarkAgentSeenUseCase` | the daemon's `/mcp` route, for each request that passes authentication, before it is served. It writes when the agent was last seen, at most once a minute ([ADR 0023](../adr/0023-presence-is-what-the-daemon-saw.md)). |
 | `SendMessageUseCase` | `send` |
 | `ReplyToMessageUseCase` | `reply` |
 | `ListInboxUseCase` | `inbox`, `ripple inspect inbox` |
@@ -117,7 +118,7 @@ The full contract is [ADR 0014](../adr/0014-agents-use-ripple-through-ten-mcp-to
 
 | Tool | What it does | Use case |
 | --- | --- | --- |
-| `agents` | Says which agent you are and lists every agent with its status. | `ListAgentsUseCase` |
+| `agents` | Says which agent you are and lists every agent with its status and presence. | `ListAgentsUseCase` |
 | `send` | Starts a conversation with a note, a question or a result. | `SendMessageUseCase` |
 | `reply` | Replies to a message you received and acknowledges it. An answer settles a pending question. | `ReplyToMessageUseCase` |
 | `inbox` | Lists your open messages without content. | `ListInboxUseCase` |
@@ -155,7 +156,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 
 1. The harness posts a `tools/call` for `send` to `/mcp`, with the agent's token in `Authorization`.
 2. The listener checks the request's `Host` and `Origin` ([ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md)) and turns off Bun's idle timeout for it ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
-3. The MCP endpoint resolves the token through `AuthenticateAgentUseCase`, before it reads the body. A missing, unknown or revoked token gets `401` before any tool runs. The endpoint passes the agent to `handler.fetch(request, { authInfo })`, and the tool handlers read it from `ctx.http.authInfo`.
+3. The daemon's `/mcp` route resolves the token through `AuthenticateAgentUseCase`, before it reads the body. A missing, unknown or revoked token gets `401` before any tool runs. For a valid one, the route then marks the agent seen through `MarkAgentSeenUseCase`, in a transaction of its own that writes only when the stored time is missing, a minute old, or ahead of the clock ([ADR 0023](../adr/0023-presence-is-what-the-daemon-saw.md)). The MCP endpoint passes the agent to `handler.fetch(request, { authInfo })`, and the tool handlers read it from `ctx.http.authInfo`.
 4. The `send` handler checks every argument against the rules in [Wire format](#wire-format), refusing the first that fails with `invalid_argument`, and calls `SendMessageUseCase`, with the authenticated agent as sender.
 5. In one `Transaction.run`, the use case first looks up the sender's idempotency key. A replay returns the first receipt ([ADR 0005](../adr/0005-retries-are-recognised-by-an-idempotency-key.md)). Otherwise the recipient must be an active agent other than the sender, and the kind must be one that starts a conversation. Then the message is saved and numbered.
 6. The commit returns with `synchronous = FULL`. Only now has the send succeeded ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
@@ -178,7 +179,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 [ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md) holds the decision. In short:
 
 - **One file**, `ripple.db`, in the data directory, opened only by the daemon, with `locking_mode = EXCLUSIVE`, `journal_mode = WAL`, `synchronous = FULL` and `foreign_keys = ON`.
-- **Schema.** One ordered list of forward-only migrations in `shared/infrastructure/sqlite/migrations.ts`, counted in `PRAGMA user_version`. They run at startup, each in its own transaction, before the daemon listens. A store newer than the binary is refused. The tables are owned by their repository adapters: agents with their token hashes, and messages with their recipient state, question state, idempotency key and the times they were sent, read and acknowledged.
+- **Schema.** One ordered list of forward-only migrations in `shared/infrastructure/sqlite/migrations.ts`, counted in `PRAGMA user_version`. They run at startup, each in its own transaction, before the daemon listens. A store newer than the binary is refused. The tables are owned by their repository adapters: agents with their token hashes and when each was last seen, and messages with their recipient state, question state, idempotency key and the times they were sent, read and acknowledged.
 - **Transactions.** One per operation, run one at a time on the daemon's single connection. Reads use one too.
 - **Order.** A message gets its number at insert, from a counter that only grows. Since transactions run one at a time, that is commit order. The message id is a different value: random, and unique forever ([ADR 0018](../adr/0018-message-ids-are-random-and-bodies-are-plain-text.md)).
 - **Nothing is deleted** in this version ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
@@ -223,7 +224,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 - **Files.** On Linux and macOS the data directory is `0700` and owned by the daemon's user, or `ripple serve` refuses to start. The daemon's umask of `077` makes `ripple.db`, its WAL and `operator.token` `0600`. On Windows the default data directory inherits the user profile's ACL, and Ripple sets and checks none.
 - **A caller without a token** learns that a Ripple daemon listens on the port, and that `/mcp` and `/operator/` exist. The daemon logs each refusal with its status, path and code, never a token, a hash or a body.
 - **Known gap.** Another OS user can listen on the port while the daemon is down and collect the agent tokens that harnesses send. The setup docs tell an operator on a shared machine to run the daemon as a user service.
-- **Code.** The `Host` and `Origin` checks and the routing live in `shared/infrastructure/daemon`, with the SDK's `hostHeaderValidationResponse` and `originValidationResponse`. The MCP endpoint authenticates through `AuthenticateAgentUseCase`, and the operator controller compares the operator token in constant time. Tokens come from `crypto.getRandomValues` and hashes from `crypto.subtle.digest`, Web Crypto globals that the layer rules allow ([ADR 0010](../adr/0010-bun-is-the-whole-toolchain.md)).
+- **Code.** The `Host` and `Origin` checks and the routing live in `shared/infrastructure/daemon`, with the SDK's `hostHeaderValidationResponse` and `originValidationResponse`. The daemon's `/mcp` route authenticates through `AuthenticateAgentUseCase`, and the operator controller compares the operator token in constant time. Tokens come from `crypto.getRandomValues` and hashes from `crypto.subtle.digest`, Web Crypto globals that the layer rules allow ([ADR 0010](../adr/0010-bun-is-the-whole-toolchain.md)).
 
 ## Wire format
 
@@ -300,7 +301,7 @@ The MCP server is named `ripple`, with the binary's version as its version. The 
 
 | Tool | Arguments | Result |
 | --- | --- | --- |
-| `agents` | none | `you`: your agent name. `version`: the daemon's version. `agents`: every agent, you included, in name order, each `{"name","status"}` with status `active` or `removed`. |
+| `agents` | none | `you`: your agent name. `version`: the daemon's version. `now`: the daemon's time. `agents`: every agent, you included, in name order, each `{"name","status","last_seen_at","waiting"}`: status `active` or `removed`; `last_seen_at`, when a request of that agent last arrived, to within a minute, left out if none ever did; `waiting`, whether a wait of it is open ([ADR 0023](../adr/0023-presence-is-what-the-daemon-saw.md)). |
 | `send` | `to` (address, required), `kind` (`note`, `question` or `result`, required), `body` (required), `idempotency_key` (optional) | a receipt |
 | `reply` | `message` (the id of a message you received, required), `kind` (`note`, `question`, `answer` or `result`, required), `body` (required), `idempotency_key` (optional) | a receipt, whose `to` is the sender of `message` |
 | `inbox` | `cursor` (optional) | `messages`: summaries of your open messages, oldest first, at most 100. `open`: how many open messages you have in all. `next_cursor`, when more follow. |
@@ -357,7 +358,7 @@ The CLI sends `Authorization: Bearer <operator token>` ([ADR 0016](../adr/0016-t
 | `POST /operator/agents` | `AddAgentUseCase` | `{"name":"builder-1"}` | `201 {"name","token"}` | `invalid_argument`, `agent_name_taken` |
 | `POST /operator/agents/{name}/rotate` | `RotateAgentTokenUseCase` | none | `200 {"name","token"}` | `agent_unknown`, `agent_removed` |
 | `POST /operator/agents/{name}/remove` | `RemoveAgentUseCase` | none | `200 {"name","abandoned":<questions abandoned>,"already_removed":<bool>}`. Removing a removed agent succeeds and changes nothing. | `agent_unknown` |
-| `GET /operator/agents` | `ListAgentsUseCase` | none | `200 {"agents":[{"name","status"}]}`, in name order | |
+| `GET /operator/agents` | `ListAgentsUseCase` | none | `200 {"agents":[{"name","status","last_seen_at","waiting"}]}`, in name order, as the `agents` tool lists them | |
 | `GET /operator/agents/{name}/inbox?cursor=<id>` | `ListInboxUseCase` | none | `200 {"agent","messages","open","next_cursor"}`, as the `inbox` tool | `agent_unknown`, `invalid_argument` |
 | `GET /operator/messages/{id}` | `ShowMessageUseCase` | none | `200 {"message": <message>}`, with `idempotency_key`, `read_at` and `acknowledged_at` beside `message` when they have a value | `invalid_argument`, `message_unknown` |
 
@@ -383,7 +384,7 @@ Results go to stdout and everything else to stderr. Exit codes stay those of [AD
 | `ripple agent add <name>` | the token and a newline | `Registered <name>. Its token is shown only this once: put it in the agent's MCP configuration as the header Authorization: Bearer <token>.` |
 | `ripple agent rotate <name>` | the token and a newline | `Rotated the token of <name>. The old token stopped working: put the new one in the agent's MCP configuration and reconnect it.` |
 | `ripple agent remove <name>` | `Removed <name> and abandoned <n> pending questions.` (`question` when it is one), `Removed <name>.` when it abandoned none, or `<name> was already removed.` | |
-| `ripple agent list` | a header `NAME  STATUS` and one line per agent, columns padded with spaces | `No agents yet. Register one with ripple agent add <name>.` when there are none |
+| `ripple agent list` | a header `NAME  STATUS  LAST SEEN  WAITING` and one line per agent, columns padded with spaces. `LAST SEEN` is the time or `never`, `WAITING` is `yes` or `no`. | `No agents yet. Register one with ripple agent add <name>.` when there are none |
 | `ripple inspect inbox <agent>` | a header `ID  SENT AT  FROM  KIND  STATE  CONVERSATION  QUESTION` and one line per open message, oldest first. `QUESTION` is `pending`, `answered by <id>` or `abandoned`, and empty for other kinds. The CLI follows `next_cursor` until the last page. | `<agent> has no open messages.` when there are none |
 | `ripple inspect message <id>` | one `label  value` line for each field that has a value (`id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`, `state`, `read at`, `acknowledged at`, `question`, `idempotency key`), a blank line, then the body as stored | |
 
@@ -449,3 +450,7 @@ Not built: relaying messages between daemons, daemon identities, federated names
 - [0017](../adr/0017-tool-results-are-json-and-refusals-carry-stable-codes.md) Tool results are JSON, and every refusal carries a stable code.
 - [0018](../adr/0018-message-ids-are-random-and-bodies-are-plain-text.md) Message ids are random, and bodies are plain text of at most 20,000 characters.
 - [0019](../adr/0019-versions-are-checked-where-they-meet-and-the-wire-only-grows.md) Versions are checked where they meet, and the agent wire only grows.
+- [0020](../adr/0020-release-please-drafts-each-release-from-product-commits.md) release-please drafts each release, from the commits that change the product.
+- [0021](../adr/0021-imports-across-folders-use-the-src-alias.md) Imports across folders use the `@/` alias for `src`.
+- [0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md) Herdr wakes an idle agent by typing a pointer into its pane.
+- [0023](../adr/0023-presence-is-what-the-daemon-saw.md) Presence is what the daemon saw: when an agent was last seen, and whether it waits now.

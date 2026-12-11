@@ -10,6 +10,7 @@ import { ListConversationMessagesUseCase } from '@/messaging/application/ListCon
 import { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
 import { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
+import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
 import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
@@ -64,10 +65,16 @@ export class Factory {
     const agentRepository = new SqliteAgentRepository(store);
     const messageRepository = new SqliteMessageRepository(store);
     const transaction = new SqliteTransaction(store);
+    const clock = new SystemClock();
     const authenticateAgent = new AuthenticateAgentUseCase(agentRepository, transaction);
     const agentLookup = new AgentLookupService(agentRepository);
+    const markAgentSeen = new MarkAgentSeenUseCase(
+      agentLookup,
+      agentRepository,
+      transaction,
+      clock,
+    );
     const messageLookup = new MessageLookupService(messageRepository);
-    const clock = new SystemClock();
     const newsSignal = new InProcessNewsSignal(clock);
     // ADR 0022: with --wake herdr, each agent's MCP requests report its pane, and the Herdr notifier
     // types a pointer into it when news arrives while the agent is idle.
@@ -78,6 +85,7 @@ export class Factory {
         )
       : new SilentNotifier();
     const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
+    const listAgents = new ListAgentsUseCase(agentRepository, newsSignal, transaction, clock);
     const listInbox = new ListInboxUseCase(
       agentLookup,
       messageLookup,
@@ -85,7 +93,7 @@ export class Factory {
       transaction,
     );
     const mcpEndpoint = new McpEndpoint(version, {
-      agents: new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
+      agents: new AgentsToolHandler(listAgents, version),
       send: new SendToolHandler(
         new SendMessageUseCase(
           agentRepository,
@@ -131,7 +139,7 @@ export class Factory {
     });
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
-      listAgents: new ListAgentsUseCase(agentRepository, transaction),
+      listAgents,
       rotateAgentToken: new RotateAgentTokenUseCase(
         agentLookup,
         agentRepository,
@@ -151,6 +159,7 @@ export class Factory {
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),
+      markAgentSeen: (agentName) => markAgentSeen.execute(agentName),
       serveMcp: (request, agentName, token) => {
         if (wakeThroughHerdr) {
           herdrHints.record(agentName, request.headers);
