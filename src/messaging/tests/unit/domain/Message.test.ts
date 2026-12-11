@@ -98,7 +98,7 @@ describe('Message', () => {
     );
   });
 
-  it('is rebuilt from its primitives with every recipient and question state', () => {
+  it('is rebuilt from its primitives with every recipient and question state, told or not', () => {
     const first = {
       id: 'msg_3h8j2k5m7n9p1q4r6s8t',
       kind: 'question',
@@ -133,6 +133,11 @@ describe('Message', () => {
       },
       { ...first, question: { state: 'abandoned', cause: 'withdrawn' } },
       { ...first, question: { state: 'abandoned', cause: 'removed', removed: 'builder-1' } },
+      {
+        ...first,
+        question: { state: 'abandoned', cause: 'withdrawn' },
+        abandonmentToldAt: '2026-12-11T09:33:00.000Z',
+      },
     ];
 
     const rebuilt = stored.map((primitives) => Message.fromPrimitives(primitives).toPrimitives());
@@ -666,5 +671,15 @@ describe('A question', () => {
     expect(question.isUntoldAbandonmentFor(builder)).toBe(false);
   });
 
-  it.todo('tells its abandonment only to the agent that did not cause it');
+  it('tells its abandonment only to the agent that did not cause it', () => {
+    const question = sendFromCoordinator('question');
+    question.withdrawBy(AgentName.create('coordinator'));
+    const before = question.toPrimitives();
+
+    question.tellAbandonmentTo(AgentName.create('coordinator'), readAt);
+    question.tellAbandonmentTo(AgentName.create('builder-2'), readAt);
+
+    expect(question.toPrimitives()).toEqual(before);
+    expect(question.isUntoldAbandonmentFor(AgentName.create('builder-1'))).toBe(true);
+  });
 });
