@@ -50,7 +50,7 @@ describe('The inspect commands', () => {
       new DaemonClient(directory, server.port ?? 0, '1.2.3'),
     );
 
-    const output = await commands.inbox('coordinator');
+    const output = await commands.inspectInbox('coordinator');
 
     expect(output.stdout.split('\n').map((line) => line.split('  ').at(-1))).toEqual([
       'QUESTION',

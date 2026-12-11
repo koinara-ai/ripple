@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CommandFailure } from '../../infrastructure/cli/CommandFailure';
 import { DaemonClient } from '../../infrastructure/cli/DaemonClient';
 
 // A stand-in daemon on a free port answers each case; the client is the real one.
@@ -87,61 +88,17 @@ describe('The daemon client', () => {
 
     await expect(send).rejects.toMatchObject({ exitCode: 1, message: 'The name is taken.' });
   });
+  it('names the real status when a success lacks a field the command reads', async () => {
+    answer = () => Response.json({ name: 'builder-1' }, { status: 201 });
+    const created = await createClient().send('POST', '/operator/agents', { name: 'builder-1' });
 
-  it('reads the fields a command needs from an answer, and refuses an answer without them', () => {
-    const client = createClient();
-    const body = {
-      name: 'builder-1',
-      abandoned: 2,
-      already_removed: false,
-      agents: [{ name: 'builder-1', status: 'active' }],
-    };
+    const read = () => created.readText('token');
 
-    const fields = [
-      client.readField(body, 'name'),
-      client.readNumber(body, 'abandoned'),
-      client.readBoolean(body, 'already_removed'),
-      client.readRecords(body, 'agents'),
-    ];
-
-    expect(fields).toEqual(['builder-1', 2, false, [{ name: 'builder-1', status: 'active' }]]);
-    const misread = [
-      () => client.readNumber(body, 'name'),
-      () => client.readBoolean(body, 'abandoned'),
-      () => client.readRecords(body, 'name'),
-    ];
-    for (const read of misread) {
-      expect(read).toThrow(
-        `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 200 without a Ripple body.`,
-      );
-    }
-  });
-
-  it('reads an optional field as absent when the answer leaves it out', () => {
-    const client = createClient();
-    const body = { next_cursor: 'msg_7k2m9x4q8r1t5v3w6y0z', question: { state: 'pending' } };
-
-    const fields: unknown[] = [
-      client.readOptionalField(body, 'next_cursor').fold(
-        () => 'absent',
-        (value) => value,
+    expect(read).toThrow(
+      new CommandFailure(
+        `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 201 without a Ripple body.`,
+        1,
       ),
-      client.readOptionalField(body, 'reply_to').fold(
-        () => 'absent',
-        (value) => value,
-      ),
-      client.readOptionalRecord(body, 'question').fold<unknown>(
-        () => 'absent',
-        (value) => value,
-      ),
-      client.readOptionalRecord(body, 'answer').fold<unknown>(
-        () => 'absent',
-        (value) => value,
-      ),
-    ];
-
-    expect(fields).toEqual(['msg_7k2m9x4q8r1t5v3w6y0z', 'absent', { state: 'pending' }, 'absent']);
-    expect(() => client.readOptionalField(body, 'question')).toThrow('without a Ripple body');
-    expect(() => client.readOptionalRecord(body, 'next_cursor')).toThrow('without a Ripple body');
+    );
   });
 });

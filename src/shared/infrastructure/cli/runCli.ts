@@ -119,7 +119,7 @@ const inspect = (args: string[]): Promise<CommandOutput> => {
     portFrom(Maybe.none()),
     version,
   );
-  return commands.inbox(agentName);
+  return commands.inspectInbox(agentName);
 };
 
 const runCommand = (args: string[]): Promise<CommandOutput> => {

@@ -1,5 +1,6 @@
 import { Maybe } from '../../../shared/domain/Maybe';
 import type { CommandOutput } from '../../../shared/infrastructure/cli/CommandFailure';
+import type { DaemonAnswer } from '../../../shared/infrastructure/cli/DaemonAnswer';
 import type { DaemonClient } from '../../../shared/infrastructure/cli/DaemonClient';
 import { formatTable } from '../../../shared/infrastructure/cli/formatTable';
 
@@ -8,15 +9,15 @@ import { formatTable } from '../../../shared/infrastructure/cli/formatTable';
 export class InspectCommandHandler {
   constructor(private readonly daemonClient: DaemonClient) {}
 
-  async inbox(agent: string): Promise<CommandOutput> {
-    const summaries = await this.openMessagesFrom(agent, Maybe.none());
+  async inspectInbox(agent: string): Promise<CommandOutput> {
+    const summaries = await this.readOpenMessagesFrom(agent, Maybe.none());
     const rows = summaries.map((summary) => [
-      this.daemonClient.readField(summary, 'id'),
-      this.daemonClient.readField(summary, 'sent_at'),
-      this.daemonClient.readField(summary, 'from'),
-      this.daemonClient.readField(summary, 'kind'),
-      this.daemonClient.readField(summary, 'state'),
-      this.daemonClient.readField(summary, 'conversation'),
+      summary.readText('id'),
+      summary.readText('sent_at'),
+      summary.readText('from'),
+      summary.readText('kind'),
+      summary.readText('state'),
+      summary.readText('conversation'),
       this.describeQuestion(summary),
     ]);
     if (rows.length === 0) {
@@ -31,37 +32,34 @@ export class InspectCommandHandler {
     };
   }
 
-  // Every page, from the given cursor on: the operator sees the whole inbox (overview, CLI output).
-  private async openMessagesFrom(
+  // The operator sees the whole inbox, so the command follows next_cursor to the last page.
+  private async readOpenMessagesFrom(
     agent: string,
     cursor: Maybe<string>,
-  ): Promise<Record<string, unknown>[]> {
+  ): Promise<DaemonAnswer[]> {
     const query = cursor.fold(
       () => '',
       (id) => `?cursor=${encodeURIComponent(id)}`,
     );
-    const { body } = await this.daemonClient.send(
+    const answer = await this.daemonClient.send(
       'GET',
       `/operator/agents/${encodeURIComponent(agent)}/inbox${query}`,
     );
-    const page = this.daemonClient.readRecords(body, 'messages');
-    return this.daemonClient.readOptionalField(body, 'next_cursor').fold(
+    const page = answer.readObjects('messages');
+    return answer.readOptionalText('next_cursor').fold(
       () => Promise.resolve(page),
-      async (next) => [...page, ...(await this.openMessagesFrom(agent, Maybe.some(next)))],
+      async (next) => [...page, ...(await this.readOpenMessagesFrom(agent, Maybe.some(next)))],
     );
   }
 
-  // pending, answered by <id> or abandoned; empty for a message that is not a question.
-  private describeQuestion(summary: Record<string, unknown>): string {
-    return this.daemonClient.readOptionalRecord(summary, 'question').fold(
+  private describeQuestion(summary: DaemonAnswer): string {
+    return summary.readOptionalObject('question').fold(
       () => '',
-      (question) => {
-        const state = this.daemonClient.readField(question, 'state');
-        return this.daemonClient.readOptionalField(question, 'answer').fold(
-          () => state,
+      (question) =>
+        question.readOptionalText('answer').fold(
+          () => question.readText('state'),
           (answer) => `answered by ${answer}`,
-        );
-      },
+        ),
     );
   }
 }
