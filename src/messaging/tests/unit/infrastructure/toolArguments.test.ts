@@ -4,6 +4,7 @@ import {
   readOptionalText,
   readOptionalTextList,
   readText,
+  readTextList,
   refuseUnknownArguments,
 } from '../../../infrastructure/mcp/toolArguments';
 
@@ -85,5 +86,16 @@ describe('Tool arguments', () => {
     ]);
   });
 
-  it.todo('read a required list of texts, refusing one that is missing');
+  it('read a required list of texts, refusing one that is missing', () => {
+    const args = { ids: ['msg_7k2m9x4q8r1t5v3w6y0z'] };
+
+    const reads = [() => readTextList(args, 'ids'), () => readTextList(args, 'other')].map(
+      refusalOf,
+    );
+
+    expect(reads).toEqual([
+      'accepted',
+      { code: 'invalid_argument', message: 'other is required.', argument: 'other' },
+    ]);
+  });
 });
