@@ -1,0 +1,61 @@
+import type { CallToolResult } from '@modelcontextprotocol/server';
+import type { ReplyToMessageUseCase } from '../../application/ReplyToMessageUseCase';
+import { bodyLimit } from '../../domain/value-objects/Body';
+import { replyKinds } from '../../domain/value-objects/Kind';
+import { messageIdFormat } from '../../domain/value-objects/MessageId';
+import { receiptSchema } from './messageSchemas';
+import { readText, refuseUnknownArguments } from './toolArguments';
+import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
+
+// The `reply` tool: answers a message the caller received, back to its sender and in its
+// conversation, and acknowledges it (ADRs 0006 and 0014). The recipient is derived, never given.
+export class ReplyToolHandler {
+  static readonly definition = {
+    title: 'Reply',
+    description:
+      'Replies to a message you received: the reply goes to its sender, in its conversation, and acknowledges the message. Use kind answer to answer a question. The receipt means the reply is stored, not that the agent read it.',
+    inputSchema: toolSchema({
+      type: 'object',
+      properties: {
+        message: {
+          type: 'string',
+          pattern: messageIdFormat.source,
+          description: 'The id of the message you received and reply to.',
+        },
+        kind: {
+          type: 'string',
+          enum: replyKinds,
+          description:
+            'note informs or hands over work, question owes you one answer, answer answers the question you reply to, result reports the outcome of work with its evidence.',
+        },
+        body: {
+          type: 'string',
+          minLength: 1,
+          maxLength: bodyLimit,
+          description: `Plain text, at most ${bodyLimit} characters. Line breaks are line feeds.`,
+        },
+      },
+      required: ['message', 'kind', 'body'],
+      additionalProperties: false,
+    }),
+    outputSchema: toolSchema(receiptSchema),
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  };
+
+  constructor(private readonly replyToMessage: ReplyToMessageUseCase) {}
+
+  async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
+    try {
+      refuseUnknownArguments(args, ['message', 'kind', 'body']);
+      const receipt = await this.replyToMessage.execute({
+        replier: caller,
+        message: readText(args, 'message'),
+        kind: readText(args, 'kind'),
+        body: readText(args, 'body'),
+      });
+      return toolSuccess(receipt);
+    } catch (error) {
+      return toolRefusal(error);
+    }
+  }
+}

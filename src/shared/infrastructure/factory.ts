@@ -8,6 +8,7 @@ import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
 import { MessageLookupService } from '../../messaging/application/MessageLookupService';
 import { ReadMessagesUseCase } from '../../messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '../../messaging/application/RemoveAgentUseCase';
+import { ReplyToMessageUseCase } from '../../messaging/application/ReplyToMessageUseCase';
 import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
 import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
 import { ShowMessageUseCase } from '../../messaging/application/ShowMessageUseCase';
@@ -20,6 +21,7 @@ import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsTool
 import { InboxToolHandler } from '../../messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
 import { ReadToolHandler } from '../../messaging/infrastructure/mcp/ReadToolHandler';
+import { ReplyToolHandler } from '../../messaging/infrastructure/mcp/ReplyToolHandler';
 import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHandler';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
 import { DaemonClient } from './cli/DaemonClient';
@@ -53,6 +55,15 @@ export class Factory {
       agents: new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
       send: new SendToolHandler(
         new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+      ),
+      reply: new ReplyToolHandler(
+        new ReplyToMessageUseCase(
+          messageLookup,
+          agentRepository,
+          messageRepository,
+          transaction,
+          clock,
+        ),
       ),
       inbox: new InboxToolHandler(listInbox),
       read: new ReadToolHandler(
