@@ -76,4 +76,29 @@ describe('ripple', () => {
       '"http" is not a port: use a number from 0 to 65535',
     ]);
   });
+
+  it('names the usage of the agent subcommand given, or of all of them for an unknown one', async () => {
+    const malformed = [
+      ['agent', 'rotate'],
+      ['agent', 'remove', 'a', 'b'],
+      ['agent', 'list', 'extra'],
+      ['agent'],
+    ];
+
+    const results = await Promise.all(malformed.map((args) => runRipple(args)));
+
+    expect(results.map((result) => result.exitCode)).toEqual([2, 2, 2, 2]);
+    expect(results.map((result) => result.stderr)).toEqual([
+      'usage: ripple agent rotate <name>\n',
+      'usage: ripple agent remove <name>\n',
+      'usage: ripple agent list\n',
+      [
+        'usage: ripple agent add <name>',
+        '       ripple agent rotate <name>',
+        '       ripple agent remove <name>',
+        '       ripple agent list',
+        '',
+      ].join('\n'),
+    ]);
+  });
 });
