@@ -93,7 +93,23 @@ describe('Listing conversations', () => {
     });
   });
 
-  it.todo('counts as open only the messages sent to the agent that it has not acknowledged');
+  it('counts as open only the messages sent to the agent that it has not acknowledged', async () => {
+    const { sendMessage, replyToMessage, acknowledgeMessages, listConversations } =
+      createUseCases();
+    const handover = await sendMessage.execute(handoverTo('builder-1'));
+    const reply = { replier: 'builder-1', message: handover.id, kind: 'note', body: 'On it.' };
+    const handled = await replyToMessage.execute(reply);
+    await replyToMessage.execute(reply);
+    await acknowledgeMessages.execute('coordinator', [handled.id]);
+
+    const [coordinator, builder] = [
+      await listConversations.execute('coordinator'),
+      await listConversations.execute('builder-1'),
+    ];
+
+    expect(coordinator.conversations).toMatchObject([{ count: 3, open: 1 }]);
+    expect(builder.conversations).toMatchObject([{ with: 'coordinator', count: 3, open: 0 }]);
+  });
   it.todo('pages 50 at a time, with the latest message of the last conversation as cursor');
   it.todo('gives no cursor when the only page is exactly full');
   it.todo('refuses a cursor that is not a message the agent sent or received');
