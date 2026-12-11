@@ -36,35 +36,44 @@ export class ReadMessagesUseCase {
   async execute(reader: string, ids?: string[]): Promise<ReadResultDto> {
     const readerName = AgentName.create(reader);
     const named = Maybe.fromNullable(ids).map((values) => MessageIds.create(values, batchLimit));
-    return this.transaction.run(async () => {
-      const candidates = await named.fold(
-        () => this.messageRepository.findUnreadMessages(readerName, batchLimit),
-        (messageIds) => this.findNamed(readerName, messageIds),
-      );
-      const { taken, left } = takeBatch(candidates, roomForMessages(), sizeInResult);
-      await this.markRead(readerName, taken);
-      // Without ids, the messages left out stay unread and count in unread_left.
-      return {
-        messages: taken.map(MessageMapper.toMessage),
-        unread_left: await this.messageRepository.countUnreadMessages(readerName),
-        ...(named.isSome() && left.length > 0
-          ? { not_returned: left.map((message) => message.id.toPrimitives()) }
-          : {}),
-      };
-    });
+    return this.transaction.run(() =>
+      named.fold(
+        () => this.readOldestUnread(readerName),
+        (messageIds) => this.readNamed(readerName, messageIds),
+      ),
+    );
+  }
+
+  // The messages left out stay unread and count in unread_left.
+  private async readOldestUnread(reader: AgentName): Promise<ReadResultDto> {
+    const unread = await this.messageRepository.findUnreadMessages(reader, batchLimit);
+    const { taken } = takeBatch(unread, roomForMessages(), sizeInResult);
+    return this.readBatch(reader, taken);
+  }
+
+  // All or nothing (ADR 0004): every id is checked before any message is marked read. The named
+  // messages left out are listed, so the reader can ask for them again.
+  private async readNamed(reader: AgentName, ids: MessageIds): Promise<ReadResultDto> {
+    const named = await Promise.all(
+      ids.list().map((id) => this.messageLookup.findSentOrReceivedBy(reader, id)),
+    );
+    const { taken, left } = takeBatch(named, roomForMessages(), sizeInResult);
+    const result = await this.readBatch(reader, taken);
+    return left.length === 0
+      ? result
+      : { ...result, not_returned: left.map((message) => message.id.toPrimitives()) };
   }
 
   // Reading marks a message read only for its recipient, in the transaction that returns it (ADR 0004).
-  private async markRead(reader: AgentName, messages: Message[]): Promise<void> {
+  private async readBatch(reader: AgentName, messages: Message[]): Promise<ReadResultDto> {
     const readAt = this.clock.now();
     for (const message of messages) {
       message.readBy(reader, readAt);
       await this.messageRepository.save(message);
     }
-  }
-
-  // All or nothing (ADR 0004): every id is checked before any message is marked read.
-  private findNamed(reader: AgentName, ids: MessageIds): Promise<Message[]> {
-    return Promise.all(ids.list().map((id) => this.messageLookup.findSentOrReceivedBy(reader, id)));
+    return {
+      messages: messages.map(MessageMapper.toMessage),
+      unread_left: await this.messageRepository.countUnreadMessages(reader),
+    };
   }
 }
