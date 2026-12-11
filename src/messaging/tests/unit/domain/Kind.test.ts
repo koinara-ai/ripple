@@ -61,5 +61,25 @@ describe('Kind', () => {
     expect(kinds).toEqual(['note', 'question', 'answer', 'result']);
   });
 
-  it.todo('refuses a reply of a kind that Ripple does not know');
+  it('refuses a reply of a kind that Ripple does not know, naming the four kinds', () => {
+    const values = ['task', 'Answer', ''];
+
+    const refusals = values.map((value) => {
+      try {
+        return Kind.create(value).toPrimitives();
+      } catch (error) {
+        return error instanceof DomainError
+          ? { refusal: error.code, ...error.details, message: error.message }
+          : 'unknown';
+      }
+    });
+
+    expect(refusals).toEqual(
+      values.map(() => ({
+        refusal: 'invalid_argument',
+        argument: 'kind',
+        message: 'kind must be note, question, answer or result.',
+      })),
+    );
+  });
 });
