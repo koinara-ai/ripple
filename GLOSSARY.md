@@ -55,3 +55,65 @@ The one **Agent** a **Message** is addressed to.
 **Inbox**:
 The **Messages** addressed to one **Agent**, kept across **Session** and Ripple restarts.
 _Avoid_: mailbox, queue
+
+**Kind**:
+The declared purpose of a **Message**: a **Note**, a **Question**, an **Answer** or a **Result**.
+_Avoid_: type, category
+
+**Note**:
+A **Message** that informs or hands over work, and owes nothing back.
+_Avoid_: notify, info, task, dispatch
+
+**Question**:
+A **Message** that owes its **Sender** one **Answer** from its **Recipient**.
+_Avoid_: ask, request
+
+**Answer**:
+The **Reply** that settles a **Question**. A **Question** has at most one.
+_Avoid_: response
+
+**Result**:
+A **Message** that reports the outcome of work, with its evidence.
+_Avoid_: report, completion, done
+
+**Reply**:
+A **Message** that responds to another **Message** its **Sender** received. It goes back to the **Sender** of that other **Message** and joins its **Conversation**.
+_Avoid_: response
+
+**Conversation**:
+A first **Message** and every **Reply** that descends from it. Its **Messages** always pass between the same two **Agents**.
+_Avoid_: thread, channel, topic
+
+**Idempotency key**:
+A label a **Sender** gives a **Message** so that sending it again stores nothing new.
+_Avoid_: request id, dedupe key, nonce
+
+### Handling messages
+
+**Open message**:
+A **Message** in an **Inbox** that its **Recipient** has not acknowledged.
+_Avoid_: unread, pending, queued
+
+**Read**:
+Said of a **Message** whose content Ripple has returned to its **Recipient**. A read **Message** is still an **Open message**.
+_Avoid_: seen, delivered, consumed
+
+**Acknowledge**:
+What a **Recipient** does to say it has handled a **Message**, which then stops being an **Open message**.
+_Avoid_: consume, dismiss, archive, mark done
+
+**Pending question**:
+A **Question** that has no **Answer** and has not been abandoned.
+_Avoid_: open question, outstanding question
+
+**Abandoned question**:
+A **Question** that will never get an **Answer**, because its **Sender** withdrew it or one of its two **Agents** was removed.
+_Avoid_: retired, cancelled, expired, closed
+
+**Withdraw**:
+What the **Sender** of a **Pending question** does when it no longer needs the **Answer**.
+_Avoid_: retire, cancel, close
+
+**Notification**:
+A hint that an **Agent**'s **Inbox** has changed. It is never the **Message** itself, and a **Message** arrives without one.
+_Avoid_: delivery, push, alert
