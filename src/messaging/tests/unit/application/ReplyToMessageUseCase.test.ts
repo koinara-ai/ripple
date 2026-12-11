@@ -201,4 +201,18 @@ describe('Replying to a message', () => {
     ]);
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
   });
+
+  it('judges an answer before whether its recipient was removed', async () => {
+    const { agentRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+    const coordinator = (
+      await agentRepository.findByName(AgentName.create('coordinator'))
+    ).getOrThrow();
+    coordinator.remove();
+    await agentRepository.save(coordinator);
+
+    const answer = replyToMessage.execute({ ...fromBuilder, kind: 'answer', message: handover.id });
+
+    await expect(answer).rejects.toMatchObject({ code: 'not_a_question' });
+  });
 });
