@@ -344,7 +344,8 @@ describe('Waiting for news', () => {
       '{"messages":[],"abandoned":[],"unread_left":0}',
       '{"messages":[],"abandoned":[],"unread_left":0}',
     ]);
-    expect(elapsed).toBeGreaterThanOrEqual(50_000);
+    // The daemon's timer can fire a millisecond early, so the floor allows 100 ms of timer jitter.
+    expect(elapsed).toBeGreaterThanOrEqual(49_900);
     expect(elapsed).toBeLessThan(55_000);
     await Promise.all(sessions.map((session) => session.close()));
   }, 70_000);
