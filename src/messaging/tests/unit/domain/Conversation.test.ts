@@ -26,6 +26,7 @@ const replyTo = (message: Message, replier: AgentName, kind: string) =>
     kind: Kind.createForReply(kind),
     body: Body.create('A reply.'),
     sentAt: at,
+    idempotencyKey: Maybe.none(),
   });
 
 describe('A conversation', () => {

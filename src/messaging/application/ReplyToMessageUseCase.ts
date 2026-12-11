@@ -1,5 +1,6 @@
 import type { Clock } from '../../shared/application/ports/Clock';
 import type { Transaction } from '../../shared/application/ports/Transaction';
+import { Maybe } from '../../shared/domain/Maybe';
 import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { AgentName } from '../domain/value-objects/AgentName';
@@ -30,7 +31,13 @@ export class ReplyToMessageUseCase {
     return this.transaction.run(async () => {
       const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
       const now = this.clock.now();
-      const reply = original.reply({ replier, kind, body, sentAt: now });
+      const reply = original.reply({
+        replier,
+        kind,
+        body,
+        sentAt: now,
+        idempotencyKey: Maybe.none(),
+      });
       const recipient = await this.agentRepository.findByName(original.otherAgentThan(replier));
       recipient.getOrThrow().checkReceivesMessages();
       original.acknowledgeBy(replier, now);

@@ -26,6 +26,7 @@ const replyOf = (replier: string, kind: string) => ({
   kind: Kind.createForReply(kind),
   body: Body.create('A reply.'),
   sentAt: readAt,
+  idempotencyKey: Maybe.none<IdempotencyKey>(),
 });
 
 describe('Message', () => {
@@ -271,6 +272,7 @@ describe('Message', () => {
       kind: Kind.createForReply('note'),
       body: Body.create('On it.'),
       sentAt: readAt,
+      idempotencyKey: Maybe.none(),
     });
 
     expect(reply.toPrimitives()).toEqual({
@@ -323,6 +325,17 @@ describe('Message', () => {
         details: { id: result.id.value },
       }),
     );
+  });
+
+  it('keeps the idempotency key its replier gave the reply', () => {
+    const note = sendFromCoordinator('note');
+
+    const reply = note.reply({
+      ...replyOf('builder-1', 'result'),
+      idempotencyKey: Maybe.some(IdempotencyKey.create('result-1')),
+    });
+
+    expect(reply.toPrimitives().idempotencyKey).toBe('result-1');
   });
 
   it('takes an answer when it is a question', () => {

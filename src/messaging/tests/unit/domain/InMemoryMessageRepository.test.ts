@@ -46,6 +46,7 @@ const answerAndSave = async (repository: MessageRepository, asked: Message) => {
     kind: Kind.createForReply('answer'),
     body: Body.create('The fast one.'),
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
+    idempotencyKey: Maybe.none(),
   });
   await repository.save(answer);
   await repository.save(asked);
@@ -67,6 +68,7 @@ const replyFrom = (message: Message, replier: string, body: string) =>
     kind: Kind.createForReply('note'),
     body: Body.create(body),
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
+    idempotencyKey: Maybe.none(),
   });
 
 const outlineOf = (conversation: Conversation) => [

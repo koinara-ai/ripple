@@ -45,6 +45,7 @@ export type ReplyDraft = {
   kind: Kind;
   body: Body;
   sentAt: Date;
+  idempotencyKey: Maybe<IdempotencyKey>;
 };
 
 // What makes a send the same message again (ADR 0005). The recipient is the address as sent, which
@@ -288,7 +289,7 @@ export class Message {
       replyTo: Maybe.some(this.id),
       sentAt: draft.sentAt,
       body: draft.body,
-      idempotencyKey: Maybe.none(),
+      idempotencyKey: draft.idempotencyKey,
     });
   }
 
