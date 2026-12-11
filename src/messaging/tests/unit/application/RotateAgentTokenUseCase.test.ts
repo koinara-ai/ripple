@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'bun:test';
+import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
+import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
+import { RotateAgentTokenUseCase } from '../../../application/RotateAgentTokenUseCase';
+import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
+import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+
+const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
+  const transaction = new ImmediateTransaction();
+  return {
+    agentRepository,
+    addAgent: new AddAgentUseCase(agentRepository, transaction),
+    authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
+    rotateAgentToken: new RotateAgentTokenUseCase(agentRepository, transaction),
+  };
+};
+
+describe('Rotating an agent token', () => {
+  it('gives the agent a new token that authenticates it, and the old one stops at once', async () => {
+    const { addAgent, authenticateAgent, rotateAgentToken } = createUseCases();
+    const oldToken = await addAgent.execute('builder-1');
+
+    const newToken = await rotateAgentToken.execute('builder-1');
+
+    expect(newToken).not.toBe(oldToken);
+    expect(await authenticateAgent.execute(newToken)).toBe('builder-1');
+    await expect(authenticateAgent.execute(oldToken)).rejects.toMatchObject({
+      code: 'token_invalid',
+    });
+  });
+
+  it.todo('refuses a name that no agent has, well formed or not');
+  it.todo('refuses a removed agent and keeps it removed');
+});
