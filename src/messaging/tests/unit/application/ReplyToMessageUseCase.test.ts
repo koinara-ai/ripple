@@ -60,6 +60,8 @@ const createUseCases = () => {
       agentRepository,
       messageRepository,
       transaction,
+      new QuietNewsSignal(),
+      newsAnnouncement,
     ),
   };
 };

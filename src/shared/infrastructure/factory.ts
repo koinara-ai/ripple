@@ -114,6 +114,8 @@ export class Factory {
         agentRepository,
         messageRepository,
         transaction,
+        newsSignal,
+        newsAnnouncement,
       ),
       listInbox,
       showMessage: new ShowMessageUseCase(messageRepository, transaction),

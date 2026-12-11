@@ -21,13 +21,17 @@ const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository();
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
-  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), new SilentNotifier());
+  const newsSignal = new QuietNewsSignal();
+  const notifier = new SilentNotifier();
+  const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
   const clock = new FixedClock(new Date('2026-12-11T09:30:12.345Z'));
   const messageLookup = new MessageLookupService(messageRepository);
   return {
     agentRepository,
     messageRepository,
     transaction,
+    newsSignal,
+    notifier,
     addAgent: new AddAgentUseCase(agentRepository, transaction),
     authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
     sendMessage: new SendMessageUseCase(
@@ -56,6 +60,8 @@ const createUseCases = () => {
       agentRepository,
       messageRepository,
       transaction,
+      newsSignal,
+      newsAnnouncement,
     ),
   };
 };
@@ -197,4 +203,29 @@ describe('Removing an agent', () => {
     expect(refusals).toMatchObject([{ code: 'agent_unknown' }, { code: 'agent_unknown' }]);
     expect(await agentRepository.findAll()).toEqual([]);
   });
+
+  it("announces each abandonment to its question's other agent and raises the removed agent's signal, once committed", async () => {
+    const { transaction, newsSignal, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1', 'builder-2']) {
+      await addAgent.execute(name);
+    }
+    await sendMessage.execute(question('coordinator', 'builder-1'));
+    await sendMessage.execute(question('builder-1', 'builder-2'));
+    const events: string[] = [];
+    spyOn(transaction, 'run').mockImplementation(async (work) => {
+      const result = await work();
+      events.push('commit');
+      return result;
+    });
+    spyOn(newsSignal, 'raise').mockImplementation((agents) => {
+      events.push(`raise ${agents.map((agent) => agent.value).join(', ')}`);
+    });
+
+    await removeAgent.execute('builder-1');
+
+    expect(events).toEqual(['commit', 'raise coordinator, builder-2', 'raise builder-1']);
+  });
+
+  it.todo('notifies the agents told of an abandonment, never the removed agent');
+  it.todo('raises nothing when the agent was already removed');
 });
