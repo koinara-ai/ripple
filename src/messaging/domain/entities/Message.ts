@@ -187,6 +187,11 @@ export class Message {
     return agent.equals(this.envelope.sender) ? this.envelope.recipient : this.envelope.sender;
   }
 
+  // A conversation is named after its first message (ADR 0006).
+  conversation(): MessageId {
+    return this.envelope.conversation;
+  }
+
   isResult(): boolean {
     return this.envelope.kind.isResult();
   }

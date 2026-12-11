@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'bun:test';
+import { ListConversationMessagesUseCase } from '../../../application/ListConversationMessagesUseCase';
+import { MessageLookupService } from '../../../application/MessageLookupService';
+import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
+import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
+import { Agent } from '../../../domain/entities/Agent';
+import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
+import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
+import { AgentName } from '../../../domain/value-objects/AgentName';
+import { FixedClock } from '../../fakes/FixedClock';
+import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+
+const sentAt = '2026-12-11T09:30:12.345Z';
+
+const createUseCases = () => {
+  const agentRepository = new InMemoryAgentRepository(
+    ['coordinator', 'builder-1', 'builder-2'].map((name) =>
+      Agent.register(AgentName.create(name), `hash-${name}`),
+    ),
+  );
+  const messageRepository = new InMemoryMessageRepository();
+  const messageLookup = new MessageLookupService(messageRepository);
+  const transaction = new ImmediateTransaction();
+  const clock = new FixedClock(new Date(sentAt));
+  return {
+    messageRepository,
+    sendMessage: new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+    replyToMessage: new ReplyToMessageUseCase(
+      messageLookup,
+      agentRepository,
+      messageRepository,
+      transaction,
+      clock,
+    ),
+    listConversationMessages: new ListConversationMessagesUseCase(
+      messageLookup,
+      messageRepository,
+      transaction,
+    ),
+  };
+};
+
+const handoverTo = (to: string) => ({
+  sender: 'coordinator',
+  to,
+  kind: 'note',
+  body: 'Build the parser.',
+});
+
+describe('Listing the messages of a conversation', () => {
+  it('lists its summaries oldest first, given any message in it, with the other agent', async () => {
+    const { sendMessage, replyToMessage, listConversationMessages } = createUseCases();
+    const handover = await sendMessage.execute(handoverTo('builder-1'));
+    await sendMessage.execute(handoverTo('builder-1'));
+    const question = await replyToMessage.execute({
+      replier: 'builder-1',
+      message: handover.id,
+      kind: 'question',
+      body: 'Which parser?',
+    });
+
+    const listed = await listConversationMessages.execute('builder-1', question.id);
+
+    expect(listed).toEqual({
+      conversation: handover.id,
+      with: 'coordinator',
+      messages: [
+        {
+          id: handover.id,
+          kind: 'note',
+          from: 'coordinator',
+          to: 'builder-1',
+          conversation: handover.id,
+          sent_at: sentAt,
+          state: 'acknowledged',
+        },
+        {
+          id: question.id,
+          kind: 'question',
+          from: 'builder-1',
+          to: 'coordinator',
+          conversation: handover.id,
+          reply_to: handover.id,
+          sent_at: sentAt,
+          state: 'unread',
+          question: { state: 'pending' },
+        },
+      ],
+    });
+  });
+
+  it.todo('pages 100 at a time, with the last summary as cursor');
+  it.todo('refuses a conversation that is not a message the agent sent or received');
+  it.todo('refuses a conversation or a cursor that is not shaped like a message id');
+  it.todo('refuses a cursor that is not a message the agent sent or received');
+});
