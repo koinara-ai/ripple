@@ -71,7 +71,7 @@ const agent = (args: string[]): Promise<CommandOutput> => {
   if (subcommand !== 'add' || name === undefined || extra.length > 0) {
     throw usageFailure('agent add <name>');
   }
-  const commands = Factory.createAgentCommands(
+  const commands = Factory.createAgentCommandHandler(
     dataDirectoryFrom(Maybe.none()),
     portFrom(Maybe.none()),
     version,

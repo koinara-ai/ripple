@@ -21,7 +21,11 @@ export class SqliteTransaction implements Transaction {
       this.database.run('commit');
       return result;
     } catch (error) {
-      this.database.run('rollback');
+      // SQLite rolls back by itself after some failures (full disk, I/O); a second rollback would
+      // replace the real cause with "no transaction is active".
+      if (this.database.inTransaction) {
+        this.database.run('rollback');
+      }
       throw error;
     }
   }

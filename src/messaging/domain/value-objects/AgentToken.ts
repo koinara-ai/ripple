@@ -24,7 +24,7 @@ export class AgentToken {
     if (!AgentToken.isWellFormed(value)) {
       throw DomainError.createValidation(
         'token_invalid',
-        'The presented credential is not an agent token.',
+        'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
       );
     }
     return new AgentToken(value);

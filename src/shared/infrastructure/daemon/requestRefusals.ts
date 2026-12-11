@@ -54,3 +54,26 @@ export const refuseOperatorCredential = (refusal: CredentialRefusal): Response =
     { status: 401, headers: { 'www-authenticate': challenge } },
   );
 };
+
+// ADR 0015: each refusal is logged with its status, path and code, never a token, hash or body.
+export const logRefusal = (pathname: string, response: Response, code: string): Response => {
+  console.error(`ripple: refused ${response.status} ${pathname} ${code}`);
+  return response;
+};
+
+// A failure that is not a refusal: logged in full on stderr, answered without any detail.
+export const answerInternalError = (error: unknown): Response => {
+  console.error('ripple: a request failed:', error);
+  return Response.json(
+    {
+      jsonrpc: '2.0',
+      id: null,
+      error: {
+        code: -32603,
+        message: 'Ripple failed on its side.',
+        data: { code: 'internal_error' },
+      },
+    },
+    { status: 500 },
+  );
+};

@@ -29,13 +29,28 @@ export class DaemonClient {
     const response = await this.request(method, path, operatorToken, body);
     const answer: unknown = await response.json().catch(() => undefined);
     if (!isRecord(answer)) {
-      throw new CommandFailure(
-        `The Ripple daemon at ${this.baseUrl()} answered HTTP ${response.status} without a Ripple body.`,
-        1,
-      );
+      throw this.notRippleBody(response.status);
     }
     this.refuseOnError(response.status, answer);
+    if (!response.ok) {
+      throw this.notRippleBody(response.status);
+    }
     return { status: response.status, body: answer };
+  }
+
+  readField(body: Record<string, unknown>, field: string): string {
+    const value = body[field];
+    if (typeof value !== 'string') {
+      throw this.notRippleBody(200);
+    }
+    return value;
+  }
+
+  private notRippleBody(status: number): CommandFailure {
+    return new CommandFailure(
+      `The Ripple daemon at ${this.baseUrl()} answered HTTP ${status} without a Ripple body.`,
+      1,
+    );
   }
 
   private baseUrl(): string {

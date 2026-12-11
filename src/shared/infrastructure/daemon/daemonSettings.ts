@@ -19,26 +19,31 @@ type PortSources = {
   environment: Environment;
 };
 
+// An empty variable counts as unset, and the XDG spec ignores a relative XDG_DATA_HOME.
+const readSetting = (value: string | undefined): string | undefined =>
+  value === '' ? undefined : value;
+
+const readAbsoluteSetting = (value: string | undefined): string | undefined =>
+  value !== undefined && posix.isAbsolute(value) ? value : undefined;
+
 const defaultDataDirectory = ({
   environment,
   platform,
   homeDirectory,
 }: DataDirectorySources): string => {
   if (platform === 'win32') {
-    return win32.join(
-      environment.LOCALAPPDATA ?? win32.join(homeDirectory, 'AppData', 'Local'),
-      'ripple',
-    );
+    const localAppData =
+      readSetting(environment.LOCALAPPDATA) ?? win32.join(homeDirectory, 'AppData', 'Local');
+    return win32.join(localAppData, 'ripple');
   }
-  return posix.join(
-    environment.XDG_DATA_HOME ?? posix.join(homeDirectory, '.local', 'share'),
-    'ripple',
-  );
+  const dataHome =
+    readAbsoluteSetting(environment.XDG_DATA_HOME) ?? posix.join(homeDirectory, '.local', 'share');
+  return posix.join(dataHome, 'ripple');
 };
 
 export const resolveDataDirectory = (sources: DataDirectorySources): string =>
   sources.option.fold(
-    () => sources.environment.RIPPLE_DATA_DIR ?? defaultDataDirectory(sources),
+    () => readSetting(sources.environment.RIPPLE_DATA_DIR) ?? defaultDataDirectory(sources),
     (directory) => directory,
   );
 
@@ -53,6 +58,8 @@ const parsePort = (value: string): number => {
 export const resolvePort = ({ option, environment }: PortSources): number =>
   option.fold(
     () =>
-      environment.RIPPLE_PORT === undefined ? defaultPort : parsePort(environment.RIPPLE_PORT),
+      readSetting(environment.RIPPLE_PORT) === undefined
+        ? defaultPort
+        : parsePort(environment.RIPPLE_PORT ?? ''),
     parsePort,
   );

@@ -1,6 +1,7 @@
 import { DomainError, type RefusalCode } from '../../../shared/domain/DomainError';
 import type { OperatorToken } from '../../../shared/infrastructure/daemon/OperatorToken';
 import {
+  logRefusal,
   readBearerToken,
   refuseOperatorCredential,
 } from '../../../shared/infrastructure/daemon/requestRefusals';
@@ -27,11 +28,12 @@ export class OperatorController {
 
   async handle(request: Request): Promise<Response> {
     const presented = readBearerToken(request);
+    const { pathname } = new URL(request.url);
     if (presented.isNone()) {
-      return refuseOperatorCredential('token_missing');
+      return logRefusal(pathname, refuseOperatorCredential('token_missing'), 'token_missing');
     }
     if (!this.operatorToken.matches(presented.getOrThrow())) {
-      return refuseOperatorCredential('token_invalid');
+      return logRefusal(pathname, refuseOperatorCredential('token_invalid'), 'token_invalid');
     }
     const response = await this.answer(request);
     response.headers.set('ripple-version', this.version);

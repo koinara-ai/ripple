@@ -3,7 +3,7 @@ import { AddAgentUseCase } from '../../messaging/application/AddAgentUseCase';
 import { AuthenticateAgentUseCase } from '../../messaging/application/AuthenticateAgentUseCase';
 import { ListAgentsUseCase } from '../../messaging/application/ListAgentsUseCase';
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
-import { AgentCommands } from '../../messaging/infrastructure/cli/AgentCommands';
+import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
 import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
@@ -36,10 +36,15 @@ export class Factory {
       authenticateAgent: (token) => authenticateAgent.execute(token),
       serveMcp: (request, agentName) => mcpEndpoint.handle(request, agentName),
       serveOperator: (request) => operatorController.handle(request),
+      closeMcp: () => mcpEndpoint.close(),
     });
   }
 
-  static createAgentCommands(dataDirectory: string, port: number, version: string): AgentCommands {
-    return new AgentCommands(new DaemonClient(dataDirectory, port, version));
+  static createAgentCommandHandler(
+    dataDirectory: string,
+    port: number,
+    version: string,
+  ): AgentCommandHandler {
+    return new AgentCommandHandler(new DaemonClient(dataDirectory, port, version));
   }
 }

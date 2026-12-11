@@ -22,9 +22,10 @@ const openHeldStore = (path: string): Database => {
     return openStore(path, migrations);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(
-      `Cannot open the store ${path}: ${reason}. Is another ripple serve using this data directory?`,
-    );
+    const hint = reason.includes('database is locked')
+      ? ' Another ripple serve is using this data directory.'
+      : '';
+    throw new Error(`Cannot open the store ${path}: ${reason}.${hint}`);
   }
 };
 
@@ -33,7 +34,16 @@ const listen = (handler: DaemonRequestHandler, port: number) => {
     return Bun.serve({
       hostname: '127.0.0.1',
       port,
+      // Never Bun's development error page: it would show a stack trace to any local caller.
+      development: false,
+      // Measured on Bun 1.4.5: with development off, a second process could bind the same port
+      // and take half the requests, agent tokens included. The port must stay exclusive.
+      reusePort: false,
       fetch: (request, server) => handler.handle(request, server),
+      error: (error) => {
+        console.error('ripple: a request failed:', error);
+        return new Response(null, { status: 500 });
+      },
     });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -41,11 +51,20 @@ const listen = (handler: DaemonRequestHandler, port: number) => {
   }
 };
 
-const nextStopSignal = () =>
+const waitForStopSignal = () =>
   new Promise<void>((resolve) => {
     process.once('SIGINT', () => resolve());
     process.once('SIGTERM', () => resolve());
   });
+
+const listenOrRelease = (handler: DaemonRequestHandler, port: number, store: Database) => {
+  try {
+    return listen(handler, port);
+  } catch (error) {
+    store.close();
+    throw error;
+  }
+};
 
 export const serveDaemon = async (settings: ServeSettings): Promise<void> => {
   const { dataDirectory, port, version } = settings;
@@ -55,14 +74,22 @@ export const serveDaemon = async (settings: ServeSettings): Promise<void> => {
   await preparePrivateDataDirectory(dataDirectory);
   const store = openHeldStore(join(dataDirectory, 'ripple.db'));
   const operatorToken = OperatorToken.generate();
-  const server = listen(settings.createRequestHandler(store, operatorToken), port);
-  await operatorToken.writeTo(dataDirectory);
+  const handler = settings.createRequestHandler(store, operatorToken);
+  const server = listenOrRelease(handler, port, store);
+  try {
+    await operatorToken.writeTo(dataDirectory);
+  } catch (error) {
+    await server.stop(true);
+    store.close();
+    throw error;
+  }
   console.error(
     `ripple ${version} serving http://127.0.0.1:${server.port}/mcp with data in ${dataDirectory}`,
   );
-  await nextStopSignal();
+  await waitForStopSignal();
   const stopped = server.stop();
   await operatorToken.removeFrom(dataDirectory);
+  await handler.close();
   await stopped;
   store.close();
 };

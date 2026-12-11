@@ -10,8 +10,12 @@ export const preparePrivateDataDirectory = async (directory: string): Promise<vo
     return;
   }
   const { mode, uid } = await stat(directory);
-  const isOwnedByCurrentUser = uid === process.getuid?.();
-  if (!isOwnedByCurrentUser || (mode & groupAndOtherBits) !== 0) {
+  if (uid !== process.getuid?.()) {
+    throw new Error(
+      `The data directory ${directory} belongs to another user (uid ${uid}). Choose a directory of your own with --data-dir, or change its owner.`,
+    );
+  }
+  if ((mode & groupAndOtherBits) !== 0) {
     const permissions = (mode & 0o777).toString(8);
     throw new Error(
       `The data directory ${directory} is open to other users (mode ${permissions}). Run chmod 700 ${directory}, then start ripple serve again.`,
