@@ -1,8 +1,8 @@
 # First increment: real run
 
-Run from 2026-12-11T07:42:00.580Z to 2026-12-11T07:43:52.409Z. Outcome: **passed**.
+Run from 2026-12-11T08:21:49.282Z to 2026-12-11T08:23:43.091Z. Outcome: **passed**.
 
-A coordinator in Claude Code and a builder in OpenCode, both real headless sessions with their default models, exchanged messages through a real `ripple serve`, all started by `scripts/real-run.ts`. Nothing in this run is simulated. The script plays the operator: Ripple v0.1 wakes no idle session, so it starts the builder once the coordinator has handed it work.
+A coordinator in Claude Code and a builder in OpenCode, both real headless sessions, exchanged messages through a real `ripple serve`, all started by `scripts/real-run.ts`. Nothing in this run is simulated. The script plays the operator: Ripple v0.1 wakes no idle session, so it starts the builder once the coordinator has handed it work.
 
 ## Versions
 
@@ -22,11 +22,10 @@ A coordinator in Claude Code and a builder in OpenCode, both real headless sessi
 
 | Sent at | Kind | From | To | Id |
 | --- | --- | --- | --- | --- |
-| 2026-12-11T07:42:10.354Z | note | coordinator | builder | `msg_kxcmwjvheam8q0hqfk89` |
-| 2026-12-11T07:42:49.173Z | question | builder | coordinator | `msg_z89vtx0g9gd9aqbn0yxh` |
-| 2026-12-11T07:42:52.656Z | answer | coordinator | builder | `msg_y07n09mfackv3j9q8x3q` |
-| 2026-12-11T07:43:32.738Z | result | builder | coordinator | `msg_9za0bfd5senkbyv6dmf1` |
-| 2026-12-11T07:43:45.906Z | note | coordinator | builder | `msg_bw3bqnng9d525x8nmfhh` |
+| 2026-12-11T08:21:59.085Z | note | coordinator | builder | `msg_yh6aqfhsjacy32medv9j` |
+| 2026-12-11T08:22:39.511Z | question | builder | coordinator | `msg_1e91je3q811rbvyd7f9n` |
+| 2026-12-11T08:22:42.968Z | answer | coordinator | builder | `msg_k9e7cq9w45hpmwzk554m` |
+| 2026-12-11T08:23:26.520Z | result | builder | coordinator | `msg_32jr96109y4tw849wx09` |
 
 ## Sessions
 
@@ -36,8 +35,10 @@ A coordinator in Claude Code and a builder in OpenCode, both real headless sessi
 ## Files
 
 - `messages.md`: every message, as `ripple inspect message` prints it.
-- `coordinator.claude-code.jsonl`: the coordinator session, Claude Code `stream-json`.
-- `builder.opencode.jsonl`: the builder session, OpenCode `--format json`.
+- `coordinator.transcript.md`: the coordinator's session in Claude Code, curated: what it said, its Ripple calls and its workspace actions.
+- `builder.transcript.md`: the builder's session in OpenCode, curated the same way.
 - `daemon.log`: the daemon log on stderr.
 - `workspace-test-run.txt`: `bun test` in the workspace after the run.
 - `slugify.ts.txt` and `slugify.test.ts.txt`: the builder's work.
+
+Raw harness transcripts are never published: they carry the operator's personal setup.
