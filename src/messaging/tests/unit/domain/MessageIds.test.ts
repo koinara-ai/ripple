@@ -36,6 +36,16 @@ describe('Message ids', () => {
       { code: 'invalid_argument', message: 'ids must hold 1 to 2 message ids.', argument: 'ids' },
     ]);
   });
-  it.todo('refuse an id named twice');
+  it('refuse an id named twice', () => {
+    const values = [first, second, first];
+
+    const refusal = refusalOf(() => MessageIds.create(values, 10));
+
+    expect(refusal).toEqual({
+      code: 'invalid_argument',
+      message: `ids names ${first} more than once: name each message once.`,
+      argument: 'ids',
+    });
+  });
   it.todo('refuse a value not shaped like a message id');
 });

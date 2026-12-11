@@ -13,6 +13,14 @@ export class MessageIds {
         { argument: 'ids' },
       );
     }
+    const repeated = values.find((value, position) => values.indexOf(value) !== position);
+    if (repeated !== undefined) {
+      throw DomainError.createValidation(
+        'invalid_argument',
+        `ids names ${repeated} more than once: name each message once.`,
+        { argument: 'ids' },
+      );
+    }
     return new MessageIds(values.map((value) => MessageId.create(value, 'ids')));
   }
 
