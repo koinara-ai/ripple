@@ -24,6 +24,7 @@ export type MessagePrimitives = {
   state: RecipientState;
   question?: QuestionState;
   body: string;
+  idempotencyKey?: string;
 };
 
 export type MessageDraft = {
@@ -42,6 +43,7 @@ type Envelope = {
   conversation: MessageId;
   sentAt: Date;
   body: Body;
+  idempotencyKey: Maybe<IdempotencyKey>;
 };
 
 // A unit of communication from one agent to exactly one other (ADR 0001). Its envelope and body
@@ -63,7 +65,7 @@ export class Message {
   }
 
   toPrimitives(): MessagePrimitives {
-    const { kind, sender, recipient, conversation, sentAt, body } = this.envelope;
+    const { kind, sender, recipient, conversation, sentAt, body, idempotencyKey } = this.envelope;
     return {
       id: this.id.toPrimitives(),
       kind: kind.toPrimitives(),
@@ -77,6 +79,10 @@ export class Message {
         (question) => ({ question }),
       ),
       body: body.toPrimitives(),
+      ...idempotencyKey.fold(
+        () => ({}),
+        (key) => ({ idempotencyKey: key.toPrimitives() }),
+      ),
     };
   }
 }

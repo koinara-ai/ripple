@@ -3,7 +3,7 @@ import { Maybe } from '../../../../shared/domain/Maybe';
 import { Message } from '../../../domain/entities/Message';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { Body } from '../../../domain/value-objects/Body';
-import type { IdempotencyKey } from '../../../domain/value-objects/IdempotencyKey';
+import { IdempotencyKey } from '../../../domain/value-objects/IdempotencyKey';
 import { Kind } from '../../../domain/value-objects/Kind';
 
 const sentAt = new Date('2026-12-11T09:30:12.345Z');
@@ -44,7 +44,14 @@ describe('Message', () => {
     expect(primitives.question).toEqual({ state: 'pending' });
   });
 
-  it.todo('keeps the idempotency key its sender gave it');
+  it('keeps the idempotency key its sender gave it', () => {
+    const message = sendFromCoordinator('result', Maybe.some(IdempotencyKey.create('task-42')));
+
+    const primitives = message.toPrimitives();
+
+    expect(primitives.idempotencyKey).toBe('task-42');
+  });
+
   it.todo('refuses to be sent to its own sender');
   it.todo('is rebuilt from its primitives with every recipient and question state');
   it.todo('was sent or received only by its two agents');
