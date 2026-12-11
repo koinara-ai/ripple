@@ -7,6 +7,7 @@ import {
 } from '../../../shared/infrastructure/daemon/requestRefusals';
 import type { AddAgentUseCase } from '../../application/AddAgentUseCase';
 import type { ListAgentsUseCase } from '../../application/ListAgentsUseCase';
+import type { ListInboxUseCase } from '../../application/ListInboxUseCase';
 import type { RemoveAgentUseCase } from '../../application/RemoveAgentUseCase';
 import type { RotateAgentTokenUseCase } from '../../application/RotateAgentTokenUseCase';
 
@@ -18,6 +19,7 @@ export type OperatorUseCases = {
   listAgents: ListAgentsUseCase;
   rotateAgentToken: RotateAgentTokenUseCase;
   removeAgent: RemoveAgentUseCase;
+  listInbox: ListInboxUseCase;
 };
 
 type Route = {
@@ -69,6 +71,11 @@ export class OperatorController {
       path: /^\/operator\/agents\/([^/]+)\/remove$/,
       answer: async (_request, [name = '']) =>
         Response.json(await this.useCases.removeAgent.execute(name)),
+    },
+    {
+      method: 'GET',
+      path: /^\/operator\/agents\/([^/]+)\/inbox$/,
+      answer: (request, [name = '']) => this.listInbox(request, name),
     },
   ];
 
@@ -144,6 +151,15 @@ export class OperatorController {
   private async rotateAgentToken(name: string): Promise<Response> {
     const token = await this.useCases.rotateAgentToken.execute(name);
     return Response.json({ name, token });
+  }
+
+  private async listInbox(request: Request, agent: string): Promise<Response> {
+    const cursor = new URL(request.url).searchParams.get('cursor');
+    const inbox =
+      cursor === null
+        ? await this.useCases.listInbox.execute(agent)
+        : await this.useCases.listInbox.execute(agent, cursor);
+    return Response.json({ agent, ...inbox });
   }
 
   private async readJsonObject(request: Request): Promise<Record<string, unknown>> {

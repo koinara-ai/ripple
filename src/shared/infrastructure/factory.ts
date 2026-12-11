@@ -45,6 +45,7 @@ export class Factory {
       listAgents: new ListAgentsUseCase(agentRepository, transaction),
       rotateAgentToken: new RotateAgentTokenUseCase(agentRepository, transaction),
       removeAgent: new RemoveAgentUseCase(agentRepository, transaction),
+      listInbox,
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),
