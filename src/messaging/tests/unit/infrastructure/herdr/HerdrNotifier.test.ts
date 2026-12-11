@@ -165,4 +165,26 @@ describe('The Herdr notifier', () => {
 
     expect(herdrPrompts).toEqual([]);
   });
+  it('logs the same failure once per agent', async () => {
+    const lines: string[] = [];
+    const unreachable: HerdrClient = {
+      status: async () => {
+        throw new Error('connect ENOENT herdr.sock');
+      },
+      prompt: async () => undefined,
+    };
+    const notifier = new HerdrNotifier(
+      hintsWithBuilderIn('w1:p2'),
+      unreachable,
+      async () => 2,
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    await notifier.deliver(builder);
+    await notifier.deliver(builder);
+
+    expect(lines).toHaveLength(1);
+  });
 });

@@ -8,6 +8,8 @@ import type { HerdrHint, HerdrHints } from './HerdrHints';
 export class HerdrNotifier implements Notifier {
   // Agents that got news while their pane was working: woken when Herdr reports the turn over.
   private readonly pending = new Map<string, AgentName>();
+  // The last failure logged for each agent, so a Herdr that stays unreachable fills no log.
+  private readonly lastFailure = new Map<string, string>();
 
   constructor(
     private readonly hints: HerdrHints,
@@ -46,9 +48,11 @@ export class HerdrNotifier implements Notifier {
     try {
       await this.wake(agent, found.getOrThrow());
     } catch (error) {
-      this.log(
-        `herdr wake for ${agent.value} failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      const cause = error instanceof Error ? error.message : String(error);
+      if (this.lastFailure.get(agent.value) !== cause) {
+        this.lastFailure.set(agent.value, cause);
+        this.log(`herdr wake for ${agent.value} failed: ${cause}`);
+      }
     }
   }
 
