@@ -116,4 +116,32 @@ describe('The daemon client', () => {
       );
     }
   });
+
+  it('reads an optional field as absent when the answer leaves it out', () => {
+    const client = createClient();
+    const body = { next_cursor: 'msg_7k2m9x4q8r1t5v3w6y0z', question: { state: 'pending' } };
+
+    const fields: unknown[] = [
+      client.readOptionalField(body, 'next_cursor').fold(
+        () => 'absent',
+        (value) => value,
+      ),
+      client.readOptionalField(body, 'reply_to').fold(
+        () => 'absent',
+        (value) => value,
+      ),
+      client.readOptionalRecord(body, 'question').fold<unknown>(
+        () => 'absent',
+        (value) => value,
+      ),
+      client.readOptionalRecord(body, 'answer').fold<unknown>(
+        () => 'absent',
+        (value) => value,
+      ),
+    ];
+
+    expect(fields).toEqual(['msg_7k2m9x4q8r1t5v3w6y0z', 'absent', { state: 'pending' }, 'absent']);
+    expect(() => client.readOptionalField(body, 'question')).toThrow('without a Ripple body');
+    expect(() => client.readOptionalRecord(body, 'next_cursor')).toThrow('without a Ripple body');
+  });
 });

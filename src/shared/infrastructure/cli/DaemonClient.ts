@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { Maybe } from '../../domain/Maybe';
 import { OperatorToken } from '../daemon/OperatorToken';
 import { CommandFailure } from './CommandFailure';
 
@@ -68,6 +69,21 @@ export class DaemonClient {
       throw this.notRippleBody(200);
     }
     return value;
+  }
+
+  readOptionalField(body: Record<string, unknown>, field: string): Maybe<string> {
+    return body[field] === undefined ? Maybe.none() : Maybe.some(this.readField(body, field));
+  }
+
+  readOptionalRecord(body: Record<string, unknown>, field: string): Maybe<Record<string, unknown>> {
+    const value = body[field];
+    if (value === undefined) {
+      return Maybe.none();
+    }
+    if (!isRecord(value)) {
+      throw this.notRippleBody(200);
+    }
+    return Maybe.some(value);
   }
 
   private notRippleBody(status: number): CommandFailure {
