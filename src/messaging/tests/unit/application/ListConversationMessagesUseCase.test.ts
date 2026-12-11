@@ -41,6 +41,7 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       clock,
+      newsAnnouncement,
     ),
     listConversationMessages: new ListConversationMessagesUseCase(
       messageLookup,

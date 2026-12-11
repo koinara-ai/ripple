@@ -11,6 +11,7 @@ import { Kind } from '../domain/value-objects/Kind';
 import { MessageId } from '../domain/value-objects/MessageId';
 import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
+import type { NewsAnnouncementService } from './NewsAnnouncementService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
 
@@ -23,9 +24,20 @@ export class ReplyToMessageUseCase {
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
+    private readonly newsAnnouncement: NewsAnnouncementService,
   ) {}
 
+  // The recipient learns of a new reply only after it is committed (ADR 0008). A replay stores
+  // nothing, so it is no news.
   async execute(request: ReplyToMessageRequest): Promise<ReceiptDto> {
+    const receipt = await this.store(request);
+    if (!receipt.replay) {
+      this.newsAnnouncement.announce([AgentName.fromPrimitives(receipt.to)]);
+    }
+    return receipt;
+  }
+
+  private store(request: ReplyToMessageRequest): Promise<ReceiptDto> {
     const kind = Kind.createForReply(request.kind);
     const body = Body.create(request.body);
     const repliedTo = MessageId.create(request.message, 'message');

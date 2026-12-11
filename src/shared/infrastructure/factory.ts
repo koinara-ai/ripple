@@ -81,6 +81,7 @@ export class Factory {
           messageRepository,
           transaction,
           clock,
+          newsAnnouncement,
         ),
       ),
       inbox: new InboxToolHandler(listInbox),

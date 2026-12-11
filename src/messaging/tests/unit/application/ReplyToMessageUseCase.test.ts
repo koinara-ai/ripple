@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { MessageLookupService } from '../../../application/MessageLookupService';
 import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
@@ -27,10 +27,13 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
-  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), new SilentNotifier());
+  const newsSignal = new QuietNewsSignal();
+  const newsAnnouncement = new NewsAnnouncementService(newsSignal, new SilentNotifier());
   return {
     agentRepository,
     messageRepository,
+    transaction,
+    newsSignal,
     sendMessage: new SendMessageUseCase(
       agentRepository,
       messageRepository,
@@ -44,6 +47,7 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       new FixedClock(new Date(repliedAt)),
+      newsAnnouncement,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
       new MessageLookupService(messageRepository),
@@ -161,6 +165,7 @@ describe('Replying to a message', () => {
       messageRepository,
       new ImmediateTransaction(),
       new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
+      new NewsAnnouncementService(new QuietNewsSignal(), new SilentNotifier()),
     );
 
     await later.execute({ ...fromBuilder, message: handover.id });
@@ -371,6 +376,26 @@ describe('Replying to a message', () => {
     await expect(answer).rejects.toMatchObject({ code: 'not_a_question' });
     expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
   });
+
+  it('announces the reply to the sender of the message it replies to, once it is committed', async () => {
+    const { transaction, newsSignal, sendMessage, replyToMessage } = createUseCases();
+    const note = await sendMessage.execute(fromCoordinator);
+    const events: string[] = [];
+    spyOn(transaction, 'run').mockImplementation(async (work) => {
+      const result = await work();
+      events.push('commit');
+      return result;
+    });
+    spyOn(newsSignal, 'raise').mockImplementation((agents) => {
+      events.push(`raise ${agents.map((agent) => agent.value).join(', ')}`);
+    });
+
+    await replyToMessage.execute({ ...fromBuilder, message: note.id });
+
+    expect(events).toEqual(['commit', 'raise coordinator']);
+  });
+
+  it.todo('announces nothing for a refused reply or a replay');
 });
 
 describe('Replying again with an idempotency key', () => {
