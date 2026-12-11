@@ -2,4 +2,11 @@
 set -e
 # The whole history is scanned again before anything leaves this machine (issue #62).
 gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="--all" .
-bun run validate
+# The full validate output is kept, so a failure that does not repeat can still be read (issue #94).
+log="$(git rev-parse --git-common-dir)/ripple-validate.log"
+if ! bun run validate > "$log" 2>&1; then
+  cat "$log"
+  echo "pre-push: bun run validate failed; its full output is in $log" >&2
+  exit 1
+fi
+grep -E '^ *[0-9]+ (pass|fail)$' "$log" || true
