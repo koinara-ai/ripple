@@ -14,6 +14,10 @@
         {
           "type": "generic",
           "path": "skills/ripple/SKILL.md"
+        },
+        {
+          "type": "generic",
+          "path": "README.md"
         }
       ],
       "exclude-paths": ["website"]
