@@ -33,8 +33,21 @@ describe('The in-process news signal', () => {
     expect(signal.isWaiting(builder)).toBe(false);
   });
 
-  it.todo('leaves the subscriptions of other agents waiting');
-  it.todo('ends every subscription of the agent with one raise');
+  it('ends every subscription of the raised agents, and leaves the others waiting', async () => {
+    const signal = createSignal();
+    const abort = new AbortController();
+    const [builderSessions, coordinatorSession] = [
+      [1, 2].map(() => signal.next(builder, farDeadline, abort.signal)),
+      signal.next(coordinator, farDeadline, abort.signal),
+    ];
+
+    signal.raise([builder]);
+
+    expect(await Promise.all(builderSessions)).toEqual(['raised', 'raised']);
+    expect(signal.isWaiting(coordinator)).toBe(true);
+    abort.abort();
+    await coordinatorSession;
+  });
   it.todo('ends a subscription at its deadline');
   it.todo('ends a subscription when its client aborts, at once when it already had');
   it.todo('ends every subscription as at its deadline when stopped, and every later one at once');

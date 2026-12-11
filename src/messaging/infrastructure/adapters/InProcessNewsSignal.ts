@@ -17,16 +17,19 @@ export class InProcessNewsSignal implements NewsSignal {
     }
   }
 
-  next(agent: AgentName, _deadline: Date, _abort: AbortSignal): Promise<SignalEnd> {
+  next(agent: AgentName, _deadline: Date, abort: AbortSignal): Promise<SignalEnd> {
     const { promise, resolve } = Promise.withResolvers<SignalEnd>();
+    const onAbort = () => subscription.end('aborted');
     const subscription: Subscription = {
       agent,
       end: (how) => {
+        abort.removeEventListener('abort', onAbort);
         this.subscriptions = this.subscriptions.filter((live) => live !== subscription);
         resolve(how);
       },
     };
     this.subscriptions = [...this.subscriptions, subscription];
+    abort.addEventListener('abort', onAbort, { once: true });
     return promise;
   }
 
