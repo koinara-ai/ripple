@@ -26,3 +26,21 @@ jobs:
       - run: ./dist/ripple --version
       # The skill must be embedded in the compiled binary, byte for byte (ADR 0007).
       - run: ./dist/ripple skill print | cmp - skills/ripple/SKILL.md
+
+  secrets:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks, verified against its published checksum
+        run: |
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -sSfLO "${base}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          sha256sum --ignore-missing -c "gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          tar -xzf "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" gitleaks
+      # Every commit of every branch, so a commit made without the hook still cannot merge.
+      - run: ./gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="--all" .

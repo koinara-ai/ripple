@@ -1,4 +1,10 @@
 #!/bin/sh
 set -e
+# No secret may ever be committed (issue #62): scan the staged changes first.
+if ! command -v gitleaks > /dev/null 2>&1; then
+  echo "pre-commit: gitleaks is required to scan for secrets. Install it (brew install gitleaks, or https://github.com/gitleaks/gitleaks/releases) and commit again." >&2
+  exit 1
+fi
+gitleaks git --staged --config .gitleaks.toml --redact --no-banner .
 bun run check:staged
 bun run typecheck
