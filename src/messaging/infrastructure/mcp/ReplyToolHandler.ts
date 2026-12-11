@@ -1,10 +1,11 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { ReplyToMessageUseCase } from '../../application/ReplyToMessageUseCase';
 import { bodyLimit } from '../../domain/value-objects/Body';
+import { idempotencyKeyFormat } from '../../domain/value-objects/IdempotencyKey';
 import { replyKinds } from '../../domain/value-objects/Kind';
 import { messageIdFormat } from '../../domain/value-objects/MessageId';
 import { receiptSchema } from './messageSchemas';
-import { readText, refuseUnknownArguments } from './toolArguments';
+import { readOptionalText, readText, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
 
 // The `reply` tool: answers a message the caller received, back to its sender and in its
@@ -34,6 +35,12 @@ export class ReplyToolHandler {
           maxLength: bodyLimit,
           description: `Plain text, at most ${bodyLimit} characters. Line breaks are line feeds.`,
         },
+        idempotency_key: {
+          type: 'string',
+          pattern: idempotencyKeyFormat.source,
+          description:
+            'Your label for this reply. Replying again with the same key stores nothing new.',
+        },
       },
       required: ['message', 'kind', 'body'],
       additionalProperties: false,
@@ -46,13 +53,17 @@ export class ReplyToolHandler {
 
   async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
     try {
-      refuseUnknownArguments(args, ['message', 'kind', 'body']);
-      const receipt = await this.replyToMessage.execute({
+      refuseUnknownArguments(args, ['message', 'kind', 'body', 'idempotency_key']);
+      const request = {
         replier: caller,
         message: readText(args, 'message'),
         kind: readText(args, 'kind'),
         body: readText(args, 'body'),
-      });
+      };
+      const receipt = await readOptionalText(args, 'idempotency_key').fold(
+        () => this.replyToMessage.execute(request),
+        (idempotencyKey) => this.replyToMessage.execute({ ...request, idempotencyKey }),
+      );
       return toolSuccess(receipt);
     } catch (error) {
       return toolRefusal(error);
