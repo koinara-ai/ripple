@@ -107,4 +107,14 @@ describe('The Herdr socket client', () => {
       params: { subscriptions: [{ type: 'pane.agent_status_changed', pane_id: 'w1:p2' }] },
     });
   });
+  it("uses Herdr's default socket when the agent sent none", async () => {
+    herdr = startHerdr(() => ({
+      result: { type: 'pane_info', pane: { pane_id: 'w1:p2', agent_status: 'done' } },
+    }));
+    const client = new SocketHerdrClient(herdr.path);
+
+    const status = await client.status({ pane: 'w1:p2', socket: Maybe.none() });
+
+    expect(status).toBe('done');
+  });
 });
