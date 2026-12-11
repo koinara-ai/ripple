@@ -212,4 +212,92 @@ describe('Waiting for news', () => {
       await Promise.all([sending.close(), returning.close()]);
     });
   }
+
+  it('lets the first of two sessions of one agent take a message, while the other keeps waiting', async () => {
+    const [coordinator, builder] = ['sessions-sender', 'sessions-waiter'];
+    const builderToken = await register(builder);
+    const sending = await connectAgent(daemon, await register(coordinator), 'modern');
+    const sessions = await Promise.all(
+      (['modern', 'legacy'] satisfies ProtocolEra[]).map((era) =>
+        connectAgent(daemon, builderToken, era),
+      ),
+    );
+    const waits = sessions.map((session) =>
+      session.callTool({ name: 'wait', arguments: { timeout_seconds: 30 } }),
+    );
+    await Bun.sleep(300);
+
+    const first = await send(sending, builder, 'note', 'First.');
+    const firstTaken = await Promise.race(waits);
+    const second = await send(sending, builder, 'note', 'Second.');
+    const results = await Promise.all(waits);
+
+    const taken = results.map((result) =>
+      Array.from(Object(successOf(result)).messages, (message) => Object(message).id),
+    );
+    expect(Object(successOf(firstTaken)).messages).toHaveLength(1);
+    expect(taken.toSorted()).toEqual([[first.id], [second.id]].toSorted());
+    await Promise.all([sending.close(), ...sessions.map((session) => session.close())]);
+  });
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`refuses a timeout outside 0 to 600 and an unknown argument, reading nothing, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-refused-sender`, `${era}-refused-waiter`];
+      const { sending, waiting } = await connectPair(era, coordinator, builder);
+      const note = await send(sending, builder, 'note', 'Build the parser.');
+
+      const refusals = await Promise.all(
+        [
+          { timeout_seconds: 900 },
+          { timeout_seconds: -1 },
+          { timeout_seconds: 1.5 },
+          { timeout_seconds: '50' },
+          { timeout: 5 },
+        ].map(async (args) => refusalOf(await waiting.callTool({ name: 'wait', arguments: args }))),
+      );
+
+      const outOfRange = {
+        code: 'invalid_argument',
+        message: 'timeout_seconds must be an integer from 0 to 600.',
+        argument: 'timeout_seconds',
+      };
+      expect(refusals).toEqual([
+        outOfRange,
+        outOfRange,
+        outOfRange,
+        { code: 'invalid_argument', message: expect.any(String), argument: 'timeout_seconds' },
+        {
+          code: 'invalid_argument',
+          message: 'Unknown argument "timeout". This tool takes timeout_seconds.',
+          argument: 'timeout',
+        },
+      ]);
+      expect(successOf(await waiting.callTool({ name: 'inbox', arguments: {} }))).toMatchObject({
+        messages: [{ id: note.id, state: 'unread' }],
+      });
+      await Promise.all([sending.close(), waiting.close()]);
+    });
+  }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`advertises wait with its argument, its result and its hints, in the ${era} protocol era`, async () => {
+      const client = await connectAgent(daemon, await register(`${era}-wait-listed`), era);
+
+      const { tools } = await client.listTools();
+
+      expect(tools.find((tool) => tool.name === 'wait')).toMatchObject({
+        inputSchema: {
+          type: 'object',
+          properties: {
+            timeout_seconds: { type: 'integer', minimum: 0, maximum: 600, default: 50 },
+          },
+          additionalProperties: false,
+        },
+        outputSchema: { type: 'object', required: ['messages', 'abandoned', 'unread_left'] },
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      });
+      expect(tools).toHaveLength(10);
+      await client.close();
+    });
+  }
 });
