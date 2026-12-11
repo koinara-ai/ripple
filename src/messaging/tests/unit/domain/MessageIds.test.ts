@@ -47,5 +47,16 @@ describe('Message ids', () => {
       argument: 'ids',
     });
   });
-  it.todo('refuse a value not shaped like a message id');
+  it('refuse a value not shaped like a message id, quoting it', () => {
+    const values = [first, 'msg_1'];
+
+    const refusal = refusalOf(() => MessageIds.create(values, 10));
+
+    expect(refusal).toEqual({
+      code: 'invalid_argument',
+      message:
+        'ids holds "msg_1", which is not a message id: msg_ and 20 characters of 0-9 and a-z, without i, l, o and u.',
+      argument: 'ids',
+    });
+  });
 });

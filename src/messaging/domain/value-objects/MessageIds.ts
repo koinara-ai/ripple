@@ -1,5 +1,5 @@
 import { DomainError } from '../../../shared/domain/DomainError';
-import { MessageId } from './MessageId';
+import { MessageId, messageIdForm } from './MessageId';
 
 // The messages a call names (ADR 0004): one at least, at most the tool's limit, each named once.
 export class MessageIds {
@@ -21,7 +21,15 @@ export class MessageIds {
         { argument: 'ids' },
       );
     }
-    return new MessageIds(values.map((value) => MessageId.create(value, 'ids')));
+    const malformed = values.find((value) => !MessageId.isWellFormed(value));
+    if (malformed !== undefined) {
+      throw DomainError.createValidation(
+        'invalid_argument',
+        `ids holds "${malformed}", which is not a message id: ${messageIdForm}.`,
+        { argument: 'ids' },
+      );
+    }
+    return new MessageIds(values.map(MessageId.fromPrimitives));
   }
 
   list(): MessageId[] {
