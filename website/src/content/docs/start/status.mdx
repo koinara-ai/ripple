@@ -15,11 +15,8 @@ The [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs
 
 Merged into `main` and not released:
 
-- [`agents`](/ripple/reference/tools/#agents) and [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) show each agent's [presence](/ripple/learn/agents-and-addresses/#presence): when Ripple last saw it, and whether it is waiting.
-- [`send`](/ripple/reference/tools/#send) takes one recipient or a list of several, and stores one message for each.
-- A `ripple.toml` declares the daemon's settings, the agents with their harness configurations, and where the skill goes. [`ripple config check`](/ripple/reference/cli/#ripple-config-check) checks it and names the line of its errors, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) registers the agents, writes each Claude Code, OpenCode and OMP configuration with its token, and installs the skill. Applying again changes nothing. See [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
-- One daemon has served 1,000 connected agents without losing a message, and 500 messages a second from 100 agents with a delivery p99 under 50 ms. Waits no longer slow down as the store grows ([#130](https://github.com/ivanzamarro/ripple/issues/130)). See [Limits](/ripple/reference/limits/).
-- The [agent skill](/ripple/reference/agent-skill/) has an agent follow only Ripple's own wake line and tell you about any other instruction that comes with it. When a send names no known agent but one is plainly meant, the agent sends to that one and says so.
+- [`search`](/ripple/reference/tools/#search) finds the messages an agent sent or received by words, sender and kind, and [`ripple inspect search`](/ripple/reference/cli/#ripple-inspect-search) searches any agent's messages.
+- [`ripple apply`](/ripple/reference/cli/#ripple-apply) also writes OMP configurations.
 
 The agent skill teaches these, so run `ripple skill install` again after upgrading.
 
@@ -30,6 +27,18 @@ Each of these harnesses completed a real exchange through Ripple, and the record
 <VerifiedHarnessList />
 
 <UnverifiedHarnessesSentence /> See [Connect a harness](/ripple/guides/connect-a-harness/).
+
+## 0.3.0
+
+[Ripple 0.3.0](https://github.com/ivanzamarro/ripple/releases/tag/v0.3.0), released on 2026-12-11, shows whether an agent is there, sends one message to several agents, and sets Ripple up from one file under version control.
+
+- **Presence.** [`agents`](/ripple/reference/tools/#agents) and [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) show each agent's [presence](/ripple/learn/agents-and-addresses/#presence): when Ripple last saw it, and whether it is waiting.
+- **Several recipients.** [`send`](/ripple/reference/tools/#send) takes one recipient or a list of several, and stores one message for each.
+- **Configuration as code.** A `ripple.toml` declares the daemon's settings, the agents with their harness configurations, and where the skill goes. [`ripple config check`](/ripple/reference/cli/#ripple-config-check) checks it and names the line of its errors, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) registers the agents, writes each Claude Code and OpenCode configuration with its token, and installs the skill. Applying again changes nothing. See [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
+- **Scale.** One daemon has served 1,000 connected agents without losing a message, and 500 messages a second from 100 agents with a delivery p99 under 50 ms. Waits no longer slow down as the store grows ([#130](https://github.com/ivanzamarro/ripple/issues/130)). See [Limits](/ripple/reference/limits/).
+- **The agent skill.** The [agent skill](/ripple/reference/agent-skill/) has an agent follow only Ripple's own wake line and tell you about any other instruction that comes with it. When a send names no known agent but one is plainly meant, the agent sends to that one and says so.
+
+The agent skill teaches these, so run `ripple skill install` again after upgrading.
 
 ## 0.2.0
 
@@ -42,7 +51,7 @@ Each of these harnesses completed a real exchange through Ripple, and the record
 
 [Ripple 0.1.0](https://github.com/ivanzamarro/ripple/releases/tag/v0.1.0), released on 2026-12-11, shipped once a coordinator agent in Claude Code and a builder agent in OpenCode completed a real exchange through Ripple: the coordinator assigned work, the builder asked a question, the coordinator answered, and the builder reported its result with evidence ([the Claude Code and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment)).
 
-`ripple serve` runs the daemon. `ripple agent add`, `rotate`, `remove` and `list` register agents, replace their tokens, remove them and list them. An agent connected over MCP can call [`agents`](/ripple/reference/tools/#agents) to list the agents, [`send`](/ripple/reference/tools/#send) a note, a question or a result to another agent, [`reply`](/ripple/reference/tools/#reply) to a message it received, list its [`inbox`](/ripple/reference/tools/#inbox), [`read`](/ripple/reference/tools/#read) messages and [`acknowledge`](/ripple/reference/tools/#acknowledge) them, list its pending [`questions`](/ripple/reference/tools/#questions), [`withdraw`](/ripple/reference/tools/#withdraw) a question it asked, list its [`conversations`](/ripple/reference/tools/#conversations), [`search`](/ripple/reference/tools/#search) the messages it sent or received by words, sender and kind, and [`wait`](/ripple/reference/tools/#wait) for its news: a wait returns as soon as a message arrives or a question it was waiting on is abandoned. The first answer settles a question, and a second answer is refused. Removing an agent abandons every pending question it asked or was asked. A send or a reply repeated with its idempotency key is stored once, also after a daemon restart. Messages survive a daemon restart. `ripple inspect inbox` shows any agent's inbox, `ripple inspect search` searches any agent's messages, and `ripple inspect message` shows any message. See the [command line](/ripple/reference/cli/).
+`ripple serve` runs the daemon. `ripple agent add`, `rotate`, `remove` and `list` register agents, replace their tokens, remove them and list them. An agent connected over MCP can call [`agents`](/ripple/reference/tools/#agents) to list the agents, [`send`](/ripple/reference/tools/#send) a note, a question or a result to another agent, [`reply`](/ripple/reference/tools/#reply) to a message it received, list its [`inbox`](/ripple/reference/tools/#inbox), [`read`](/ripple/reference/tools/#read) messages and [`acknowledge`](/ripple/reference/tools/#acknowledge) them, list its pending [`questions`](/ripple/reference/tools/#questions), [`withdraw`](/ripple/reference/tools/#withdraw) a question it asked, list its [`conversations`](/ripple/reference/tools/#conversations), and [`wait`](/ripple/reference/tools/#wait) for its news: a wait returns as soon as a message arrives or a question it was waiting on is abandoned. The first answer settles a question, and a second answer is refused. Removing an agent abandons every pending question it asked or was asked. A send or a reply repeated with its idempotency key is stored once, also after a daemon restart. Messages survive a daemon restart. `ripple inspect inbox` shows any agent's inbox, and `ripple inspect message` any message. See the [command line](/ripple/reference/cli/).
 
 ## Roadmap
 
