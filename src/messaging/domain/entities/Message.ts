@@ -127,18 +127,6 @@ export class Message {
     );
   }
 
-  private static unread(id: MessageId, envelope: Envelope): Message {
-    const question: Maybe<QuestionState> = envelope.kind.isQuestion()
-      ? Maybe.some({ state: 'pending' })
-      : Maybe.none();
-    return new Message(id, envelope, {
-      state: 'unread',
-      readAt: Maybe.none(),
-      acknowledgedAt: Maybe.none(),
-      question,
-    });
-  }
-
   repeats(content: MessageContent): boolean {
     const { recipient, kind, body, replyTo } = this.envelope;
     const repliesToSame = replyTo.fold(
@@ -215,5 +203,17 @@ export class Message {
       body: envelope.body.toPrimitives(),
       ...envelope.idempotencyKey.fold(absent, (key) => ({ idempotencyKey: key.toPrimitives() })),
     };
+  }
+
+  private static unread(id: MessageId, envelope: Envelope): Message {
+    const question: Maybe<QuestionState> = envelope.kind.isQuestion()
+      ? Maybe.some({ state: 'pending' })
+      : Maybe.none();
+    return new Message(id, envelope, {
+      state: 'unread',
+      readAt: Maybe.none(),
+      acknowledgedAt: Maybe.none(),
+      question,
+    });
   }
 }
