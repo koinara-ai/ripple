@@ -130,6 +130,7 @@ const describeOpenCodeTool = (tool: string, state: Event): string[] => {
 export const renderOmpTranscript = (raw: string, agent: string): string =>
   parseLines(raw)
     .map((event) => asRecord(event.message))
+    .filter((message) => message.role === 'assistant' && textOf(message.content).trim() !== '')
     .map((message) => `**${agent}:** ${textOf(message.content).trim()}`)
     .join('\n\n');
 
