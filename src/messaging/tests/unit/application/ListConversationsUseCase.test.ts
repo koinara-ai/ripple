@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { AcknowledgeMessagesUseCase } from '../../../application/AcknowledgeMessagesUseCase';
+import type { ConversationListDto } from '../../../application/ConversationListDto';
 import { ListConversationsUseCase } from '../../../application/ListConversationsUseCase';
 import { MessageLookupService } from '../../../application/MessageLookupService';
 import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
@@ -41,6 +42,11 @@ const createUseCases = () => {
     listConversations: new ListConversationsUseCase(messageRepository, transaction),
   };
 };
+
+const idsOf = (messages: { id: string }[]) => messages.map((message) => message.id);
+
+const conversationsOf = (listed: ConversationListDto) =>
+  listed.conversations.map((entry) => entry.conversation);
 
 const handoverTo = (to: string, body = 'Build the parser.') => ({
   sender: 'coordinator',
@@ -110,7 +116,22 @@ describe('Listing conversations', () => {
     expect(coordinator.conversations).toMatchObject([{ count: 3, open: 1 }]);
     expect(builder.conversations).toMatchObject([{ with: 'coordinator', count: 3, open: 0 }]);
   });
-  it.todo('pages 50 at a time, with the latest message of the last conversation as cursor');
+  it('pages 50 at a time, with the latest message of the last conversation as cursor', async () => {
+    const { sendMessage, listConversations } = createUseCases();
+    const sent = [];
+    for (let count = 0; count < 51; count += 1) {
+      sent.push(await sendMessage.execute(handoverTo('builder-1')));
+    }
+    const newestFirst = idsOf(sent).reverse();
+
+    const firstPage = await listConversations.execute('builder-1');
+    const nextPage = await listConversations.execute('builder-1', firstPage.next_cursor);
+
+    expect(conversationsOf(firstPage)).toEqual(newestFirst.slice(0, 50));
+    expect(firstPage.next_cursor).toBe(newestFirst[49]);
+    expect(conversationsOf(nextPage)).toEqual(newestFirst.slice(50));
+    expect(nextPage).not.toHaveProperty('next_cursor');
+  });
   it.todo('gives no cursor when the only page is exactly full');
   it.todo('refuses a cursor that is not a message the agent sent or received');
 });
