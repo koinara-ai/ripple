@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/ivanzamarro/ripple/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ivanzamarro/ripple/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/ivanzamarro/ripple/releases/latest"><img alt="Latest release" src="https://img.shields.io/static/v1?label=release&message=v0.3.0&color=19b4c4"></a> <!-- x-release-please-version -->
+  <a href="https://github.com/ivanzamarro/ripple/releases/latest"><img alt="Latest release" src="https://img.shields.io/static/v1?label=release&message=v0.4.0&color=19b4c4"></a> <!-- x-release-please-version -->
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-19b4c4"></a>
 </p>
 

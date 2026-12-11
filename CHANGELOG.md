@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/ivanzamarro/ripple/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### ✨ Features
+
+* **config:** add omp; set up real runs with apply ([#212](https://github.com/ivanzamarro/ripple/issues/212)) ([4e6e182](https://github.com/ivanzamarro/ripple/commit/4e6e18251974dbdb4cf49ef3dc89b19ba7922ad5))
+* **skill:** search messages by text, sender and kind ([#146](https://github.com/ivanzamarro/ripple/issues/146)) ([03b7336](https://github.com/ivanzamarro/ripple/commit/03b7336a21d98e12b3f3753e1aea8172c0eea4c0))
+
 ## [0.3.0](https://github.com/ivanzamarro/ripple/compare/v0.2.0...v0.3.0) (2026-12-11)
 
 
