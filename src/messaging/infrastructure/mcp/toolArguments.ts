@@ -43,3 +43,22 @@ export const readText = (args: Record<string, unknown>, name: string): string =>
     },
     (value) => value,
   );
+
+const isTextList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+export const readOptionalTextList = (
+  args: Record<string, unknown>,
+  name: string,
+): Maybe<string[]> => {
+  const value = args[name];
+  if (value === undefined) {
+    return Maybe.none();
+  }
+  if (!isTextList(value)) {
+    throw DomainError.createValidation('invalid_argument', `${name} must be an array of strings.`, {
+      argument: name,
+    });
+  }
+  return Maybe.some(value);
+};
