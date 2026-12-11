@@ -115,6 +115,43 @@ describe('Replying to a message', () => {
     expect(answer).toMatchObject({ conversation: handover.id, to: 'builder-1' });
   });
 
+  it('answers a question the replier received, back to its asker', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+
+    const answer = await replyToMessage.execute({
+      ...fromBuilder,
+      kind: 'answer',
+      message: question.id,
+    });
+
+    expect(answer).toMatchObject({ conversation: question.id, to: 'coordinator' });
+    expect(await findStored(messageRepository, answer.id)).toMatchObject({
+      kind: 'answer',
+      replyTo: question.id,
+    });
+  });
+
+  it('keeps the first acknowledgement of a message replied to again', async () => {
+    const { agentRepository, messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+    await replyToMessage.execute({ ...fromBuilder, message: handover.id });
+    const later = new ReplyToMessageUseCase(
+      new MessageLookupService(messageRepository),
+      agentRepository,
+      messageRepository,
+      new ImmediateTransaction(),
+      new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
+    );
+
+    await later.execute({ ...fromBuilder, message: handover.id });
+
+    expect(await findStored(messageRepository, handover.id)).toMatchObject({
+      state: 'acknowledged',
+      acknowledgedAt: repliedAt,
+    });
+  });
+
   it('refuses a message the replier neither sent nor received, storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
     const others = await sendMessage.execute({ ...fromCoordinator, to: 'builder-2' });

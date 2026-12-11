@@ -312,4 +312,25 @@ describe('Message', () => {
       }),
     );
   });
+
+  it('takes an answer when it is a question', () => {
+    const question = sendFromCoordinator('question');
+
+    const answer = question.reply(replyOf('builder-1', 'answer'));
+
+    expect(answer.toPrimitives()).toMatchObject({
+      kind: 'answer',
+      sender: 'builder-1',
+      recipient: 'coordinator',
+      replyTo: question.id.toPrimitives(),
+    });
+  });
+
+  it('judges the replier before whether an answer fits', () => {
+    const note = sendFromCoordinator('note');
+
+    const answer = () => note.reply(replyOf('coordinator', 'answer'));
+
+    expect(answer).toThrow(expect.objectContaining({ code: 'not_recipient' }));
+  });
 });
