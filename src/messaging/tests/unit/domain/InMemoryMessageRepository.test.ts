@@ -99,5 +99,20 @@ describe('The in-memory message repository', () => {
     ]);
   });
 
-  it.todo("counts a recipient's open messages");
+  it("counts a recipient's open messages", async () => {
+    const repository = new InMemoryMessageRepository();
+    const messages = [
+      noteTo('builder-1'),
+      noteTo('builder-2'),
+      acknowledged(noteTo('builder-1')),
+      noteTo('builder-1'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const open = await repository.countOpenMessages(builder);
+
+    expect(open).toBe(2);
+  });
 });

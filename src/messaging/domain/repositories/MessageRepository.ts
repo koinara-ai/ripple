@@ -13,6 +13,7 @@ export interface MessageRepository {
     after: Maybe<MessageId>,
     limit: number,
   ): Promise<Message[]>;
+  countOpenMessages(recipient: AgentName): Promise<number>;
 }
 
 // The reference implementation. It stores snapshots in commit order, so a change counts only once
@@ -39,11 +40,19 @@ export class InMemoryMessageRepository implements MessageRepository {
     after: Maybe<MessageId>,
     limit: number,
   ): Promise<Message[]> {
-    return this.messages
-      .slice(this.positionAfter(after))
-      .filter((stored) => stored.recipient === recipient.value && stored.state !== 'acknowledged')
+    return this.openMessagesOf(recipient, this.messages.slice(this.positionAfter(after)))
       .slice(0, limit)
       .map(Message.fromPrimitives);
+  }
+
+  async countOpenMessages(recipient: AgentName): Promise<number> {
+    return this.openMessagesOf(recipient, this.messages).length;
+  }
+
+  private openMessagesOf(recipient: AgentName, messages: MessagePrimitives[]): MessagePrimitives[] {
+    return messages.filter(
+      (stored) => stored.recipient === recipient.value && stored.state !== 'acknowledged',
+    );
   }
 
   private positionAfter(after: Maybe<MessageId>): number {
