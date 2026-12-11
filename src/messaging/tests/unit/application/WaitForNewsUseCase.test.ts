@@ -127,6 +127,24 @@ describe('Waiting for news', () => {
     });
   });
 
+  it('answers no news at once when the timeout is 0 and there is none', async () => {
+    const { newsSignal, tokens, waitForNews } = await createUseCases();
+
+    const news = await waitForNews.execute(checkOf(tokens.builder));
+
+    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(newsSignal.isWaiting(builderName)).toBe(false);
+  });
+
+  it('never acknowledges: the messages it returns stay open in the inbox', async () => {
+    const { messageRepository, tokens, sendMessage, waitForNews } = await createUseCases();
+    await sendMessage.execute(note('Build the parser.'));
+
+    await waitForNews.execute(checkOf(tokens.builder));
+
+    expect(await messageRepository.countOpenMessages(builderName)).toBe(1);
+  });
+
   it('tells the waiter of the abandonments it did not cause, once, marking them told', async () => {
     const { messageRepository, tokens, sendMessage, withdrawQuestion, waitForNews } =
       await createUseCases();
@@ -337,7 +355,19 @@ describe('Waiting for news', () => {
     await expect(waiting).rejects.toMatchObject({ code: 'token_invalid' });
     expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
   });
-  it.todo('refuses a timeout outside 0 to 600, reading nothing');
+  it('refuses a timeout outside 0 to 600, reading nothing', async () => {
+    const { messageRepository, tokens, sendMessage, waitForNews } = await createUseCases();
+    await sendMessage.execute(note('Build the parser.'));
+
+    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 900 });
+
+    await expect(waiting).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'timeout_seconds must be an integer from 0 to 600.',
+      details: { argument: 'timeout_seconds' },
+    });
+    expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
+  });
   it('leaves no live wait behind once it returns its news', async () => {
     const { newsSignal, tokens, sendMessage, waitForNews } = await createUseCases();
     await sendMessage.execute(note('Build the parser.'));
@@ -346,5 +376,13 @@ describe('Waiting for news', () => {
 
     expect(newsSignal.isWaiting(builderName)).toBe(false);
   });
-  it.todo('answers no news when the daemon stops');
+  it('answers no news when the daemon stops', async () => {
+    const { newsSignal, tokens, waitForNews } = await createUseCases();
+    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 600 });
+    await waitFor(() => newsSignal.isWaiting(builderName));
+
+    newsSignal.stop();
+
+    expect(await waiting).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+  });
 });
