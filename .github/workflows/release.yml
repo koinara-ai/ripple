@@ -3,6 +3,8 @@ name: Release
 # release-please keeps a release PR open from the conventional commits on main.
 # Merging it tags a draft release; this workflow then builds, smoke-tests and publishes it.
 # Starting it by hand on any branch is a dry run: build and smoke test, no release (ADR 0011).
+# If a release run fails after tagging, use "Re-run failed jobs": re-running all jobs re-runs
+# release-please, which then reports no new release and skips the build.
 
 on:
   push:
@@ -47,8 +49,13 @@ jobs:
       - run: bun install --frozen-lockfile
       # Release PRs are opened with GITHUB_TOKEN, so CI never ran on them: validate here.
       - run: bun run validate
+      # A release must print its tag's version; a dry run prints package.json's.
       - id: version
-        run: echo "version=$(bun -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          if [ -n "$TAG" ]; then version="${TAG#v}"; else version="$(bun -p 'require("./package.json").version')"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: bun run release:build
       - uses: actions/upload-artifact@v7
         with:
