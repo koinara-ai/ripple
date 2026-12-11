@@ -5,6 +5,7 @@ import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { AgentName } from '../domain/value-objects/AgentName';
 import { Body } from '../domain/value-objects/Body';
+import { IdempotencyKey } from '../domain/value-objects/IdempotencyKey';
 import { Kind } from '../domain/value-objects/Kind';
 import { MessageId } from '../domain/value-objects/MessageId';
 import type { MessageLookupService } from './MessageLookupService';
@@ -27,6 +28,7 @@ export class ReplyToMessageUseCase {
     const kind = Kind.createForReply(request.kind);
     const body = Body.create(request.body);
     const repliedTo = MessageId.create(request.message, 'message');
+    const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
     const replier = AgentName.create(request.replier);
     return this.transaction.run(async () => {
       const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
@@ -36,7 +38,7 @@ export class ReplyToMessageUseCase {
         kind,
         body,
         sentAt: now,
-        idempotencyKey: Maybe.none(),
+        idempotencyKey,
       });
       const recipient = await this.agentRepository.findByName(original.otherAgentThan(replier));
       recipient.getOrThrow().checkReceivesMessages();

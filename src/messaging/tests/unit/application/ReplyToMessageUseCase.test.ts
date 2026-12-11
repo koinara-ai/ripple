@@ -350,3 +350,26 @@ describe('Replying to a message', () => {
     expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
   });
 });
+
+describe('Replying again with an idempotency key', () => {
+  it('stores the reply with the key its replier gave it', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+
+    const receipt = await replyToMessage.execute({
+      ...fromBuilder,
+      message: handover.id,
+      idempotencyKey: 'reply-1',
+    });
+
+    expect(await findStored(messageRepository, receipt.id)).toMatchObject({
+      idempotencyKey: 'reply-1',
+    });
+  });
+
+  it.todo('replays a reply repeated with its key, storing nothing new');
+  it.todo('refuses the key for other content, naming the first message');
+  it.todo('replays an answer through its key once its question is answered');
+  it.todo('replays a reply after its recipient was removed');
+  it.todo('refuses a malformed key before judging the message');
+});

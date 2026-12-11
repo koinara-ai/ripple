@@ -4,4 +4,5 @@ export type ReplyToMessageRequest = {
   message: string;
   kind: string;
   body: string;
+  idempotencyKey?: string;
 };
