@@ -36,11 +36,11 @@ src/
 ├── main.ts                    # entry point: reads the command line and runs one command
 ├── messaging/                 # agents, messages, questions, conversations and news
 │   ├── domain/
-│   │   ├── entities/          # Agent, Message
+│   │   ├── entities/          # Agent, Message, Conversation
 │   │   ├── value-objects/     # AgentName, Address, AgentToken, MessageId, Kind, Body, IdempotencyKey, ...
 │   │   ├── services/          # unreadBatch.ts: the batch that read and wait both return
 │   │   └── repositories/      # AgentRepository, MessageRepository, each with its InMemory implementation
-│   ├── application/           # the use cases, NewsAnnouncementService, AgentLookupService, MessageMapper
+│   ├── application/           # the use cases, NewsAnnouncementService, AgentLookupService, MessageLookupService, MessageMapper, ConversationMapper
 │   │   └── ports/             # NewsSignal, Notifier
 │   ├── infrastructure/
 │   │   ├── adapters/          # SqliteAgentRepository, SqliteMessageRepository, InProcessNewsSignal, SilentNotifier
