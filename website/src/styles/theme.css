@@ -409,3 +409,113 @@
 	color: var(--sl-color-gray-3);
 	font-size: var(--sl-text-sm);
 }
+
+/* ---------- Landing: rotating "X meets Y" title ---------- */
+
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.harness-wheel {
+	display: inline-block;
+	height: 1.2em;
+	overflow: hidden;
+	vertical-align: bottom;
+	color: var(--sl-color-accent-high);
+}
+
+.harness-wheel.right {
+	color: var(--ripple-node-alt);
+}
+
+.harness-wheel-track {
+	display: flex;
+	flex-direction: column;
+	animation: harness-wheel 27.0s cubic-bezier(.7, 0, .3, 1) infinite;
+}
+
+.harness-wheel.right .harness-wheel-track {
+	animation-delay: -1.50s;
+}
+
+.harness-wheel-track > span {
+	height: 1.2em;
+	line-height: 1.2em;
+	white-space: nowrap;
+}
+
+.meets {
+	color: var(--sl-color-gray-3);
+	font-weight: 400;
+}
+
+@keyframes harness-wheel {
+	0.000%, 9.630% { transform: translateY(-0.0em); }
+	11.111%, 20.741% { transform: translateY(-1.2em); }
+	22.222%, 31.852% { transform: translateY(-2.4em); }
+	33.333%, 42.963% { transform: translateY(-3.5999999999999996em); }
+	44.444%, 54.074% { transform: translateY(-4.8em); }
+	55.556%, 65.185% { transform: translateY(-6.0em); }
+	66.667%, 76.296% { transform: translateY(-7.199999999999999em); }
+	77.778%, 87.407% { transform: translateY(-8.4em); }
+	88.889%, 98.519% { transform: translateY(-9.6em); }
+	100% { transform: translateY(-10.799999999999999em); }
+}
+
+/* ---------- Landing: double harness carousel ---------- */
+
+.harness-carousel {
+	display: grid;
+	gap: 0.9rem;
+	margin-top: 1.5rem;
+	padding: 1.25rem 0;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 0.75rem;
+	background: var(--ripple-panel);
+	overflow: hidden;
+	mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+
+.marquee {
+	overflow: hidden;
+}
+
+.marquee-track {
+	display: flex;
+	gap: 0.75rem;
+	width: max-content;
+	animation: marquee 38s linear infinite;
+}
+
+.marquee.to-right .marquee-track {
+	animation-direction: reverse;
+}
+
+.harness-hub-row {
+	display: flex;
+	gap: 0.75rem;
+	align-items: center;
+	justify-content: center;
+}
+
+@keyframes marquee {
+	from { transform: translateX(0); }
+	to { transform: translateX(calc(-50% - 0.375rem)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.harness-wheel-track,
+	.marquee-track {
+		animation: none;
+	}
+	.marquee-track {
+		flex-wrap: wrap;
+		justify-content: center;
+		width: auto;
+	}
+}
