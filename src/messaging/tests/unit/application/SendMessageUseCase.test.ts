@@ -31,6 +31,15 @@ const createUseCase = () => {
   };
 };
 
+const everyInbox = ['coordinator', 'builder-1', 'retired'].map((name) => AgentName.create(name));
+
+const storedCount = async (messageRepository: InMemoryMessageRepository) => {
+  const counts = await Promise.all(
+    everyInbox.map((agent) => messageRepository.countOpenMessages(agent)),
+  );
+  return counts.reduce((total, count) => total + count, 0);
+};
+
 const fromCoordinator = { sender: 'coordinator', to: 'builder-1', kind: 'note', body: 'Build it.' };
 
 describe('Sending a message', () => {
@@ -97,7 +106,7 @@ describe('Sending a message', () => {
       },
       { code: 'recipient_unknown' },
     ]);
-    expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(0);
+    expect(await storedCount(messageRepository)).toBe(0);
   });
 
   it('refuses a removed recipient, which will never read a message, and stores nothing', async () => {
@@ -109,7 +118,7 @@ describe('Sending a message', () => {
       code: 'recipient_removed',
       message: 'retired was removed and will never read a message.',
     });
-    expect(await messageRepository.countOpenMessages(AgentName.create('retired'))).toBe(0);
+    expect(await storedCount(messageRepository)).toBe(0);
   });
 
   it('refuses a message to its own sender', async () => {
@@ -118,19 +127,20 @@ describe('Sending a message', () => {
     const send = sendMessage.execute({ ...fromCoordinator, to: 'coordinator' });
 
     await expect(send).rejects.toMatchObject({ code: 'recipient_self' });
-    expect(await messageRepository.countOpenMessages(AgentName.create('coordinator'))).toBe(0);
+    expect(await storedCount(messageRepository)).toBe(0);
   });
 
   it('refuses an address with @ before looking for its agent', async () => {
-    const { sendMessage } = createUseCase();
+    const { messageRepository, sendMessage } = createUseCase();
 
     const send = sendMessage.execute({ ...fromCoordinator, to: 'builder-1@laptop' });
 
     await expect(send).rejects.toMatchObject({ code: 'address_unsupported' });
+    expect(await storedCount(messageRepository)).toBe(0);
   });
 
   it('refuses an answer, which is only ever a reply, before judging the address', async () => {
-    const { sendMessage } = createUseCase();
+    const { messageRepository, sendMessage } = createUseCase();
 
     const send = sendMessage.execute({ ...fromCoordinator, to: 'nobody@laptop', kind: 'answer' });
 
@@ -138,10 +148,11 @@ describe('Sending a message', () => {
       code: 'invalid_argument',
       details: { argument: 'kind' },
     });
+    expect(await storedCount(messageRepository)).toBe(0);
   });
 
   it('refuses a body that is too long or not plain text, before judging the address', async () => {
-    const { sendMessage } = createUseCase();
+    const { messageRepository, sendMessage } = createUseCase();
     const bodies = ['y'.repeat(20_001), '   ', 'line\r\n'];
 
     const refusals = await Promise.all(
@@ -157,10 +168,11 @@ describe('Sending a message', () => {
       { code: 'invalid_argument', details: { argument: 'body' } },
       { code: 'invalid_argument', details: { argument: 'body' } },
     ]);
+    expect(await storedCount(messageRepository)).toBe(0);
   });
 
   it('refuses a malformed idempotency key, before judging the address', async () => {
-    const { sendMessage } = createUseCase();
+    const { messageRepository, sendMessage } = createUseCase();
 
     const send = sendMessage.execute({ ...fromCoordinator, to: 'nobody', idempotencyKey: 'a b' });
 
@@ -168,6 +180,7 @@ describe('Sending a message', () => {
       code: 'invalid_argument',
       details: { argument: 'idempotency_key' },
     });
+    expect(await storedCount(messageRepository)).toBe(0);
   });
 
   it('answers a repeated send with its first receipt, marked as a replay, storing nothing new', async () => {
