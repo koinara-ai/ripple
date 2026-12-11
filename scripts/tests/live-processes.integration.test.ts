@@ -20,7 +20,7 @@ const settle = stopOnInterruption(live, async () => {
   if (process.env.CLEANUP === 'slow') await release.promise;
   if (process.env.CLEANUP === 'failing') throw new Error('the folder would not go');
   appendFileSync(process.env.LOG, 'cleaned\\n');
-});
+}, process.env.STOPPING);
 console.log('ready ' + sleeper.pid);
 try {
   const giveUp = Date.now() + 30_000;
@@ -50,9 +50,14 @@ const groupAlive = (leader: number) => {
 type Started = { run: number; group: number | undefined };
 const started: Started[] = [];
 
-const startRun = (log: string, cleanup: string) => {
+const startRun = (log: string, cleanup: string, stopping?: string) => {
   const child = Bun.spawn(['bun', '-e', childSource], {
-    env: { ...process.env, LOG: log, CLEANUP: cleanup },
+    env: {
+      ...process.env,
+      LOG: log,
+      CLEANUP: cleanup,
+      ...(stopping === undefined ? {} : { STOPPING: stopping }),
+    },
     stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'pipe',
@@ -119,6 +124,18 @@ describe('An interrupted run', () => {
       });
     },
   );
+  it('says what it stops, when told', async () => {
+    const run = startRun(join(folder, 'log'), 'quick', 'the Stryker run');
+    await run.waitFor(/ready (\d+)/);
+
+    run.child.kill('SIGINT');
+    await run.child.exited;
+
+    expect(await new Response(run.child.stderr).text()).toBe(
+      'SIGINT: stopping the Stryker run; it cleans up once its step ends\n',
+    );
+  });
+
   it('ignores a second Ctrl+C while it cleans up', async () => {
     const log = join(folder, 'log');
     const run = startRun(log, 'slow');

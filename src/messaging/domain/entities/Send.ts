@@ -46,6 +46,7 @@ export class Send {
     const messages = this.messages();
     const repeated =
       to.length === messages.length &&
+      // Stryker disable next-line OptionalChaining: tsc rejects it; position is always within messages, whose length to.length equals
       to.every((address, position) => messages[position]?.repeats({ ...content, to: address }));
     if (!repeated) {
       throw key.conflictWith(this.first.id);

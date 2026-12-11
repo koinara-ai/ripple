@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Body } from '@/messaging/domain/value-objects/Body';
+import { invalidArgumentForm } from './invalidArgumentForm';
 import { refusalOf } from './refusalOf';
 
 const refusalOfBody = (text: string) => refusalOf(() => Body.create(text));
@@ -32,7 +33,11 @@ describe('Body', () => {
     const refusals = texts.map(refusalOfBody);
 
     expect(refusals).toMatchObject(
-      texts.map(() => ({ refusal: 'invalid_argument', argument: 'body' })),
+      texts.map(() => ({
+        refusal: 'invalid_argument',
+        argument: 'body',
+        message: invalidArgumentForm('body'),
+      })),
     );
   });
 
@@ -41,7 +46,11 @@ describe('Body', () => {
 
     const refusal = refusalOfBody(text);
 
-    expect(refusal).toMatchObject({ refusal: 'invalid_argument', argument: 'body' });
+    expect(refusal).toMatchObject({
+      refusal: 'invalid_argument',
+      argument: 'body',
+      message: invalidArgumentForm('body'),
+    });
   });
 
   it('refuses control characters other than tab and line feed', () => {

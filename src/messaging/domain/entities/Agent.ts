@@ -82,6 +82,7 @@ export class Agent {
   // is still current: a rotation or a removal ends it (ADR 0008).
   checkToken(tokenHash: string): void {
     const isCurrent = this.tokenHash.fold(
+      // Stryker disable next-line ArrowFunction: undefined is as false, and only !isCurrent reads it
       () => false,
       (current) => current === tokenHash,
     );
@@ -95,6 +96,7 @@ export class Agent {
   }
 
   toPrimitives(): AgentPrimitives {
+    // Stryker disable next-line ArrowFunction: spreading undefined adds no key, as {} does
     const absent = () => ({});
     return {
       name: this.name.toPrimitives(),

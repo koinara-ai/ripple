@@ -11,7 +11,7 @@ export class Maybe<Value> {
   }
 
   static fromNullable<Value>(value: Value | null | undefined): Maybe<Value> {
-    return value === null || value === undefined ? Maybe.none() : Maybe.some(value);
+    return new Maybe(value ?? undefined);
   }
 
   isSome(): boolean {

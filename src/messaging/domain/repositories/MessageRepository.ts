@@ -52,6 +52,7 @@ export interface MessageRepository {
 // The reference implementation. It stores snapshots in commit order, so a change counts only once
 // saved, and saving a message again keeps its place.
 export class InMemoryMessageRepository implements MessageRepository {
+  // Stryker disable next-line ArrayDeclaration: tsc rejects it
   private messages: MessagePrimitives[] = [];
 
   async save(message: Message): Promise<void> {
@@ -195,6 +196,7 @@ export class InMemoryMessageRepository implements MessageRepository {
 
   private positionAfter(after: Maybe<MessageId>): number {
     return after.fold(
+      // Stryker disable next-line ArrowFunction: tsc rejects it
       () => 0,
       (id) => this.positionOf(id) + 1,
     );

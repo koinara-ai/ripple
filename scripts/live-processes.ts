@@ -71,14 +71,19 @@ export const eachUntilStopping = async <Item, Result>(
   return results;
 };
 
-// On SIGINT, SIGTERM or SIGHUP: stop what the run started and record the interruption. The run itself
+// On SIGINT, SIGTERM or SIGHUP: stop what the run started, which `stopping` names for the operator,
+// and record the interruption. The run itself
 // goes on to the end of its current step, and every step that would create something checks
 // isStopping() first. Returns the run's settling, for its finally: stop whatever is left, clean up,
 // and exit 130 as an interrupted command does, even when the cleanup fails. Cleaning up only then
 // keeps a deletion from racing a step that still writes. Stopping can take seconds, so a repeated
 // Ctrl+C is told to wait instead of killing the run halfway, which would leave its sessions and
 // folders behind.
-export const stopOnInterruption = (live: LiveProcesses, cleanUp: () => Promise<void>) => {
+export const stopOnInterruption = (
+  live: LiveProcesses,
+  cleanUp: () => Promise<void>,
+  stopping = "the run's sessions and daemons",
+) => {
   let interrupted = false;
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     process.on(signal, () => {
@@ -87,9 +92,7 @@ export const stopOnInterruption = (live: LiveProcesses, cleanUp: () => Promise<v
         return;
       }
       interrupted = true;
-      console.error(
-        `${signal}: stopping the run's sessions and daemons; it cleans up once its step ends`,
-      );
+      console.error(`${signal}: stopping ${stopping}; it cleans up once its step ends`);
       void live.stopAll();
     });
   }

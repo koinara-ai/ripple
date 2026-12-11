@@ -47,6 +47,7 @@ describe('AgentToken', () => {
       `rpl_${'A'.repeat(42)}`,
       `rpl_${'A'.repeat(44)}`,
       `rpl_${'A'.repeat(42)}!`,
+      `xrpl_${'A'.repeat(43)}`,
     ];
 
     const refusals = presented.map((value) => {
@@ -58,6 +59,6 @@ describe('AgentToken', () => {
       }
     });
 
-    expect(refusals).toEqual(['token_invalid', 'token_invalid', 'token_invalid', 'token_invalid']);
+    expect(refusals).toEqual(presented.map(() => 'token_invalid'));
   });
 });

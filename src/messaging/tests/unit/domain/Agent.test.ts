@@ -75,7 +75,13 @@ describe('Agent', () => {
 
     const rotate = () => agent.rotateToken('new-hash');
 
-    expect(rotate).toThrow(expect.objectContaining({ code: 'agent_removed' }));
+    expect(rotate).toThrow(
+      expect.objectContaining({
+        code: 'agent_removed',
+        message:
+          'builder-1 was removed, so it cannot get a new token. Register a new name with ripple agent add.',
+      }),
+    );
     expect(agent.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
   });
 

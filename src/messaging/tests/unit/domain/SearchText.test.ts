@@ -35,6 +35,14 @@ describe('SearchText', () => {
     expect(found).toEqual([true, true]);
   });
 
+  it('compares in lower case, so ß stays apart from ss', () => {
+    const text = SearchText.create('ß');
+
+    const found = text.isFoundIn('Strasse');
+
+    expect(found).toBe(false);
+  });
+
   it('finds a word inside a longer one', () => {
     const text = SearchText.create('Repository');
 

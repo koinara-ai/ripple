@@ -1,0 +1,48 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "appendPlugins": ["@hughescr/stryker-bun-runner"],
+  "testRunner": "bun",
+  "coverageAnalysis": "perTest",
+  "mutate": [
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/**/tests/**",
+    "!src/main.ts",
+    "!src/shared/infrastructure/factory.ts",
+    "!src/shared/infrastructure/cli/runCli.ts",
+    "!src/shared/infrastructure/daemon/serveDaemon.ts",
+    "!src/messaging/infrastructure/operator/OperatorController.ts",
+    "!src/messaging/infrastructure/mcp/McpEndpoint.ts",
+    "!src/messaging/infrastructure/mcp/AcknowledgeToolHandler.ts",
+    "!src/messaging/infrastructure/mcp/AgentsToolHandler.ts",
+    "!src/messaging/infrastructure/mcp/ConversationsToolHandler.ts",
+    "!src/messaging/infrastructure/mcp/InboxToolHandler.ts",
+    "!src/messaging/infrastructure/mcp/QuestionsToolHandler.ts",
+    "!src/messaging/infrastructure/mcp/ReadToolHandler.ts",
+    "!src/messaging/infrastructure/mcp/ReplyToolHandler.ts",
+    "!src/messaging/infrastructure/mcp/SearchToolHandler.ts",
+    "!src/messaging/infrastructure/mcp/WaitToolHandler.ts",
+    "!src/messaging/infrastructure/mcp/WithdrawToolHandler.ts"
+  ],
+  "testFiles": ["src/*/tests/unit/**/*.test.ts", "src/*/tests/integration/**/*.test.ts"],
+  "reporters": ["clear-text", "progress", "html", "json"],
+  "clearTextReporter": {
+    "reportTests": false
+  },
+  "tsconfigFile": "no-tsconfig-for-stryker.json",
+  "timeoutMS": 10000,
+  "bun": {
+    "timeout": 600000
+  },
+  "ignorePatterns": [
+    "/*",
+    "!/src",
+    "!/skills",
+    "!/package.json",
+    "!/bunfig.toml",
+    "!/tsconfig.json"
+  ],
+  "thresholds": {
+    "break": 86
+  }
+}

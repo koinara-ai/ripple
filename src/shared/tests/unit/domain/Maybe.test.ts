@@ -23,11 +23,33 @@ describe('Maybe', () => {
     expect(folded).toBe('none');
   });
 
+  it('holds a present value that is falsy, such as 0 or an empty string', () => {
+    const values = [Maybe.fromNullable(0), Maybe.fromNullable('')];
+
+    const read = values.map((maybe) => ({
+      isSome: maybe.isSome(),
+      isNone: maybe.isNone(),
+      mapped: maybe.map(String).getOrThrow(),
+      folded: maybe.fold(() => 'none', String),
+    }));
+
+    expect(read).toEqual([
+      { isSome: true, isNone: false, mapped: '0', folded: '0' },
+      { isSome: true, isNone: false, mapped: '', folded: '' },
+    ]);
+  });
+
+  it('is empty for null', () => {
+    const maybe = Maybe.fromNullable<number>(null);
+
+    expect(maybe.isNone()).toBe(true);
+  });
+
   it('refuses to read an empty value', () => {
     const maybe = Maybe.none<number>();
 
     const read = () => maybe.getOrThrow();
 
-    expect(read).toThrow();
+    expect(read).toThrow('Read an empty Maybe');
   });
 });

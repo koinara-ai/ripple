@@ -1,0 +1,35 @@
+# Mutation testing runs StrykerJS on Bun's test runner
+
+Review rounds kept finding tests that could not fail: a removed `await` no test noticed, a condition one input could not fail, an assertion a clean run satisfies. Mutation testing finds them with a tool. Ripple runs StrykerJS (`@stryker-mutator/core` 10.1.1) with the community runner `@hughescr/stryker-bun-runner` 1.8.3, both exact dev dependencies. The runner runs `bun test` with per-test coverage, so each mutant runs only the tests that reach it. Stryker itself runs on Bun (`bun --bun stryker run`), so Node stays out of the toolchain (ADR 0010).
+
+- **Config.** `stryker.config.json` mutates `src/**/*.ts`, leaving out tests and the files below. Reports go to `reports/mutation/` as clear text, HTML and JSON. The sandbox copies only what the tests need: `src/`, `skills/`, `package.json`, `bunfig.toml` and `tsconfig.json`.
+- **TypeScript 7.** Stryker's sandbox step rewrites the `tsconfig.json` it is pointed at with `ts.parseConfigFileTextToJson`, which TypeScript 7's package lacks, so the run stops with a `TypeError`. The step runs only when the file exists, and the rewrite would change nothing here: it only rewrites `extends` and `references`, which our `tsconfig.json` does not use. So `tsconfigFile` names a file that does not exist. Bun warns that the runner wants `typescript` below 7. The runner uses `typescript` only in a helper for the TypeScript checker, which Ripple does not use.
+- **No type checker.** `@stryker-mutator/typescript-checker` needs TypeScript 6 installed as `typescript`, which would replace the native `tsc` (ADR 0010). So a mutant that `tsc` would refuse still runs, and when one survives it is named equivalent with the reason "tsc rejects it".
+- **End-to-end tests stay out.** Mutation runs use only the unit and integration tests (`testFiles`). The end-to-end tests start `src/main.ts` as a child process, where the runner records no coverage, so they can kill only mutants in code they import themselves. They also take about 83 of the suite's 88 seconds. Measured on `src/shared` (732 mutants, 10 cores under a load average of 20 to 27 from other work), the run with them was stopped after 21 minutes at 613 mutants tested, with 57 Timeouts, which that load makes no verdict. Without them the whole module took 7 seconds: 337 Killed, 50 Survived, 345 NoCoverage. A run on `Kind.ts` scored 98.46% either way, in 3 minutes with them and 4 seconds without.
+- **Files only the child process runs stay out.** Sixteen files had no mutant reached by any in-process test (all NoCoverage): `src/main.ts`, the daemon's wiring (`factory.ts`, `runCli.ts`, `serveDaemon.ts`), `OperatorController.ts`, `McpEndpoint.ts` and ten MCP tool handlers, `SearchToolHandler.ts` among them, 898 mutants in all. With them in, they would hold the score down for nothing a test in the suite could change. `mutate` leaves them out by name. A test that reaches one in-process brings it back.
+- **The setup.** The files that decide every result: the config, the workflow, `package.json`, `bun.lock`, `bunfig.toml` and `.bun-version` (which pin Stryker, its runner, Bun and how `bun test` runs), and `tsconfig.json`, whose `paths` resolve `@/` in the sandbox. `scripts/mutation-changed.ts` decides only the local run, so it joins the setup there and not in CI.
+- **Commands.** `bun run mutation` mutates all of `src/` and passes further arguments to Stryker. `bun run mutation:changed [base]`, the local tool for a quick loop, mutates only the source files changed since `base` (`origin/main` by default), committed or not, selected by the config's own `mutate` globs, and all of `src/` when the setup or the script itself changed.
+- **CI.** The Mutation workflow runs apart from CI, so `validate` never waits for it. It runs the whole of `src/` on every pull request and every push to `main` that changes `src/` or the setup, and on demand, and uploads the reports. The push run scores `main` itself: two pull requests can each pass alone and together bring `main` below the threshold.
+- **Threshold.** `thresholds.break` is the whole run's score after the domain's survivors were handled, rounded down. It was 87 (87.35%), and was re-derived by the same rule on `main` once its search feature had landed, before this job existed: 86 (86.82%). Stryker exits 1 below it, so a pull request that brings the whole score below it fails. Raising it is a deliberate change of its own: right after a raise the margin is a few mutants, and deleting one small tested function could fail an unrelated pull request.
+
+Baseline on `main` with the search feature, 10 cores, 4 workers: 131 files, 3,963 mutants, 2 min 14 s. `messaging/domain` and `shared/domain` score 100%.
+
+## Considered Options
+
+- **Stryker's built-in `command` runner (`bun test` per mutant):** it runs the whole suite, about 88 seconds, for every mutant: thousands of mutants would take days.
+- **`stryker-mutator-bun-runner` 0.4.0:** one release (2025-07), Stryker 9 only, about 11k downloads a month, against about 556k for the runner chosen.
+- **Stryker on Node:** it works, but Bun runs it as well, and ADR 0010 keeps Node out.
+- **TypeScript 6 with the TypeScript checker:** it would mark mutants `tsc` refuses as CompileError instead of running them, at the cost of replacing the native `tsc` that ADR 0010 chose.
+- **End-to-end tests in mutation runs:** see above: minutes instead of seconds per module, Timeouts under load, and no coverage of the child process they start.
+- **`mutation:changed` on pull requests:** it scores only the changed files against the threshold. 20 of the 91 files with mutants score below 86% on their own, such as `messageSchemas.ts` at 0% and `DaemonClient.ts` at 60.61%, so a pull request touching one would fail for survivors it did not add. A pull request that changes only tests would mutate nothing. The whole run takes about 2 minutes and a half locally, and judges the whole score instead.
+- **A weekly run of the whole of `src/`:** each merge to `main` that can change the score is scored already.
+- **A lower threshold for pull request runs:** with the whole of `src/` on every pull request, one number serves.
+- **Hand-made mutations in review only:** the status quo, at a review round each.
+- **Another mutation tool:** no other JavaScript mutation tool is maintained (npm search "mutation testing", 2026-12-11).
+
+## Consequences
+
+- A new file that only the child process runs shows as NoCoverage, and lowers the whole score, until it gets an in-process test or joins the list in `mutate`.
+- A disable comment ignores every mutant of its mutator on its line, killed ones included.
+- A refusal is asserted by its code, its details and, where the architecture overview fixes it, its form, such as `<argument> <what is wrong>.` for an `invalid_argument` refusal that names its argument first. Its free wording is not asserted, and a mutant of it is killed by the form, never named equivalent.
+- `testFiles` lists `src/*/tests/unit/` and `src/*/tests/integration/`: a test outside those folders does not run in mutation runs.

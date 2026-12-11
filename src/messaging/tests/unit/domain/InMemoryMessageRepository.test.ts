@@ -324,6 +324,16 @@ describe('The in-memory message repository', () => {
     ]);
   });
 
+  it('lists a conversation the agent only sent in', async () => {
+    const repository = new InMemoryMessageRepository();
+    const asked = question('builder-1', 'coordinator', 'Which parser?');
+    await repository.save(asked);
+
+    const conversations = await repository.findConversations(builder, Maybe.none(), 10);
+
+    expect(conversations.map(outlineOf)).toEqual([['Which parser?', 'Which parser?', 1]]);
+  });
+
   it('lists only the conversations whose latest message was committed before a given message', async () => {
     const repository = new InMemoryMessageRepository();
     const older = noteTo('builder-1', 'older');

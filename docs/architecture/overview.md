@@ -499,3 +499,5 @@ Not built: relaying messages between daemons, daemon identities, federated names
 - [0025](../adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) Teams check messages with hooks when they are sent and when they arrive.
 - [0026](../adr/0026-one-send-stores-one-message-per-recipient.md) One send to several agents stores one message for each.
 - [0027](../adr/0027-agents-search-their-own-messages-without-content.md) Agents search their own messages, without content.
+- [0030](../adr/0030-one-claude-format-plugin-for-claude-code-and-omp.md) One plugin in Claude Code's format serves Claude Code and OMP.
+- [0036](../adr/0036-mutation-testing-runs-strykerjs-on-buns-test-runner.md) Mutation testing runs StrykerJS on Bun's test runner.

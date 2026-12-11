@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { DomainError } from '@/shared/domain/DomainError';
+import { invalidArgumentForm } from './invalidArgumentForm';
 
 describe('IdempotencyKey', () => {
   it('accepts 1 to 128 letters, digits, dots, underscores, colons and hyphens, exactly', () => {
@@ -19,12 +20,18 @@ describe('IdempotencyKey', () => {
         IdempotencyKey.create(key);
         return 'accepted';
       } catch (error) {
-        return error instanceof DomainError ? { code: error.code, ...error.details } : 'unknown';
+        return error instanceof DomainError
+          ? { code: error.code, ...error.details, message: error.message }
+          : 'unknown';
       }
     });
 
     expect(refusals).toEqual(
-      keys.map(() => ({ code: 'invalid_argument', argument: 'idempotency_key' })),
+      keys.map(() => ({
+        code: 'invalid_argument',
+        argument: 'idempotency_key',
+        message: invalidArgumentForm('idempotency_key'),
+      })),
     );
   });
 });

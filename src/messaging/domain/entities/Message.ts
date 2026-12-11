@@ -79,6 +79,7 @@ type Handling = {
 };
 
 // A field with no value is left out, never undefined (overview, Conventions).
+// Stryker disable next-line ArrowFunction: spreading undefined adds no key, as {} does
 const absent = () => ({});
 
 const optionalDate = (value: string | undefined): Maybe<Date> =>
@@ -331,6 +332,7 @@ export class Message {
     const { recipient, replyTo } = this.envelope;
     if ('replyTo' in content) {
       return replyTo.fold(
+        // Stryker disable next-line ArrowFunction: tsc rejects it
         () => false,
         (id) => id.equals(content.replyTo),
       );
@@ -380,19 +382,18 @@ export class Message {
     if (question.state === 'answered') {
       throw this.answeredRefusal(question.answer);
     }
-    if (question.state === 'abandoned' && question.cause === 'withdrawn') {
-      throw DomainError.createConflict(
-        'question_abandoned',
-        `${this.id.value} was abandoned: its asker withdrew it. It needs no answer.`,
-        { id: this.id.value, cause: question.cause },
-      );
-    }
     if (question.state === 'abandoned') {
-      throw DomainError.createConflict(
-        'question_abandoned',
-        `${this.id.value} was abandoned: ${question.removed} was removed. It needs no answer.`,
-        { id: this.id.value, cause: question.cause, removed: question.removed },
-      );
+      throw question.cause === 'withdrawn'
+        ? DomainError.createConflict(
+            'question_abandoned',
+            `${this.id.value} was abandoned: its asker withdrew it. It needs no answer.`,
+            { id: this.id.value, cause: question.cause },
+          )
+        : DomainError.createConflict(
+            'question_abandoned',
+            `${this.id.value} was abandoned: ${question.removed} was removed. It needs no answer.`,
+            { id: this.id.value, cause: question.cause, removed: question.removed },
+          );
     }
   }
 

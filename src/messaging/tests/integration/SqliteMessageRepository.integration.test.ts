@@ -444,6 +444,15 @@ describe('The SQLite message repository', () => {
     ]);
   });
 
+  it('lists a conversation the agent only sent in', async () => {
+    const repository = await createRepository();
+    await repository.save(question('builder-1', 'coordinator', 'Which parser?'));
+
+    const conversations = await repository.findConversations(builder, Maybe.none(), 10);
+
+    expect(conversations.map(outlineOf)).toEqual([['Which parser?', 'Which parser?', 1]]);
+  });
+
   it('lists only the conversations whose latest message was committed before a given message', async () => {
     const repository = await createRepository();
     const older = noteTo('builder-1', 'older');

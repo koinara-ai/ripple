@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { DomainError } from '@/shared/domain/DomainError';
+import { invalidArgumentForm } from './invalidArgumentForm';
 
 describe('MessageId', () => {
   it('is generated as msg_ followed by 20 lowercase Crockford base32 characters', () => {
@@ -35,6 +36,7 @@ describe('MessageId', () => {
       'msg_7k2m9x4q8r1t5v3w6y0i',
       '7k2m9x4q8r1t5v3w6y0zabcd',
       'builder-1',
+      'xmsg_7k2m9x4q8r1t5v3w6y0z',
     ];
 
     const refusals = malformed.map((text) => {
@@ -42,12 +44,18 @@ describe('MessageId', () => {
         MessageId.create(text, 'cursor');
         return 'accepted';
       } catch (error) {
-        return error instanceof DomainError ? { code: error.code, ...error.details } : 'unknown';
+        return error instanceof DomainError
+          ? { code: error.code, ...error.details, message: error.message }
+          : 'unknown';
       }
     });
 
     expect(refusals).toEqual(
-      malformed.map(() => ({ code: 'invalid_argument', argument: 'cursor' })),
+      malformed.map(() => ({
+        code: 'invalid_argument',
+        argument: 'cursor',
+        message: invalidArgumentForm('cursor'),
+      })),
     );
   });
 });

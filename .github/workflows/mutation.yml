@@ -1,0 +1,55 @@
+name: Mutation
+
+# Separate from CI, so validate never waits for it. It runs the whole of src/, so the threshold
+# judges the whole score, on every pull request that can change it and on every merge to main that
+# can, so main itself is scored too. The paths are mutationSetup in scripts/mutation-changed.ts
+# without the script, which decides only the local run.
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - stryker.config.json
+      - .github/workflows/mutation.yml
+      - package.json
+      - bun.lock
+      - bunfig.toml
+      - .bun-version
+      - tsconfig.json
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - stryker.config.json
+      - .github/workflows/mutation.yml
+      - package.json
+      - bun.lock
+      - bunfig.toml
+      - .bun-version
+      - tsconfig.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    # The whole of src/ took 2 min 14 s on 4 local workers.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run mutation
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report
+          path: reports/mutation/
+          if-no-files-found: ignore

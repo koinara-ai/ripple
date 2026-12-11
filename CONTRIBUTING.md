@@ -42,6 +42,38 @@ Each scenario runs in a fresh folder under the system's temporary folder, outsid
 
 Run them before a release that changes the skill, and on demand when you change the skill. They spend model calls, so they never run on every pull request or in CI. A failing scenario becomes a `fix(skill)` commit, proven by running that scenario again, or an issue.
 
+## Mutation testing
+
+Mutation testing makes small changes to the code, one at a time, and checks that some test fails for each: a change no test notices points at a test that cannot fail. Ripple runs StrykerJS on Bun's test runner ([ADR 0036](docs/adr/0036-mutation-testing-runs-strykerjs-on-buns-test-runner.md)).
+
+```sh
+bun run mutation                                      # the whole of src/, about 2 minutes
+bun run mutation --mutate src/shared/domain/Maybe.ts  # one file
+bun run mutation:changed                              # the source files changed since origin/main, committed or not
+```
+
+Each change is a mutant. The run ends with a table of mutation scores per file, and writes the full report to `reports/mutation/mutation.html`, where each mutant shows in its line of code with its status:
+
+| Status | Meaning |
+| --- | --- |
+| Killed | a test failed: good |
+| Survived | every test that reaches the mutant passed: a missing or weak test |
+| NoCoverage | no test reaches the code at all |
+| Timeout | the tests ran past their time, usually because the mutant loops forever; it counts as detected |
+| Ignored | named equivalent in the code, so left out of the score |
+
+The score is the share of mutants detected, Killed and Timeout, out of all those that count. For each survivor, write the test that kills it, and prove it with a run on that file that shows it Killed. If no test can tell the mutant from the code, because it behaves the same, name it equivalent on the line above, with a reason a reader can check:
+
+```ts
+// Stryker disable next-line ArrowFunction: spreading undefined adds no key, as {} does
+```
+
+To see one module, run the whole of `src/` and read its rows: `--mutate` replaces the config's list of files and its exclusions, so it suits one file. The end-to-end tests (`*.e2e.test.ts`) are left out of mutation runs: they start `ripple` as a child process, where the runner records no coverage, and they take most of the suite's time. The files that only that child process runs, such as `src/main.ts`, the daemon's wiring and the MCP tool handlers, are left out of `mutate` for the same reason.
+
+`bun run mutation:changed` runs the whole of `src/` when the mutation setup changed: the Stryker config, `scripts/mutation-changed.ts`, the workflow, `package.json`, `bun.lock`, `bunfig.toml`, `.bun-version` or `tsconfig.json`.
+
+The Mutation workflow runs `bun run mutation`, the whole of `src/`, on every pull request and every merge to `main` that changes `src/` or the setup. A whole score below `thresholds.break` in `stryker.config.json`, 86%, fails it: raise the score, never lower the threshold.
+
 ## Commit messages
 
 Every commit follows [Conventional Commits](https://www.conventionalcommits.org/). The `commit-msg` hook checks it locally, and CI checks every commit of a pull request and its title.

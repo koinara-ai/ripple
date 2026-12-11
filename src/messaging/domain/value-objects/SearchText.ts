@@ -24,6 +24,7 @@ export class SearchText {
     if (value.trim() === '') {
       throw invalidText('text must hold at least one character that is not whitespace.');
     }
+    // Stryker disable next-line Regex,MethodExpression: extra whitespace only adds empty words, which every body holds
     return new SearchText(folded(value).trim().split(/\s+/));
   }
 

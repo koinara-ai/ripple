@@ -503,6 +503,24 @@ describe('A question', () => {
     expect(question.toPrimitives()).toEqual(before);
   });
 
+  it('refuses to be settled by a second answer made before the first settled it', () => {
+    const question = sendFromCoordinator('question');
+    const first = question.reply(replyOf('builder-1', 'answer'));
+    const second = question.reply(replyOf('builder-1', 'answer'));
+    question.settleBy(first);
+    const before = question.toPrimitives();
+
+    const settle = () => question.settleBy(second);
+
+    expect(settle).toThrow(
+      expect.objectContaining({
+        code: 'question_answered',
+        details: { id: question.id.value, answer: first.id.value },
+      }),
+    );
+    expect(question.toPrimitives()).toEqual(before);
+  });
+
   it('refuses an answer once its asker withdrew it', () => {
     const question = sendFromCoordinator('question');
     question.withdrawBy(AgentName.create('coordinator'));

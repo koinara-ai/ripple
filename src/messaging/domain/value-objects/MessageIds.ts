@@ -29,6 +29,7 @@ export class MessageIds {
         { argument: 'ids' },
       );
     }
+    // Stryker disable next-line StringLiteral: every value was checked as a message id above, so create never refuses here
     return new MessageIds(values.map((value) => MessageId.create(value, 'ids')));
   }
 

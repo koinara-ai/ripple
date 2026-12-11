@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { invalidArgumentForm } from './invalidArgumentForm';
 import { refusalOf } from './refusalOf';
 
 const refusalOfFirstKind = (value: string) => refusalOf(() => Kind.createForFirstMessage(value));
@@ -32,7 +33,11 @@ describe('Kind', () => {
     const refusals = values.map(refusalOfFirstKind);
 
     expect(refusals).toMatchObject(
-      values.map(() => ({ refusal: 'invalid_argument', argument: 'kind' })),
+      values.map(() => ({
+        refusal: 'invalid_argument',
+        argument: 'kind',
+        message: invalidArgumentForm('kind'),
+      })),
     );
   });
 
@@ -61,7 +66,7 @@ describe('Kind', () => {
       values.map(() => ({
         refusal: 'invalid_argument',
         argument: 'kind',
-        message: 'kind must be note, question, answer or result.',
+        message: invalidArgumentForm('kind'),
       })),
     );
   });

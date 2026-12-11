@@ -24,13 +24,17 @@
     "version-lines:check": "bun scripts/check-version-lines.ts",
     "configuration-reference:check": "bun scripts/check-configuration-reference.ts",
     "secrets:scan": "bun scripts/scan-secrets.ts all",
-    "test:scripts": "bun test ./scripts"
+    "test:scripts": "bun test ./scripts",
+    "mutation": "bun --bun stryker run",
+    "mutation:changed": "bun scripts/mutation-changed.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@hughescr/stryker-bun-runner": "1.8.3",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@stryker-mutator/core": "10.1.1",
     "@types/bun": "1.4.5",
-    "typescript": "7.0.2",
-    "@modelcontextprotocol/client": "2.5.0"
+    "typescript": "7.0.2"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
