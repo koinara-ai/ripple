@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { MessageLookupService } from '../../../application/MessageLookupService';
+import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { WithdrawQuestionUseCase } from '../../../application/WithdrawQuestionUseCase';
 import { Agent } from '../../../domain/entities/Agent';
@@ -20,21 +21,25 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
+  const clock = new FixedClock(new Date(sentAt));
+  const messageLookup = new MessageLookupService(messageRepository);
   return {
     messageRepository,
-    sendMessage: new SendMessageUseCase(
+    sendMessage: new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+    replyToMessage: new ReplyToMessageUseCase(
+      messageLookup,
       agentRepository,
       messageRepository,
       transaction,
-      new FixedClock(new Date(sentAt)),
+      clock,
     ),
-    withdrawQuestion: new WithdrawQuestionUseCase(
-      new MessageLookupService(messageRepository),
-      messageRepository,
-      transaction,
-    ),
+    withdrawQuestion: new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
   };
 };
+
+const questionStateOf = async (messageRepository: InMemoryMessageRepository, id: string) =>
+  (await messageRepository.findById(MessageId.create(id, 'id'))).getOrThrow().toPrimitives()
+    .question;
 
 const questionFor = (to: string) => ({
   sender: 'coordinator',
@@ -60,17 +65,99 @@ describe('Withdrawing a question', () => {
       state: 'unread',
       question: { state: 'abandoned', cause: 'withdrawn' },
     });
-    const stored = await messageRepository.findById(MessageId.create(question.id, 'id'));
-    expect(stored.getOrThrow().toPrimitives().question).toEqual({
+    expect(await questionStateOf(messageRepository, question.id)).toEqual({
       state: 'abandoned',
       cause: 'withdrawn',
     });
   });
 
-  it.todo('succeeds again on an abandoned question, changing nothing');
-  it.todo('refuses a message the asker neither sent nor received');
-  it.todo('refuses a message that is not a question');
-  it.todo('refuses the agent the question was asked of, leaving it pending');
-  it.todo('refuses an answered question, naming its answer');
-  it.todo('refuses a question id that is not a message id, before looking for it');
+  it('succeeds again on an abandoned question, changing nothing', async () => {
+    const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
+    const question = await sendMessage.execute(questionFor('builder-1'));
+    const first = await withdrawQuestion.execute('coordinator', question.id);
+
+    const again = await withdrawQuestion.execute('coordinator', question.id);
+
+    expect(again).toEqual(first);
+    expect(await questionStateOf(messageRepository, question.id)).toEqual({
+      state: 'abandoned',
+      cause: 'withdrawn',
+    });
+  });
+
+  it('refuses a message the asker neither sent nor received, or that does not exist', async () => {
+    const { sendMessage, withdrawQuestion } = createUseCases();
+    const others = await sendMessage.execute({ ...questionFor('builder-2'), sender: 'builder-1' });
+    const unknown = MessageId.generate().toPrimitives();
+
+    const refusals = await Promise.all(
+      [others.id, unknown].map((id) =>
+        withdrawQuestion.execute('coordinator', id).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([
+      { code: 'message_unknown', details: { id: others.id } },
+      { code: 'message_unknown', details: { id: unknown } },
+    ]);
+  });
+
+  it('refuses a message that is not a question', async () => {
+    const { sendMessage, withdrawQuestion } = createUseCases();
+    const note = await sendMessage.execute({ ...questionFor('builder-1'), kind: 'note' });
+
+    const withdrawn = withdrawQuestion.execute('coordinator', note.id);
+
+    await expect(withdrawn).rejects.toMatchObject({
+      code: 'not_a_question',
+      details: { id: note.id },
+    });
+  });
+
+  it('refuses the agent the question was asked of, leaving it pending', async () => {
+    const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
+    const question = await sendMessage.execute(questionFor('builder-1'));
+
+    const withdrawn = withdrawQuestion.execute('builder-1', question.id);
+
+    await expect(withdrawn).rejects.toMatchObject({
+      code: 'not_sender',
+      message: `${question.id} was asked by coordinator: only its asker can withdraw it. Answer it instead.`,
+      details: { id: question.id },
+    });
+    expect(await questionStateOf(messageRepository, question.id)).toEqual({ state: 'pending' });
+  });
+
+  it('refuses an answered question, naming its answer and leaving it answered', async () => {
+    const { messageRepository, sendMessage, replyToMessage, withdrawQuestion } = createUseCases();
+    const question = await sendMessage.execute(questionFor('builder-1'));
+    const answer = await replyToMessage.execute({
+      replier: 'builder-1',
+      message: question.id,
+      kind: 'answer',
+      body: 'The fast one.',
+    });
+
+    const withdrawn = withdrawQuestion.execute('coordinator', question.id);
+
+    await expect(withdrawn).rejects.toMatchObject({
+      code: 'question_answered',
+      details: { id: question.id, answer: answer.id },
+    });
+    expect(await questionStateOf(messageRepository, question.id)).toEqual({
+      state: 'answered',
+      answer: answer.id,
+    });
+  });
+
+  it('refuses a question id that is not a message id', async () => {
+    const { withdrawQuestion } = createUseCases();
+
+    const withdrawn = withdrawQuestion.execute('coordinator', 'first');
+
+    await expect(withdrawn).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'question' },
+    });
+  });
 });
