@@ -226,6 +226,30 @@ describe('Removing an agent', () => {
     expect(events).toEqual(['commit', 'raise coordinator, builder-2', 'raise builder-1']);
   });
 
-  it.todo('notifies the agents told of an abandonment, never the removed agent');
-  it.todo('raises nothing when the agent was already removed');
+  it('notifies the agents told of an abandonment, never the removed agent', async () => {
+    const { notifier, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1']) {
+      await addAgent.execute(name);
+    }
+    await sendMessage.execute(question('coordinator', 'builder-1'));
+    const notify = spyOn(notifier, 'notify');
+
+    await removeAgent.execute('builder-1');
+
+    expect(notify.mock.calls).toEqual([[AgentName.create('coordinator')]]);
+  });
+
+  it('raises nothing when the agent was already removed', async () => {
+    const { newsSignal, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1']) {
+      await addAgent.execute(name);
+    }
+    await sendMessage.execute(question('coordinator', 'builder-1'));
+    await removeAgent.execute('builder-1');
+    const raise = spyOn(newsSignal, 'raise');
+
+    await removeAgent.execute('builder-1');
+
+    expect(raise.mock.calls.flatMap(([agents]) => agents)).toEqual([]);
+  });
 });
