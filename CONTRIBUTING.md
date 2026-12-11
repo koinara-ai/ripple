@@ -5,7 +5,7 @@
 ```sh
 brew install gitleaks  # or a release from github.com/gitleaks/gitleaks; the git hooks require it
 bun install            # installs dependencies and points git at the repository's hooks
-bun run validate       # Biome, strict TypeScript, the label check and the full test suite
+bun run validate       # Biome, strict TypeScript, the label and version-line checks and the full test suite
 ```
 
 Bun, at the version in `.bun-version`, is the whole toolchain. The hooks in `.githooks/` run on every commit, push and pull:
@@ -75,3 +75,7 @@ Secrets and personal data never enter the repository. [gitleaks](https://github.
 ## Labels
 
 Labels are code, in [`.github/labels.yml`](.github/labels.yml). `bun run validate` checks that every label an issue form applies is declared, and a workflow creates or updates them on GitHub when the file changes on `main`.
+
+## Version lines
+
+On a release, release-please rewrites the version on each line marked `x-release-please-version` in the files that [`release-please-config.json`](release-please-config.json) lists in `extra-files`. It rewrites only the first version on such a line, and it reads a `-` right after the version as the start of a pre-release and a `+` as the start of build metadata, replacing them too. So a marked line holds one version with no `-` or `+` right after it. Mark each version line on its own, never with an `x-release-please-start-version` block. `bun run validate` checks every marked line, and fails when `extra-files` lists no file.
