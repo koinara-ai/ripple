@@ -213,5 +213,39 @@ describe('Reading and acknowledging messages', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
-  it.todo('advertises read and acknowledge with their arguments and hints');
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`advertises read and acknowledge with their arguments and hints, in the ${era} protocol era`, async () => {
+      const client = await connectAgent(daemon, await register(`${era}-advertised`), era);
+      const ids = {
+        type: 'array',
+        items: { type: 'string', pattern: '^msg_[0-9a-hjkmnp-tv-z]{20}$' },
+      };
+
+      const { tools } = await client.listTools();
+
+      expect(tools.find((tool) => tool.name === 'read')).toMatchObject({
+        inputSchema: {
+          type: 'object',
+          properties: { ids: { ...ids, minItems: 1, maxItems: 10, uniqueItems: true } },
+          additionalProperties: false,
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+      });
+      expect(tools.find((tool) => tool.name === 'acknowledge')).toMatchObject({
+        inputSchema: {
+          type: 'object',
+          properties: { ids: { ...ids, minItems: 1, maxItems: 100, uniqueItems: true } },
+          required: ['ids'],
+          additionalProperties: false,
+        },
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      });
+      await client.close();
+    });
+  }
 });
