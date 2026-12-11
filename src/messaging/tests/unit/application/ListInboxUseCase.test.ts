@@ -164,5 +164,24 @@ describe('Listing an inbox', () => {
     });
   });
 
-  it.todo('refuses a cursor that is not a message the agent sent or received');
+  it('refuses a cursor that is not a message the agent sent or received', async () => {
+    const { sendMessage, listInbox } = createUseCases();
+    const others = await sendMessage.execute(note('coordinator', 'builder-2'));
+    const unknown = MessageId.generate().toPrimitives();
+
+    const refusals = await Promise.all(
+      [others.id, unknown].map((cursor) =>
+        listInbox.execute('builder-1', cursor).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([
+      {
+        code: 'invalid_argument',
+        message: `cursor must be the next_cursor of an earlier page: ${others.id} is not a message builder-1 sent or received.`,
+        details: { argument: 'cursor' },
+      },
+      { code: 'invalid_argument', details: { argument: 'cursor' } },
+    ]);
+  });
 });
