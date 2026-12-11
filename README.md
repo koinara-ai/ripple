@@ -175,11 +175,14 @@ Pre-release: v0.1 is being finished in the open, and the [roadmap](https://ivanz
 ## Contributing
 
 ```sh
-bun install
-bun run validate     # Biome, strict TypeScript, the full test suite
+brew install gitleaks  # or a release from github.com/gitleaks/gitleaks; the git hooks require it
+bun install            # also points git at the repository's hooks
+bun run validate       # Biome, strict TypeScript, the full test suite
 ```
 
 Development is test-first, commits follow Conventional Commits, and a pre-commit hook and CI run the same checks. Releases are cut by release-please from the commit history.
+
+Secrets and personal data never enter the repository. [gitleaks](https://github.com/gitleaks/gitleaks) refuses a commit that stages a token, an API key, a home path, an email address or raw harness session metadata, and the push hook and CI scan the whole history again. The rules are in [`.gitleaks.toml`](.gitleaks.toml). If a scan flags a false positive, fix the content. If the content is legitimate, widen the allowlist in its own reviewed change, and never bypass the hook.
 
 ## License
 
