@@ -43,6 +43,7 @@ export default defineConfig({
 					label: 'Project',
 					items: [
 						{ label: 'Decision records', items: [{ autogenerate: { directory: 'project/decisions' } }] },
+						{ slug: 'project/architecture' },
 						{ slug: 'project/glossary' },
 						...(hasChangelog ? [{ slug: 'project/changelog' }] : []),
 					],
