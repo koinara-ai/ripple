@@ -23,6 +23,13 @@ const noteTo = (recipient: string, body = 'Build the parser.') =>
 const acknowledged = (message: Message) =>
   Message.fromPrimitives({ ...message.toPrimitives(), state: 'acknowledged' });
 
+const read = (message: Message) =>
+  Message.fromPrimitives({
+    ...message.toPrimitives(),
+    state: 'read',
+    readAt: '2026-12-11T09:31:00.000Z',
+  });
+
 const bodiesOf = (messages: Message[]) => messages.map((message) => message.toPrimitives().body);
 
 describe('The in-memory message repository', () => {
@@ -139,4 +146,25 @@ describe('The in-memory message repository', () => {
     expect(otherSender.isNone()).toBe(true);
     expect(otherKey.isNone()).toBe(true);
   });
+
+  it("lists a recipient's oldest unread messages in commit order, at most the given number", async () => {
+    const repository = new InMemoryMessageRepository();
+    const messages = [
+      read(noteTo('builder-1', 'already read')),
+      noteTo('builder-1', 'first'),
+      noteTo('builder-2', 'not yours'),
+      acknowledged(noteTo('builder-1', 'handled')),
+      noteTo('builder-1', 'second'),
+      noteTo('builder-1', 'third'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const unread = await repository.findUnreadMessages(builder, 2);
+
+    expect(bodiesOf(unread)).toEqual(['first', 'second']);
+  });
+
+  it.todo("counts a recipient's unread messages");
 });

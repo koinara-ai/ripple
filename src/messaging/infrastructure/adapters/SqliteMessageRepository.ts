@@ -101,6 +101,10 @@ export class SqliteMessageRepository implements MessageRepository {
     return row?.open ?? 0;
   }
 
+  async findUnreadMessages(_recipient: AgentName, _limit: number): Promise<Message[]> {
+    return [];
+  }
+
   private toRow(primitives: MessagePrimitives): MessageRow {
     const { question } = primitives;
     return {
