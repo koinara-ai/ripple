@@ -14,6 +14,9 @@ const readAt = '2026-12-11T09:31:00.000Z';
 
 const idsOf = (messages: { id: string }[]) => messages.map((message) => message.id);
 
+const findStored = async (messageRepository: InMemoryMessageRepository, id: string) =>
+  (await messageRepository.findById(MessageId.create(id, 'id'))).getOrThrow();
+
 const note = (sender: string, to: string, body = 'Build the parser.') => ({
   sender,
   to,
@@ -140,7 +143,34 @@ describe('Reading messages', () => {
       unread_left: 0,
     });
   });
-  it.todo('leaves the messages the reader sent, and those already handled, as they were');
+  it('marks read only the named messages sent to the reader, leaving the others as they were', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const sent = await sendMessage.execute(note('builder-1', 'coordinator'));
+    const handled = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const unread = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const handledMessage = await findStored(messageRepository, handled.id);
+    handledMessage.acknowledgeBy(AgentName.create('builder-1'), new Date(sentAt));
+    await messageRepository.save(handledMessage);
+    const before = await Promise.all(
+      [sent.id, handled.id].map(async (id) =>
+        (await findStored(messageRepository, id)).toPrimitives(),
+      ),
+    );
+
+    const result = await readMessages.execute('builder-1', [sent.id, handled.id, unread.id]);
+
+    expect(result.messages.map((message) => message.state)).toEqual([
+      'unread',
+      'acknowledged',
+      'read',
+    ]);
+    const after = await Promise.all(
+      [sent.id, handled.id].map(async (id) =>
+        (await findStored(messageRepository, id)).toPrimitives(),
+      ),
+    );
+    expect(after).toEqual(before);
+  });
   it.todo('lists in not_returned the named messages left out to stay within budget');
   it.todo('refuses the whole call when one id is not a message the reader sent or received');
   it.todo('refuses ids that are none, too many, repeated or malformed');
