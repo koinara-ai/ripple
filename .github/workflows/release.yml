@@ -1,0 +1,127 @@
+name: Release
+
+# release-please keeps a release PR open from the conventional commits on main.
+# Merging it tags a draft release; this workflow then builds, smoke-tests and publishes it.
+# Starting it by hand on any branch is a dry run: build and smoke test, no release (ADR 0011).
+# If a release run fails after tagging, use "Re-run failed jobs": re-running all jobs re-runs
+# release-please, which then reports no new release and skips the build.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@v5
+
+  build:
+    needs: release-please
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      # Release PRs are opened with GITHUB_TOKEN, so CI never ran on them: validate here.
+      - run: bun run validate
+      # A release must print its tag's version; a dry run prints package.json's.
+      - id: version
+        env:
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          if [ -n "$TAG" ]; then version="${TAG#v}"; else version="$(bun -p 'require("./package.json").version')"; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: bun run release:build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/release/
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, asset: ripple-linux-x64.tar.gz }
+          - { runner: ubuntu-24.04-arm, asset: ripple-linux-arm64.tar.gz }
+          - { runner: macos-15-intel, asset: ripple-darwin-x64.tar.gz }
+          - { runner: macos-latest, asset: ripple-darwin-arm64.tar.gz }
+          - { runner: windows-latest, asset: ripple-windows-x64.zip }
+          - { runner: windows-11-arm, asset: ripple-windows-arm64.zip }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - name: Verify the checksum and unpack
+        working-directory: release
+        env:
+          ASSET: ${{ matrix.asset }}
+        run: |
+          grep "  ${ASSET}\$" SHA256SUMS > expected.sha256
+          if command -v sha256sum > /dev/null; then sha256sum -c expected.sha256; else shasum -a 256 -c expected.sha256; fi
+          mkdir unpacked
+          case "$ASSET" in
+            *.zip) if command -v unzip > /dev/null; then unzip -q "$ASSET" -d unpacked; else 7z x -ounpacked "$ASSET" > /dev/null; fi ;;
+            *) tar -xzf "$ASSET" -C unpacked ;;
+          esac
+          ls -l unpacked
+      - name: Run the binary
+        working-directory: release/unpacked
+        env:
+          EXPECTED: ${{ needs.build.outputs.version }}
+        run: |
+          actual="$(./ripple --version)"
+          echo "ripple --version printed: $actual"
+          test "$actual" = "$EXPECTED"
+
+  publish:
+    needs: [release-please, smoke]
+    if: ${{ !cancelled() && needs.release-please.outputs.release_created == 'true' && needs.smoke.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
