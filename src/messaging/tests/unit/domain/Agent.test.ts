@@ -24,5 +24,12 @@ describe('Agent', () => {
     expect(agent.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
   });
 
-  it.todo('is removed with its token hash cleared');
+  it('is removed with its token hash cleared', () => {
+    const agent = Agent.register(AgentName.create('builder-1'), 'hash-1');
+
+    agent.remove();
+
+    expect(agent.isActive()).toBe(false);
+    expect(agent.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
+  });
 });

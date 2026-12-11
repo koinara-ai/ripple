@@ -37,6 +37,11 @@ export class Agent {
     this.tokenHash = Maybe.some(tokenHash);
   }
 
+  remove(): void {
+    this.status = 'removed';
+    this.tokenHash = Maybe.none();
+  }
+
   isActive(): boolean {
     return this.status === 'active';
   }
