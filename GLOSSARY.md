@@ -30,6 +30,10 @@ _Avoid_: prompt, plugin, system instructions, guide
 One running conversation in a **Harness** that acts as an **Agent** for a while. Ripple can neither address nor see it.
 _Avoid_: connection, instance
 
+**Daemon**:
+The running Ripple process that keeps the **Inboxes** of the **Agents** registered at it, and serves those **Agents** and its **Operator**. An **Agent name** and an **Agent token** mean something only at the daemon that issued them.
+_Avoid_: service, hub, broker, backend
+
 ### Identity and addressing
 
 **Agent name**:
