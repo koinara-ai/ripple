@@ -1,0 +1,19 @@
+name: Documentation
+description: A page is wrong, unclear or missing
+labels: ["type: docs", "status: triage"]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: The URL of the page, or the file in this repository.
+      placeholder: https://ivanzamarro.github.io/ripple/guides/connect-a-harness/
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong or missing
+      description: Quote the passage if there is one, and say what you expected to find.
+    validations:
+      required: true

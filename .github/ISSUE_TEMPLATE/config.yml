@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/ivanzamarro/ripple/security/policy
+    about: Security issues are reported privately, never in a public issue.
+  - name: Documentation
+    url: https://ivanzamarro.github.io/ripple/
+    about: Guides and reference for running Ripple and connecting harnesses.

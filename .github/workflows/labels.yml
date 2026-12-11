@@ -1,0 +1,33 @@
+name: Labels
+
+# .github/labels.yml is the one list of the repository's labels. On main, create or update every
+# declared label, so the issue forms always find theirs. Labels GitHub has beyond the list are
+# reported, never deleted.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/labels.yml
+      - .github/ISSUE_TEMPLATE/**
+      - scripts/labels.ts
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: labels
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun scripts/labels.ts sync
+        env:
+          GH_TOKEN: ${{ github.token }}
