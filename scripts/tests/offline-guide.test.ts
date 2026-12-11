@@ -47,4 +47,15 @@ describe('The offline guide', () => {
 
     expect(guide).toContain('Agents call [`wait`](#wait).');
   });
+  it('keeps only the text of a link to a page outside the guide', () => {
+    const guide = buildOfflineGuide('Guide', [
+      page(
+        'start/introduction',
+        'Why Ripple',
+        'Read [Ripple and the alternatives](/ripple/start/alternatives/).',
+      ),
+    ]);
+
+    expect(guide).toContain('Read Ripple and the alternatives.');
+  });
 });

@@ -22,12 +22,14 @@ const outsideCode = (markdown: string, change: (text: string) => string): string
     .map((part) => (part.startsWith('```') ? part : change(part)))
     .join('');
 
+// A link to a page of the guide points at its section; a link to any other page of the site keeps
+// only its text, since the reader cannot reach the site.
 const rewriteLinks = (text: string, anchors: Map<string, string>): string =>
   text.replace(
-    /\]\(\/ripple\/([^)#]+?)\/?(#[^)]+)?\)/g,
-    (link, slug: string, section: string | undefined) => {
+    /\[([^\]]*)\]\(\/ripple\/([^)#]+?)\/?(#[^)]+)?\)/g,
+    (_link, label: string, slug: string, section: string | undefined) => {
       const anchor = anchors.get(slug);
-      return anchor === undefined ? link : `](${section ?? `#${anchor}`})`;
+      return anchor === undefined ? label : `[${label}](${section ?? `#${anchor}`})`;
     },
   );
 
