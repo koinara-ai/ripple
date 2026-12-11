@@ -1,0 +1,18 @@
+---
+import type { Harness } from '../harnesses';
+
+interface Props {
+	harness: Harness;
+}
+
+const { harness } = Astro.props;
+---
+
+<span class="harness-name">
+	{harness.iconPath ? (
+		<svg class="harness-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={harness.iconPath} /></svg>
+	) : (
+		<span class="harness-monogram" aria-hidden="true">{harness.monogram}</span>
+	)}
+	<span>{harness.name}</span>
+</span>

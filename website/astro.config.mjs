@@ -24,7 +24,10 @@ export default defineConfig({
 			editLink: { baseUrl: 'https://github.com/ivanzamarro/ripple/edit/main/website/' },
 			lastUpdated: true,
 			customCss: ['./src/styles/theme.css'],
-			components: { Banner: './src/components/Banner.astro' },
+			components: {
+				Banner: './src/components/Banner.astro',
+				Hero: './src/components/Hero.astro',
+			},
 			plugins: [starlightLinksValidator({ errorOnLocalLinks: true })],
 			sidebar: [
 				{

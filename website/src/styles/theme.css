@@ -421,12 +421,18 @@
 	white-space: nowrap;
 }
 
+.pair-title {
+	min-height: 2.5em;
+	text-wrap: balance;
+}
+
 .harness-wheel {
 	display: inline-block;
-	height: 1.2em;
+	height: 1.25em;
 	overflow: hidden;
 	vertical-align: bottom;
 	color: var(--sl-color-accent-high);
+	transition: width 0.45s cubic-bezier(0.7, 0, 0.3, 1);
 }
 
 .harness-wheel.right {
@@ -436,35 +442,55 @@
 .harness-wheel-track {
 	display: flex;
 	flex-direction: column;
-	animation: harness-wheel 27.0s cubic-bezier(.7, 0, .3, 1) infinite;
+	align-items: flex-start;
+	transition: transform 0.45s cubic-bezier(0.7, 0, 0.3, 1);
 }
 
-.harness-wheel.right .harness-wheel-track {
-	animation-delay: -1.50s;
+.harness-wheel .harness-name {
+	height: 1.25em;
+	line-height: 1.25em;
 }
 
-.harness-wheel-track > span {
-	height: 1.2em;
-	line-height: 1.2em;
+.harness-name {
+	display: inline-flex;
+	gap: 0.3em;
+	align-items: center;
 	white-space: nowrap;
 }
 
-.meets {
-	color: var(--sl-color-gray-3);
-	font-weight: 400;
+.harness-icon {
+	width: 0.8em;
+	height: 0.8em;
+	flex: none;
+	fill: currentColor;
 }
 
-@keyframes harness-wheel {
-	0.000%, 9.630% { transform: translateY(-0.0em); }
-	11.111%, 20.741% { transform: translateY(-1.2em); }
-	22.222%, 31.852% { transform: translateY(-2.4em); }
-	33.333%, 42.963% { transform: translateY(-3.5999999999999996em); }
-	44.444%, 54.074% { transform: translateY(-4.8em); }
-	55.556%, 65.185% { transform: translateY(-6.0em); }
-	66.667%, 76.296% { transform: translateY(-7.199999999999999em); }
-	77.778%, 87.407% { transform: translateY(-8.4em); }
-	88.889%, 98.519% { transform: translateY(-9.6em); }
-	100% { transform: translateY(-10.799999999999999em); }
+.harness-monogram {
+	display: inline-grid;
+	place-items: center;
+	width: 0.8em;
+	height: 0.8em;
+	flex: none;
+	border-radius: 0.2em;
+	background: currentColor;
+	font-size: 0.5em;
+	font-weight: 800;
+	line-height: 1;
+}
+
+.harness-monogram {
+	color: inherit;
+}
+
+.harness-wheel .harness-monogram,
+.harness-chip .harness-monogram {
+	-webkit-text-fill-color: var(--sl-color-black);
+}
+
+.meets {
+	margin: 0 0.28em;
+	color: var(--sl-color-gray-3);
+	font-weight: 400;
 }
 
 /* ---------- Landing: double harness carousel ---------- */
@@ -501,6 +527,17 @@
 	gap: 0.75rem;
 	align-items: center;
 	justify-content: center;
+}
+
+.harness-chip .harness-monogram {
+	width: 1.1em;
+	height: 1.1em;
+	font-size: 0.7em;
+}
+
+.harness-chip .harness-icon {
+	width: 1.05em;
+	height: 1.05em;
 }
 
 @keyframes marquee {

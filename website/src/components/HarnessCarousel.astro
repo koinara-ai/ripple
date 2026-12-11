@@ -1,0 +1,24 @@
+---
+import { bottomRow, topRow } from '../harnesses';
+import HarnessName from './HarnessName.astro';
+
+// Two rows of harnesses sliding in opposite directions around the ripple hub: every harness
+// reaches every other one. Each row is doubled so the loop has no seam.
+const label = `${topRow.map((harness) => harness.name).join(', ')}, all connected through Ripple`;
+---
+
+<div class="harness-carousel" role="img" aria-label={label}>
+	<div class="marquee to-left" aria-hidden="true">
+		<div class="marquee-track">
+			{[...topRow, ...topRow].map((harness) => <span class="harness-chip"><HarnessName harness={harness} /></span>)}
+		</div>
+	</div>
+	<div class="harness-hub-row" aria-hidden="true">
+		<span class="harness-link"></span><span class="harness-hub">ripple</span><span class="harness-link"></span>
+	</div>
+	<div class="marquee to-right" aria-hidden="true">
+		<div class="marquee-track">
+			{[...bottomRow, ...bottomRow].map((harness) => <span class="harness-chip"><HarnessName harness={harness} /></span>)}
+		</div>
+	</div>
+</div>
