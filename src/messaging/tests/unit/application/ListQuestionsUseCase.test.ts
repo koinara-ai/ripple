@@ -43,7 +43,12 @@ const createUseCases = () => {
       clock,
       newsAnnouncement,
     ),
-    withdrawQuestion: new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
+    withdrawQuestion: new WithdrawQuestionUseCase(
+      messageLookup,
+      messageRepository,
+      transaction,
+      newsAnnouncement,
+    ),
     listQuestions: new ListQuestionsUseCase(messageRepository, transaction),
   };
 };

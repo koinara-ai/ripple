@@ -53,6 +53,7 @@ const createUseCases = () => {
       new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
+      newsAnnouncement,
     ),
     removeAgent: new RemoveAgentUseCase(
       new AgentLookupService(agentRepository),

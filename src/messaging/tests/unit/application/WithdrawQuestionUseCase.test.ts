@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { MessageLookupService } from '../../../application/MessageLookupService';
 import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
@@ -26,11 +26,14 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
-  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), new SilentNotifier());
+  const newsSignal = new QuietNewsSignal();
+  const newsAnnouncement = new NewsAnnouncementService(newsSignal, new SilentNotifier());
   const clock = new FixedClock(new Date(sentAt));
   const messageLookup = new MessageLookupService(messageRepository);
   return {
     messageRepository,
+    transaction,
+    newsSignal,
     sendMessage: new SendMessageUseCase(
       agentRepository,
       messageRepository,
@@ -46,7 +49,12 @@ const createUseCases = () => {
       clock,
       newsAnnouncement,
     ),
-    withdrawQuestion: new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
+    withdrawQuestion: new WithdrawQuestionUseCase(
+      messageLookup,
+      messageRepository,
+      transaction,
+      newsAnnouncement,
+    ),
     removeAgent: new RemoveAgentUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
@@ -196,4 +204,24 @@ describe('Withdrawing a question', () => {
       details: { argument: 'question' },
     });
   });
+
+  it('announces the withdrawal to the agent it was asked of, once it is committed', async () => {
+    const { transaction, newsSignal, sendMessage, withdrawQuestion } = createUseCases();
+    const question = await sendMessage.execute(questionFor('builder-1'));
+    const events: string[] = [];
+    spyOn(transaction, 'run').mockImplementation(async (work) => {
+      const result = await work();
+      events.push('commit');
+      return result;
+    });
+    spyOn(newsSignal, 'raise').mockImplementation((agents) => {
+      events.push(`raise ${agents.map((agent) => agent.value).join(', ')}`);
+    });
+
+    await withdrawQuestion.execute('coordinator', question.id);
+
+    expect(events).toEqual(['commit', 'raise builder-1']);
+  });
+
+  it.todo('announces nothing when refused, or to an agent whose removal abandoned the question');
 });

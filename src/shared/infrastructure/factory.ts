@@ -93,7 +93,12 @@ export class Factory {
       ),
       questions: new QuestionsToolHandler(new ListQuestionsUseCase(messageRepository, transaction)),
       withdraw: new WithdrawToolHandler(
-        new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
+        new WithdrawQuestionUseCase(
+          messageLookup,
+          messageRepository,
+          transaction,
+          newsAnnouncement,
+        ),
       ),
       conversations: new ConversationsToolHandler(
         new ListConversationsUseCase(messageLookup, messageRepository, transaction),
