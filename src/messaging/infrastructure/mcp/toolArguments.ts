@@ -34,6 +34,19 @@ export const readOptionalText = (args: Record<string, unknown>, name: string): M
   return Maybe.some(value);
 };
 
+export const readOptionalNumber = (args: Record<string, unknown>, name: string): Maybe<number> => {
+  const value = args[name];
+  if (value === undefined) {
+    return Maybe.none();
+  }
+  if (typeof value !== 'number') {
+    throw DomainError.createValidation('invalid_argument', `${name} must be a number.`, {
+      argument: name,
+    });
+  }
+  return Maybe.some(value);
+};
+
 const refuseMissing = (name: string): never => {
   throw DomainError.createValidation('invalid_argument', `${name} is required.`, {
     argument: name,
