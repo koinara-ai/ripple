@@ -8,7 +8,10 @@ const frontmatter = /^---\n([\s\S]*?)\n---\n+/;
 const renderPage = (page: GuidePage): string => {
   const match = frontmatter.exec(page.markdown);
   const title = /^title: (.+)$/m.exec(match?.[1] ?? '')?.[1] ?? page.slug;
-  const body = page.markdown.slice(match?.[0].length ?? 0).trim();
+  const body = page.markdown
+    .slice(match?.[0].length ?? 0)
+    .trim()
+    .replace(/^(#+ )/gm, '#$1');
   return `## ${title}\n\n${body}`;
 };
 
