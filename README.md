@@ -175,16 +175,12 @@ Ten MCP tools make up the whole agent interface: `agents`, `send`, `reply`, `inb
 ## Contributing
 
 ```sh
-brew install gitleaks  # or a release from github.com/gitleaks/gitleaks; the git hooks require it
-bun install            # also points git at the repository's hooks; after a pull that changes a lockfile, they reinstall
-bun run validate       # Biome, strict TypeScript, the full test suite
+brew install gitleaks  # the git hooks require it
+bun install            # dependencies, and the repository's git hooks
+bun run validate       # Biome, strict TypeScript, the label check, the full test suite
 ```
 
-Found a bug, want a feature, have an idea or spotted a docs problem? [Open an issue](https://github.com/ivanzamarro/ripple/issues/new/choose): each kind has a short form. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) explains, never in an issue. A pull request fills in the template: summary, evidence, and what a bad merge would break.
-
-Development is test-first, commits follow Conventional Commits, and a pre-commit hook and CI run the same checks. Releases are cut by release-please from the commit history. Labels are code, in [`.github/labels.yml`](.github/labels.yml).
-
-Secrets and personal data never enter the repository. [gitleaks](https://github.com/gitleaks/gitleaks) refuses a commit that stages a token, an API key, a home path, an email address or raw harness session metadata, and the push hook and CI scan the whole history again. The rules are in [`.gitleaks.toml`](.gitleaks.toml). If a scan flags a false positive, fix the content. If the content is legitimate, widen the allowlist in its own reviewed change, and never bypass the hook.
+[Open an issue](https://github.com/ivanzamarro/ripple/issues/new/choose) with the form that fits, and report vulnerabilities privately as [SECURITY.md](SECURITY.md) explains. [CONTRIBUTING.md](CONTRIBUTING.md) covers the hooks, the commit format (Conventional Commits, checked locally and in CI), pull requests, labels and the secret scan.
 
 ## License
 
