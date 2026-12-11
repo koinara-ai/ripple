@@ -300,6 +300,30 @@ describe('Waiting for news', () => {
       await client.close();
     });
   }
+
+  // The overview asks the client pinned to 2025-06-18 to run one full 50-second wait. It runs
+  // beside a 2026-era one, so both outlive Bun's 10-second idle timeout and the suite pays once.
+  it('runs a full wait of the default 50 seconds to the no-news result, in both protocol eras', async () => {
+    const sessions = await Promise.all(
+      (['modern', 'legacy'] satisfies ProtocolEra[]).map(async (era) =>
+        connectAgent(daemon, await register(`${era}-full-waiter`), era),
+      ),
+    );
+    const startedAt = performance.now();
+
+    const results = await Promise.all(
+      sessions.map((session) => session.callTool({ name: 'wait', arguments: {} })),
+    );
+
+    const elapsed = performance.now() - startedAt;
+    expect(results.map(textOf)).toEqual([
+      '{"messages":[],"abandoned":[],"unread_left":0}',
+      '{"messages":[],"abandoned":[],"unread_left":0}',
+    ]);
+    expect(elapsed).toBeGreaterThanOrEqual(50_000);
+    expect(elapsed).toBeLessThan(55_000);
+    await Promise.all(sessions.map((session) => session.close()));
+  }, 70_000);
 });
 
 describe('Stopping the daemon while agents wait', () => {
