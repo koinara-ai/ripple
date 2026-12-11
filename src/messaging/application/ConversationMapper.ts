@@ -12,7 +12,7 @@ export class ConversationMapper {
       first: ConversationMapper.toOutline(conversation.first()),
       latest: ConversationMapper.toOutline(conversation.latest()),
       count: conversation.count(),
-      open: conversation.openFor(viewer),
+      open: conversation.countOpenFor(viewer),
       has_result: conversation.hasResult(),
     };
   }

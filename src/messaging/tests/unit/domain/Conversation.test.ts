@@ -57,7 +57,7 @@ describe('A conversation', () => {
     handled.acknowledgeBy(builder, at);
     const conversation = Conversation.create([first, question, handled, open]);
 
-    const counts = [conversation.openFor(builder), conversation.openFor(coordinator)];
+    const counts = [conversation.countOpenFor(builder), conversation.countOpenFor(coordinator)];
 
     expect(counts).toEqual([1, 1]);
   });
