@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { Maybe } from '../../../shared/domain/Maybe';
 import { migrations } from '../../../shared/infrastructure/sqlite/migrations';
 import { Agent } from '../../domain/entities/Agent';
@@ -14,12 +14,9 @@ import { SqliteMessageRepository } from '../../infrastructure/adapters/SqliteMes
 
 const builder = AgentName.create('builder-1');
 
+let database: Database;
+
 const createRepository = async () => {
-  const database = new Database(':memory:', { strict: true });
-  database.run('pragma foreign_keys = on');
-  for (const migration of migrations) {
-    database.run(migration);
-  }
   const agents = new SqliteAgentRepository(database);
   for (const name of ['coordinator', 'builder-1', 'builder-2']) {
     await agents.save(Agent.register(AgentName.create(name), `hash-${name}`));
@@ -43,6 +40,18 @@ const noteTo = (recipient: string, body = 'Build the parser.') =>
   });
 
 describe('The SQLite message repository', () => {
+  beforeEach(() => {
+    database = new Database(':memory:', { strict: true });
+    database.run('pragma foreign_keys = on');
+    for (const migration of migrations) {
+      database.run(migration);
+    }
+  });
+
+  afterEach(() => {
+    database.close();
+  });
+
   it('finds a saved message by its id, and nothing for an id it never saved', async () => {
     const repository = await createRepository();
     const message = noteTo('builder-1');
