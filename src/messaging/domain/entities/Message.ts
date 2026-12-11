@@ -206,14 +206,15 @@ export class Message {
     }
   }
 
-  // An abandonment is news for the agent that did not cause it, until it is told (ADR 0008).
+  // An abandonment is news for the agent that did not cause it, until it is told (ADR 0008): the
+  // agent asked, when its asker withdrew the question, or the agent that was not removed.
   isUntoldAbandonmentFor(agent: AgentName): boolean {
     return this.handling.question.fold(
       () => false,
       (question) =>
         question.state === 'abandoned' &&
-        question.cause === 'withdrawn' &&
-        agent.equals(this.envelope.recipient),
+        this.isSentOrReceivedBy(agent) &&
+        !agent.equals(this.abandonerOf(question)),
     );
   }
 
@@ -333,6 +334,13 @@ export class Message {
         { id: this.id.value, cause: question.cause, removed: question.removed },
       );
     }
+  }
+
+  // The agent that caused an abandonment: the asker that withdrew it, or the agent removed.
+  private abandonerOf(question: Extract<QuestionState, { state: 'abandoned' }>): AgentName {
+    return question.cause === 'withdrawn'
+      ? this.envelope.sender
+      : AgentName.fromPrimitives(question.removed);
   }
 
   private isPendingQuestion(): boolean {

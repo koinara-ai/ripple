@@ -620,7 +620,24 @@ describe('A question', () => {
     ]).toEqual([true, false]);
   });
 
-  it.todo('is news for the agent that was not removed, never for the one removed');
+  it('is news for the agent that was not removed, never for the one removed', () => {
+    const [coordinator, builder] = [AgentName.create('coordinator'), AgentName.create('builder-1')];
+    const [byAsker, byRecipient] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+    ];
+
+    byAsker.abandonOnRemovalOf(coordinator);
+    byRecipient.abandonOnRemovalOf(builder);
+
+    expect([
+      byAsker.isUntoldAbandonmentFor(builder),
+      byAsker.isUntoldAbandonmentFor(coordinator),
+      byRecipient.isUntoldAbandonmentFor(coordinator),
+      byRecipient.isUntoldAbandonmentFor(builder),
+    ]).toEqual([true, false, true, false]);
+  });
+
   it.todo('is no abandonment news while pending or answered, nor is a note');
   it.todo('tells its abandonment once, recording when, and is news no more');
   it.todo('tells its abandonment only to the agent that did not cause it');
