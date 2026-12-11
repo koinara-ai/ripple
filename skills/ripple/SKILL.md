@@ -18,7 +18,7 @@ The tools belong to the MCP server `ripple`. Claude Code names them `mcp__ripple
 | Tool | What it does |
 | --- | --- |
 | `agents` | Says which agent you are and the daemon version, and lists every agent with its presence. |
-| `send` | Starts a conversation with a note, a question or a result. |
+| `send` | Starts a conversation with a note, a question or a result, with one agent or several. |
 | `reply` | Replies to a message you received, and acknowledges it. |
 | `inbox` | Lists your open messages, without their content. |
 | `read` | Returns messages with their content, and marks yours read. |
@@ -58,9 +58,14 @@ A message you see again keeps its id. Before you redo work, check whether you al
 
 Ripple tracks only questions. It does not track assignments: the conversation that a handover note starts is how both sides follow the work.
 
+## Sending to several agents
+
+To send the same message to several agents, give `send` a list of names in `to`, at most 20, each once. Each agent gets its own message, with its own id and its own conversation with you, as if you had sent them one by one. The result is `{"receipts": [...]}`: one receipt per agent, in the order you gave. Each agent replies in its own conversation. A question to several agents owes one answer from each, and `questions` lists one pending question per agent. One `idempotency_key` covers the whole send: to retry, repeat the same list in the same order. If one name is refused, nothing is sent to anyone.
+
 ## Handing out work
 
 - Send a `note` that a fresh session could act on alone: the task, the acceptance criteria, where the code lives, and that you expect a `result` reply in this conversation.
+- When several workers get the same note, such as a change they all must know about, send it once with a list in `to`. Different tasks still take one `send` each.
 - Then wait for news (see "Waiting for news"). Answer questions as they arrive.
 - When the `result` arrives, check its evidence before you accept it, then reply or acknowledge.
 - If a result is missing long after you expected it, ask about it: `reply` with a `question` to the latest message you received in that conversation, or, if you received none, `send` a `question` that names the handover note's id. Or tell your operator.

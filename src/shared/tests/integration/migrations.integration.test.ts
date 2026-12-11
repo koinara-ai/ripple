@@ -55,4 +55,28 @@ describe("Ripple's migrations", () => {
     expect(agents).toEqual([{ name: 'builder-1', last_seen_at: null }]);
     upgraded.close();
   });
+
+  it('add the link of a send to a store with messages, reading its older rows back with no link', () => {
+    const before = openStore(path, migrations.slice(0, 2));
+    before.run(
+      `insert into agents (name, token_hash, status)
+       values ('coordinator', 'hash-c', 'active'), ('builder-1', 'hash-b', 'active')`,
+    );
+    before.run(
+      `insert into messages (id, kind, sender, recipient, conversation, sent_at, state, body,
+         idempotency_key)
+       values ('msg_3h8j2k5m7n9p1q4r6s8t', 'note', 'coordinator', 'builder-1',
+         'msg_3h8j2k5m7n9p1q4r6s8t', '2026-12-11T09:30:12.345Z', 'unread', 'Build it.', 'k-1')`,
+    );
+    const stored = before.query('select * from messages').all();
+    before.close();
+
+    const upgraded = openStore(path, migrations);
+
+    const version = upgraded.query<{ user_version: number }, []>('pragma user_version').get();
+    const rows = upgraded.query('select * from messages').all();
+    expect(version?.user_version).toBe(migrations.length);
+    expect(rows).toEqual(stored.map((row) => ({ ...(row as object), sent_with: null })));
+    upgraded.close();
+  });
 });

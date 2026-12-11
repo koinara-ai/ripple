@@ -77,13 +77,32 @@ describe('Sending messages and listing inboxes', () => {
         inputSchema: {
           type: 'object',
           properties: {
-            to: { type: 'string' },
+            to: {
+              anyOf: [
+                { type: 'string' },
+                {
+                  type: 'array',
+                  items: { type: 'string' },
+                  minItems: 1,
+                  maxItems: 20,
+                  uniqueItems: true,
+                },
+              ],
+            },
             kind: { type: 'string', enum: ['note', 'question', 'result'] },
             body: { type: 'string', minLength: 1, maxLength: 20000 },
             idempotency_key: { type: 'string', pattern: '^[A-Za-z0-9._:-]{1,128}$' },
           },
           required: ['to', 'kind', 'body'],
           additionalProperties: false,
+        },
+        outputSchema: {
+          type: 'object',
+          properties: { receipts: { type: 'array' } },
+          anyOf: [
+            { required: ['id', 'conversation', 'to', 'sent_at', 'replay'] },
+            { required: ['receipts'] },
+          ],
         },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       });

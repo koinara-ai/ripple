@@ -1,8 +1,10 @@
 import type { Agent } from '@/messaging/domain/entities/Agent';
-import { Message, type MessageContent } from '@/messaging/domain/entities/Message';
+import type { Message } from '@/messaging/domain/entities/Message';
+import { Send, type SendContent } from '@/messaging/domain/entities/Send';
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { Address } from '@/messaging/domain/value-objects/Address';
+import { Addresses } from '@/messaging/domain/value-objects/Addresses';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
@@ -11,11 +13,14 @@ import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
+import { mapNonEmpty, type NonEmptyList } from '@/shared/domain/NonEmptyList';
 import { MessageMapper } from './MessageMapper';
 import type { NewsAnnouncementService } from './NewsAnnouncementService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { SendMessageRequest } from './SendMessageRequest';
 
+// A send stores one message for each agent it names, all or none, and answers one receipt each,
+// in the order of the list (ADR 0026).
 export class SendMessageUseCase {
   constructor(
     private readonly agentRepository: AgentRepository,
@@ -25,64 +30,90 @@ export class SendMessageUseCase {
     private readonly newsAnnouncement: NewsAnnouncementService,
   ) {}
 
-  // The recipient learns of a new message only after it is committed (ADR 0008). A replay stores
-  // nothing, so it is no news.
-  async execute(request: SendMessageRequest): Promise<ReceiptDto> {
-    const receipt = await this.store(request);
-    if (!receipt.replay) {
-      this.newsAnnouncement.announce([AgentName.fromPrimitives(receipt.to)]);
+  // The recipients learn of their messages only after they are committed (ADR 0008). A replay
+  // stores nothing, so it is no news.
+  async execute(request: SendMessageRequest): Promise<NonEmptyList<ReceiptDto>> {
+    const receipts = await this.store(request);
+    const [first] = receipts;
+    if (!first.replay) {
+      this.newsAnnouncement.announce(
+        receipts.map((receipt) => AgentName.fromPrimitives(receipt.to)),
+      );
     }
-    return receipt;
+    return receipts;
   }
 
-  private store(request: SendMessageRequest): Promise<ReceiptDto> {
+  private store(request: SendMessageRequest): Promise<NonEmptyList<ReceiptDto>> {
+    const addresses = Addresses.create(request.to);
     const kind = Kind.createForFirstMessage(request.kind);
     const body = Body.create(request.body);
     const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
     const sender = AgentName.create(request.sender);
     return this.transaction.run(async () => {
       const earlier = await idempotencyKey.fold(
-        () => Promise.resolve(Maybe.none<Message>()),
-        (key) => this.messageRepository.findBySenderAndKey(sender, key),
+        () => Promise.resolve(Maybe.none<{ first: Message; key: IdempotencyKey }>()),
+        async (key) =>
+          (await this.messageRepository.findBySenderAndKey(sender, key)).map((first) => ({
+            first,
+            key,
+          })),
       );
       if (earlier.isSome()) {
-        return this.replay(earlier.getOrThrow(), { to: request.to, kind, body });
+        const { first, key } = earlier.getOrThrow();
+        return this.replay(first, { to: addresses.list(), kind, body, key });
       }
-      const recipient = await this.findRecipient(request.to);
-      const message = Message.send({
+      const send = Send.create({
         sender,
-        recipient: recipient.name,
+        recipients: await this.findRecipients(addresses),
         kind,
         body,
         sentAt: this.clock.now(),
         idempotencyKey,
       });
-      await this.messageRepository.save(message);
-      return MessageMapper.toReceipt(message);
+      // One at a time, so the order of commit is the order of the list.
+      for (const message of send.messages()) {
+        await this.messageRepository.save(message);
+      }
+      return mapNonEmpty(send.messages(), MessageMapper.toReceipt);
     });
   }
 
-  private async findRecipient(to: string): Promise<Agent> {
-    const found = await Address.create(to)
-      .agentName()
-      .fold(
-        () => Promise.resolve(Maybe.none<Agent>()),
-        (name) => this.agentRepository.findByName(name),
-      );
+  // Every address is judged for `@` first. Then each recipient is judged in the order given, so
+  // the first one that fails names the refusal.
+  private async findRecipients(addresses: Addresses): Promise<NonEmptyList<AgentName>> {
+    const judged = mapNonEmpty(addresses.list(), Address.create);
+    const found = await Promise.all(
+      mapNonEmpty(judged, async (address) => ({ address, agent: await this.findAgent(address) })),
+    );
+    return mapNonEmpty(found, ({ address, agent }) => this.judgeRecipient(address, agent));
+  }
+
+  private findAgent(address: Address): Promise<Maybe<Agent>> {
+    return address.agentName().fold(
+      () => Promise.resolve(Maybe.none<Agent>()),
+      (name) => this.agentRepository.findByName(name),
+    );
+  }
+
+  private judgeRecipient(address: Address, found: Maybe<Agent>): AgentName {
     if (found.isNone()) {
       throw DomainError.createNotFound(
         'recipient_unknown',
-        `No agent is named "${to}". Call agents for the names you can send to.`,
+        `No agent is named "${address.value}". Call agents for the names you can send to.`,
       );
     }
     const recipient = found.getOrThrow();
     recipient.checkReceivesMessages();
-    return recipient;
+    return recipient.name;
   }
 
-  // ADR 0005: the same content stores nothing new and answers the first receipt.
-  private replay(earlier: Message, content: MessageContent): ReceiptDto {
-    earlier.checkRepeatedBy(content);
-    return { ...MessageMapper.toReceipt(earlier), replay: true };
+  // ADR 0005: the same content stores nothing new and answers the receipts of the earlier send.
+  private async replay(first: Message, content: SendContent): Promise<NonEmptyList<ReceiptDto>> {
+    const send = Send.fromStored(first, await this.messageRepository.findSentWith(first.id));
+    send.checkRepeatedBy(content);
+    return mapNonEmpty(send.messages(), (message) => ({
+      ...MessageMapper.toReceipt(message),
+      replay: true,
+    }));
   }
 }

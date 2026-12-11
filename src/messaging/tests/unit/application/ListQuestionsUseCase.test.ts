@@ -12,6 +12,7 @@ import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
@@ -62,13 +63,13 @@ const question = (sender: string, to: string, body = 'Which parser?') => ({
 describe('Listing questions', () => {
   it('lists the pending questions the agent owes and those it asked, oldest first, as summaries', async () => {
     const { sendMessage, replyToMessage, withdrawQuestion, listQuestions } = createUseCases();
-    const owed = await sendMessage.execute(question('coordinator', 'builder-1'));
-    const asked = await sendMessage.execute(question('builder-1', 'coordinator'));
-    const laterOwed = await sendMessage.execute(question('builder-2', 'builder-1'));
-    const answered = await sendMessage.execute(question('coordinator', 'builder-1'));
-    const withdrawn = await sendMessage.execute(question('builder-1', 'builder-2'));
-    await sendMessage.execute({ ...question('coordinator', 'builder-1'), kind: 'note' });
-    await sendMessage.execute(question('coordinator', 'builder-2'));
+    const owed = await sendOne(sendMessage, question('coordinator', 'builder-1'));
+    const asked = await sendOne(sendMessage, question('builder-1', 'coordinator'));
+    const laterOwed = await sendOne(sendMessage, question('builder-2', 'builder-1'));
+    const answered = await sendOne(sendMessage, question('coordinator', 'builder-1'));
+    const withdrawn = await sendOne(sendMessage, question('builder-1', 'builder-2'));
+    await sendOne(sendMessage, { ...question('coordinator', 'builder-1'), kind: 'note' });
+    await sendOne(sendMessage, question('coordinator', 'builder-2'));
     await replyToMessage.execute({
       replier: 'builder-1',
       message: answered.id,
@@ -100,7 +101,7 @@ describe('Listing questions', () => {
 
   it('lists nothing for an agent with no pending question', async () => {
     const { sendMessage, listQuestions } = createUseCases();
-    await sendMessage.execute(question('coordinator', 'builder-2'));
+    await sendOne(sendMessage, question('coordinator', 'builder-2'));
 
     const questions = await listQuestions.execute('builder-1');
 
@@ -111,11 +112,11 @@ describe('Listing questions', () => {
     const { sendMessage, listQuestions } = createUseCases();
     const owed = [];
     for (let count = 0; count < 52; count += 1) {
-      owed.push((await sendMessage.execute(question('coordinator', 'builder-1'))).id);
+      owed.push((await sendOne(sendMessage, question('coordinator', 'builder-1'))).id);
     }
     const asked = [];
     for (let count = 0; count < 51; count += 1) {
-      asked.push((await sendMessage.execute(question('builder-1', 'builder-2'))).id);
+      asked.push((await sendOne(sendMessage, question('builder-1', 'builder-2'))).id);
     }
 
     const questions = await listQuestions.execute('builder-1');
@@ -136,8 +137,8 @@ describe('Listing questions', () => {
   it('lists exactly 50 of each with nothing more to count', async () => {
     const { sendMessage, listQuestions } = createUseCases();
     for (let count = 0; count < 50; count += 1) {
-      await sendMessage.execute(question('coordinator', 'builder-1'));
-      await sendMessage.execute(question('builder-1', 'builder-2'));
+      await sendOne(sendMessage, question('coordinator', 'builder-1'));
+      await sendOne(sendMessage, question('builder-1', 'builder-2'));
     }
 
     const questions = await listQuestions.execute('builder-1');
@@ -149,7 +150,7 @@ describe('Listing questions', () => {
 
   it('lists questions without reading them', async () => {
     const { sendMessage, listQuestions } = createUseCases();
-    await sendMessage.execute(question('coordinator', 'builder-1'));
+    await sendOne(sendMessage, question('coordinator', 'builder-1'));
 
     await listQuestions.execute('builder-1');
     const listedAgain = await listQuestions.execute('builder-1');

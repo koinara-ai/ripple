@@ -13,6 +13,7 @@ import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
@@ -68,8 +69,8 @@ const handoverTo = (to: string, body = 'Build the parser.') => ({
 describe('Listing conversations', () => {
   it("lists the agent's conversations, latest activity first, each with its outline", async () => {
     const { sendMessage, replyToMessage, listConversations } = createUseCases();
-    const handover = await sendMessage.execute(handoverTo('builder-1'));
-    const other = await sendMessage.execute(handoverTo('builder-2'));
+    const handover = await sendOne(sendMessage, handoverTo('builder-1'));
+    const other = await sendOne(sendMessage, handoverTo('builder-2'));
     const question = await replyToMessage.execute({
       replier: 'builder-1',
       message: handover.id,
@@ -112,7 +113,7 @@ describe('Listing conversations', () => {
   it('counts as open only the messages sent to the agent that it has not acknowledged', async () => {
     const { sendMessage, replyToMessage, acknowledgeMessages, listConversations } =
       createUseCases();
-    const handover = await sendMessage.execute(handoverTo('builder-1'));
+    const handover = await sendOne(sendMessage, handoverTo('builder-1'));
     const reply = { replier: 'builder-1', message: handover.id, kind: 'note', body: 'On it.' };
     const handled = await replyToMessage.execute(reply);
     await replyToMessage.execute(reply);
@@ -131,7 +132,7 @@ describe('Listing conversations', () => {
     const { sendMessage, listConversations } = createUseCases();
     const sent = [];
     for (let count = 0; count < 51; count += 1) {
-      sent.push(await sendMessage.execute(handoverTo('builder-1')));
+      sent.push(await sendOne(sendMessage, handoverTo('builder-1')));
     }
     const newestFirst = idsOf(sent).reverse();
 
@@ -146,8 +147,8 @@ describe('Listing conversations', () => {
 
   it('pages from the latest message of the last conversation, skipping none', async () => {
     const { sendMessage, replyToMessage, listConversations } = createUseCases();
-    const older = await sendMessage.execute(handoverTo('builder-1'));
-    const kept = await sendMessage.execute(handoverTo('builder-1'));
+    const older = await sendOne(sendMessage, handoverTo('builder-1'));
+    const kept = await sendOne(sendMessage, handoverTo('builder-1'));
     const reply = await replyToMessage.execute({
       replier: 'builder-1',
       message: older.id,
@@ -155,7 +156,7 @@ describe('Listing conversations', () => {
       body: 'On it.',
     });
     for (let count = 0; count < 49; count += 1) {
-      await sendMessage.execute(handoverTo('builder-1'));
+      await sendOne(sendMessage, handoverTo('builder-1'));
     }
 
     const firstPage = await listConversations.execute('builder-1');
@@ -169,7 +170,7 @@ describe('Listing conversations', () => {
   it('gives no cursor when the only page is exactly full', async () => {
     const { sendMessage, listConversations } = createUseCases();
     for (let count = 0; count < 50; count += 1) {
-      await sendMessage.execute(handoverTo('builder-1'));
+      await sendOne(sendMessage, handoverTo('builder-1'));
     }
 
     const listed = await listConversations.execute('builder-1');
@@ -180,7 +181,7 @@ describe('Listing conversations', () => {
 
   it('refuses a cursor that is not shaped like a message id, or not one the agent sent or received', async () => {
     const { sendMessage, listConversations } = createUseCases();
-    const others = await sendMessage.execute(handoverTo('builder-2'));
+    const others = await sendOne(sendMessage, handoverTo('builder-2'));
 
     const refusals = await Promise.all(
       ['page-2', others.id].map((cursor) =>
@@ -196,7 +197,7 @@ describe('Listing conversations', () => {
 
   it('lists no conversations for an agent that has none', async () => {
     const { sendMessage, listConversations } = createUseCases();
-    await sendMessage.execute(handoverTo('builder-2'));
+    await sendOne(sendMessage, handoverTo('builder-2'));
 
     const listed = await listConversations.execute('builder-1');
 

@@ -36,7 +36,7 @@ src/
 ├── main.ts                    # entry point: reads the command line and runs one command
 ├── messaging/                 # agents, messages, questions, conversations and news
 │   ├── domain/
-│   │   ├── entities/          # Agent, Message, Conversation
+│   │   ├── entities/          # Agent, Message, Send, Conversation
 │   │   ├── value-objects/     # AgentName, Address, AgentToken, MessageId, Kind, Body, IdempotencyKey, ...
 │   │   ├── services/          # unreadBatch.ts: the batch that read and wait both return
 │   │   └── repositories/      # AgentRepository, MessageRepository, each with its InMemory implementation
@@ -52,7 +52,7 @@ src/
 │   ├── infrastructure/cli/    # ripple skill install | print
 │   └── tests/
 └── shared/
-    ├── domain/                # DomainError, Maybe
+    ├── domain/                # DomainError, Maybe, NonEmptyList
     ├── application/ports/     # Clock, Transaction
     ├── infrastructure/
     │   ├── factory.ts         # the composition root
@@ -99,14 +99,14 @@ Every use case:
 - does all its store work in one `Transaction.run`, and checks every rule before its first write ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md));
 - takes primitives and returns primitives or plain data, never an entity;
 - refuses with a `DomainError` that carries a stable code from the catalogue in [Wire format](#wire-format), with that code's detail fields;
-- gives news, if it gives any, only after its commit, through `NewsAnnouncementService.announce(agents)`. The service raises `NewsSignal` for those agents and calls `Notifier.notify` for each one that had no live wait ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Send and reply announce to the recipient, withdraw to the question's recipient, and remove to the other agent of each question it abandons. A replay stores nothing and a withdrawal of a question already abandoned changes nothing, so neither is news. Rotating a token or removing an agent also raises the signal for that agent, to end its waits. That is not news, so nobody is notified.
+- gives news, if it gives any, only after its commit, through `NewsAnnouncementService.announce(agents)`. The service raises `NewsSignal` for those agents and calls `Notifier.notify` for each one that had no live wait ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Send announces to every recipient, reply to its recipient, withdraw to the question's recipient, and remove to the other agent of each question it abandons. A replay stores nothing and a withdrawal of a question already abandoned changes nothing, so neither is news. Rotating a token or removing an agent also raises the signal for that agent, to end its waits. That is not news, so nobody is notified.
 
 The authorization rules live in the use cases: an agent reads, acknowledges, withdraws and lists only what it may (ADRs [0004](../adr/0004-messages-stay-open-until-acknowledged.md) and [0006](../adr/0006-only-questions-carry-an-obligation.md)). An adapter decides only whose request it is. The MCP endpoint passes the authenticated agent. An operator route passes the agent or message the operator named.
 
 | Port | Where | Contract | Adapters |
 | --- | --- | --- | --- |
 | `AgentRepository` | `messaging/domain/repositories` | Agents by name, by token hash, and all of them. Removed agents stay, so a name is never reissued. | `InMemoryAgentRepository` (reference), `SqliteAgentRepository` |
-| `MessageRepository` | `messaging/domain/repositories` | A message by id, or by sender and idempotency key. Also an agent's open messages, its unread messages, its pending questions, its untold abandonments, its conversations, and the messages of one conversation. Every list is in commit order. | `InMemoryMessageRepository` (reference), `SqliteMessageRepository` |
+| `MessageRepository` | `messaging/domain/repositories` | A message by id, or by sender and idempotency key, and the later messages sent with a first one. Also an agent's open messages, its unread messages, its pending questions, its untold abandonments, its conversations, and the messages of one conversation. Every list is in commit order. | `InMemoryMessageRepository` (reference), `SqliteMessageRepository` |
 | `Transaction` | `shared/application/ports` | `run(work)` runs one work at a time, commits when it resolves and rolls back when it rejects. | `SqliteTransaction`; a stub that runs the work in use-case tests |
 | `Clock` | `shared/application/ports` | `now()` | `SystemClock`; a stub in tests |
 | `NewsSignal` | `messaging/application/ports` | `raise(agents)`; `next(agent, deadline, abort)`, which resolves on a raise for that agent, at the deadline, or on the abort; `isWaiting(agent)`. It carries no data ([ADR 0008](../adr/0008-agents-learn-of-news-by-waiting.md)). | `InProcessNewsSignal`, which does no I/O, so the tests of `WaitForNewsUseCase` use it as it is |
@@ -119,7 +119,7 @@ The full contract is [ADR 0014](../adr/0014-agents-use-ripple-through-ten-mcp-to
 | Tool | What it does | Use case |
 | --- | --- | --- |
 | `agents` | Says which agent you are and lists every agent with its status and presence. | `ListAgentsUseCase` |
-| `send` | Starts a conversation with a note, a question or a result. | `SendMessageUseCase` |
+| `send` | Starts a conversation with a note, a question or a result, to one agent or several (one message each). | `SendMessageUseCase` |
 | `reply` | Replies to a message you received and acknowledges it. An answer settles a pending question. | `ReplyToMessageUseCase` |
 | `inbox` | Lists your open messages without content. | `ListInboxUseCase` |
 | `read` | Returns messages' content and marks yours read. Without ids, your oldest unread batch. | `ReadMessagesUseCase` |
@@ -157,11 +157,11 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 1. The harness posts a `tools/call` for `send` to `/mcp`, with the agent's token in `Authorization`.
 2. The listener checks the request's `Host` and `Origin` ([ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md)) and turns off Bun's idle timeout for it ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
 3. The daemon's `/mcp` route resolves the token through `AuthenticateAgentUseCase`, before it reads the body. A missing, unknown or revoked token gets `401` before any tool runs. For a valid one, the route then marks the agent seen through `MarkAgentSeenUseCase`, in a transaction of its own that writes only when the stored time is missing, a minute old, or ahead of the clock ([ADR 0023](../adr/0023-presence-is-what-the-daemon-saw.md)). The MCP endpoint passes the agent to `handler.fetch(request, { authInfo })`, and the tool handlers read it from `ctx.http.authInfo`.
-4. The `send` handler checks every argument against the rules in [Wire format](#wire-format), refusing the first that fails with `invalid_argument`, and calls `SendMessageUseCase`, with the authenticated agent as sender.
-5. In one `Transaction.run`, the use case first looks up the sender's idempotency key. A replay returns the first receipt ([ADR 0005](../adr/0005-retries-are-recognised-by-an-idempotency-key.md)). Otherwise the recipient must be an active agent other than the sender, and the kind must be one that starts a conversation. Then the message is saved and numbered.
+4. The `send` handler refuses an unknown argument or one of the wrong type with `invalid_argument`, naming it. It gives a single name in `to` as the list of that name, and calls `SendMessageUseCase` with the authenticated agent as sender ([ADR 0026](../adr/0026-one-send-stores-one-message-per-recipient.md)).
+5. The use case judges the values against the rules in [Wire format](#wire-format) before any transaction, refusing the first that fails: the list of addresses (`Addresses`: 1 to 20, each named once), the kind (one that starts a conversation), the body and the idempotency key. Then, in one `Transaction.run`, it looks up the sender's idempotency key. A replay rebuilds the earlier `Send` from its first message and the messages sent with it, which judges the repeat, and returns their receipts ([ADR 0005](../adr/0005-retries-are-recognised-by-an-idempotency-key.md)). Otherwise every address is judged for `@`, then every recipient must be an active agent, in the order of `to`, and then other than the sender. `Send.create` makes one message per recipient, and they are saved and numbered in the order of `to`. The first one keeps the idempotency key, and every later one records the first in `sent_with`. One failure rolls back the whole send.
 6. The commit returns with `synchronous = FULL`. Only now has the send succeeded ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
-7. `NewsAnnouncementService` raises the signal for the recipient, and every live wait of the recipient reads the store again. If it had no live wait, `Notifier.notify` runs, which does nothing in this version.
-8. The handler returns the receipt as the tool's structured content, and the SDK adds the same JSON as text. A `DomainError` becomes a tool error whose text is `{"error":{"code","message"}}` ([ADR 0017](../adr/0017-tool-results-are-json-and-refusals-carry-stable-codes.md)).
+7. `NewsAnnouncementService` raises the signal for every recipient, and every live wait of a recipient reads the store again. For each one that had no live wait, `Notifier.notify` runs, which does nothing in this version.
+8. The handler returns the receipt, or `{"receipts": [...]}` for a list `to`, as the tool's structured content, and the SDK adds the same JSON as text. A `DomainError` becomes a tool error whose text is `{"error":{"code","message"}}` ([ADR 0017](../adr/0017-tool-results-are-json-and-refusals-carry-stable-codes.md)).
 
 ### `wait`
 
@@ -179,7 +179,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 [ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md) holds the decision. In short:
 
 - **One file**, `ripple.db`, in the data directory, opened only by the daemon, with `locking_mode = EXCLUSIVE`, `journal_mode = WAL`, `synchronous = FULL` and `foreign_keys = ON`.
-- **Schema.** One ordered list of forward-only migrations in `shared/infrastructure/sqlite/migrations.ts`, counted in `PRAGMA user_version`. They run at startup, each in its own transaction, before the daemon listens. A store newer than the binary is refused. The tables are owned by their repository adapters: agents with their token hashes and when each was last seen, and messages with their recipient state, question state, idempotency key and the times they were sent, read and acknowledged.
+- **Schema.** One ordered list of forward-only migrations in `shared/infrastructure/sqlite/migrations.ts`, counted in `PRAGMA user_version`. They run at startup, each in its own transaction, before the daemon listens. A store newer than the binary is refused. The tables are owned by their repository adapters: agents with their token hashes and when each was last seen, and messages with their recipient state, question state, idempotency key, `sent_with` (the first message of the same send, for a later message of a send to several agents, [ADR 0026](../adr/0026-one-send-stores-one-message-per-recipient.md)) and the times they were sent, read and acknowledged.
 - **Transactions.** One per operation, run one at a time on the daemon's single connection. Reads use one too.
 - **Order.** A message gets its number at insert, from a counter that only grows. Since transactions run one at a time, that is commit order. The message id is a different value: random, and unique forever ([ADR 0018](../adr/0018-message-ids-are-random-and-bodies-are-plain-text.md)).
 - **Nothing is deleted** in this version ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
@@ -235,7 +235,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 - **JSON objects.** Every tool result, operator request body and operator response body is a JSON object. Names are lowercase `snake_case`. A field with no value is left out, never `null`.
 - **Tool results.** A handler returns only `structuredContent`. The SDK adds the text block, the same object as compact JSON. The 50,000-character budget of `read` and `wait` (ADR 0008) is measured on that text.
 - **Tool arguments.** Each tool advertises a JSON Schema with types, bounds, enums and `additionalProperties: false`, through `fromJsonSchema` with a validator that accepts everything. The handler checks every argument and refuses the first that fails with `invalid_argument`, naming it. Unknown arguments are refused.
-- **Output schemas.** Every tool declares one, with an object root. It never sets `additionalProperties: false` and never lists a string's values as an `enum`. `required` lists the fields that are always present.
+- **Output schemas.** Every tool declares one, with an object root. It never sets `additionalProperties: false` and never lists a string's values as an `enum`. `required` lists the fields that are always present. A tool whose result has two forms, which only `send` has, puts `anyOf` two `required` lists in its place, one per form ([ADR 0026](../adr/0026-one-send-stores-one-message-per-recipient.md)).
 - **Refusals.** `isError: true` and one text block, `{"error":{"code":"...","message":"...", <detail fields>}}`, with no `structuredContent`. On the operator API the same object is the body.
 - **Use cases.** A refusal is a `DomainError` that carries its code and the code's detail fields. The MCP endpoint and the operator controller turn it into the error object, and the controller picks the HTTP status from the code. Neither reads the message to decide anything. Any other exception is logged on stderr and answered with `internal_error`.
 
@@ -245,6 +245,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 | --- | --- | --- |
 | Agent name | `^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$`, not `ripple` ([ADR 0001](../adr/0001-messages-are-addressed-to-agents.md)) | `invalid_argument` when registering |
 | Address (`to`) | an agent name | `address_unsupported` if it contains `@`, else `recipient_unknown` if no agent has that exact name |
+| Recipients (`send`'s `to`) | an address, or a list of 1 to 20 distinct addresses ([ADR 0026](../adr/0026-one-send-stores-one-message-per-recipient.md)) | `invalid_argument` for another value, an empty list, more than 20 or a repeated name |
 | Message id | `^msg_[0-9a-hjkmnp-tv-z]{20}$`: `msg_` and 20 random lowercase Crockford base32 characters | `invalid_argument` |
 | Conversation | the id of its first message | |
 | Kind | `note`, `question`, `answer`, `result` | `invalid_argument` |
@@ -277,6 +278,8 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 
 **Receipt**, as `send` and `reply` return it: `id`, `conversation`, `to`, `sent_at`, and `replay`, `true` when an idempotency key matched an earlier send and nothing was stored ([ADR 0005](../adr/0005-retries-are-recognised-by-an-idempotency-key.md)). A receipt means stored, never read.
 
+**Receipt list**, as `send` returns it when `to` is a list: `{"receipts": [<receipt>, ...]}`, one receipt per recipient in the order of `to`, each with the same `replay` ([ADR 0026](../adr/0026-one-send-stores-one-message-per-recipient.md)).
+
 **Conversation entry**, as the `conversations` listing returns it:
 
 | Field | Value |
@@ -302,7 +305,7 @@ The MCP server is named `ripple`, with the binary's version as its version. The 
 | Tool | Arguments | Result |
 | --- | --- | --- |
 | `agents` | none | `you`: your agent name. `version`: the daemon's version. `now`: the daemon's time. `agents`: every agent, you included, in name order, each `{"name","status","last_seen_at","waiting"}`: status `active` or `removed`; `last_seen_at`, when a request of that agent last arrived, to within a minute, left out if none ever did; `waiting`, whether a wait of it is open ([ADR 0023](../adr/0023-presence-is-what-the-daemon-saw.md)). |
-| `send` | `to` (address, required), `kind` (`note`, `question` or `result`, required), `body` (required), `idempotency_key` (optional) | a receipt |
+| `send` | `to` (an address, or a list of 1 to 20 distinct addresses, required), `kind` (`note`, `question` or `result`, required), `body` (required), `idempotency_key` (optional) | a receipt for an address, a receipt list for a list |
 | `reply` | `message` (the id of a message you received, required), `kind` (`note`, `question`, `answer` or `result`, required), `body` (required), `idempotency_key` (optional) | a receipt, whose `to` is the sender of `message` |
 | `inbox` | `cursor` (optional) | `messages`: summaries of your open messages, oldest first, at most 100. `open`: how many open messages you have in all. `next_cursor`, when more follow. |
 | `read` | `ids` (1 to 10 distinct message ids, optional) | `messages`: messages. `unread_left`: your unread messages after the call. `not_returned`: the ids given in `ids` that were left out to keep the result within budget, when there are any. |
@@ -314,7 +317,7 @@ The MCP server is named `ripple`, with the binary's version as its version. The 
 
 How each tool behaves at the edges:
 
-- **`send`** checks, in order, and refuses at the first failure: the arguments, where `kind: "answer"` is an `invalid_argument` because an answer is only ever a reply; the idempotency key, which returns the first receipt with `replay: true` when the content matches (recipient, kind, body, replied-to message) and refuses with `idempotency_key_conflict` when it does not; the address (`address_unsupported`); the recipient (`recipient_unknown`, `recipient_removed`, `recipient_self`).
+- **`send`** checks, in order, and refuses the whole send at the first failure, storing nothing: the arguments, where `kind: "answer"` is an `invalid_argument` because an answer is only ever a reply; the idempotency key, which returns the earlier receipts with `replay: true` when the content matches (the recipients in the same order, kind and body; a single name is the list of that name) and refuses with `idempotency_key_conflict` when it does not; every address in the order of `to` (`address_unsupported`); every recipient in the order of `to` (`recipient_unknown`, `recipient_removed`); then the sender among them (`recipient_self`). So `coordinator` sending to `[coordinator, nobody]` gets `recipient_unknown` ([ADR 0026](../adr/0026-one-send-stores-one-message-per-recipient.md)).
 - **`reply`** checks, in order: the arguments; the idempotency key, as `send` does; `message` is one you sent or received (`message_unknown`) and you are its recipient (`not_recipient`); for an `answer`, `message` is a question (`not_a_question`) that is not answered (`question_answered`, with the answer's id) or abandoned (`question_abandoned`); its sender is still active (`recipient_removed`). It then stores the reply, acknowledges `message`, and settles the question when it is the first answer.
 - **`read`** without `ids` returns your oldest unread messages: up to 10, within 50,000 characters of result, and always at least one when you have any. With `ids` it returns those messages in the order given, stopping before the budget, but always at least one, and lists the rest in `not_returned`. Without `ids`, the unread messages left out stay unread and count in `unread_left`. It is all or nothing: one id that is not a message you sent or received refuses the call with `message_unknown` and changes nothing. Messages addressed to you become `read`; those you sent come back unchanged.
 - **`acknowledge`** is all or nothing too: `message_unknown`, or `not_recipient` for a message you sent. Acknowledging again succeeds and changes nothing.
@@ -454,3 +457,4 @@ Not built: relaying messages between daemons, daemon identities, federated names
 - [0021](../adr/0021-imports-across-folders-use-the-src-alias.md) Imports across folders use the `@/` alias for `src`.
 - [0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md) Herdr wakes an idle agent by typing a pointer into its pane.
 - [0023](../adr/0023-presence-is-what-the-daemon-saw.md) Presence is what the daemon saw: when an agent was last seen, and whether it waits now.
+- [0026](../adr/0026-one-send-stores-one-message-per-recipient.md) One send to several agents stores one message for each.

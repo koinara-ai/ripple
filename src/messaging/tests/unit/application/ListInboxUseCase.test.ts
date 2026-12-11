@@ -13,6 +13,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
@@ -56,13 +57,13 @@ const createUseCases = () => {
 describe('Listing an inbox', () => {
   it("lists the agent's open messages oldest first, without their content", async () => {
     const { sendMessage, listInbox } = createUseCases();
-    const note = await sendMessage.execute({
+    const note = await sendOne(sendMessage, {
       sender: 'coordinator',
       to: 'builder-1',
       kind: 'note',
       body: 'Build the parser.',
     });
-    const question = await sendMessage.execute({
+    const question = await sendOne(sendMessage, {
       sender: 'builder-2',
       to: 'builder-1',
       kind: 'question',
@@ -99,13 +100,13 @@ describe('Listing an inbox', () => {
 
   it('leaves out the messages the agent sent and those it acknowledged', async () => {
     const { messageRepository, sendMessage, listInbox } = createUseCases();
-    await sendMessage.execute(note('builder-1', 'coordinator', 'sent by builder-1'));
-    const handled = await sendMessage.execute(note('coordinator', 'builder-1', 'handled'));
+    await sendOne(sendMessage, note('builder-1', 'coordinator', 'sent by builder-1'));
+    const handled = await sendOne(sendMessage, note('coordinator', 'builder-1', 'handled'));
     const stored = await messageRepository.findById(MessageId.create(handled.id, 'id'));
     await messageRepository.save(
       Message.fromPrimitives({ ...stored.getOrThrow().toPrimitives(), state: 'acknowledged' }),
     );
-    const open = await sendMessage.execute(note('coordinator', 'builder-1', 'open'));
+    const open = await sendOne(sendMessage, note('coordinator', 'builder-1', 'open'));
 
     const inbox = await listInbox.execute('builder-1');
 
@@ -117,7 +118,7 @@ describe('Listing an inbox', () => {
     const { sendMessage, listInbox } = createUseCases();
     const sent = [];
     for (let count = 0; count < 101; count += 1) {
-      sent.push(await sendMessage.execute(note('coordinator', 'builder-1')));
+      sent.push(await sendOne(sendMessage, note('coordinator', 'builder-1')));
     }
 
     const firstPage = await listInbox.execute('builder-1');
@@ -133,7 +134,7 @@ describe('Listing an inbox', () => {
   it('gives no cursor when the only page is exactly full', async () => {
     const { sendMessage, listInbox } = createUseCases();
     for (let count = 0; count < 100; count += 1) {
-      await sendMessage.execute(note('coordinator', 'builder-1'));
+      await sendOne(sendMessage, note('coordinator', 'builder-1'));
     }
 
     const inbox = await listInbox.execute('builder-1');
@@ -144,7 +145,7 @@ describe('Listing an inbox', () => {
 
   it('changes nothing: listed messages stay unread', async () => {
     const { messageRepository, sendMessage, listInbox } = createUseCases();
-    const sent = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const sent = await sendOne(sendMessage, note('coordinator', 'builder-1'));
 
     await listInbox.execute('builder-1');
 
@@ -178,7 +179,7 @@ describe('Listing an inbox', () => {
 
   it('refuses a cursor that is not a message the agent sent or received', async () => {
     const { sendMessage, listInbox } = createUseCases();
-    const others = await sendMessage.execute(note('coordinator', 'builder-2'));
+    const others = await sendOne(sendMessage, note('coordinator', 'builder-2'));
     const unknown = MessageId.generate().toPrimitives();
 
     const refusals = await Promise.all(
@@ -195,7 +196,7 @@ describe('Listing an inbox', () => {
 
   it('lists the open messages of a removed agent, which removal keeps', async () => {
     const { agentRepository, sendMessage, listInbox } = createUseCases();
-    const kept = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const kept = await sendOne(sendMessage, note('coordinator', 'builder-1'));
     const builder = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
     builder.remove();
     await agentRepository.save(builder);
@@ -207,8 +208,8 @@ describe('Listing an inbox', () => {
 
   it('accepts as cursor a message the agent sent, listing what was committed after it', async () => {
     const { sendMessage, listInbox } = createUseCases();
-    const sent = await sendMessage.execute(note('builder-1', 'coordinator'));
-    const later = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const sent = await sendOne(sendMessage, note('builder-1', 'coordinator'));
+    const later = await sendOne(sendMessage, note('coordinator', 'builder-1'));
 
     const inbox = await listInbox.execute('builder-1', sent.id);
 

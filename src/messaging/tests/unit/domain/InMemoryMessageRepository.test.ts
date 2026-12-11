@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import type { Conversation } from '@/messaging/domain/entities/Conversation';
 import { Message } from '@/messaging/domain/entities/Message';
+import { Send } from '@/messaging/domain/entities/Send';
 import {
   InMemoryMessageRepository,
   type MessageRepository,
@@ -193,6 +194,48 @@ describe('The in-memory message repository', () => {
     expect(found.getOrThrow().toPrimitives()).toEqual(keyed.toPrimitives());
     expect(otherSender.isNone()).toBe(true);
     expect(otherKey.isNone()).toBe(true);
+  });
+
+  it('finds the later messages of a send by its first message, in commit order and still linked after a later one is saved again, and none for a message sent alone or a later one', async () => {
+    const repository = new InMemoryMessageRepository();
+    const send = Send.create({
+      sender: AgentName.create('coordinator'),
+      recipients: [
+        AgentName.create('builder-1'),
+        AgentName.create('builder-2'),
+        AgentName.create('builder-3'),
+      ],
+      kind: Kind.createForFirstMessage('note'),
+      body: Body.create('Build the parser.'),
+      sentAt: new Date('2026-12-11T09:30:12.345Z'),
+      idempotencyKey: Maybe.some(IdempotencyKey.create('n-1')),
+    });
+    const [first, second, ...others] = send.messages();
+    if (second === undefined) {
+      throw new Error('The send has later messages.');
+    }
+    const alone = noteTo('builder-2');
+    for (const message of [...send.messages(), alone]) {
+      await repository.save(message);
+    }
+    second.readBy(AgentName.create('builder-2'), new Date('2026-12-11T09:31:00.000Z'));
+    await repository.save(second);
+
+    const [ofTheSend, ofAlone, ofLater] = await Promise.all([
+      repository.findSentWith(first.id),
+      repository.findSentWith(alone.id),
+      repository.findSentWith(second.id),
+    ]);
+
+    expect(ofTheSend.map((message) => message.toPrimitives())).toEqual(
+      [second, ...others].map((message) => message.toPrimitives()),
+    );
+    expect(ofTheSend.map((message) => message.toPrimitives())).toMatchObject([
+      { state: 'read', sentWith: first.id.value },
+      { state: 'unread', sentWith: first.id.value },
+    ]);
+    expect(ofAlone).toEqual([]);
+    expect(ofLater).toEqual([]);
   });
 
   it("lists a recipient's oldest unread messages in commit order, at most the given number", async () => {

@@ -31,11 +31,12 @@ type MessageRow = {
   abandonment_told_at: string | null;
   body: string;
   idempotency_key: string | null;
+  sent_with: string | null;
 };
 
 const columns = `id, kind, sender, recipient, conversation, reply_to, sent_at, state, read_at,
   acknowledged_at, question_state, answer, abandon_cause, removed_agent, abandonment_told_at, body,
-  idempotency_key`;
+  idempotency_key, sent_with`;
 
 // The rows keep the order of insertion in `sequence`, which only grows: commit order (ADR 0012).
 export class SqliteMessageRepository implements MessageRepository {
@@ -46,7 +47,8 @@ export class SqliteMessageRepository implements MessageRepository {
       .query(
         `insert into messages (${columns}) values ($id, $kind, $sender, $recipient, $conversation,
            $reply_to, $sent_at, $state, $read_at, $acknowledged_at, $question_state, $answer,
-           $abandon_cause, $removed_agent, $abandonment_told_at, $body, $idempotency_key)
+           $abandon_cause, $removed_agent, $abandonment_told_at, $body, $idempotency_key,
+           $sent_with)
          on conflict (id) do update set state = excluded.state, read_at = excluded.read_at,
            acknowledged_at = excluded.acknowledged_at, question_state = excluded.question_state,
            answer = excluded.answer, abandon_cause = excluded.abandon_cause,
@@ -70,6 +72,15 @@ export class SqliteMessageRepository implements MessageRepository {
       )
       .get({ sender: sender.value, key: key.value });
     return Maybe.fromNullable(row).map((found) => this.toMessage(found));
+  }
+
+  async findSentWith(first: MessageId): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { first: string }>(
+        `select ${columns} from messages where sent_with = $first order by sequence`,
+      )
+      .all({ first: first.value })
+      .map((row) => this.toMessage(row));
   }
 
   async findOpenMessages(
@@ -228,6 +239,7 @@ export class SqliteMessageRepository implements MessageRepository {
       abandonment_told_at: primitives.abandonmentToldAt ?? null,
       body: primitives.body,
       idempotency_key: primitives.idempotencyKey ?? null,
+      sent_with: primitives.sentWith ?? null,
     };
   }
 
@@ -250,6 +262,7 @@ export class SqliteMessageRepository implements MessageRepository {
       ...(row.abandonment_told_at === null ? {} : { abandonmentToldAt: row.abandonment_told_at }),
       body: row.body,
       ...(row.idempotency_key === null ? {} : { idempotencyKey: row.idempotency_key }),
+      ...(row.sent_with === null ? {} : { sentWith: row.sent_with }),
     });
   }
 

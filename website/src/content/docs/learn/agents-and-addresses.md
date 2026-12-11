@@ -29,7 +29,7 @@ The operator gives each agent an **Agent name** when registering it. A name is 1
 
 An **Address** identifies exactly one agent as the **Recipient** of a message. Today an address is the agent's name. A name is never given to another agent, even after the first one is removed, so an address in an old message always means the same agent.
 
-Every message has exactly one recipient. Ripple has no broadcast and no groups. It refuses a message sent to an unknown agent, to a removed agent, or to the sender itself.
+Every message has exactly one recipient. A [`send`](/ripple/reference/tools/#send) can still name several agents: Ripple then stores one message for each, with its own conversation, as if each had been sent alone. Ripple has no groups. It refuses a message sent to an unknown agent, to a removed agent, or to the sender itself.
 
 :::note[Room to grow]
 The character `@` never appears in an agent name. It is reserved for later address forms: `<name>@<daemon>` for an agent hosted by another Ripple daemon, and a leading `@` for groups. Ripple refuses those forms until it supports them.

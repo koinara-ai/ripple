@@ -16,6 +16,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { sendOne } from './sendOne';
 
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository();
@@ -103,9 +104,9 @@ describe('Removing an agent', () => {
     for (const name of ['coordinator', 'builder-1', 'builder-2']) {
       await addAgent.execute(name);
     }
-    const asked = await sendMessage.execute(question('builder-1', 'coordinator'));
-    const askedOf = await sendMessage.execute(question('coordinator', 'builder-1'));
-    const fromOther = await sendMessage.execute(question('builder-2', 'builder-1'));
+    const asked = await sendOne(sendMessage, question('builder-1', 'coordinator'));
+    const askedOf = await sendOne(sendMessage, question('coordinator', 'builder-1'));
+    const fromOther = await sendOne(sendMessage, question('builder-2', 'builder-1'));
 
     const removal = await removeAgent.execute('builder-1');
 
@@ -121,7 +122,7 @@ describe('Removing an agent', () => {
     for (const name of ['coordinator', 'builder-1']) {
       await addAgent.execute(name);
     }
-    await sendMessage.execute(question('coordinator', 'builder-1'));
+    await sendOne(sendMessage, question('coordinator', 'builder-1'));
     const run = spyOn(transaction, 'run');
 
     await removeAgent.execute('builder-1');
@@ -134,7 +135,7 @@ describe('Removing an agent', () => {
     for (const name of ['coordinator', 'builder-1']) {
       await addAgent.execute(name);
     }
-    const asked = await sendMessage.execute(question('coordinator', 'builder-1'));
+    const asked = await sendOne(sendMessage, question('coordinator', 'builder-1'));
     await removeAgent.execute('builder-1');
 
     const removal = await removeAgent.execute('coordinator');
@@ -157,16 +158,16 @@ describe('Removing an agent', () => {
     for (const name of ['coordinator', 'builder-1', 'builder-2']) {
       await addAgent.execute(name);
     }
-    const answered = await sendMessage.execute(question('coordinator', 'builder-1'));
+    const answered = await sendOne(sendMessage, question('coordinator', 'builder-1'));
     const answer = await replyToMessage.execute({
       replier: 'builder-1',
       message: answered.id,
       kind: 'answer',
       body: 'The fast one.',
     });
-    const withdrawn = await sendMessage.execute(question('builder-1', 'coordinator'));
+    const withdrawn = await sendOne(sendMessage, question('builder-1', 'coordinator'));
     await withdrawQuestion.execute('builder-1', withdrawn.id);
-    const others = await sendMessage.execute(question('coordinator', 'builder-2'));
+    const others = await sendOne(sendMessage, question('coordinator', 'builder-2'));
 
     const removal = await removeAgent.execute('builder-1');
 
@@ -210,8 +211,8 @@ describe('Removing an agent', () => {
     for (const name of ['coordinator', 'builder-1', 'builder-2']) {
       await addAgent.execute(name);
     }
-    await sendMessage.execute(question('coordinator', 'builder-1'));
-    await sendMessage.execute(question('builder-1', 'builder-2'));
+    await sendOne(sendMessage, question('coordinator', 'builder-1'));
+    await sendOne(sendMessage, question('builder-1', 'builder-2'));
     const events: string[] = [];
     spyOn(transaction, 'run').mockImplementation(async (work) => {
       const result = await work();
@@ -232,7 +233,7 @@ describe('Removing an agent', () => {
     for (const name of ['coordinator', 'builder-1']) {
       await addAgent.execute(name);
     }
-    await sendMessage.execute(question('coordinator', 'builder-1'));
+    await sendOne(sendMessage, question('coordinator', 'builder-1'));
     notify.mockClear();
 
     await removeAgent.execute('builder-1');
@@ -245,7 +246,7 @@ describe('Removing an agent', () => {
     for (const name of ['coordinator', 'builder-1']) {
       await addAgent.execute(name);
     }
-    await sendMessage.execute(question('coordinator', 'builder-1'));
+    await sendOne(sendMessage, question('coordinator', 'builder-1'));
     await removeAgent.execute('builder-1');
     const raise = spyOn(newsSignal, 'raise');
 

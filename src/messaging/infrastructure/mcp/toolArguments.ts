@@ -83,3 +83,23 @@ export const readTextList = (args: Record<string, unknown>, name: string): strin
     () => refuseMissing(name),
     (value) => value,
   );
+
+// An argument that names one thing or several, such as send's `to` (ADR 0026). Its form is kept,
+// because the result follows it.
+export const readTextOrTextList = (
+  args: Record<string, unknown>,
+  name: string,
+): string | string[] => {
+  const value = args[name];
+  if (value === undefined) {
+    return refuseMissing(name);
+  }
+  if (typeof value !== 'string' && !isTextList(value)) {
+    throw DomainError.createValidation(
+      'invalid_argument',
+      `${name} must be a string or an array of strings.`,
+      { argument: name },
+    );
+  }
+  return value;
+};

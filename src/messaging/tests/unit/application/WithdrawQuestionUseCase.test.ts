@@ -14,6 +14,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
@@ -81,7 +82,7 @@ const questionFor = (to: string) => ({
 describe('Withdrawing a question', () => {
   it('abandons a pending question of its asker, giving its summary', async () => {
     const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
-    const question = await sendMessage.execute(questionFor('builder-1'));
+    const question = await sendOne(sendMessage, questionFor('builder-1'));
 
     const withdrawn = await withdrawQuestion.execute('coordinator', question.id);
 
@@ -103,7 +104,7 @@ describe('Withdrawing a question', () => {
 
   it('succeeds again on an abandoned question, changing nothing', async () => {
     const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
-    const question = await sendMessage.execute(questionFor('builder-1'));
+    const question = await sendOne(sendMessage, questionFor('builder-1'));
     const first = await withdrawQuestion.execute('coordinator', question.id);
 
     const again = await withdrawQuestion.execute('coordinator', question.id);
@@ -117,7 +118,7 @@ describe('Withdrawing a question', () => {
 
   it('refuses a message the asker neither sent nor received, or that does not exist', async () => {
     const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
-    const others = await sendMessage.execute({ ...questionFor('builder-2'), sender: 'builder-1' });
+    const others = await sendOne(sendMessage, { ...questionFor('builder-2'), sender: 'builder-1' });
     const unknown = MessageId.generate().toPrimitives();
 
     const refusals = await Promise.all(
@@ -135,7 +136,7 @@ describe('Withdrawing a question', () => {
 
   it('refuses a message that is not a question, changing nothing', async () => {
     const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
-    const note = await sendMessage.execute({ ...questionFor('builder-1'), kind: 'note' });
+    const note = await sendOne(sendMessage, { ...questionFor('builder-1'), kind: 'note' });
     const before = await storedOf(messageRepository, note.id);
 
     const withdrawn = withdrawQuestion.execute('coordinator', note.id);
@@ -149,7 +150,7 @@ describe('Withdrawing a question', () => {
 
   it('succeeds on a question a removal abandoned, keeping its cause', async () => {
     const { messageRepository, sendMessage, removeAgent, withdrawQuestion } = createUseCases();
-    const question = await sendMessage.execute(questionFor('builder-1'));
+    const question = await sendOne(sendMessage, questionFor('builder-1'));
     await removeAgent.execute('builder-1');
 
     const withdrawn = await withdrawQuestion.execute('coordinator', question.id);
@@ -161,7 +162,7 @@ describe('Withdrawing a question', () => {
 
   it('refuses the agent the question was asked of, leaving it pending', async () => {
     const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
-    const question = await sendMessage.execute(questionFor('builder-1'));
+    const question = await sendOne(sendMessage, questionFor('builder-1'));
 
     const withdrawn = withdrawQuestion.execute('builder-1', question.id);
 
@@ -175,7 +176,7 @@ describe('Withdrawing a question', () => {
 
   it('refuses an answered question, naming its answer and leaving it answered', async () => {
     const { messageRepository, sendMessage, replyToMessage, withdrawQuestion } = createUseCases();
-    const question = await sendMessage.execute(questionFor('builder-1'));
+    const question = await sendOne(sendMessage, questionFor('builder-1'));
     const answer = await replyToMessage.execute({
       replier: 'builder-1',
       message: question.id,
@@ -208,7 +209,7 @@ describe('Withdrawing a question', () => {
 
   it('announces the withdrawal to the agent it was asked of, once it is committed', async () => {
     const { transaction, newsSignal, sendMessage, withdrawQuestion } = createUseCases();
-    const question = await sendMessage.execute(questionFor('builder-1'));
+    const question = await sendOne(sendMessage, questionFor('builder-1'));
     const events: string[] = [];
     spyOn(transaction, 'run').mockImplementation(async (work) => {
       const result = await work();
@@ -226,8 +227,8 @@ describe('Withdrawing a question', () => {
 
   it('announces nothing when refused, nor to the removed agent of a question its removal abandoned', async () => {
     const { newsSignal, sendMessage, withdrawQuestion, removeAgent } = createUseCases();
-    const toRemoved = await sendMessage.execute(questionFor('builder-1'));
-    const pending = await sendMessage.execute(questionFor('builder-2'));
+    const toRemoved = await sendOne(sendMessage, questionFor('builder-1'));
+    const pending = await sendOne(sendMessage, questionFor('builder-2'));
     await removeAgent.execute('builder-1');
     const raise = spyOn(newsSignal, 'raise');
 
@@ -239,7 +240,7 @@ describe('Withdrawing a question', () => {
 
   it('announces nothing when it withdraws again a question already withdrawn, which changes nothing', async () => {
     const { newsSignal, sendMessage, withdrawQuestion } = createUseCases();
-    const question = await sendMessage.execute(questionFor('builder-1'));
+    const question = await sendOne(sendMessage, questionFor('builder-1'));
     await withdrawQuestion.execute('coordinator', question.id);
     const raise = spyOn(newsSignal, 'raise');
 

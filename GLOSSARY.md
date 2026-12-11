@@ -96,8 +96,12 @@ _Avoid_: response
 A first **Message** and every **Reply** that descends from it. Its **Messages** always pass between the same two **Agents**.
 _Avoid_: thread, channel, topic
 
+**Send**:
+What a **Sender** does to start one or more **Conversations**: it names one **Agent** or several, and Ripple stores one first **Message** for each, all or none.
+_Avoid_: broadcast, multicast, fan-out message
+
 **Idempotency key**:
-A label a **Sender** gives a **Message** so that sending it again stores nothing new.
+A label a **Sender** gives a **Send** or a **Reply** so that sending it again stores nothing new.
 _Avoid_: request id, dedupe key, nonce
 
 **Receipt**:
@@ -105,7 +109,7 @@ What Ripple gives a **Sender** once it has stored a **Message**. It says the **M
 _Avoid_: delivery report, confirmation, ack
 
 **Replay**:
-A send that repeats an earlier one with the same **Idempotency key** and the same content. Ripple stores nothing new and answers with the first **Receipt**.
+A **Send** or a **Reply** that repeats an earlier one with the same **Idempotency key** and the same content. Ripple stores nothing new and answers with the earlier **Receipts**, one for each **Message** it stored.
 _Avoid_: duplicate, resend
 
 ### Handling messages

@@ -5,6 +5,7 @@ import {
   readOptionalTextList,
   readText,
   readTextList,
+  readTextOrTextList,
   refuseUnknownArguments,
 } from '@/messaging/infrastructure/mcp/toolArguments';
 import { DomainError } from '@/shared/domain/DomainError';
@@ -120,5 +121,31 @@ describe('Tool arguments', () => {
       message: 'cursor must be a number.',
       argument: 'cursor',
     });
+  });
+
+  it('read a text or a list of texts, refusing one that is missing or of another type', () => {
+    const args = { name: 'builder-1', names: ['builder-1', 'builder-2'], mixed: ['builder-1', 3] };
+
+    const reads = [
+      () => readTextOrTextList(args, 'name'),
+      () => readTextOrTextList(args, 'names'),
+      () => readTextOrTextList(args, 'mixed'),
+      () => readTextOrTextList({ to: 7 }, 'to'),
+      () => readTextOrTextList(args, 'to'),
+    ].map(refusalOf);
+    const values = [readTextOrTextList(args, 'name'), readTextOrTextList(args, 'names')];
+
+    const notTexts = {
+      code: 'invalid_argument',
+      message: 'must be a string or an array of strings.',
+    };
+    expect(values).toEqual(['builder-1', ['builder-1', 'builder-2']]);
+    expect(reads).toEqual([
+      'accepted',
+      'accepted',
+      { ...notTexts, message: `mixed ${notTexts.message}`, argument: 'mixed' },
+      { ...notTexts, message: `to ${notTexts.message}`, argument: 'to' },
+      { code: 'invalid_argument', message: 'to is required.', argument: 'to' },
+    ]);
   });
 });

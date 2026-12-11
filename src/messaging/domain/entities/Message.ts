@@ -30,6 +30,7 @@ export type MessagePrimitives = {
   abandonmentToldAt?: string;
   body: string;
   idempotencyKey?: string;
+  sentWith?: string;
 };
 
 export type MessageDraft = {
@@ -63,6 +64,7 @@ type Envelope = {
   sentAt: Date;
   body: Body;
   idempotencyKey: Maybe<IdempotencyKey>;
+  sentWith: Maybe<MessageId>;
 };
 
 // What has happened to the message since it was sent: its recipient's state (ADR 0004) and, for a
@@ -92,14 +94,14 @@ export class Message {
   ) {}
 
   static send(draft: MessageDraft): Message {
-    if (draft.recipient.equals(draft.sender)) {
-      throw DomainError.createValidation(
-        'recipient_self',
-        `You are ${draft.sender.value}: you cannot send a message to yourself.`,
-      );
-    }
+    Message.checkNotSelf(draft.sender, draft.recipient);
     const id = MessageId.generate();
-    return Message.unread(id, { ...draft, conversation: id, replyTo: Maybe.none() });
+    return Message.unread(id, {
+      ...draft,
+      conversation: id,
+      replyTo: Maybe.none(),
+      sentWith: Maybe.none(),
+    });
   }
 
   static fromPrimitives(primitives: MessagePrimitives): Message {
@@ -116,6 +118,7 @@ export class Message {
         idempotencyKey: Maybe.fromNullable(primitives.idempotencyKey).map(
           IdempotencyKey.fromPrimitives,
         ),
+        sentWith: Maybe.fromNullable(primitives.sentWith).map(MessageId.fromPrimitives),
       },
       {
         state: primitives.state,
@@ -131,13 +134,36 @@ export class Message {
   // it is refused, so a retry never becomes a second message.
   checkRepeatedBy(content: MessageContent): void {
     if (!this.repeats(content)) {
-      const key = this.envelope.idempotencyKey.map((stored) => stored.value).getOrThrow();
-      throw DomainError.createConflict(
-        'idempotency_key_conflict',
-        `You already sent ${this.id.value} with the idempotency key "${key}" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
-        { existing: this.id.value },
-      );
+      throw this.envelope.idempotencyKey.getOrThrow().conflictWith(this.id);
     }
+  }
+
+  repeats(content: MessageContent): boolean {
+    const { kind, body } = this.envelope;
+    return (
+      kind.value === content.kind.value &&
+      body.value === content.body.value &&
+      this.goesTheSameWayAs(content)
+    );
+  }
+
+  // ADR 0026: the same send to one more agent, as its own first message. The key stays on this
+  // message, the first of the send (ADR 0005), and the new one records this message instead.
+  sendAlsoTo(recipient: AgentName): Message {
+    const { sender, kind, body, sentAt } = this.envelope;
+    Message.checkNotSelf(sender, recipient);
+    const id = MessageId.generate();
+    return Message.unread(id, {
+      sender,
+      recipient,
+      kind,
+      body,
+      sentAt,
+      conversation: id,
+      replyTo: Maybe.none(),
+      idempotencyKey: Maybe.none(),
+      sentWith: Maybe.some(this.id),
+    });
   }
 
   // A reply goes back to this message's sender and joins its conversation, and only a pending
@@ -287,16 +313,8 @@ export class Message {
       })),
       body: envelope.body.toPrimitives(),
       ...envelope.idempotencyKey.fold(absent, (key) => ({ idempotencyKey: key.toPrimitives() })),
+      ...envelope.sentWith.fold(absent, (first) => ({ sentWith: first.toPrimitives() })),
     };
-  }
-
-  private repeats(content: MessageContent): boolean {
-    const { kind, body } = this.envelope;
-    return (
-      kind.value === content.kind.value &&
-      body.value === content.body.value &&
-      this.goesTheSameWayAs(content)
-    );
   }
 
   private goesTheSameWayAs(content: MessageContent): boolean {
@@ -308,6 +326,15 @@ export class Message {
       );
     }
     return replyTo.isNone() && recipient.value === content.to;
+  }
+
+  private static checkNotSelf(sender: AgentName, recipient: AgentName): void {
+    if (recipient.equals(sender)) {
+      throw DomainError.createValidation(
+        'recipient_self',
+        `You are ${sender.value}: you cannot send a message to yourself.`,
+      );
+    }
   }
 
   private static unread(id: MessageId, envelope: Envelope): Message {
@@ -333,6 +360,7 @@ export class Message {
       sentAt: draft.sentAt,
       body: draft.body,
       idempotencyKey: draft.idempotencyKey,
+      sentWith: Maybe.none(),
     });
   }
 

@@ -11,6 +11,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 const readAt = '2026-12-11T09:31:00.000Z';
@@ -57,8 +58,8 @@ const createUseCases = () => {
 describe('Reading messages', () => {
   it('gives the reader its oldest unread messages with their content, now read', async () => {
     const { sendMessage, readMessages } = createUseCases();
-    const first = await sendMessage.execute(note('coordinator', 'builder-1', 'Build the parser.'));
-    const second = await sendMessage.execute(note('builder-2', 'builder-1', 'Lexer done.'));
+    const first = await sendOne(sendMessage, note('coordinator', 'builder-1', 'Build the parser.'));
+    const second = await sendOne(sendMessage, note('builder-2', 'builder-1', 'Lexer done.'));
 
     const result = await readMessages.execute('builder-1');
 
@@ -91,7 +92,7 @@ describe('Reading messages', () => {
 
   it('marks the messages it gives read in the store, recording when', async () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
-    const sent = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const sent = await sendOne(sendMessage, note('coordinator', 'builder-1'));
 
     await readMessages.execute('builder-1');
 
@@ -103,7 +104,7 @@ describe('Reading messages', () => {
     const { sendMessage, readMessages } = createUseCases();
     const sent = [];
     for (let count = 0; count < 12; count += 1) {
-      sent.push(await sendMessage.execute(note('coordinator', 'builder-1', `Step ${count + 1}.`)));
+      sent.push(await sendOne(sendMessage, note('coordinator', 'builder-1', `Step ${count + 1}.`)));
     }
 
     const result = await readMessages.execute('builder-1');
@@ -116,7 +117,7 @@ describe('Reading messages', () => {
   it('stops before the message that would take the result past 50,000 characters', async () => {
     const { sendMessage, readMessages } = createUseCases();
     for (let count = 0; count < 10; count += 1) {
-      await sendMessage.execute(note('coordinator', 'builder-1', 'x'.repeat(20_000)));
+      await sendOne(sendMessage, note('coordinator', 'builder-1', 'x'.repeat(20_000)));
     }
 
     const result = await readMessages.execute('builder-1');
@@ -129,7 +130,7 @@ describe('Reading messages', () => {
   it('measures the budget on the result as JSON, where escaped characters count twice', async () => {
     const { sendMessage, readMessages } = createUseCases();
     for (let count = 0; count < 3; count += 1) {
-      await sendMessage.execute(note('coordinator', 'builder-1', '"'.repeat(15_000)));
+      await sendOne(sendMessage, note('coordinator', 'builder-1', '"'.repeat(15_000)));
     }
 
     const result = await readMessages.execute('builder-1');
@@ -141,7 +142,7 @@ describe('Reading messages', () => {
 
   it('finds no messages when the reader has none unread', async () => {
     const { sendMessage, readMessages } = createUseCases();
-    await sendMessage.execute(note('builder-1', 'coordinator'));
+    await sendOne(sendMessage, note('builder-1', 'coordinator'));
 
     const result = await readMessages.execute('builder-1');
 
@@ -150,8 +151,8 @@ describe('Reading messages', () => {
 
   it('reads the messages named, in the order given, whoever of the two sent them', async () => {
     const { sendMessage, readMessages } = createUseCases();
-    const received = await sendMessage.execute(note('coordinator', 'builder-1', 'Build it.'));
-    const sent = await sendMessage.execute(note('builder-1', 'coordinator', 'Which parser?'));
+    const received = await sendOne(sendMessage, note('coordinator', 'builder-1', 'Build it.'));
+    const sent = await sendOne(sendMessage, note('builder-1', 'coordinator', 'Which parser?'));
 
     const result = await readMessages.execute('builder-1', [sent.id, received.id]);
 
@@ -166,9 +167,9 @@ describe('Reading messages', () => {
 
   it('marks read only the named messages sent to the reader, leaving the others as they were', async () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
-    const sent = await sendMessage.execute(note('builder-1', 'coordinator'));
-    const handled = await sendMessage.execute(note('coordinator', 'builder-1'));
-    const unread = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const sent = await sendOne(sendMessage, note('builder-1', 'coordinator'));
+    const handled = await sendOne(sendMessage, note('coordinator', 'builder-1'));
+    const unread = await sendOne(sendMessage, note('coordinator', 'builder-1'));
     const handledMessage = await findStored(messageRepository, handled.id);
     handledMessage.acknowledgeBy(AgentName.create('builder-1'), new Date(sentAt));
     await messageRepository.save(handledMessage);
@@ -197,7 +198,7 @@ describe('Reading messages', () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
     const sent = [];
     for (let count = 0; count < 4; count += 1) {
-      sent.push(await sendMessage.execute(note('coordinator', 'builder-1', 'x'.repeat(20_000))));
+      sent.push(await sendOne(sendMessage, note('coordinator', 'builder-1', 'x'.repeat(20_000))));
     }
     const named = idsOf(sent).reverse();
 
@@ -215,8 +216,8 @@ describe('Reading messages', () => {
 
   it('refuses the whole call when one id is not a message the reader sent or received, reading nothing', async () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
-    const mine = await sendMessage.execute(note('coordinator', 'builder-1'));
-    const others = await sendMessage.execute(note('coordinator', 'builder-2'));
+    const mine = await sendOne(sendMessage, note('coordinator', 'builder-1'));
+    const others = await sendOne(sendMessage, note('coordinator', 'builder-2'));
     const unknown = MessageId.generate().toPrimitives();
 
     const refusals = await Promise.all(
@@ -240,7 +241,7 @@ describe('Reading messages', () => {
 
   it('refuses ids that are none, too many, repeated or malformed, reading nothing', async () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
-    const mine = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const mine = await sendOne(sendMessage, note('coordinator', 'builder-1'));
     const lists = [[], Array.from({ length: 11 }, () => mine.id), [mine.id, mine.id], ['first']];
 
     const refusals = await Promise.all(

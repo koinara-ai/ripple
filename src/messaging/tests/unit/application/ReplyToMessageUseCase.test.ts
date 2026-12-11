@@ -14,6 +14,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 const repliedAt = '2026-12-11T09:35:00.000Z';
@@ -83,7 +84,7 @@ const fromBuilder = { replier: 'builder-1', kind: 'note', body: 'On it.' };
 describe('Replying to a message', () => {
   it("stores the reply in its sender's inbox, in its conversation, and gives a receipt", async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
 
     const receipt = await replyToMessage.execute({
       replier: 'builder-1',
@@ -115,7 +116,7 @@ describe('Replying to a message', () => {
 
   it('acknowledges the message it replies to, in the same call', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
 
     await replyToMessage.execute({ ...fromBuilder, message: handover.id });
 
@@ -127,7 +128,7 @@ describe('Replying to a message', () => {
 
   it('joins the conversation of the first message when it replies to a reply', async () => {
     const { sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
     const reply = await replyToMessage.execute({ ...fromBuilder, message: handover.id });
 
     const counterReply = await replyToMessage.execute({
@@ -142,7 +143,7 @@ describe('Replying to a message', () => {
 
   it('answers a question the replier received, back to its asker', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
 
     const answer = await replyToMessage.execute({
       ...fromBuilder,
@@ -159,7 +160,7 @@ describe('Replying to a message', () => {
 
   it('keeps the first acknowledgement of a message replied to again', async () => {
     const { agentRepository, messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
     await replyToMessage.execute({ ...fromBuilder, message: handover.id });
     const later = new ReplyToMessageUseCase(
       new MessageLookupService(messageRepository),
@@ -180,7 +181,7 @@ describe('Replying to a message', () => {
 
   it('refuses a message the replier neither sent nor received, storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const others = await sendMessage.execute({ ...fromCoordinator, to: 'builder-2' });
+    const others = await sendOne(sendMessage, { ...fromCoordinator, to: 'builder-2' });
     const unknown = MessageId.generate().toPrimitives();
 
     const refusals = await Promise.all(
@@ -198,7 +199,7 @@ describe('Replying to a message', () => {
 
   it('refuses a reply to a message the replier sent, storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
 
     const reply = replyToMessage.execute({
       ...fromBuilder,
@@ -216,7 +217,7 @@ describe('Replying to a message', () => {
 
   it('refuses an answer to a message that is not a question, storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
 
     const answer = replyToMessage.execute({ ...fromBuilder, kind: 'answer', message: handover.id });
 
@@ -231,7 +232,7 @@ describe('Replying to a message', () => {
 
   it('refuses a reply to a removed agent, storing nothing and acknowledging nothing', async () => {
     const { agentRepository, messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
     const coordinator = (
       await agentRepository.findByName(AgentName.create('coordinator'))
     ).getOrThrow();
@@ -273,7 +274,7 @@ describe('Replying to a message', () => {
 
   it('settles the question with its first answer', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
 
     const answer = await replyToMessage.execute({
       ...fromBuilder,
@@ -289,7 +290,7 @@ describe('Replying to a message', () => {
 
   it('settles a question its recipient acknowledged with a counter-question', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
     await replyToMessage.execute({ ...fromBuilder, kind: 'question', message: question.id });
 
     const answer = await replyToMessage.execute({
@@ -306,7 +307,7 @@ describe('Replying to a message', () => {
 
   it('refuses a second answer, naming the first and storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
     const first = await replyToMessage.execute({
       ...fromBuilder,
       kind: 'answer',
@@ -332,7 +333,7 @@ describe('Replying to a message', () => {
 
   it('refuses an answer to a withdrawn question, storing nothing and acknowledging nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage, withdrawQuestion } = createUseCases();
-    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
     await withdrawQuestion.execute('coordinator', question.id);
 
     const answer = replyToMessage.execute({ ...fromBuilder, kind: 'answer', message: question.id });
@@ -350,7 +351,7 @@ describe('Replying to a message', () => {
 
   it('refuses an answer to a question its removed asker abandoned, before refusing the asker', async () => {
     const { messageRepository, sendMessage, replyToMessage, removeAgent } = createUseCases();
-    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
     await removeAgent.execute('coordinator');
 
     const answer = replyToMessage.execute({ ...fromBuilder, kind: 'answer', message: question.id });
@@ -366,7 +367,7 @@ describe('Replying to a message', () => {
 
   it('judges an answer before whether its recipient was removed', async () => {
     const { agentRepository, messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
     const coordinator = (
       await agentRepository.findByName(AgentName.create('coordinator'))
     ).getOrThrow();
@@ -381,7 +382,7 @@ describe('Replying to a message', () => {
 
   it('announces the reply to the sender of the message it replies to, once it is committed', async () => {
     const { transaction, newsSignal, sendMessage, replyToMessage } = createUseCases();
-    const note = await sendMessage.execute(fromCoordinator);
+    const note = await sendOne(sendMessage, fromCoordinator);
     const events: string[] = [];
     spyOn(transaction, 'run').mockImplementation(async (work) => {
       const result = await work();
@@ -399,7 +400,7 @@ describe('Replying to a message', () => {
 
   it('announces nothing for a refused reply or a replay, which store nothing new', async () => {
     const { newsSignal, sendMessage, replyToMessage } = createUseCases();
-    const note = await sendMessage.execute(fromCoordinator);
+    const note = await sendOne(sendMessage, fromCoordinator);
     const keyed = { ...fromBuilder, message: note.id, idempotencyKey: 'reply-1' };
     await replyToMessage.execute(keyed);
     const raise = spyOn(newsSignal, 'raise');
@@ -416,7 +417,7 @@ describe('Replying to a message', () => {
 describe('Replying again with an idempotency key', () => {
   it('stores the reply with the key its replier gave it', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
 
     const receipt = await replyToMessage.execute({
       ...fromBuilder,
@@ -431,7 +432,7 @@ describe('Replying again with an idempotency key', () => {
 
   it('replays a reply repeated with its key, storing nothing new', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
     const keyed = { ...fromBuilder, message: handover.id, idempotencyKey: 'reply-1' };
     const first = await replyToMessage.execute(keyed);
 
@@ -443,11 +444,11 @@ describe('Replying again with an idempotency key', () => {
 
   it('refuses the key for other content, naming the first message and storing nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
-    const other = await sendMessage.execute({ ...fromCoordinator, body: 'Build the lexer.' });
+    const handover = await sendOne(sendMessage, fromCoordinator);
+    const other = await sendOne(sendMessage, { ...fromCoordinator, body: 'Build the lexer.' });
     const keyed = { ...fromBuilder, message: handover.id, idempotencyKey: 'reply-1' };
     const first = await replyToMessage.execute(keyed);
-    const sent = await sendMessage.execute({
+    const sent = await sendOne(sendMessage, {
       ...fromCoordinator,
       sender: 'builder-1',
       to: 'coordinator',
@@ -484,7 +485,7 @@ describe('Replying again with an idempotency key', () => {
 
   it('replays an answer through its key once its question is answered', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
     const keyed = {
       ...fromBuilder,
       kind: 'answer',
@@ -502,9 +503,33 @@ describe('Replying again with an idempotency key', () => {
     expect(await openCount(messageRepository, 'coordinator')).toBe(1);
   });
 
+  it('refuses a key that a send to several agents used, naming the first message of that send', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendOne(sendMessage, fromCoordinator);
+    const [first] = await sendMessage.execute({
+      ...fromCoordinator,
+      sender: 'builder-1',
+      to: ['coordinator', 'builder-2'],
+      idempotencyKey: 'tell-all',
+    });
+
+    const reply = replyToMessage.execute({
+      ...fromBuilder,
+      message: handover.id,
+      idempotencyKey: 'tell-all',
+    });
+
+    await expect(reply).rejects.toMatchObject({
+      code: 'idempotency_key_conflict',
+      details: { existing: first.id },
+    });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(1);
+    expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
+  });
+
   it('judges an answer repeated under its key with other content as a key conflict', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
     const keyed = { ...fromBuilder, kind: 'answer', message: question.id, idempotencyKey: 'a-1' };
     const first = await replyToMessage.execute(keyed);
 
@@ -524,7 +549,7 @@ describe('Replying again with an idempotency key', () => {
 
   it('replays a reply after its recipient was removed', async () => {
     const { sendMessage, replyToMessage, removeAgent } = createUseCases();
-    const handover = await sendMessage.execute(fromCoordinator);
+    const handover = await sendOne(sendMessage, fromCoordinator);
     const keyed = { ...fromBuilder, message: handover.id, idempotencyKey: 'reply-1' };
     const first = await replyToMessage.execute(keyed);
     await removeAgent.execute('coordinator');
@@ -536,8 +561,8 @@ describe('Replying again with an idempotency key', () => {
 
   it('lets two repliers use the same key', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
-    const toBuilder = await sendMessage.execute(fromCoordinator);
-    const toOther = await sendMessage.execute({ ...fromCoordinator, to: 'builder-2' });
+    const toBuilder = await sendOne(sendMessage, fromCoordinator);
+    const toOther = await sendOne(sendMessage, { ...fromCoordinator, to: 'builder-2' });
 
     const receipts = [
       await replyToMessage.execute({ ...fromBuilder, message: toBuilder.id, idempotencyKey: 'k' }),

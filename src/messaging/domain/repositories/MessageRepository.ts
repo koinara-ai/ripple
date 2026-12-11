@@ -12,6 +12,8 @@ export interface MessageRepository {
   findById(id: MessageId): Promise<Maybe<Message>>;
   // A sender has at most one message per idempotency key (ADR 0005).
   findBySenderAndKey(sender: AgentName, key: IdempotencyKey): Promise<Maybe<Message>>;
+  // The later messages of one send to several agents, by the first message of that send (ADR 0026).
+  findSentWith(first: MessageId): Promise<Message[]>;
   findOpenMessages(
     recipient: AgentName,
     after: Maybe<MessageId>,
@@ -61,6 +63,12 @@ export class InMemoryMessageRepository implements MessageRepository {
       (stored) => stored.sender === sender.value && stored.idempotencyKey === key.value,
     );
     return Maybe.fromNullable(found).map(Message.fromPrimitives);
+  }
+
+  async findSentWith(first: MessageId): Promise<Message[]> {
+    return this.messages
+      .filter((stored) => stored.sentWith === first.value)
+      .map(Message.fromPrimitives);
   }
 
   async findOpenMessages(

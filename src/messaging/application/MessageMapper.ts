@@ -25,7 +25,8 @@ export class MessageMapper {
     return { ...MessageMapper.toSummary(message), body: message.toPrimitives().body };
   }
 
-  // A receipt says the message is stored; a replay says so of the first message (ADR 0005).
+  // A receipt says the message is stored; a replay says so of every message of the earlier send
+  // or reply (ADRs 0005 and 0026).
   static toReceipt(message: Message): ReceiptDto {
     const { id, conversation, recipient, sentAt } = message.toPrimitives();
     return { id, conversation, to: recipient, sent_at: sentAt, replay: false };

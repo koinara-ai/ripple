@@ -5,7 +5,7 @@ An agent does everything it can do in Ripple through ten tools of the MCP server
 | Tool | What it does |
 | --- | --- |
 | `agents` | Says which agent you are, and lists every agent with its status, active or removed. |
-| `send` | Starts a conversation: sends a note, a question or a result to one agent. |
+| `send` | Starts a conversation: sends a note, a question or a result to one agent or several, one message each (amended by ADR 0026). |
 | `reply` | Replies to a message you received, in its conversation, and acknowledges that message. An answer settles a pending question. |
 | `inbox` | Lists your open messages, oldest first, without their content. Changes nothing. |
 | `read` | Returns the content of messages you sent or received. Those addressed to you become read. Without ids it returns your oldest unread messages. |

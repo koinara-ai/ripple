@@ -11,6 +11,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 const acknowledgedAt = '2026-12-11T09:35:00.000Z';
@@ -54,7 +55,7 @@ const statesOf = async (messageRepository: InMemoryMessageRepository, ids: strin
 const sendNotes = async (sendMessage: SendMessageUseCase, count: number): Promise<string[]> => {
   const sent = [];
   for (let sending = 0; sending < count; sending += 1) {
-    sent.push((await sendMessage.execute(note('coordinator', 'builder-1'))).id);
+    sent.push((await sendOne(sendMessage, note('coordinator', 'builder-1'))).id);
   }
   return sent;
 };
@@ -62,8 +63,8 @@ const sendNotes = async (sendMessage: SendMessageUseCase, count: number): Promis
 describe('Acknowledging messages', () => {
   it('acknowledges every message named, recording when, so it leaves the inbox', async () => {
     const { messageRepository, sendMessage, acknowledgeMessages } = createUseCases();
-    const first = await sendMessage.execute(note('coordinator', 'builder-1'));
-    const second = await sendMessage.execute(note('builder-2', 'builder-1'));
+    const first = await sendOne(sendMessage, note('coordinator', 'builder-1'));
+    const second = await sendOne(sendMessage, note('builder-2', 'builder-1'));
 
     await acknowledgeMessages.execute('builder-1', [first.id, second.id]);
 
@@ -76,7 +77,7 @@ describe('Acknowledging messages', () => {
 
   it('succeeds again on an acknowledged message, keeping when it was first acknowledged', async () => {
     const first = createUseCases();
-    const sent = await first.sendMessage.execute(note('coordinator', 'builder-1'));
+    const sent = await sendOne(first.sendMessage, note('coordinator', 'builder-1'));
     await first.acknowledgeMessages.execute('builder-1', [sent.id]);
     const later = new AcknowledgeMessagesUseCase(
       new MessageLookupService(first.messageRepository),
@@ -94,8 +95,8 @@ describe('Acknowledging messages', () => {
 
   it('refuses the whole call when one id is not a message the agent sent or received', async () => {
     const { messageRepository, sendMessage, acknowledgeMessages } = createUseCases();
-    const mine = await sendMessage.execute(note('coordinator', 'builder-1'));
-    const others = await sendMessage.execute(note('coordinator', 'builder-2'));
+    const mine = await sendOne(sendMessage, note('coordinator', 'builder-1'));
+    const others = await sendOne(sendMessage, note('coordinator', 'builder-2'));
     const unknown = MessageId.generate().toPrimitives();
 
     const refusals = await Promise.all(
@@ -116,8 +117,8 @@ describe('Acknowledging messages', () => {
 
   it('refuses the whole call when the agent sent one of the messages, acknowledging none', async () => {
     const { messageRepository, sendMessage, acknowledgeMessages } = createUseCases();
-    const received = await sendMessage.execute(note('coordinator', 'builder-1'));
-    const sent = await sendMessage.execute(note('builder-1', 'coordinator'));
+    const received = await sendOne(sendMessage, note('coordinator', 'builder-1'));
+    const sent = await sendOne(sendMessage, note('builder-1', 'coordinator'));
 
     const acknowledge = acknowledgeMessages.execute('builder-1', [received.id, sent.id]);
 
@@ -161,8 +162,8 @@ describe('Acknowledging messages', () => {
 
   it('acknowledges new and already acknowledged messages together, keeping each first time', async () => {
     const first = createUseCases();
-    const handled = await first.sendMessage.execute(note('coordinator', 'builder-1'));
-    const fresh = await first.sendMessage.execute(note('coordinator', 'builder-1'));
+    const handled = await sendOne(first.sendMessage, note('coordinator', 'builder-1'));
+    const fresh = await sendOne(first.sendMessage, note('coordinator', 'builder-1'));
     await first.acknowledgeMessages.execute('builder-1', [handled.id]);
     const later = new AcknowledgeMessagesUseCase(
       new MessageLookupService(first.messageRepository),

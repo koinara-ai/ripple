@@ -37,4 +37,10 @@ export const migrations = [
   // When each agent was last seen, kept to within a minute (ADR 0023). Agents already stored were
   // never seen by this column, so they start without a value.
   'alter table agents add column last_seen_at text',
+  // One send to several agents stores one message for each (ADR 0026). The idempotency key stays
+  // on the first message, under the unique constraint above; every later message of the send
+  // records that first message. A column added with a reference must default to null, so this
+  // needs no rebuild of the table.
+  `alter table messages add column sent_with text references messages (id);
+  create index messages_by_send on messages (sent_with, sequence) where sent_with is not null;`,
 ];

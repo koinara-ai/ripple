@@ -98,7 +98,7 @@ describe('Message', () => {
     );
   });
 
-  it('is rebuilt from its primitives with every recipient and question state, told or not', () => {
+  it('is rebuilt from its primitives with every recipient and question state, told or not, and its send', () => {
     const first = {
       id: 'msg_3h8j2k5m7n9p1q4r6s8t',
       kind: 'question',
@@ -137,6 +137,13 @@ describe('Message', () => {
         ...first,
         question: { state: 'abandoned', cause: 'withdrawn' },
         abandonmentToldAt: '2026-12-11T09:33:00.000Z',
+      },
+      {
+        ...first,
+        id: 'msg_0000000000000000000a',
+        recipient: 'builder-2',
+        conversation: 'msg_0000000000000000000a',
+        sentWith: first.id,
       },
     ];
 

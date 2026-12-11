@@ -29,7 +29,7 @@ Left to other tools: starting the workers, their worktrees, and noticing a worke
 
 Also called parallelization, scatter-gather or map-reduce. One lead sends the same kind of work to several workers, then combines their results, for example a review of one pull request from several angles.
 
-1. The lead sends one `note` per worker, each with its own idempotency key. A message has one recipient: there is no broadcast, and an address with `@` is refused.
+1. The lead sends each worker its `note`. When every worker gets the same note, one [`send`](/ripple/reference/tools/#send) with the workers' names in `to` gives each its own message and conversation, under one idempotency key. Different tasks still take one `send` each, each with its own key.
 2. Each worker replies to its note with a `result`, and writes long findings to a file it names.
 3. The lead calls `wait` until it holds every result, then writes the synthesis itself.
 
