@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { migrations } from '../../infrastructure/sqlite/migrations';
-import { openStore } from '../../infrastructure/sqlite/openStore';
+import { migrations } from '@/shared/infrastructure/sqlite/migrations';
+import { openStore } from '@/shared/infrastructure/sqlite/openStore';
 
 describe("Ripple's migrations", () => {
   let directory: string;

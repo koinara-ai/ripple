@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { Maybe } from '../../../domain/Maybe';
+import { Maybe } from '@/shared/domain/Maybe';
 
 describe('Maybe', () => {
   it('holds a present value that can be mapped and read', () => {

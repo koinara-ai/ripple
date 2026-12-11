@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { SystemClock } from '../../../infrastructure/SystemClock';
+import { SystemClock } from '@/shared/infrastructure/SystemClock';
 
 describe('The system clock', () => {
   it('tells the current time of the machine', () => {

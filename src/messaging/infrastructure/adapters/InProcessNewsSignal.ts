@@ -1,6 +1,6 @@
-import type { Clock } from '../../../shared/application/ports/Clock';
-import type { NewsSignal, SignalEnd } from '../../application/ports/NewsSignal';
-import type { AgentName } from '../../domain/value-objects/AgentName';
+import type { NewsSignal, SignalEnd } from '@/messaging/application/ports/NewsSignal';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { Clock } from '@/shared/application/ports/Clock';
 
 type Subscription = { agent: AgentName; end: (how: SignalEnd) => void };
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { DomainError } from '../../../../shared/domain/DomainError';
-import { IdempotencyKey } from '../../../domain/value-objects/IdempotencyKey';
+import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
+import { DomainError } from '@/shared/domain/DomainError';
 
 describe('IdempotencyKey', () => {
   it('accepts 1 to 128 letters, digits, dots, underscores, colons and hyphens, exactly', () => {

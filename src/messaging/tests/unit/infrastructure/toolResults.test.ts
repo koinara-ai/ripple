@@ -1,6 +1,6 @@
 import { describe, expect, it, spyOn } from 'bun:test';
-import { DomainError } from '../../../../shared/domain/DomainError';
-import { toolRefusal, toolSuccess } from '../../../infrastructure/mcp/toolResults';
+import { toolRefusal, toolSuccess } from '@/messaging/infrastructure/mcp/toolResults';
+import { DomainError } from '@/shared/domain/DomainError';
 
 describe('Tool results', () => {
   it('return the result as structured content and as the same compact JSON text', () => {

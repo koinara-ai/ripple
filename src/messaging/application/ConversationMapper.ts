@@ -1,6 +1,6 @@
-import type { Conversation } from '../domain/entities/Conversation';
-import type { Message } from '../domain/entities/Message';
-import type { AgentName } from '../domain/value-objects/AgentName';
+import type { Conversation } from '@/messaging/domain/entities/Conversation';
+import type { Message } from '@/messaging/domain/entities/Message';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { ConversationEntryDto } from './ConversationEntryDto';
 import type { MessageOutlineDto } from './MessageOutlineDto';
 

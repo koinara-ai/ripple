@@ -1,16 +1,16 @@
 import { describe, expect, it, mock } from 'bun:test';
-import { AcknowledgeMessagesUseCase } from '../../../application/AcknowledgeMessagesUseCase';
-import { MessageLookupService } from '../../../application/MessageLookupService';
-import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
-import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
-import { Agent } from '../../../domain/entities/Agent';
-import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
-import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { MessageId } from '../../../domain/value-objects/MessageId';
-import { FixedClock } from '../../fakes/FixedClock';
-import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
+import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
+import { MessageLookupService } from '@/messaging/application/MessageLookupService';
+import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 const acknowledgedAt = '2026-12-11T09:35:00.000Z';

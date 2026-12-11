@@ -1,4 +1,4 @@
-import { Maybe } from '../../domain/Maybe';
+import { Maybe } from '@/shared/domain/Maybe';
 import { CommandFailure } from './CommandFailure';
 
 // A Ripple answer of the daemon, or one object inside it, and the fields a command reads from it.

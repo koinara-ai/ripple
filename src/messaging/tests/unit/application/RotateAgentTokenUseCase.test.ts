@@ -1,13 +1,13 @@
 import { describe, expect, it, spyOn } from 'bun:test';
-import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
-import { AgentLookupService } from '../../../application/AgentLookupService';
-import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
-import { RotateAgentTokenUseCase } from '../../../application/RotateAgentTokenUseCase';
-import { Agent } from '../../../domain/entities/Agent';
-import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
+import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
+import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
+import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 
 const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
   const transaction = new ImmediateTransaction();

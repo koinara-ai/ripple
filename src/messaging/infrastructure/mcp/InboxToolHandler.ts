@@ -1,6 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import type { ListInboxUseCase } from '../../application/ListInboxUseCase';
-import { messageIdFormat } from '../../domain/value-objects/MessageId';
+import type { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
+import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import { messageSummarySchema } from './messageSchemas';
 import { readOptionalText, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';

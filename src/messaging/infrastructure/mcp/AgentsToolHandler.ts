@@ -1,5 +1,5 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import type { ListAgentsUseCase } from '../../application/ListAgentsUseCase';
+import type { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
 import { refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
 

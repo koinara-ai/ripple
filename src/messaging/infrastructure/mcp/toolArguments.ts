@@ -1,5 +1,5 @@
-import { DomainError } from '../../../shared/domain/DomainError';
-import { Maybe } from '../../../shared/domain/Maybe';
+import { DomainError } from '@/shared/domain/DomainError';
+import { Maybe } from '@/shared/domain/Maybe';
 
 // ADR 0017: a tool refuses an argument it does not take, never ignoring it, and names it.
 export const refuseUnknownArguments = (args: Record<string, unknown>, accepted: string[]): void => {

@@ -1,7 +1,7 @@
-import { DomainError } from '../../../shared/domain/DomainError';
-import { Maybe } from '../../../shared/domain/Maybe';
-import type { AgentName } from '../value-objects/AgentName';
-import { AgentToken } from '../value-objects/AgentToken';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
+import { DomainError } from '@/shared/domain/DomainError';
+import { Maybe } from '@/shared/domain/Maybe';
 
 export type AgentStatus = 'active' | 'removed';
 

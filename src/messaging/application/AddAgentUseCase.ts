@@ -1,9 +1,9 @@
-import type { Transaction } from '../../shared/application/ports/Transaction';
-import { DomainError } from '../../shared/domain/DomainError';
-import { Agent } from '../domain/entities/Agent';
-import type { AgentRepository } from '../domain/repositories/AgentRepository';
-import { AgentName } from '../domain/value-objects/AgentName';
-import { AgentToken } from '../domain/value-objects/AgentToken';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
+import type { Transaction } from '@/shared/application/ports/Transaction';
+import { DomainError } from '@/shared/domain/DomainError';
 
 // Returns the new agent's token: the only time Ripple ever shows it (ADR 0002).
 export class AddAgentUseCase {

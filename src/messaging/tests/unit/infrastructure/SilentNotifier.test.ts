@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { SilentNotifier } from '../../../infrastructure/adapters/SilentNotifier';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
 
 describe('The silent notifier', () => {
   it('returns at once without failing, as this version builds no wake path', () => {

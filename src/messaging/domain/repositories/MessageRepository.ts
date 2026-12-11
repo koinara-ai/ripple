@@ -1,9 +1,9 @@
-import { Maybe } from '../../../shared/domain/Maybe';
-import { Conversation } from '../entities/Conversation';
-import { Message, type MessagePrimitives } from '../entities/Message';
-import type { AgentName } from '../value-objects/AgentName';
-import type { IdempotencyKey } from '../value-objects/IdempotencyKey';
-import type { MessageId } from '../value-objects/MessageId';
+import { Conversation } from '@/messaging/domain/entities/Conversation';
+import { Message, type MessagePrimitives } from '@/messaging/domain/entities/Message';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
+import type { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { Maybe } from '@/shared/domain/Maybe';
 
 // Messages are never deleted in this version (ADR 0004). Every list is in commit order: the order
 // in which messages were first saved, which one transaction at a time makes a total order (ADR 0012).

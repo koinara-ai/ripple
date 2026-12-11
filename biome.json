@@ -120,6 +120,26 @@
   },
   "overrides": [
     {
+      "includes": ["src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../**", "!**/package.json", "!**/skills/ripple/SKILL.md"],
+                    "message": "Import across folders with the @/ alias (ADR 0021); ../ is only for files outside src."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["src/*/domain/**"],
       "linter": {
         "rules": {
@@ -133,8 +153,8 @@
                     "message": "The domain imports neither application nor infrastructure."
                   },
                   {
-                    "group": ["**", "!./**", "!../**"],
-                    "message": "The domain imports no runtime module and no library."
+                    "group": ["**", "!./**", "!@/*/domain/**"],
+                    "message": "The domain imports its own folder and domain code only (@/<module>/domain/...), no runtime module and no library."
                   },
                   {
                     "group": ["**/node_modules/**"],
@@ -176,8 +196,8 @@
                     "message": "A use case never calls another use case."
                   },
                   {
-                    "group": ["**", "!./**", "!../**"],
-                    "message": "The application layer imports no runtime module and no library."
+                    "group": ["**", "!./**", "!@/*/domain/**", "!@/*/application/**"],
+                    "message": "The application layer imports its own folder, domain and application code only (@/<module>/...), no runtime module and no library."
                   },
                   {
                     "group": ["**/node_modules/**"],

@@ -8,7 +8,7 @@ import {
   removeDataDirectory,
   runRipple,
   startDaemon,
-} from '../../../shared/tests/e2e/daemonProcess';
+} from '@/shared/tests/e2e/daemonProcess';
 
 // What /mcp answers a token before any tool runs.
 const mcpAnswerTo = async (daemon: RunningDaemon, token: string) => {

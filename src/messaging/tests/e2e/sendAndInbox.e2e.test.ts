@@ -9,7 +9,7 @@ import {
   removeDataDirectory,
   runRipple,
   startDaemon,
-} from '../../../shared/tests/e2e/daemonProcess';
+} from '@/shared/tests/e2e/daemonProcess';
 import { messageIdFormat, refusalOf, successOf, timestampFormat } from './toolCalls';
 
 describe('Sending messages and listing inboxes', () => {

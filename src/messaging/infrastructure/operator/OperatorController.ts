@@ -1,16 +1,16 @@
-import { DomainError, type RefusalCode } from '../../../shared/domain/DomainError';
-import type { OperatorToken } from '../../../shared/infrastructure/daemon/OperatorToken';
+import type { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
+import type { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
+import type { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
+import type { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
+import type { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
+import type { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
+import { DomainError, type RefusalCode } from '@/shared/domain/DomainError';
+import type { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import {
   logRefusal,
   readBearerToken,
   refuseOperatorCredential,
-} from '../../../shared/infrastructure/daemon/requestRefusals';
-import type { AddAgentUseCase } from '../../application/AddAgentUseCase';
-import type { ListAgentsUseCase } from '../../application/ListAgentsUseCase';
-import type { ListInboxUseCase } from '../../application/ListInboxUseCase';
-import type { RemoveAgentUseCase } from '../../application/RemoveAgentUseCase';
-import type { RotateAgentTokenUseCase } from '../../application/RotateAgentTokenUseCase';
-import type { ShowMessageUseCase } from '../../application/ShowMessageUseCase';
+} from '@/shared/infrastructure/daemon/requestRefusals';
 
 // The operator API under /operator/ (ADR 0013): token, then version, then route (ADR 0019).
 // Every answer after the token check carries the daemon's version.

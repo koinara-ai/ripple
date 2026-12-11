@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { ShowMessageUseCase } from '../../../application/ShowMessageUseCase';
-import { Message, type MessagePrimitives } from '../../../domain/entities/Message';
-import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
-import { MessageId } from '../../../domain/value-objects/MessageId';
-import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
+import { Message, type MessagePrimitives } from '@/messaging/domain/entities/Message';
+import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 
 const question = {
   id: 'msg_3h8j2k5m7n9p1q4r6s8t',

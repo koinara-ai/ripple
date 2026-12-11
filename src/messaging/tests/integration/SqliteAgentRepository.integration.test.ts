@@ -1,9 +1,9 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, it } from 'bun:test';
-import { migrations } from '../../../shared/infrastructure/sqlite/migrations';
-import { Agent } from '../../domain/entities/Agent';
-import { AgentName } from '../../domain/value-objects/AgentName';
-import { SqliteAgentRepository } from '../../infrastructure/adapters/SqliteAgentRepository';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
+import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 
 const createRepository = () => {
   const database = new Database(':memory:', { strict: true });

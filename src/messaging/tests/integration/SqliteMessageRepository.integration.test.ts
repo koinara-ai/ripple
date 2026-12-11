@@ -1,17 +1,17 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { Maybe } from '../../../shared/domain/Maybe';
-import { migrations } from '../../../shared/infrastructure/sqlite/migrations';
-import { Agent } from '../../domain/entities/Agent';
-import type { Conversation } from '../../domain/entities/Conversation';
-import { Message, type MessagePrimitives } from '../../domain/entities/Message';
-import { AgentName } from '../../domain/value-objects/AgentName';
-import { Body } from '../../domain/value-objects/Body';
-import { IdempotencyKey } from '../../domain/value-objects/IdempotencyKey';
-import { Kind } from '../../domain/value-objects/Kind';
-import { MessageId } from '../../domain/value-objects/MessageId';
-import { SqliteAgentRepository } from '../../infrastructure/adapters/SqliteAgentRepository';
-import { SqliteMessageRepository } from '../../infrastructure/adapters/SqliteMessageRepository';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import type { Conversation } from '@/messaging/domain/entities/Conversation';
+import { Message, type MessagePrimitives } from '@/messaging/domain/entities/Message';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { Body } from '@/messaging/domain/value-objects/Body';
+import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
+import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
+import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
+import { Maybe } from '@/shared/domain/Maybe';
+import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 
 const builder = AgentName.create('builder-1');
 

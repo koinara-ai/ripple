@@ -1,6 +1,6 @@
-import { Maybe } from '../../../shared/domain/Maybe';
-import { Agent, type AgentPrimitives } from '../entities/Agent';
-import { AgentName } from '../value-objects/AgentName';
+import { Agent, type AgentPrimitives } from '@/messaging/domain/entities/Agent';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { Maybe } from '@/shared/domain/Maybe';
 
 // Removed agents stay in the repository, so a name is never reissued (ADR 0001).
 export interface AgentRepository {

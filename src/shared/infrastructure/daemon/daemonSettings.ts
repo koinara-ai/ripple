@@ -1,5 +1,5 @@
 import { posix, win32 } from 'node:path';
-import type { Maybe } from '../../domain/Maybe';
+import type { Maybe } from '@/shared/domain/Maybe';
 
 // ADR 0013: options first, then environment variables, then the per-OS defaults.
 const defaultPort = 7475;

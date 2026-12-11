@@ -1,4 +1,4 @@
-import type { AgentName } from '../../domain/value-objects/AgentName';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 
 // What ended a subscription. Only a raise sends a wait back to the store; the deadline and the
 // client's abort end it.

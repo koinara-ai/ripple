@@ -1,6 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import type { WithdrawQuestionUseCase } from '../../application/WithdrawQuestionUseCase';
-import { messageIdFormat } from '../../domain/value-objects/MessageId';
+import type { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import { messageSummarySchema } from './messageSchemas';
 import { readText, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';

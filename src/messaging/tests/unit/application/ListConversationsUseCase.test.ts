@@ -1,18 +1,18 @@
 import { describe, expect, it, mock } from 'bun:test';
-import { AcknowledgeMessagesUseCase } from '../../../application/AcknowledgeMessagesUseCase';
-import type { ConversationListDto } from '../../../application/ConversationListDto';
-import { ListConversationsUseCase } from '../../../application/ListConversationsUseCase';
-import { MessageLookupService } from '../../../application/MessageLookupService';
-import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
-import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
-import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
-import { Agent } from '../../../domain/entities/Agent';
-import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
-import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { FixedClock } from '../../fakes/FixedClock';
-import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
+import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
+import type { ConversationListDto } from '@/messaging/application/ConversationListDto';
+import { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
+import { MessageLookupService } from '@/messaging/application/MessageLookupService';
+import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
+import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 

@@ -3,7 +3,7 @@ import {
   localhostAllowedHostnames,
   originValidationResponse,
 } from '@modelcontextprotocol/server';
-import { Maybe } from '../../domain/Maybe';
+import { Maybe } from '@/shared/domain/Maybe';
 
 // ADR 0015: the daemon trusts only its OS user. A non-loopback Host is a DNS-rebinding page,
 // and any Origin, `null` included, comes from a browser: Ripple serves no page and no CORS.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
-import { Agent } from '../../../domain/entities/Agent';
-import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
-import { AgentName } from '../../../domain/value-objects/AgentName';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 
 describe('The in-memory agent repository', () => {
   it('finds a saved agent by its name and by its token hash', async () => {

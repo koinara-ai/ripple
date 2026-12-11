@@ -1,5 +1,5 @@
 import type { Server } from 'bun';
-import { DomainError } from '../../domain/DomainError';
+import { DomainError } from '@/shared/domain/DomainError';
 import {
   answerInternalError,
   logRefusal,

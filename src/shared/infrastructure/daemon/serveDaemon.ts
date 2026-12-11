@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import { join } from 'node:path';
-import { migrations } from '../sqlite/migrations';
-import { openStore } from '../sqlite/openStore';
+import { migrations } from '@/shared/infrastructure/sqlite/migrations';
+import { openStore } from '@/shared/infrastructure/sqlite/openStore';
 import type { DaemonRequestHandler } from './DaemonRequestHandler';
 import { OperatorToken } from './OperatorToken';
 import { preparePrivateDataDirectory } from './preparePrivateDataDirectory';

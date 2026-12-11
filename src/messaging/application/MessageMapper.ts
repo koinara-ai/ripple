@@ -1,4 +1,4 @@
-import type { Message } from '../domain/entities/Message';
+import type { Message } from '@/messaging/domain/entities/Message';
 import type { MessageDto } from './MessageDto';
 import type { MessageSummaryDto } from './MessageSummaryDto';
 import type { ReceiptDto } from './ReceiptDto';

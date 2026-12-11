@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { CommandFailure } from '../../../infrastructure/cli/CommandFailure';
-import { DaemonAnswer } from '../../../infrastructure/cli/DaemonAnswer';
+import { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
+import { DaemonAnswer } from '@/shared/infrastructure/cli/DaemonAnswer';
 
 const origin = { baseUrl: 'http://127.0.0.1:7475', status: 200 };
 

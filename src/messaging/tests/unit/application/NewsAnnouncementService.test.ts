@@ -1,8 +1,8 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
-import type { Notifier } from '../../../application/ports/Notifier';
-import { AgentName } from '../../../domain/value-objects/AgentName';
-import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
+import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import type { Notifier } from '@/messaging/application/ports/Notifier';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 
 const [builder, coordinator] = [AgentName.create('builder-1'), AgentName.create('coordinator')];
 

@@ -8,7 +8,7 @@ import {
   removeDataDirectory,
   runRipple,
   startDaemon,
-} from '../../../shared/tests/e2e/daemonProcess';
+} from '@/shared/tests/e2e/daemonProcess';
 import { refusalOf, successOf } from './toolCalls';
 
 describe('Retrying a reply with its idempotency key', () => {

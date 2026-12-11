@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CommandFailure } from '../../infrastructure/cli/CommandFailure';
-import { DaemonClient } from '../../infrastructure/cli/DaemonClient';
+import { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
+import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 
 // A stand-in daemon on a free port answers each case; the client is the real one.
 describe('The daemon client', () => {

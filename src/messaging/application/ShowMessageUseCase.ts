@@ -1,7 +1,7 @@
-import type { Transaction } from '../../shared/application/ports/Transaction';
-import { DomainError } from '../../shared/domain/DomainError';
-import type { MessageRepository } from '../domain/repositories/MessageRepository';
-import { MessageId } from '../domain/value-objects/MessageId';
+import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import type { Transaction } from '@/shared/application/ports/Transaction';
+import { DomainError } from '@/shared/domain/DomainError';
 import type { InspectedMessageDto } from './InspectedMessageDto';
 import { MessageMapper } from './MessageMapper';
 

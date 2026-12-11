@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import { skillText } from '@/skill/infrastructure/skillText';
 import { version } from '../../../../../package.json' with { type: 'json' };
-import { skillText } from '../../../infrastructure/skillText';
 
 describe('The agent skill', () => {
   it('declares the package version in its frontmatter, where release-please updates it', () => {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStore } from '../../infrastructure/sqlite/openStore';
+import { openStore } from '@/shared/infrastructure/sqlite/openStore';
 
 const migrations = [
   'create table notes (id integer primary key, body text not null) strict',

@@ -1,8 +1,8 @@
-import { DomainError } from '../../shared/domain/DomainError';
-import { Maybe } from '../../shared/domain/Maybe';
-import type { Agent } from '../domain/entities/Agent';
-import type { AgentRepository } from '../domain/repositories/AgentRepository';
-import { AgentName } from '../domain/value-objects/AgentName';
+import type { Agent } from '@/messaging/domain/entities/Agent';
+import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { DomainError } from '@/shared/domain/DomainError';
+import { Maybe } from '@/shared/domain/Maybe';
 
 // Finds the agent an operator names. A malformed name names no agent, so it gets agent_unknown
 // like any other name that no agent has (overview, Operator API). Removed agents are found.

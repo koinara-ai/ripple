@@ -1,4 +1,4 @@
-import { DomainError } from '../../../shared/domain/DomainError';
+import { DomainError } from '@/shared/domain/DomainError';
 
 // ADRs 0005 and 0018: the sender's label for a message, so that sending it again stores nothing
 // new. ASCII only, so two keys that look alike are alike.

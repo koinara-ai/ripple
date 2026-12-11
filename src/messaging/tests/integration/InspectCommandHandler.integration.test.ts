@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DaemonClient } from '../../../shared/infrastructure/cli/DaemonClient';
-import { InspectCommandHandler } from '../../infrastructure/cli/InspectCommandHandler';
+import { InspectCommandHandler } from '@/messaging/infrastructure/cli/InspectCommandHandler';
+import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 
 // A stand-in daemon answers question states that later slices produce; the client is real.
 describe('The inspect commands', () => {

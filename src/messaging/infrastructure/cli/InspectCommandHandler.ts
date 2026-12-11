@@ -1,8 +1,8 @@
-import { Maybe } from '../../../shared/domain/Maybe';
-import type { CommandOutput } from '../../../shared/infrastructure/cli/CommandFailure';
-import type { DaemonAnswer } from '../../../shared/infrastructure/cli/DaemonAnswer';
-import type { DaemonClient } from '../../../shared/infrastructure/cli/DaemonClient';
-import { formatColumns, formatTable } from '../../../shared/infrastructure/cli/formatTable';
+import { Maybe } from '@/shared/domain/Maybe';
+import type { CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
+import type { DaemonAnswer } from '@/shared/infrastructure/cli/DaemonAnswer';
+import type { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
+import { formatColumns, formatTable } from '@/shared/infrastructure/cli/formatTable';
 
 // `ripple inspect ...`: the operator's look into the store through the daemon. It changes nothing
 // (ADRs 0004 and 0013).

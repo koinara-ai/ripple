@@ -1,7 +1,7 @@
-import type { Transaction } from '../../shared/application/ports/Transaction';
-import type { AgentRepository } from '../domain/repositories/AgentRepository';
-import type { MessageRepository } from '../domain/repositories/MessageRepository';
-import type { AgentName } from '../domain/value-objects/AgentName';
+import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { AgentLookupService } from './AgentLookupService';
 import type { AgentRemovalDto } from './AgentRemovalDto';
 import type { NewsAnnouncementService } from './NewsAnnouncementService';

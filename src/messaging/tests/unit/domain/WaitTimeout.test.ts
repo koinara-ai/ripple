@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { DomainError } from '../../../../shared/domain/DomainError';
-import { WaitTimeout } from '../../../domain/value-objects/WaitTimeout';
+import { WaitTimeout } from '@/messaging/domain/value-objects/WaitTimeout';
+import { DomainError } from '@/shared/domain/DomainError';
 
 const now = new Date('2026-12-11T09:30:12.345Z');
 

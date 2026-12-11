@@ -1,5 +1,5 @@
-import type { NewsSignal, SignalEnd } from '../../application/ports/NewsSignal';
-import type { AgentName } from '../../domain/value-objects/AgentName';
+import type { NewsSignal, SignalEnd } from '@/messaging/application/ports/NewsSignal';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 
 // A stub of the news signal for the use cases that only raise it. The agents named wait until a
 // raise ends their waits, as the port's contract says, and a subscription ends at its deadline at

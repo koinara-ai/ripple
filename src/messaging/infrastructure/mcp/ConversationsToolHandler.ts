@@ -1,10 +1,10 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import type { Maybe } from '../../../shared/domain/Maybe';
-import type { ConversationListDto } from '../../application/ConversationListDto';
-import type { ConversationMessagesDto } from '../../application/ConversationMessagesDto';
-import type { ListConversationMessagesUseCase } from '../../application/ListConversationMessagesUseCase';
-import type { ListConversationsUseCase } from '../../application/ListConversationsUseCase';
-import { messageIdFormat } from '../../domain/value-objects/MessageId';
+import type { ConversationListDto } from '@/messaging/application/ConversationListDto';
+import type { ConversationMessagesDto } from '@/messaging/application/ConversationMessagesDto';
+import type { ListConversationMessagesUseCase } from '@/messaging/application/ListConversationMessagesUseCase';
+import type { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
+import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
+import type { Maybe } from '@/shared/domain/Maybe';
 import { conversationEntrySchema, messageSummarySchema } from './messageSchemas';
 import { readOptionalText, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';

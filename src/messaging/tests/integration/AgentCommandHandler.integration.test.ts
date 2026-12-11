@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DaemonClient } from '../../../shared/infrastructure/cli/DaemonClient';
-import { AgentCommandHandler } from '../../infrastructure/cli/AgentCommandHandler';
+import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
+import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 
 // A stand-in daemon answers what a later version of the daemon can answer; the client is real.
 describe('The agent commands', () => {
