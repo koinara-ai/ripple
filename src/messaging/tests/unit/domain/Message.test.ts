@@ -347,8 +347,33 @@ describe('A question', () => {
     });
   });
 
-  it.todo('stays pending after a reply that is not an answer, a counter-question included');
-  it.todo('refuses a second answer, naming the first');
+  it('stays pending after a reply that is not an answer, a counter-question included', () => {
+    const question = sendFromCoordinator('question');
+
+    for (const kind of ['note', 'question', 'result']) {
+      question.reply(replyOf('builder-1', kind));
+    }
+
+    expect(question.toPrimitives().question).toEqual({ state: 'pending' });
+  });
+
+  it('refuses a second answer, naming the first', () => {
+    const question = sendFromCoordinator('question');
+    const first = question.reply(replyOf('builder-1', 'answer'));
+    const before = question.toPrimitives();
+
+    const second = () => question.reply(replyOf('builder-1', 'answer'));
+
+    expect(second).toThrow(
+      expect.objectContaining({
+        code: 'question_answered',
+        message: `${question.id.value} already has its answer, ${first.id.value}. A question takes one answer.`,
+        details: { id: question.id.value, answer: first.id.value },
+      }),
+    );
+    expect(question.toPrimitives()).toEqual(before);
+  });
+
   it.todo('refuses an answer once its asker withdrew it');
   it.todo('refuses an answer once an agent of it was removed, naming that agent');
   it.todo('is withdrawn by its asker, becoming abandoned');

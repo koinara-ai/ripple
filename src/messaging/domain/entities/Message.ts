@@ -149,19 +149,9 @@ export class Message {
   // takes an answer, which settles it (ADR 0006).
   reply(draft: ReplyDraft): Message {
     this.checkRecipient(draft.replier);
-    if (draft.kind.isAnswer() && !this.envelope.kind.isQuestion()) {
-      throw DomainError.createValidation(
-        'not_a_question',
-        `${this.id.value} is a ${this.envelope.kind.value}, not a question: only a question takes an answer or can be withdrawn.`,
-        { id: this.id.value },
-      );
-    }
     const reply = this.replyFrom(draft);
     if (draft.kind.isAnswer()) {
-      this.handling = {
-        ...this.handling,
-        question: Maybe.some({ state: 'answered', answer: reply.id.value }),
-      };
+      this.settleWith(reply.id);
     }
     return reply;
   }
@@ -247,6 +237,36 @@ export class Message {
       body: draft.body,
       idempotencyKey: Maybe.none(),
     });
+  }
+
+  // A question takes one answer (ADRs 0005 and 0006).
+  private settleWith(answer: MessageId): void {
+    const question = this.questionState();
+    if (question.state === 'answered') {
+      throw DomainError.createConflict(
+        'question_answered',
+        `${this.id.value} already has its answer, ${question.answer}. A question takes one answer.`,
+        { id: this.id.value, answer: question.answer },
+      );
+    }
+    this.handling = {
+      ...this.handling,
+      question: Maybe.some({ state: 'answered', answer: answer.value }),
+    };
+  }
+
+  // Only a question takes an answer or can be withdrawn (ADR 0006).
+  private questionState(): QuestionState {
+    return this.handling.question.fold(
+      () => {
+        throw DomainError.createValidation(
+          'not_a_question',
+          `${this.id.value} is a ${this.envelope.kind.value}, not a question: only a question takes an answer or can be withdrawn.`,
+          { id: this.id.value },
+        );
+      },
+      (question) => question,
+    );
   }
 
   // Only a message's recipient replies to it or acknowledges it (ADRs 0004 and 0006).
