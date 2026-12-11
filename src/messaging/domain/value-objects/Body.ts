@@ -38,6 +38,11 @@ export class Body {
     return new Body(value);
   }
 
+  // A stored body was checked when it was sent, under the rules of that release.
+  static fromPrimitives(value: string): Body {
+    return new Body(value);
+  }
+
   toPrimitives(): string {
     return this.value;
   }

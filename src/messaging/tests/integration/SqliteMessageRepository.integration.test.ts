@@ -242,4 +242,23 @@ describe('The SQLite message repository', () => {
     expect(otherSender.isNone()).toBe(true);
     expect(otherKey.isNone()).toBe(true);
   });
+
+  it('fails loudly on a stored question state that lacks its detail, rather than inventing one', async () => {
+    const repository = await createRepository();
+    const question = Message.fromPrimitives({
+      ...noteTo('builder-1').toPrimitives(),
+      kind: 'question',
+      question: { state: 'pending' },
+    });
+    await repository.save(question);
+    database
+      .query("update messages set question_state = 'answered' where id = $id")
+      .run({ id: question.id.value });
+
+    const find = repository.findById(question.id);
+
+    await expect(find).rejects.toThrow(
+      `The stored question state of message ${question.id.value} is incomplete`,
+    );
+  });
 });

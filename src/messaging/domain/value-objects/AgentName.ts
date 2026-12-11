@@ -32,6 +32,11 @@ export class AgentName {
       : Maybe.none();
   }
 
+  // A stored name was checked when its agent was registered.
+  static fromPrimitives(value: string): AgentName {
+    return new AgentName(value);
+  }
+
   equals(other: AgentName): boolean {
     return this.value === other.value;
   }

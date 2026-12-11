@@ -18,6 +18,11 @@ export class IdempotencyKey {
     return new IdempotencyKey(value);
   }
 
+  // A stored key was checked when its message was sent.
+  static fromPrimitives(value: string): IdempotencyKey {
+    return new IdempotencyKey(value);
+  }
+
   toPrimitives(): string {
     return this.value;
   }

@@ -146,15 +146,25 @@ export class SqliteMessageRepository implements MessageRepository {
   }
 
   private questionOf(row: MessageRow): Maybe<QuestionState> {
-    if (row.question_state === 'answered') {
-      return Maybe.some({ state: 'answered', answer: row.answer ?? '' });
+    if (row.question_state === null) {
+      return Maybe.none();
     }
-    if (row.question_state === 'abandoned' && row.abandon_cause === 'removed') {
-      return Maybe.some({ state: 'abandoned', cause: 'removed', removed: row.removed_agent ?? '' });
+    if (row.question_state === 'pending') {
+      return Maybe.some({ state: 'pending' });
     }
-    if (row.question_state === 'abandoned') {
+    if (row.question_state === 'answered' && row.answer !== null) {
+      return Maybe.some({ state: 'answered', answer: row.answer });
+    }
+    if (row.question_state === 'abandoned' && row.abandon_cause === 'withdrawn') {
       return Maybe.some({ state: 'abandoned', cause: 'withdrawn' });
     }
-    return row.question_state === 'pending' ? Maybe.some({ state: 'pending' }) : Maybe.none();
+    if (
+      row.question_state === 'abandoned' &&
+      row.abandon_cause === 'removed' &&
+      row.removed_agent !== null
+    ) {
+      return Maybe.some({ state: 'abandoned', cause: 'removed', removed: row.removed_agent });
+    }
+    throw new Error(`The stored question state of message ${row.id} is incomplete`);
   }
 }

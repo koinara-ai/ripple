@@ -76,7 +76,8 @@ const optionalDate = (value: string | undefined): Maybe<Date> =>
   Maybe.fromNullable(value).map((text) => new Date(text));
 
 // A unit of communication from one agent to exactly one other (ADR 0001). Its envelope and body
-// never change (ADR 0004); only what happens to it moves forward.
+// never change (ADR 0004); only what happens to it moves forward. A stored message is rebuilt as
+// it was stored, so a rule tightened later never refuses a listing of older messages.
 export class Message {
   private constructor(
     readonly id: MessageId,
@@ -107,13 +108,15 @@ export class Message {
       MessageId.fromPrimitives(primitives.id),
       {
         kind: Kind.fromPrimitives(primitives.kind),
-        sender: AgentName.create(primitives.sender),
-        recipient: AgentName.create(primitives.recipient),
+        sender: AgentName.fromPrimitives(primitives.sender),
+        recipient: AgentName.fromPrimitives(primitives.recipient),
         conversation: MessageId.fromPrimitives(primitives.conversation),
         replyTo: Maybe.fromNullable(primitives.replyTo).map(MessageId.fromPrimitives),
         sentAt: new Date(primitives.sentAt),
-        body: Body.create(primitives.body),
-        idempotencyKey: Maybe.fromNullable(primitives.idempotencyKey).map(IdempotencyKey.create),
+        body: Body.fromPrimitives(primitives.body),
+        idempotencyKey: Maybe.fromNullable(primitives.idempotencyKey).map(
+          IdempotencyKey.fromPrimitives,
+        ),
       },
       {
         state: primitives.state,
