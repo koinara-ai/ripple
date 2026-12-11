@@ -99,7 +99,7 @@ export class InMemoryMessageRepository implements MessageRepository {
   ): Promise<Conversation[]> {
     const end = before.fold(
       () => this.messages.length,
-      (id) => this.positionAfter(Maybe.some(id)) - 1,
+      (id) => this.positionOf(id),
     );
     const conversations = new Set(
       this.messages
@@ -111,13 +111,7 @@ export class InMemoryMessageRepository implements MessageRepository {
       .filter(({ latest }) => latest < end)
       .toSorted((one, other) => other.latest - one.latest)
       .slice(0, limit)
-      .map(({ conversation }) =>
-        Conversation.of(
-          this.messages
-            .filter((stored) => stored.conversation === conversation)
-            .map(Message.fromPrimitives),
-        ),
-      );
+      .map(({ conversation }) => Conversation.of(this.messagesIn(conversation)));
   }
 
   private unreadMessagesOf(recipient: AgentName): MessagePrimitives[] {
@@ -132,6 +126,12 @@ export class InMemoryMessageRepository implements MessageRepository {
     );
   }
 
+  private messagesIn(conversation: string): Message[] {
+    return this.messages
+      .filter((stored) => stored.conversation === conversation)
+      .map(Message.fromPrimitives);
+  }
+
   private latestPositionIn(conversation: string): number {
     return this.messages.findLastIndex((stored) => stored.conversation === conversation);
   }
@@ -139,7 +139,12 @@ export class InMemoryMessageRepository implements MessageRepository {
   private positionAfter(after: Maybe<MessageId>): number {
     return after.fold(
       () => 0,
-      (id) => this.messages.findIndex((stored) => stored.id === id.value) + 1,
+      (id) => this.positionOf(id) + 1,
     );
+  }
+
+  // An unknown message is at -1, before every stored one.
+  private positionOf(id: MessageId): number {
+    return this.messages.findIndex((stored) => stored.id === id.value);
   }
 }
