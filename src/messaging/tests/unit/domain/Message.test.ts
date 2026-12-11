@@ -608,4 +608,20 @@ describe('A question', () => {
 
     expect([answered.toPrimitives(), withdrawn.toPrimitives()]).toEqual(before);
   });
+
+  it('is news for the agent it was asked of once its asker withdraws it, never for its asker', () => {
+    const question = sendFromCoordinator('question');
+
+    question.withdrawBy(AgentName.create('coordinator'));
+
+    expect([
+      question.isUntoldAbandonmentFor(AgentName.create('builder-1')),
+      question.isUntoldAbandonmentFor(AgentName.create('coordinator')),
+    ]).toEqual([true, false]);
+  });
+
+  it.todo('is news for the agent that was not removed, never for the one removed');
+  it.todo('is no abandonment news while pending or answered, nor is a note');
+  it.todo('tells its abandonment once, recording when, and is news no more');
+  it.todo('tells its abandonment only to the agent that did not cause it');
 });
