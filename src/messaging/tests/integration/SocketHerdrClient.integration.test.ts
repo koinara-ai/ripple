@@ -12,9 +12,13 @@ type Request = { id: string; method: string; params: Record<string, unknown> };
 const startHerdr = (answer: (request: Request) => unknown) => {
   const path = join(tmpdir(), `herdr-${crypto.randomUUID().slice(0, 8)}.sock`);
   const requests: Request[] = [];
+  const clients: { write: (line: string) => unknown }[] = [];
   const server = Bun.listen({
     unix: path,
     socket: {
+      open(socket) {
+        clients.push(socket);
+      },
       data(socket, data) {
         for (const line of data
           .toString()
@@ -27,13 +31,24 @@ const startHerdr = (answer: (request: Request) => unknown) => {
       },
     },
   });
-  return { path, requests, stop: () => server.stop(true) };
+  const push = (event: unknown) => {
+    for (const client of clients) {
+      client.write(`${JSON.stringify(event)}\n`);
+    }
+  };
+  return { path, requests, push, stop: () => server.stop(true) };
 };
 
 let herdr: ReturnType<typeof startHerdr> | undefined;
 afterEach(() => herdr?.stop());
 
 const hintIn = (socket: string): HerdrHint => ({ pane: 'w1:p2', socket: Maybe.some(socket) });
+
+const waitFor = async (condition: () => boolean) => {
+  for (let attempt = 0; attempt < 200 && !condition(); attempt++) {
+    await Bun.sleep(5);
+  }
+};
 
 describe('The Herdr socket client', () => {
   it("asks Herdr for the pane and returns its agent's status", async () => {
@@ -69,5 +84,27 @@ describe('The Herdr socket client', () => {
     const prompting = client.prompt(hintIn(herdr.path), 'text');
 
     await expect(prompting).rejects.toThrow('herdr agent.prompt: agent_blocked: agent is blocked');
+  });
+  it('reports the status changes of a watched pane until the watch is closed', async () => {
+    herdr = startHerdr(() => ({ result: { type: 'subscription_started' } }));
+    const client = new SocketHerdrClient('/nowhere/herdr.sock');
+    const statuses: string[] = [];
+
+    const close = client.watch(hintIn(herdr.path), (status) => {
+      statuses.push(status);
+    });
+    await waitFor(() => herdr?.requests.length === 1);
+    herdr.push({
+      event: 'pane.agent_status_changed',
+      data: { pane_id: 'w1:p2', workspace_id: 'w1', agent_status: 'idle' },
+    });
+    await waitFor(() => statuses.length === 1);
+    close();
+
+    expect(statuses).toEqual(['idle']);
+    expect(JSON.parse(JSON.stringify(herdr.requests[0]))).toMatchObject({
+      method: 'events.subscribe',
+      params: { subscriptions: [{ type: 'pane.agent_status_changed', pane_id: 'w1:p2' }] },
+    });
   });
 });
