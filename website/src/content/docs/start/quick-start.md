@@ -54,3 +54,24 @@ This teaches every harness on the machine how to use Ripple. See [Install the ag
 Start each session with a prompt that names its role and its peer. For example, to the coordinator: `You are the agent "coordinator" in Ripple and your builder is "builder". Hand it this task, then wait for its questions and its result: ...`. To the builder: `You are the agent "builder" in Ripple and your coordinator is "coordinator". Check your Ripple inbox and do the work you are handed there.`
 
 The skill does the rest: the builder finds the handover, asks what it needs as a question, waits for the answer, and reports a result with its evidence. The coordinator waits for news, answers, and checks the result.
+
+## Or let your agent set it up
+
+Steps 1 to 5 can be done by the agent itself. Paste this into the agent you want to connect, with `<NAME>` replaced by the name you want it to have, such as `builder-1`. It asks you before anything that needs you: `sudo`, starting the daemon, restarting its session.
+
+```text
+Set up Ripple (https://github.com/ivanzamarro/ripple) so that you can exchange messages with my other agents.
+1. If `ripple --version` fails, download the archive for this OS and CPU from
+   https://github.com/ivanzamarro/ripple/releases/latest (ripple-<os>-<arch>), verify it against the
+   release's SHA256SUMS, unpack it and put `ripple` on my PATH. Ask me before using sudo.
+2. If `ripple agent list` exits with code 3, no daemon is running: ask me to start `ripple serve` in
+   its own terminal, and wait until I confirm.
+3. Register yourself with `ripple agent add <NAME>`. Write the token it prints to a file with mode 600,
+   outside any git repository. Never show the token in this chat.
+4. Add an MCP server named `ripple` to your own harness configuration: URL http://127.0.0.1:7475/mcp,
+   header `Authorization: Bearer <token>`. Follow
+   https://ivanzamarro.github.io/ripple/guides/connect-a-harness/ for your harness's format.
+5. Run `ripple skill install`.
+6. Tell me to restart this session. After the restart, call the ripple `agents` tool and confirm that
+   you are <NAME>.
+```
