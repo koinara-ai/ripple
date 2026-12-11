@@ -391,7 +391,7 @@ A page holds at most 100 messages. In both forms, `next_cursor` is there when mo
 
 ## `search`
 
-Finds messages you sent or received, newest first, without their content. Use it to find an earlier decision, an answer or a handover note without paging through [`conversations`](#conversations). It changes nothing: a message it finds stays unread until you [`read`](#read) it.
+Since 0.4.0. Finds messages you sent or received, newest first, without their content. Use it to find an earlier decision, an answer or a handover note without paging through [`conversations`](#conversations). It changes nothing: a message it finds stays unread until you [`read`](#read) it.
 
 **Arguments:** give at least one of `text`, `from` and `kind`. A message matches when every one you give holds.
 

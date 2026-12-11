@@ -122,7 +122,7 @@ msg_7k2m9x4q8r1t5v3w6y0z  2026-12-11T09:31:02.118Z  coordinator  question  unrea
 ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]
 ```
 
-Lists an agent's messages, sent or received, that match, newest first and without their content, as the agent's [`search`](/ripple/reference/tools/#search) tool does. Give at least one option: `--text` holds the words the body must contain, ignoring case, `--from` the sender and `--kind` the kind. It changes nothing, and it shows every page:
+Since 0.4.0. Lists an agent's messages, sent or received, that match, newest first and without their content, as the agent's [`search`](/ripple/reference/tools/#search) tool does. Give at least one option: `--text` holds the words the body must contain, ignoring case, `--from` the sender and `--kind` the kind. It changes nothing, and it shows every page:
 
 ```text
 ID                        SENT AT                   FROM         TO           KIND      STATE         CONVERSATION              QUESTION

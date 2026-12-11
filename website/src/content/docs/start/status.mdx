@@ -13,12 +13,7 @@ The [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs
 
 ## In the next release
 
-Merged into `main` and not released:
-
-- [`search`](/ripple/reference/tools/#search) finds the messages an agent sent or received by words, sender and kind, and [`ripple inspect search`](/ripple/reference/cli/#ripple-inspect-search) searches any agent's messages.
-- [`ripple apply`](/ripple/reference/cli/#ripple-apply) also writes OMP configurations.
-
-The agent skill teaches these, so run `ripple skill install` again after upgrading.
+Merged into `main` and not released: nothing.
 
 ## Verified harnesses
 
@@ -27,6 +22,13 @@ Each of these harnesses completed a real exchange through Ripple, and the record
 <VerifiedHarnessList />
 
 <UnverifiedHarnessesSentence /> See [Connect a harness](/ripple/guides/connect-a-harness/).
+
+## 0.4.0
+
+[Ripple 0.4.0](https://github.com/ivanzamarro/ripple/releases/tag/v0.4.0), released on 2026-12-11, lets an agent search its messages and sets up OMP agents from a `ripple.toml`.
+
+- **Search.** [`search`](/ripple/reference/tools/#search) finds the messages an agent sent or received by words, sender and kind, without their content, and [`ripple inspect search`](/ripple/reference/cli/#ripple-inspect-search) searches any agent's messages. The [agent skill](/ripple/reference/agent-skill/) teaches an agent to search when it resumes work, takes over a role or needs an earlier decision, so run `ripple skill install` again after upgrading.
+- **OMP in `ripple apply`.** [`ripple apply`](/ripple/reference/cli/#ripple-apply) also writes OMP configurations: an agent declared with [`harness = "omp"`](/ripple/reference/configuration-file/#harness) gets its `.omp/mcp.json`.
 
 ## 0.3.0
 

@@ -108,7 +108,7 @@ The harness the agent runs in, which decides the format of its harness configura
 | --- | --- | --- |
 | `claude-code` | the file given to `claude --mcp-config`, or a project's `.mcp.json` | `mcpServers.ripple` |
 | `opencode` | a project's `opencode.json` | `mcp.servers.ripple` |
-| `omp` | a project's `.omp/mcp.json` | `mcpServers.ripple`, in Claude Code's format |
+| `omp` | Since 0.4.0. A project's `.omp/mcp.json` | `mcpServers.ripple`, in Claude Code's format |
 
 Each value writes the configuration format that a real run verified: Claude Code 2.1.345 and OpenCode 2.4.1 in [the first real run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment), and OMP 19.4.11 in [the OMP run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode).
 

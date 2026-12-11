@@ -28,7 +28,7 @@ Ripple is not the only way for coding agents to talk to each other. This page co
 - **A small interface.** Ripple's [tools](/ripple/reference/tools/) fit on one reference page, against MCP Agent Mail's 47 tools and 25 resources. Fewer tool definitions leave more of an agent's context for its work.
 - **Plain MIT.** MCP Agent Mail is MIT [with a rider](https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/5ba7865e268c9cde29a5659b0c85c564a34d476e/LICENSE) that grants no rights to OpenAI, Anthropic or anyone acting for them.
 
-Three of Ripple's traits are shared: MCP Agent Mail and Gas Town also bind an inbox to an agent rather than a session, MCP Agent Mail and Herdr also ship as single binaries, and [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/5ba7865e268c9cde29a5659b0c85c564a34d476e/README.md) and [Agent Relay](https://agentrelay.com/docs/markdown/agent-relay-mcp.md) also let an agent search its messages.
+Three of Ripple's traits are shared: MCP Agent Mail and Gas Town also bind an inbox to an agent rather than a session, MCP Agent Mail and Herdr also ship as single binaries, and [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/5ba7865e268c9cde29a5659b0c85c564a34d476e/README.md) and [Agent Relay](https://agentrelay.com/docs/markdown/agent-relay-mcp.md) also let an agent search its messages, as Ripple does since 0.4.0.
 
 ## Where others are ahead
 
