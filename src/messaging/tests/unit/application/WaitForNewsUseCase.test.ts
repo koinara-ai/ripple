@@ -209,7 +209,24 @@ describe('Waiting for news', () => {
     });
   });
 
-  it.todo('returns one message even when the abandonments fill the budget');
+  it('tells every untold abandonment and still returns one message when they fill the budget', async () => {
+    const { tokens, sendMessage, removeAgent, waitForNews } = await createUseCases();
+    for (const count of Array.from({ length: 210 }, (_, position) => position)) {
+      await sendMessage.execute({
+        sender: 'builder-1',
+        to: 'builder-2',
+        kind: 'question',
+        body: `Question ${count}?`,
+      });
+    }
+    await removeAgent.execute('builder-2');
+    await sendMessage.execute(note('Build the parser.'));
+
+    const news = await waitForNews.execute(checkOf(tokens.builder));
+
+    expect(news.abandoned).toHaveLength(210);
+    expect(news.messages.map((message) => message.body)).toEqual(['Build the parser.']);
+  });
   it.todo('holds the call until news arrives, and returns it');
   it.todo('keeps waiting after a raise that brings it no news');
   it.todo('lets the first of two waits of one agent take the batch, while the other keeps waiting');
