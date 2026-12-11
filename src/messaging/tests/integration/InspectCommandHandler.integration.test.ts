@@ -34,20 +34,25 @@ describe('The inspect commands', () => {
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    fetch: (request) =>
-      new URL(request.url).pathname.startsWith('/operator/messages/')
-        ? Response.json(inspectedReply)
-        : Response.json({
-            agent: 'coordinator',
-            messages: [
-              summary('msg_0000000000000000000a', {
-                state: 'answered',
-                answer: 'msg_0000000000000000000b',
-              }),
-              summary('msg_0000000000000000000c', { state: 'abandoned', cause: 'withdrawn' }),
-            ],
-            open: 2,
+    fetch: (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname.startsWith('/operator/messages/')) {
+        return pathname === '/operator/messages/msg_0000000000000000000d'
+          ? Response.json(inspectedReply)
+          : new Response(null, { status: 404 });
+      }
+      return Response.json({
+        agent: 'coordinator',
+        messages: [
+          summary('msg_0000000000000000000a', {
+            state: 'answered',
+            answer: 'msg_0000000000000000000b',
           }),
+          summary('msg_0000000000000000000c', { state: 'abandoned', cause: 'withdrawn' }),
+        ],
+        open: 2,
+      });
+    },
   });
 
   beforeAll(async () => {

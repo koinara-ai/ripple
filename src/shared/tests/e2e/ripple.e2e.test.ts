@@ -114,12 +114,12 @@ describe('ripple', () => {
     const results = await Promise.all(malformed.map((args) => runRipple(args)));
 
     const both = 'usage: ripple inspect inbox <agent>\n       ripple inspect message <id>\n';
-    expect(results.map(({ stderr, exitCode }) => ({ stderr, exitCode }))).toEqual([
-      { stderr: 'usage: ripple inspect inbox <agent>\n', exitCode: 2 },
-      { stderr: 'usage: ripple inspect inbox <agent>\n', exitCode: 2 },
-      { stderr: 'usage: ripple inspect message <id>\n', exitCode: 2 },
-      { stderr: both, exitCode: 2 },
-      { stderr: both, exitCode: 2 },
+    expect(results).toEqual([
+      { stdout: '', stderr: 'usage: ripple inspect inbox <agent>\n', exitCode: 2 },
+      { stdout: '', stderr: 'usage: ripple inspect inbox <agent>\n', exitCode: 2 },
+      { stdout: '', stderr: 'usage: ripple inspect message <id>\n', exitCode: 2 },
+      { stdout: '', stderr: both, exitCode: 2 },
+      { stdout: '', stderr: both, exitCode: 2 },
     ]);
   });
 });
