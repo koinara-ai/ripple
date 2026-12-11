@@ -16,6 +16,7 @@ import { ReplyToMessageUseCase } from '../../messaging/application/ReplyToMessag
 import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
 import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
 import { ShowMessageUseCase } from '../../messaging/application/ShowMessageUseCase';
+import { WaitForNewsUseCase } from '../../messaging/application/WaitForNewsUseCase';
 import { WithdrawQuestionUseCase } from '../../messaging/application/WithdrawQuestionUseCase';
 import { InProcessNewsSignal } from '../../messaging/infrastructure/adapters/InProcessNewsSignal';
 import { SilentNotifier } from '../../messaging/infrastructure/adapters/SilentNotifier';
@@ -32,6 +33,7 @@ import { QuestionsToolHandler } from '../../messaging/infrastructure/mcp/Questio
 import { ReadToolHandler } from '../../messaging/infrastructure/mcp/ReadToolHandler';
 import { ReplyToolHandler } from '../../messaging/infrastructure/mcp/ReplyToolHandler';
 import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHandler';
+import { WaitToolHandler } from '../../messaging/infrastructure/mcp/WaitToolHandler';
 import { WithdrawToolHandler } from '../../messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
 import { DaemonClient } from './cli/DaemonClient';
@@ -104,6 +106,9 @@ export class Factory {
         new ListConversationsUseCase(messageLookup, messageRepository, transaction),
         new ListConversationMessagesUseCase(messageLookup, messageRepository, transaction),
       ),
+      wait: new WaitToolHandler(
+        new WaitForNewsUseCase(agentRepository, messageRepository, newsSignal, transaction, clock),
+      ),
     });
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
@@ -127,7 +132,7 @@ export class Factory {
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),
-      serveMcp: (request, agentName) => mcpEndpoint.handle(request, agentName),
+      serveMcp: (request, agentName, token) => mcpEndpoint.handle(request, agentName, token),
       serveOperator: (request) => operatorController.handle(request),
       closeMcp: () => mcpEndpoint.close(),
     });

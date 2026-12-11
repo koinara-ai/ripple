@@ -4,7 +4,7 @@ import { DomainError } from '../../../shared/domain/DomainError';
 // Claude Code, which cuts a tool call at 60 seconds, with 10 to spare. 0 checks without waiting,
 // and 600 matches the longest default limit of a harness and bounds how long a wait outlives a
 // client that vanished.
-const defaultSeconds = 50;
+export const defaultWaitSeconds = 50;
 export const longestWaitSeconds = 600;
 
 export class WaitTimeout {
@@ -22,7 +22,7 @@ export class WaitTimeout {
   }
 
   static byDefault(): WaitTimeout {
-    return new WaitTimeout(defaultSeconds);
+    return new WaitTimeout(defaultWaitSeconds);
   }
 
   deadlineFrom(now: Date): Date {
