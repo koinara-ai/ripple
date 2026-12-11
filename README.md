@@ -38,6 +38,7 @@ The site documents how to use Ripple. This repository documents how it is built:
 | [`docs/adr/`](docs/adr/) | The decision records, each with the options it weighed |
 | [`GLOSSARY.md`](GLOSSARY.md) | The domain words, one meaning each |
 | [`docs/evidence/`](docs/evidence/) | Records of real runs with real harnesses |
+| [`docs/research/`](docs/research/) | Sourced research, such as the comparison with alternatives |
 | [`website/`](website/) | The documentation site (Astro Starlight) |
 | [`scripts/`](scripts/) | The release build, the real run and the repository checks |
 

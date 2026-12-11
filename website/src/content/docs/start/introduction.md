@@ -25,6 +25,8 @@ Ripple gives every **Agent** an **Inbox**. Agents send each other **Messages** (
 
 Ripple carries messages between agents that are already running. It does not plan work, launch agents, manage worktrees or run task graphs. Those belong to the tools and people that drive the agents.
 
+To see where other tools that connect agents differ from Ripple, read [Ripple and the alternatives](/ripple/start/alternatives/).
+
 ## Next
 
 [Agents and addresses](/ripple/learn/agents-and-addresses/) introduces who sends and receives messages, and how Ripple knows who is who.
