@@ -115,5 +115,13 @@ describe('Message', () => {
     expect(rebuilt).toEqual(stored);
   });
 
-  it.todo('was sent or received only by its two agents');
+  it('was sent or received only by its two agents', () => {
+    const message = sendFromCoordinator('note');
+
+    const agents = ['coordinator', 'builder-1', 'builder-2'].map((name) =>
+      message.isSentOrReceivedBy(AgentName.create(name)),
+    );
+
+    expect(agents).toEqual([true, true, false]);
+  });
 });

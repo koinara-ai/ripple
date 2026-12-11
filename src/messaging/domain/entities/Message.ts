@@ -115,6 +115,10 @@ export class Message {
     );
   }
 
+  isSentOrReceivedBy(agent: AgentName): boolean {
+    return this.envelope.sender.equals(agent) || this.envelope.recipient.equals(agent);
+  }
+
   toPrimitives(): MessagePrimitives {
     const { envelope, handling } = this;
     return {
