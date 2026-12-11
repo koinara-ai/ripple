@@ -69,6 +69,43 @@ A receipt means the message is stored, never that its recipient read it. A messa
 | `recipient_self` | `to` is your own name. |
 | `idempotency_key_conflict` | You already sent another message with this key. `existing` names it. Repeat the first send exactly, or use a new key. |
 
+## `reply`
+
+Replies to a message you received. Ripple sends the reply to that message's sender and files it in that message's conversation, and the same call acknowledges the message you reply to.
+
+**Arguments:**
+
+| Argument | Required | Value |
+| --- | --- | --- |
+| `message` | yes | The id of a message you received. |
+| `kind` | yes | `note`, `question`, `answer` or `result`, as in [`send`](#send). An `answer` replies only to a question. |
+| `body` | yes | Plain text, with the same rules as in [`send`](#send). |
+
+**Result:** a receipt, as [`send`](#send) returns it. Its `to` is the sender of `message`, and its `conversation` is the conversation of `message`.
+
+```json
+{
+  "id": "msg_7k2m9x4q8r1t5v3w6y0z",
+  "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+  "to": "coordinator",
+  "sent_at": "2026-12-11T09:31:02.118Z",
+  "replay": false
+}
+```
+
+The reply carries `reply_to`, the id of `message`, in summaries and when it is read. A reply can answer a reply, so a conversation's messages always pass between the same two agents.
+
+**Refusals:** nothing is stored and nothing is acknowledged.
+
+| Code | When |
+| --- | --- |
+| `invalid_argument` | An argument is missing, of the wrong type or unknown, `kind` is none of the four, `message` is not a message id, or the body breaks its rules. `argument` names it. |
+| `body_too_long` | The body has more than 20,000 characters. `limit` gives the limit. |
+| `message_unknown` | `message` is not a message you sent or received. `id` names it. |
+| `not_recipient` | You sent `message`: only its recipient replies to it. Send a new message instead. `id` names it. |
+| `not_a_question` | `kind` is `answer` and `message` is not a question. `id` names it. |
+| `recipient_removed` | The sender of `message` was removed and will never read a message. |
+
 ## `inbox`
 
 Lists your open messages, oldest first, without their content: the messages sent to you that you have not acknowledged. It changes nothing.
@@ -172,3 +209,63 @@ Marks messages sent to you as handled, so they leave your [`inbox`](#inbox). Ack
 | `invalid_argument` | `ids` is missing or empty, holds more than 100 ids, names one twice, or holds a value that is not a message id, or an argument is unknown. `argument` names it. |
 | `message_unknown` | One id is not a message you sent or received. `id` names it. |
 | `not_recipient` | You sent one of the messages: only its recipient acknowledges it. `id` names it. |
+
+## `conversations`
+
+Lists your conversations, or the messages of one. A conversation is a first message and every reply that descends from it, named after its first message. It changes nothing.
+
+**Arguments:**
+
+| Argument | Required | Value |
+| --- | --- | --- |
+| `conversation` | no | The id of any message in the conversation to list. |
+| `cursor` | no | The `next_cursor` of the previous page. |
+
+**Result without `conversation`:** your conversations, the one with the latest message first.
+
+```json
+{
+  "conversations": [
+    {
+      "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "with": "builder-1",
+      "first": { "id": "msg_3h8j2k5m7n9p1q4r6s8t", "from": "coordinator", "kind": "note", "sent_at": "2026-12-11T09:30:12.345Z" },
+      "latest": { "id": "msg_7k2m9x4q8r1t5v3w6y0z", "from": "builder-1", "kind": "result", "sent_at": "2026-12-11T10:12:40.002Z" },
+      "count": 4,
+      "open": 1,
+      "has_result": true
+    }
+  ]
+}
+```
+
+`with` is the other agent. `first` and `latest` give the id, sender, kind and send time of the first and the latest message. `count` is how many messages the conversation holds, `open` how many of them are sent to you and not acknowledged, and `has_result` whether one of them is a `result`. A page holds at most 50 conversations.
+
+**Result with `conversation`:** the conversation's id, the other agent, and its messages as summaries, oldest first, as in [`inbox`](#inbox).
+
+```json
+{
+  "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+  "with": "builder-1",
+  "messages": [
+    {
+      "id": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "kind": "note",
+      "from": "coordinator",
+      "to": "builder-1",
+      "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "sent_at": "2026-12-11T09:30:12.345Z",
+      "state": "acknowledged"
+    }
+  ]
+}
+```
+
+A page holds at most 100 messages. In both forms, `next_cursor` is there when more follow: call `conversations` again with the same arguments and it as `cursor`.
+
+**Refusals:**
+
+| Code | When |
+| --- | --- |
+| `invalid_argument` | `conversation` or `cursor` is not a message id, `cursor` is not a message you sent or received, or an argument is unknown. `argument` names it. |
+| `message_unknown` | `conversation` is not a message you sent or received. `id` names it. |
