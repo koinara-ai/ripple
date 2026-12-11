@@ -32,6 +32,17 @@ describe('Removing an agent', () => {
     });
   });
 
-  it.todo('succeeds again on a removed agent, saying so and changing nothing');
+  it('succeeds again on a removed agent, saying so and changing nothing', async () => {
+    const { agentRepository, addAgent, removeAgent } = createUseCases();
+    await addAgent.execute('builder-1');
+    await removeAgent.execute('builder-1');
+
+    const removal = await removeAgent.execute('builder-1');
+
+    expect(removal).toEqual({ name: 'builder-1', abandoned: 0, already_removed: true });
+    const stored = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
+    expect(stored.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
+  });
+
   it.todo('refuses a name that no agent has, well formed or not');
 });
