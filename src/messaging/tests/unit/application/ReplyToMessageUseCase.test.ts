@@ -379,8 +379,111 @@ describe('Replying again with an idempotency key', () => {
     expect(await openCount(messageRepository, 'coordinator')).toBe(1);
   });
 
-  it.todo('refuses the key for other content, naming the first message');
-  it.todo('replays an answer through its key once its question is answered');
-  it.todo('replays a reply after its recipient was removed');
-  it.todo('refuses a malformed key before judging the message');
+  it('refuses the key for other content, naming the first message and storing nothing', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+    const other = await sendMessage.execute({ ...fromCoordinator, body: 'Build the lexer.' });
+    const keyed = { ...fromBuilder, message: handover.id, idempotencyKey: 'reply-1' };
+    const first = await replyToMessage.execute(keyed);
+    const sent = await sendMessage.execute({
+      ...fromCoordinator,
+      sender: 'builder-1',
+      to: 'coordinator',
+      idempotencyKey: 'sent-1',
+    });
+
+    const refusals = await Promise.all(
+      [
+        { ...keyed, body: 'On it, now.' },
+        { ...keyed, kind: 'result' },
+        { ...keyed, message: other.id },
+        { ...keyed, message: MessageId.generate().toPrimitives() },
+        { ...keyed, idempotencyKey: 'sent-1' },
+      ].map((reply) => replyToMessage.execute(reply).catch((error: unknown) => error)),
+    );
+
+    const conflictWith = (existing: string) => ({
+      code: 'idempotency_key_conflict',
+      details: { existing },
+    });
+    expect(refusals).toMatchObject([
+      {
+        ...conflictWith(first.id),
+        message: `You already sent ${first.id} with the idempotency key "reply-1" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
+      },
+      conflictWith(first.id),
+      conflictWith(first.id),
+      conflictWith(first.id),
+      conflictWith(sent.id),
+    ]);
+    expect(await openCount(messageRepository, 'coordinator')).toBe(2);
+    expect(await findStored(messageRepository, other.id)).toMatchObject({ state: 'unread' });
+  });
+
+  it('replays an answer through its key once its question is answered', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const keyed = {
+      ...fromBuilder,
+      kind: 'answer',
+      message: question.id,
+      idempotencyKey: 'answer-1',
+    };
+    const first = await replyToMessage.execute(keyed);
+
+    const again = await replyToMessage.execute(keyed);
+
+    expect(again).toEqual({ ...first, replay: true });
+    expect(await findStored(messageRepository, question.id)).toMatchObject({
+      question: { state: 'answered', answer: first.id },
+    });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(1);
+  });
+
+  it('replays a reply after its recipient was removed', async () => {
+    const { sendMessage, replyToMessage, removeAgent } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+    const keyed = { ...fromBuilder, message: handover.id, idempotencyKey: 'reply-1' };
+    const first = await replyToMessage.execute(keyed);
+    await removeAgent.execute('coordinator');
+
+    const again = await replyToMessage.execute(keyed);
+
+    expect(again).toEqual({ ...first, replay: true });
+  });
+
+  it('lets two repliers use the same key', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const toBuilder = await sendMessage.execute(fromCoordinator);
+    const toOther = await sendMessage.execute({ ...fromCoordinator, to: 'builder-2' });
+
+    const receipts = [
+      await replyToMessage.execute({ ...fromBuilder, message: toBuilder.id, idempotencyKey: 'k' }),
+      await replyToMessage.execute({
+        ...fromBuilder,
+        replier: 'builder-2',
+        message: toOther.id,
+        idempotencyKey: 'k',
+      }),
+    ];
+
+    expect(receipts.map((receipt) => receipt.replay)).toEqual([false, false]);
+    expect(await openCount(messageRepository, 'coordinator')).toBe(2);
+  });
+
+  it('refuses a malformed key before judging the message, storing nothing', async () => {
+    const { messageRepository, replyToMessage } = createUseCases();
+
+    const reply = replyToMessage.execute({
+      ...fromBuilder,
+      message: MessageId.generate().toPrimitives(),
+      idempotencyKey: 'not a key',
+    });
+
+    await expect(reply).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'idempotency_key' },
+    });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(0);
+  });
 });
