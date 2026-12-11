@@ -1,3 +1,5 @@
 #!/bin/sh
 set -e
+# The whole history is scanned again before anything leaves this machine (issue #62).
+gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="--all" .
 bun run validate
