@@ -40,4 +40,14 @@ describe('The Herdr notifier', () => {
       },
     ]);
   });
+  it('types nothing into a pane that is blocked on a person, working or unknown', async () => {
+    for (const status of ['blocked', 'working', 'unknown'] satisfies HerdrStatus[]) {
+      const herdr = herdrReporting(status);
+      const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), herdr.client, async () => 2);
+
+      await notifier.deliver(builder);
+
+      expect(herdr.prompts).toEqual([]);
+    }
+  });
 });
