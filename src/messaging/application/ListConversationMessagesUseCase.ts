@@ -19,22 +19,29 @@ export class ListConversationMessagesUseCase {
   async execute(
     agent: string,
     conversation: string,
-    _cursor?: string,
+    cursor?: string,
   ): Promise<ConversationMessagesDto> {
     const pageSize = 100;
     const agentName = AgentName.create(agent);
     const named = MessageId.create(conversation, 'conversation');
+    const after = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));
     return this.transaction.run(async () => {
       const message = await this.messageLookup.findSentOrReceivedBy(agentName, named);
+      // One more than a page tells whether another page follows.
       const listed = await this.messageRepository.findConversationMessages(
         message.conversation(),
-        Maybe.none(),
-        pageSize,
+        after,
+        pageSize + 1,
       );
+      const page = listed.slice(0, pageSize);
+      const last = page.at(-1);
       return {
         conversation: message.conversation().toPrimitives(),
         with: message.otherAgentThan(agentName).toPrimitives(),
-        messages: listed.map(MessageMapper.toSummary),
+        messages: page.map(MessageMapper.toSummary),
+        ...(listed.length > pageSize && last !== undefined
+          ? { next_cursor: last.id.toPrimitives() }
+          : {}),
       };
     });
   }

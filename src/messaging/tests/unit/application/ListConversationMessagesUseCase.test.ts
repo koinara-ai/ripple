@@ -40,6 +40,8 @@ const createUseCases = () => {
   };
 };
 
+const idsOf = (messages: { id: string }[]) => messages.map((message) => message.id);
+
 const handoverTo = (to: string) => ({
   sender: 'coordinator',
   to,
@@ -89,7 +91,34 @@ describe('Listing the messages of a conversation', () => {
     });
   });
 
-  it.todo('pages 100 at a time, with the last summary as cursor');
+  it('pages 100 at a time, with the last summary as cursor', async () => {
+    const { sendMessage, replyToMessage, listConversationMessages } = createUseCases();
+    const handover = await sendMessage.execute(handoverTo('builder-1'));
+    const replies = [];
+    for (let count = 0; count < 100; count += 1) {
+      replies.push(
+        await replyToMessage.execute({
+          replier: 'builder-1',
+          message: handover.id,
+          kind: 'note',
+          body: `Step ${count + 1} done.`,
+        }),
+      );
+    }
+    const all = [handover.id, ...idsOf(replies)];
+
+    const firstPage = await listConversationMessages.execute('coordinator', handover.id);
+    const nextPage = await listConversationMessages.execute(
+      'coordinator',
+      handover.id,
+      firstPage.next_cursor,
+    );
+
+    expect(idsOf(firstPage.messages)).toEqual(all.slice(0, 100));
+    expect(firstPage.next_cursor).toBe(all[99]);
+    expect(idsOf(nextPage.messages)).toEqual(all.slice(100));
+    expect(nextPage).not.toHaveProperty('next_cursor');
+  });
   it.todo('refuses a conversation that is not a message the agent sent or received');
   it.todo('refuses a conversation or a cursor that is not shaped like a message id');
   it.todo('refuses a cursor that is not a message the agent sent or received');
