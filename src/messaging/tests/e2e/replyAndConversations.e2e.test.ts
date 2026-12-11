@@ -230,6 +230,45 @@ describe('Replying and following conversations', () => {
       await Promise.all([sending.close(), receiving.close()]);
     });
   }
-  it.todo('refuses a conversation or a cursor it cannot serve, with its code');
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`refuses a conversation or a cursor it cannot serve, with its code, in the ${era} protocol era`, async () => {
+      const [coordinator, builder, other] = [`${era}-asking`, `${era}-asked`, `${era}-outsider`];
+      const { sending, receiving } = await connectPair(era, coordinator, builder);
+      await register(other);
+      const handover = await send(sending, builder);
+      const elsewhere = await send(sending, other);
+      const calls = [
+        { conversation: elsewhere.id },
+        { conversation: 'first' },
+        { cursor: elsewhere.id },
+        { conversation: handover.id, cursor: 'page-2' },
+        { thread: handover.id },
+      ];
+
+      const refusals = [];
+      for (const call of calls) {
+        refusals.push(
+          refusalOf(await receiving.callTool({ name: 'conversations', arguments: call })),
+        );
+      }
+
+      expect(refusals).toEqual([
+        {
+          code: 'message_unknown',
+          message: `${elsewhere.id} is not a message you sent or received.`,
+          id: elsewhere.id,
+        },
+        expect.objectContaining({ code: 'invalid_argument', argument: 'conversation' }),
+        expect.objectContaining({ code: 'invalid_argument', argument: 'cursor' }),
+        expect.objectContaining({ code: 'invalid_argument', argument: 'cursor' }),
+        {
+          code: 'invalid_argument',
+          message: 'Unknown argument "thread". This tool takes conversation, cursor.',
+          argument: 'thread',
+        },
+      ]);
+      await Promise.all([sending.close(), receiving.close()]);
+    });
+  }
   it.todo('advertises reply and conversations with their arguments and hints');
 });
