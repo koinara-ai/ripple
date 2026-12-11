@@ -22,12 +22,12 @@ const sentAt = '2026-12-11T09:30:12.345Z';
 
 // The wait tests run on the real in-process news signal, which does no I/O (overview, How each
 // part is tested). Its own clock says how much of a wait has passed when it subscribes.
-const createUseCases = async () => {
+const createUseCases = async (signalClock = new FixedClock(now)) => {
   const agentRepository = new InMemoryAgentRepository();
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
   const clock = new FixedClock(now);
-  const newsSignal = new InProcessNewsSignal(clock);
+  const newsSignal = new InProcessNewsSignal(signalClock);
   const newsAnnouncement = new NewsAnnouncementService(newsSignal, new SilentNotifier());
   const addAgent = new AddAgentUseCase(agentRepository, transaction);
   const tokens = {
@@ -250,9 +250,26 @@ describe('Waiting for news', () => {
       unread_left: 0,
     });
   });
-  it.todo('keeps waiting after a raise that brings it no news');
-  it.todo('lets the first of two waits of one agent take the batch, while the other keeps waiting');
-  it.todo('answers no news at its deadline');
+  it('reads the store again on every raise, and keeps waiting while it finds no news', async () => {
+    const { newsSignal, tokens, sendMessage, waitForNews } = await createUseCases();
+    const waiting = waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+    await waitFor(() => newsSignal.isWaiting(builderName));
+    newsSignal.raise([builderName]);
+    await waitFor(() => newsSignal.isWaiting(builderName));
+
+    const sent = await sendMessage.execute(note('Build the parser.'));
+
+    expect(await waiting).toMatchObject({ messages: [{ id: sent.id }] });
+  });
+
+  it('answers no news when its timeout passes first', async () => {
+    const almostOver = new FixedClock(new Date(now.getTime() + 49_990));
+    const { tokens, waitForNews } = await createUseCases(almostOver);
+
+    const news = await waitForNews.execute({ ...checkOf(tokens.builder), timeoutSeconds: 50 });
+
+    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+  });
   it.todo('ends with nothing changed when its client aborts');
   it.todo('reads nothing for a client that has already gone');
   it.todo("ends with token_invalid when the waiter's token is rotated while it waits");
