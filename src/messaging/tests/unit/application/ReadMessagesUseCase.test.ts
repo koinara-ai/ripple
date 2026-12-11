@@ -5,11 +5,14 @@ import { Agent } from '../../../domain/entities/Agent';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
+import { MessageId } from '../../../domain/value-objects/MessageId';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 const readAt = '2026-12-11T09:31:00.000Z';
+
+const idsOf = (messages: { id: string }[]) => messages.map((message) => message.id);
 
 const note = (sender: string, to: string, body = 'Build the parser.') => ({
   sender,
@@ -77,9 +80,42 @@ describe('Reading messages', () => {
     });
   });
 
-  it.todo('marks the messages it returns read in the store, recording when');
-  it.todo('returns at most 10 unread messages, counting the rest as unread left');
-  it.todo('stops within 50,000 characters of result, but always returns at least one');
+  it('marks the messages it returns read in the store, recording when', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const sent = await sendMessage.execute(note('coordinator', 'builder-1'));
+
+    await readMessages.execute('builder-1');
+
+    const stored = await messageRepository.findById(MessageId.create(sent.id, 'id'));
+    expect(stored.getOrThrow().toPrimitives()).toMatchObject({ state: 'read', readAt });
+  });
+
+  it('returns at most 10 unread messages, oldest first, counting the rest as unread left', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    const sent = [];
+    for (let count = 0; count < 12; count += 1) {
+      sent.push(await sendMessage.execute(note('coordinator', 'builder-1', `Step ${count + 1}.`)));
+    }
+
+    const result = await readMessages.execute('builder-1');
+
+    expect(idsOf(result.messages)).toEqual(idsOf(sent.slice(0, 10)));
+    expect(result.unread_left).toBe(2);
+    expect(result).not.toHaveProperty('not_returned');
+  });
+
+  it('stops within 50,000 characters of result, but always returns at least one', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    for (let count = 0; count < 10; count += 1) {
+      await sendMessage.execute(note('coordinator', 'builder-1', 'x'.repeat(20_000)));
+    }
+
+    const result = await readMessages.execute('builder-1');
+
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
+    expect(result.messages).toHaveLength(2);
+    expect(result.unread_left).toBe(8);
+  });
   it.todo('returns no messages when the reader has none unread');
   it.todo('returns the messages named, in the order given, whoever of the two sent them');
   it.todo('leaves the messages the reader sent, and those already handled, as they were');
