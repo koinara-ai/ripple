@@ -47,6 +47,7 @@ export class HerdrNotifier implements Notifier {
     }
     try {
       await this.wake(agent, found.getOrThrow());
+      this.lastFailure.delete(agent.value);
     } catch (error) {
       const cause = error instanceof Error ? error.message : String(error);
       if (this.lastFailure.get(agent.value) !== cause) {

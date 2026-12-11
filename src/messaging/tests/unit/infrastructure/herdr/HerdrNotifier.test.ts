@@ -187,4 +187,33 @@ describe('The Herdr notifier', () => {
 
     expect(lines).toHaveLength(1);
   });
+  it('logs a failure again after Herdr has answered in between', async () => {
+    const lines: string[] = [];
+    let reachable = false;
+    const flaky: HerdrClient = {
+      status: async () => {
+        if (!reachable) {
+          throw new Error('connect ENOENT herdr.sock');
+        }
+        return 'idle';
+      },
+      prompt: async () => undefined,
+    };
+    const notifier = new HerdrNotifier(
+      hintsWithBuilderIn('w1:p2'),
+      flaky,
+      async () => 2,
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    await notifier.deliver(builder);
+    reachable = true;
+    await notifier.deliver(builder);
+    reachable = false;
+    await notifier.deliver(builder);
+
+    expect(lines).toHaveLength(2);
+  });
 });
