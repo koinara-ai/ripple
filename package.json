@@ -15,7 +15,8 @@
     "release:build": "bun scripts/build-release.ts",
     "real-run": "bun scripts/real-run.ts",
     "labels:check": "bun scripts/labels.ts check",
-    "test:scripts": "bun test ./scripts"
+    "test:scripts": "bun test ./scripts",
+    "tester-kit": "bun scripts/tester-kit.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
