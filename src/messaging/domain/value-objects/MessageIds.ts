@@ -29,7 +29,7 @@ export class MessageIds {
         { argument: 'ids' },
       );
     }
-    return new MessageIds(values.map(MessageId.fromPrimitives));
+    return new MessageIds(values.map((value) => MessageId.create(value, 'ids')));
   }
 
   list(): MessageId[] {
