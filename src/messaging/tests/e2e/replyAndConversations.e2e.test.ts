@@ -301,4 +301,29 @@ describe('Replying and following conversations', () => {
       await client.close();
     });
   }
+
+  it('pages conversations 50 at a time, following next_cursor', async () => {
+    const { sending, receiving } = await connectPair('modern', 'paging-from', 'paging-to');
+    const sent = [];
+    for (let count = 0; count < 51; count += 1) {
+      sent.push(await send(sending, 'paging-to'));
+    }
+    const newestFirst = sent.map(({ id }) => id).reverse();
+
+    const firstPage = successOf(await sending.callTool({ name: 'conversations', arguments: {} }));
+    const nextPage = successOf(
+      await sending.callTool({
+        name: 'conversations',
+        arguments: { cursor: firstPage.next_cursor },
+      }),
+    );
+
+    const conversationsOf = (page: Record<string, unknown>) =>
+      Array.from(Object(page).conversations, (entry) => Object(entry).conversation);
+    expect(conversationsOf(firstPage)).toEqual(newestFirst.slice(0, 50));
+    expect(firstPage.next_cursor).toBe(newestFirst[49]);
+    expect(conversationsOf(nextPage)).toEqual(newestFirst.slice(50));
+    expect(nextPage).not.toHaveProperty('next_cursor');
+    await Promise.all([sending.close(), receiving.close()]);
+  });
 });
