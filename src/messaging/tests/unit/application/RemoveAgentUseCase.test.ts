@@ -1,26 +1,64 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
+import { MessageLookupService } from '../../../application/MessageLookupService';
 import { RemoveAgentUseCase } from '../../../application/RemoveAgentUseCase';
+import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
+import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
+import { WithdrawQuestionUseCase } from '../../../application/WithdrawQuestionUseCase';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
+import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
+import { MessageId } from '../../../domain/value-objects/MessageId';
+import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
 
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository();
+  const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
+  const clock = new FixedClock(new Date('2026-12-11T09:30:12.345Z'));
+  const messageLookup = new MessageLookupService(messageRepository);
   return {
     agentRepository,
+    messageRepository,
+    transaction,
     addAgent: new AddAgentUseCase(agentRepository, transaction),
     authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
+    sendMessage: new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+    replyToMessage: new ReplyToMessageUseCase(
+      messageLookup,
+      agentRepository,
+      messageRepository,
+      transaction,
+      clock,
+    ),
+    withdrawQuestion: new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
     removeAgent: new RemoveAgentUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
+      messageRepository,
       transaction,
     ),
   };
 };
+
+const question = (sender: string, to: string) => ({
+  sender,
+  to,
+  kind: 'question',
+  body: 'Which parser?',
+});
+
+const questionStatesOf = (messageRepository: InMemoryMessageRepository, ids: string[]) =>
+  Promise.all(
+    ids.map(
+      async (id) =>
+        (await messageRepository.findById(MessageId.create(id, 'id'))).getOrThrow().toPrimitives()
+          .question,
+    ),
+  );
 
 describe('Removing an agent', () => {
   it('marks the agent removed and revokes its token at once', async () => {
@@ -35,6 +73,88 @@ describe('Removing an agent', () => {
     await expect(authenticateAgent.execute(token)).rejects.toMatchObject({
       code: 'token_invalid',
     });
+  });
+
+  it('abandons every pending question the agent asked or was asked, recording its removal', async () => {
+    const { messageRepository, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1', 'builder-2']) {
+      await addAgent.execute(name);
+    }
+    const asked = await sendMessage.execute(question('builder-1', 'coordinator'));
+    const askedOf = await sendMessage.execute(question('coordinator', 'builder-1'));
+    const fromOther = await sendMessage.execute(question('builder-2', 'builder-1'));
+
+    const removal = await removeAgent.execute('builder-1');
+
+    expect(removal).toEqual({ name: 'builder-1', abandoned: 3, already_removed: false });
+    const abandoned = { state: 'abandoned', cause: 'removed', removed: 'builder-1' } as const;
+    expect(await questionStatesOf(messageRepository, [asked.id, askedOf.id, fromOther.id])).toEqual(
+      [abandoned, abandoned, abandoned],
+    );
+  });
+
+  it('abandons the questions in the same transaction that removes the agent', async () => {
+    const { transaction, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1']) {
+      await addAgent.execute(name);
+    }
+    await sendMessage.execute(question('coordinator', 'builder-1'));
+    const run = spyOn(transaction, 'run');
+
+    await removeAgent.execute('builder-1');
+
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the first removal recorded when the other agent is removed later', async () => {
+    const { messageRepository, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1']) {
+      await addAgent.execute(name);
+    }
+    const asked = await sendMessage.execute(question('coordinator', 'builder-1'));
+    await removeAgent.execute('builder-1');
+
+    const removal = await removeAgent.execute('coordinator');
+
+    expect(removal).toEqual({ name: 'coordinator', abandoned: 0, already_removed: false });
+    expect(await questionStatesOf(messageRepository, [asked.id])).toEqual([
+      { state: 'abandoned', cause: 'removed', removed: 'builder-1' },
+    ]);
+  });
+
+  it('leaves settled questions and the questions of other agents as they were', async () => {
+    const {
+      messageRepository,
+      addAgent,
+      sendMessage,
+      replyToMessage,
+      withdrawQuestion,
+      removeAgent,
+    } = createUseCases();
+    for (const name of ['coordinator', 'builder-1', 'builder-2']) {
+      await addAgent.execute(name);
+    }
+    const answered = await sendMessage.execute(question('coordinator', 'builder-1'));
+    const answer = await replyToMessage.execute({
+      replier: 'builder-1',
+      message: answered.id,
+      kind: 'answer',
+      body: 'The fast one.',
+    });
+    const withdrawn = await sendMessage.execute(question('builder-1', 'coordinator'));
+    await withdrawQuestion.execute('builder-1', withdrawn.id);
+    const others = await sendMessage.execute(question('coordinator', 'builder-2'));
+
+    const removal = await removeAgent.execute('builder-1');
+
+    expect(removal).toEqual({ name: 'builder-1', abandoned: 0, already_removed: false });
+    expect(
+      await questionStatesOf(messageRepository, [answered.id, withdrawn.id, others.id]),
+    ).toEqual([
+      { state: 'answered', answer: answer.id },
+      { state: 'abandoned', cause: 'withdrawn' },
+      { state: 'pending' },
+    ]);
   });
 
   it('succeeds again on a removed agent, saying so and changing nothing', async () => {

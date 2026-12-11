@@ -187,6 +187,9 @@ export class OperatorController {
       recipient_removed: 409,
       idempotency_key_conflict: 409,
       not_recipient: 409,
+      question_answered: 409,
+      question_abandoned: 409,
+      not_sender: 409,
     };
     if (error instanceof DomainError) {
       return errorResponse(statusOfRefusal[error.code], {

@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { Maybe } from '../../../../shared/domain/Maybe';
-import { Message, type MessagePrimitives } from '../../../domain/entities/Message';
+import {
+  Message,
+  type MessageContent,
+  type MessagePrimitives,
+} from '../../../domain/entities/Message';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { Body } from '../../../domain/value-objects/Body';
 import { IdempotencyKey } from '../../../domain/value-objects/IdempotencyKey';
@@ -26,7 +30,18 @@ const replyOf = (replier: string, kind: string) => ({
   kind: Kind.createForReply(kind),
   body: Body.create('A reply.'),
   sentAt: readAt,
+  idempotencyKey: Maybe.none<IdempotencyKey>(),
 });
+
+// Whether a message under a key already used repeats the first one, or the refusal it gets.
+const judgeRepeat = (earlier: Message, content: MessageContent) => {
+  try {
+    earlier.checkRepeatedBy(content);
+    return 'repeated';
+  } catch (error) {
+    return error;
+  }
+};
 
 describe('Message', () => {
   it('is sent unread as the first message of a conversation named after it', () => {
@@ -231,24 +246,28 @@ describe('Message', () => {
     expect(message.toPrimitives()).toEqual(before);
   });
 
-  it('repeats a send only with the same recipient, kind, body and replied-to message', () => {
-    const message = sendFromCoordinator('note');
+  it('is repeated by a send only with the same recipient, kind, body and replied-to message', () => {
+    const message = sendFromCoordinator('note', Maybe.some(IdempotencyKey.create('note-1')));
     const same = {
       to: 'builder-1',
       kind: Kind.createForFirstMessage('note'),
       body: Body.create('Build the parser.'),
-      replyTo: Maybe.none<MessageId>(),
     };
 
-    const repeats = [
+    const judged = [
       same,
       { ...same, to: 'builder-2' },
       { ...same, kind: Kind.createForFirstMessage('result') },
       { ...same, body: Body.create('Build the lexer.') },
-      { ...same, replyTo: Maybe.some(MessageId.generate()) },
-    ].map((content) => message.repeats(content));
+      { kind: same.kind, body: same.body, replyTo: MessageId.generate() },
+    ].map((content) => judgeRepeat(message, content));
 
-    expect(repeats).toEqual([true, false, false, false, false]);
+    const conflict = expect.objectContaining({
+      code: 'idempotency_key_conflict',
+      message: `You already sent ${message.id.value} with the idempotency key "note-1" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
+      details: { existing: message.id.value },
+    });
+    expect(judged).toEqual(['repeated', conflict, conflict, conflict, conflict]);
   });
 
   it('replies back to its sender in its conversation, as an unread message of the replier', () => {
@@ -259,6 +278,7 @@ describe('Message', () => {
       kind: Kind.createForReply('note'),
       body: Body.create('On it.'),
       sentAt: readAt,
+      idempotencyKey: Maybe.none(),
     });
 
     expect(reply.toPrimitives()).toEqual({
@@ -313,6 +333,44 @@ describe('Message', () => {
     );
   });
 
+  it('is repeated by a reply only with the same kind, body and replied-to message', () => {
+    const note = sendFromCoordinator('note');
+    const reply = note.reply({
+      ...replyOf('builder-1', 'result'),
+      idempotencyKey: Maybe.some(IdempotencyKey.create('result-1')),
+    });
+    const same = {
+      kind: Kind.createForReply('result'),
+      body: Body.create('A reply.'),
+      replyTo: note.id,
+    };
+
+    const judged = [
+      same,
+      { ...same, replyTo: MessageId.generate() },
+      { ...same, kind: Kind.createForReply('note') },
+      { ...same, body: Body.create('Another reply.') },
+      { to: 'coordinator', kind: same.kind, body: same.body },
+    ].map((content) => judgeRepeat(reply, content));
+
+    const conflict = expect.objectContaining({
+      code: 'idempotency_key_conflict',
+      details: { existing: reply.id.value },
+    });
+    expect(judged).toEqual(['repeated', conflict, conflict, conflict, conflict]);
+  });
+
+  it('keeps the idempotency key its replier gave the reply', () => {
+    const note = sendFromCoordinator('note');
+
+    const reply = note.reply({
+      ...replyOf('builder-1', 'result'),
+      idempotencyKey: Maybe.some(IdempotencyKey.create('result-1')),
+    });
+
+    expect(reply.toPrimitives().idempotencyKey).toBe('result-1');
+  });
+
   it('takes an answer when it is a question', () => {
     const question = sendFromCoordinator('question');
 
@@ -332,5 +390,222 @@ describe('Message', () => {
     const answer = () => note.reply(replyOf('coordinator', 'answer'));
 
     expect(answer).toThrow(expect.objectContaining({ code: 'not_recipient' }));
+  });
+
+  it('refuses to withdraw a message that is not a question, even for its sender', () => {
+    const note = sendFromCoordinator('note');
+    const before = note.toPrimitives();
+
+    const withdraw = () => note.withdrawBy(AgentName.create('coordinator'));
+
+    expect(withdraw).toThrow(
+      expect.objectContaining({
+        code: 'not_a_question',
+        message: `${note.id.value} is a note, not a question: only a question takes an answer or can be withdrawn.`,
+        details: { id: note.id.value },
+      }),
+    );
+    expect(note.toPrimitives()).toEqual(before);
+  });
+
+  it('judges whether it is a question before who withdraws it', () => {
+    const note = sendFromCoordinator('note');
+    const before = note.toPrimitives();
+
+    const withdraw = () => note.withdrawBy(AgentName.create('builder-1'));
+
+    expect(withdraw).toThrow(expect.objectContaining({ code: 'not_a_question' }));
+    expect(note.toPrimitives()).toEqual(before);
+  });
+});
+
+describe('A question', () => {
+  it('is settled by its first answer, which it names', () => {
+    const question = sendFromCoordinator('question');
+
+    const answer = question.reply(replyOf('builder-1', 'answer'));
+    question.settleBy(answer);
+
+    expect(question.toPrimitives().question).toEqual({
+      state: 'answered',
+      answer: answer.id.toPrimitives(),
+    });
+  });
+
+  it('is settled by an answer after its recipient acknowledged it', () => {
+    const question = sendFromCoordinator('question');
+    question.acknowledgeBy(AgentName.create('builder-1'), readAt);
+
+    const answer = question.reply(replyOf('builder-1', 'answer'));
+    question.settleBy(answer);
+
+    expect(question.toPrimitives()).toMatchObject({
+      state: 'acknowledged',
+      question: { state: 'answered', answer: answer.id.toPrimitives() },
+    });
+  });
+
+  it('changes nothing when it makes an answer, until the answer settles it', () => {
+    const question = sendFromCoordinator('question');
+    const before = question.toPrimitives();
+
+    question.reply(replyOf('builder-1', 'answer'));
+
+    expect(question.toPrimitives()).toEqual(before);
+  });
+
+  it('refuses the agent it was asked of before judging whether it was answered', () => {
+    const question = sendFromCoordinator('question');
+    question.settleBy(question.reply(replyOf('builder-1', 'answer')));
+
+    const withdraw = () => question.withdrawBy(AgentName.create('builder-1'));
+
+    expect(withdraw).toThrow(expect.objectContaining({ code: 'not_sender' }));
+  });
+
+  it('stays pending after a reply that is not an answer, a counter-question included', () => {
+    const question = sendFromCoordinator('question');
+
+    for (const kind of ['note', 'question', 'result']) {
+      question.settleBy(question.reply(replyOf('builder-1', kind)));
+    }
+
+    expect(question.toPrimitives().question).toEqual({ state: 'pending' });
+  });
+
+  it('refuses a second answer, naming the first', () => {
+    const question = sendFromCoordinator('question');
+    const first = question.reply(replyOf('builder-1', 'answer'));
+    question.settleBy(first);
+    const before = question.toPrimitives();
+
+    const second = () => question.reply(replyOf('builder-1', 'answer'));
+
+    expect(second).toThrow(
+      expect.objectContaining({
+        code: 'question_answered',
+        message: `${question.id.value} already has its answer, ${first.id.value}. A question takes one answer.`,
+        details: { id: question.id.value, answer: first.id.value },
+      }),
+    );
+    expect(question.toPrimitives()).toEqual(before);
+  });
+
+  it('refuses an answer once its asker withdrew it', () => {
+    const question = sendFromCoordinator('question');
+    question.withdrawBy(AgentName.create('coordinator'));
+    const before = question.toPrimitives();
+
+    const answer = () => question.reply(replyOf('builder-1', 'answer'));
+
+    expect(answer).toThrow(
+      expect.objectContaining({
+        code: 'question_abandoned',
+        message: `${question.id.value} was abandoned: its asker withdrew it. It needs no answer.`,
+        details: { id: question.id.value, cause: 'withdrawn' },
+      }),
+    );
+    expect(question.toPrimitives()).toEqual(before);
+  });
+
+  it('refuses an answer once an agent of it was removed, naming that agent', () => {
+    const question = sendFromCoordinator('question');
+    question.abandonOnRemovalOf(AgentName.create('coordinator'));
+    const before = question.toPrimitives();
+
+    const answer = () => question.reply(replyOf('builder-1', 'answer'));
+
+    expect(answer).toThrow(
+      expect.objectContaining({
+        code: 'question_abandoned',
+        message: `${question.id.value} was abandoned: coordinator was removed. It needs no answer.`,
+        details: { id: question.id.value, cause: 'removed', removed: 'coordinator' },
+      }),
+    );
+    expect(question.toPrimitives()).toEqual(before);
+  });
+
+  it('is withdrawn by its asker, becoming abandoned', () => {
+    const question = sendFromCoordinator('question');
+
+    question.withdrawBy(AgentName.create('coordinator'));
+
+    expect(question.toPrimitives().question).toEqual({ state: 'abandoned', cause: 'withdrawn' });
+  });
+
+  it('stays as it was, its cause included, when withdrawn after its abandonment', () => {
+    const coordinator = AgentName.create('coordinator');
+    const [withdrawn, removed] = [sendFromCoordinator('question'), sendFromCoordinator('question')];
+    withdrawn.withdrawBy(coordinator);
+    removed.abandonOnRemovalOf(AgentName.create('builder-1'));
+    const before = [withdrawn.toPrimitives(), removed.toPrimitives()];
+
+    withdrawn.withdrawBy(coordinator);
+    removed.withdrawBy(coordinator);
+
+    expect([withdrawn.toPrimitives(), removed.toPrimitives()]).toEqual(before);
+  });
+
+  it('refuses to be withdrawn by the agent it was asked of, staying pending', () => {
+    const question = sendFromCoordinator('question');
+
+    const withdraw = () => question.withdrawBy(AgentName.create('builder-1'));
+
+    expect(withdraw).toThrow(
+      expect.objectContaining({
+        code: 'not_sender',
+        message: `${question.id.value} was asked by coordinator: only its asker can withdraw it. Answer it instead.`,
+        details: { id: question.id.value },
+      }),
+    );
+    expect(question.toPrimitives().question).toEqual({ state: 'pending' });
+  });
+
+  it('refuses to be withdrawn once answered, naming the answer', () => {
+    const question = sendFromCoordinator('question');
+    const answer = question.reply(replyOf('builder-1', 'answer'));
+    question.settleBy(answer);
+    const before = question.toPrimitives();
+
+    const withdraw = () => question.withdrawBy(AgentName.create('coordinator'));
+
+    expect(withdraw).toThrow(
+      expect.objectContaining({
+        code: 'question_answered',
+        details: { id: question.id.value, answer: answer.id.value },
+      }),
+    );
+    expect(question.toPrimitives()).toEqual(before);
+  });
+
+  it('is abandoned when either agent is removed, recording which', () => {
+    const [byAsker, byRecipient] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+    ];
+
+    byAsker.abandonOnRemovalOf(AgentName.create('coordinator'));
+    byRecipient.abandonOnRemovalOf(AgentName.create('builder-1'));
+
+    expect([byAsker.toPrimitives().question, byRecipient.toPrimitives().question]).toEqual([
+      { state: 'abandoned', cause: 'removed', removed: 'coordinator' },
+      { state: 'abandoned', cause: 'removed', removed: 'builder-1' },
+    ]);
+  });
+
+  it('stays answered or withdrawn when an agent of it is removed', () => {
+    const [answered, withdrawn] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+    ];
+    answered.settleBy(answered.reply(replyOf('builder-1', 'answer')));
+    withdrawn.withdrawBy(AgentName.create('coordinator'));
+    const before = [answered.toPrimitives(), withdrawn.toPrimitives()];
+
+    for (const question of [answered, withdrawn]) {
+      question.abandonOnRemovalOf(AgentName.create('builder-1'));
+    }
+
+    expect([answered.toPrimitives(), withdrawn.toPrimitives()]).toEqual(before);
   });
 });

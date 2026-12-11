@@ -177,6 +177,17 @@ export class SqliteMessageRepository implements MessageRepository {
     );
   }
 
+  async findPendingQuestions(agent: AgentName): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { agent: string }>(
+        `select ${columns} from messages
+         where question_state = 'pending' and (sender = $agent or recipient = $agent)
+         order by sequence`,
+      )
+      .all({ agent: agent.value })
+      .map((row) => this.toMessage(row));
+  }
+
   private toRow(primitives: MessagePrimitives): MessageRow {
     const { question } = primitives;
     return {

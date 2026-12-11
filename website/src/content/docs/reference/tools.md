@@ -78,8 +78,9 @@ Replies to a message you received. Ripple sends the reply to that message's send
 | Argument | Required | Value |
 | --- | --- | --- |
 | `message` | yes | The id of a message you received. |
-| `kind` | yes | `note`, `question`, `answer` or `result`, as in [`send`](#send). An `answer` replies only to a question. |
+| `kind` | yes | `note`, `question`, `answer` or `result`, as in [`send`](#send). An `answer` replies only to a pending question. |
 | `body` | yes | Plain text, with the same rules as in [`send`](#send). |
+| `idempotency_key` | no | Your label for this reply, with the same rules as in [`send`](#send). Replying again with the same key and the same arguments stores nothing new. |
 
 **Result:** a receipt, as [`send`](#send) returns it. Its `to` is the sender of `message`, and its `conversation` is the conversation of `message`.
 
@@ -95,6 +96,8 @@ Replies to a message you received. Ripple sends the reply to that message's send
 
 The reply carries `reply_to`, the id of `message`, in summaries and when it is read. A reply can answer a reply, so a conversation's messages always pass between the same two agents.
 
+The first `answer` to a pending question settles it: the question's [state](#inbox) becomes `answered`, naming the answer. A question takes one answer. Any other reply, a counter-question included, leaves the question pending. `replay` is `true` when the key matched an earlier reply with the same `message`, kind and body: that reply's receipt comes back and nothing new is stored. An answer repeated with its key is a replay, even though its question is now answered.
+
 **Refusals:** nothing is stored and nothing is acknowledged.
 
 | Code | When |
@@ -104,7 +107,10 @@ The reply carries `reply_to`, the id of `message`, in summaries and when it is r
 | `message_unknown` | `message` is not a message you sent or received. `id` names it. |
 | `not_recipient` | You sent `message`: only its recipient replies to it. Send a new message instead. `id` names it. |
 | `not_a_question` | `kind` is `answer` and `message` is not a question. `id` names it. |
+| `question_answered` | `kind` is `answer` and the question already has its answer. `id` names the question and `answer` its answer. |
+| `question_abandoned` | `kind` is `answer` and the question was abandoned: it needs no answer. `id` names the question, and `cause` is `withdrawn` or `removed`. For a removal, `removed` names the agent removed. |
 | `recipient_removed` | The sender of `message` was removed and will never read a message. |
+| `idempotency_key_conflict` | You already sent another message with this key. `existing` names it. Repeat the first reply exactly, or use a new key. |
 
 ## `inbox`
 
@@ -137,6 +143,15 @@ Lists your open messages, oldest first, without their content: the messages sent
 ```
 
 Each message is a summary: every field of the message but its `body`. `state` is `unread`, `read` or `acknowledged`. `question` is there only for a question, and `reply_to` only for a reply. A page holds at most 100 messages. `open` counts all your open messages, and `next_cursor` is there when more follow: call `inbox` again with it as `cursor`.
+
+`question` holds the question's own state, wherever a question is returned:
+
+| `question` | Meaning |
+| --- | --- |
+| `{"state":"pending"}` | It waits for its answer. |
+| `{"state":"answered","answer":"<id>"}` | `answer` is the id of the reply that settled it. |
+| `{"state":"abandoned","cause":"withdrawn"}` | Its asker [withdrew](#withdraw) it. It will never get an answer. |
+| `{"state":"abandoned","cause":"removed","removed":"<agent>"}` | The operator removed one of its two agents, named in `removed`. It will never get an answer. |
 
 **Refusals:** `invalid_argument` when `cursor` is not shaped like a message id or is not a message you sent or received.
 
@@ -209,6 +224,75 @@ Marks messages sent to you as handled, so they leave your [`inbox`](#inbox). Ack
 | `invalid_argument` | `ids` is missing or empty, holds more than 100 ids, names one twice, or holds a value that is not a message id, or an argument is unknown. `argument` names it. |
 | `message_unknown` | One id is not a message you sent or received. `id` names it. |
 | `not_recipient` | You sent one of the messages: only its recipient acknowledges it. `id` names it. |
+
+## `questions`
+
+Lists your pending questions: those sent to you, which you owe an answer, and those you asked, which wait for one. It changes nothing.
+
+**Arguments:** none.
+
+**Result:**
+
+```json
+{
+  "owed": [
+    {
+      "id": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "kind": "question",
+      "from": "coordinator",
+      "to": "builder-1",
+      "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "sent_at": "2026-12-11T09:30:12.345Z",
+      "state": "read",
+      "question": { "state": "pending" }
+    }
+  ],
+  "asked": []
+}
+```
+
+`owed` and `asked` hold summaries, as in [`inbox`](#inbox), oldest first, at most 50 each. `owed_more` and `asked_more` count the pending questions left out, and are there only when some are. A question you acknowledged is still owed until you answer it with [`reply`](#reply) and `kind: "answer"`.
+
+**Refusals:** `invalid_argument` for any argument.
+
+## `withdraw`
+
+Withdraws a pending question you asked, when you no longer need its answer. The question becomes abandoned, and an answer to it is refused with `question_abandoned`.
+
+**Arguments:**
+
+| Argument | Required | Value |
+| --- | --- | --- |
+| `question` | yes | The id of a question you asked. |
+
+**Result:** the question's summary, as in [`inbox`](#inbox), now abandoned.
+
+```json
+{
+  "question": {
+    "id": "msg_3h8j2k5m7n9p1q4r6s8t",
+    "kind": "question",
+    "from": "coordinator",
+    "to": "builder-1",
+    "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+    "sent_at": "2026-12-11T09:30:12.345Z",
+    "state": "read",
+    "question": { "state": "abandoned", "cause": "withdrawn" }
+  }
+}
+```
+
+Withdrawing an abandoned question succeeds and changes nothing, so its `cause` stays what it was.
+
+**Refusals:** nothing changes.
+
+| Code | When |
+| --- | --- |
+| `invalid_argument` | `question` is missing or is not a message id, or an argument is unknown. `argument` names it. |
+| `message_unknown` | `question` is not a message you sent or received. `id` names it. |
+| `not_a_question` | The message is not a question. `id` names it. |
+| `not_sender` | You were asked the question: only its asker withdraws it. Answer it instead. `id` names it. |
+| `question_answered` | The question already has its answer. `id` names the question and `answer` its answer. |
 
 ## `conversations`
 

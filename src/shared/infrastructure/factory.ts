@@ -7,6 +7,7 @@ import { ListAgentsUseCase } from '../../messaging/application/ListAgentsUseCase
 import { ListConversationMessagesUseCase } from '../../messaging/application/ListConversationMessagesUseCase';
 import { ListConversationsUseCase } from '../../messaging/application/ListConversationsUseCase';
 import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
+import { ListQuestionsUseCase } from '../../messaging/application/ListQuestionsUseCase';
 import { MessageLookupService } from '../../messaging/application/MessageLookupService';
 import { ReadMessagesUseCase } from '../../messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '../../messaging/application/RemoveAgentUseCase';
@@ -14,6 +15,7 @@ import { ReplyToMessageUseCase } from '../../messaging/application/ReplyToMessag
 import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
 import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
 import { ShowMessageUseCase } from '../../messaging/application/ShowMessageUseCase';
+import { WithdrawQuestionUseCase } from '../../messaging/application/WithdrawQuestionUseCase';
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '../../messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
@@ -23,9 +25,11 @@ import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsTool
 import { ConversationsToolHandler } from '../../messaging/infrastructure/mcp/ConversationsToolHandler';
 import { InboxToolHandler } from '../../messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
+import { QuestionsToolHandler } from '../../messaging/infrastructure/mcp/QuestionsToolHandler';
 import { ReadToolHandler } from '../../messaging/infrastructure/mcp/ReadToolHandler';
 import { ReplyToolHandler } from '../../messaging/infrastructure/mcp/ReplyToolHandler';
 import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHandler';
+import { WithdrawToolHandler } from '../../messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
 import { DaemonClient } from './cli/DaemonClient';
 import { DaemonRequestHandler } from './daemon/DaemonRequestHandler';
@@ -75,6 +79,10 @@ export class Factory {
       acknowledge: new AcknowledgeToolHandler(
         new AcknowledgeMessagesUseCase(messageLookup, messageRepository, transaction, clock),
       ),
+      questions: new QuestionsToolHandler(new ListQuestionsUseCase(messageRepository, transaction)),
+      withdraw: new WithdrawToolHandler(
+        new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
+      ),
       conversations: new ConversationsToolHandler(
         new ListConversationsUseCase(messageLookup, messageRepository, transaction),
         new ListConversationMessagesUseCase(messageLookup, messageRepository, transaction),
@@ -84,7 +92,12 @@ export class Factory {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
       listAgents: new ListAgentsUseCase(agentRepository, transaction),
       rotateAgentToken: new RotateAgentTokenUseCase(agentLookup, agentRepository, transaction),
-      removeAgent: new RemoveAgentUseCase(agentLookup, agentRepository, transaction),
+      removeAgent: new RemoveAgentUseCase(
+        agentLookup,
+        agentRepository,
+        messageRepository,
+        transaction,
+      ),
       listInbox,
       showMessage: new ShowMessageUseCase(messageRepository, transaction),
     });

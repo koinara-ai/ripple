@@ -45,16 +45,13 @@ export type ReplyDraft = {
   kind: Kind;
   body: Body;
   sentAt: Date;
+  idempotencyKey: Maybe<IdempotencyKey>;
 };
 
-// What makes a send the same message again (ADR 0005). The recipient is the address as sent, which
-// a retry repeats before Ripple judges it.
-export type MessageContent = {
-  to: string;
-  kind: Kind;
-  body: Body;
-  replyTo: Maybe<MessageId>;
-};
+// What makes a send or a reply the same message again (ADR 0005). A first message names its
+// recipient by the address as sent, which a retry repeats before Ripple judges it. A reply names the
+// message it replies to, whose sender is the reply's recipient.
+export type MessageContent = { kind: Kind; body: Body } & ({ to: string } | { replyTo: MessageId });
 
 type Envelope = {
   kind: Kind;
@@ -127,45 +124,71 @@ export class Message {
     );
   }
 
-  repeats(content: MessageContent): boolean {
-    const { recipient, kind, body, replyTo } = this.envelope;
-    const repliesToSame = replyTo.fold(
-      () => content.replyTo.isNone(),
-      (id) =>
-        content.replyTo.fold(
-          () => false,
-          (other) => other.equals(id),
-        ),
-    );
-    return (
-      recipient.value === content.to &&
-      kind.value === content.kind.value &&
-      body.value === content.body.value &&
-      repliesToSame
-    );
+  // ADR 0005: under a key its sender already used, a message must repeat the first one exactly, or
+  // it is refused, so a retry never becomes a second message.
+  checkRepeatedBy(content: MessageContent): void {
+    if (!this.repeats(content)) {
+      const key = this.envelope.idempotencyKey.map((stored) => stored.value).getOrThrow();
+      throw DomainError.createConflict(
+        'idempotency_key_conflict',
+        `You already sent ${this.id.value} with the idempotency key "${key}" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
+        { existing: this.id.value },
+      );
+    }
   }
 
-  // A reply goes back to this message's sender and joins its conversation, and only a question
-  // takes an answer (ADR 0006).
+  // A reply goes back to this message's sender and joins its conversation, and only a pending
+  // question takes an answer (ADR 0006). Making the reply changes nothing here: see settleBy.
   reply(draft: ReplyDraft): Message {
     this.checkRecipient(draft.replier);
-    if (draft.kind.isAnswer() && !this.envelope.kind.isQuestion()) {
-      throw DomainError.createValidation(
-        'not_a_question',
-        `${this.id.value} is a ${this.envelope.kind.value}, not a question: only a question takes an answer or can be withdrawn.`,
+    if (draft.kind.isAnswer()) {
+      this.checkAnswerable();
+    }
+    return this.replyFrom(draft);
+  }
+
+  // The first answer settles the question, whether or not it was acknowledged. Any other reply, a
+  // counter-question included, leaves it as it was (ADR 0006).
+  settleBy(reply: Message): void {
+    if (reply.envelope.kind.isAnswer()) {
+      this.checkAnswerable();
+      this.handling = {
+        ...this.handling,
+        question: Maybe.some({ state: 'answered', answer: reply.id.value }),
+      };
+    }
+  }
+
+  // Its asker no longer needs the answer. Withdrawing an abandoned question changes nothing, so
+  // its cause stays what it was (ADR 0006).
+  withdrawBy(asker: AgentName): void {
+    const question = this.questionState();
+    if (!asker.equals(this.envelope.sender)) {
+      throw DomainError.createConflict(
+        'not_sender',
+        `${this.id.value} was asked by ${this.envelope.sender.value}: only its asker can withdraw it. Answer it instead.`,
         { id: this.id.value },
       );
     }
-    return Message.unread(MessageId.generate(), {
-      kind: draft.kind,
-      sender: draft.replier,
-      recipient: this.envelope.sender,
-      conversation: this.envelope.conversation,
-      replyTo: Maybe.some(this.id),
-      sentAt: draft.sentAt,
-      body: draft.body,
-      idempotencyKey: Maybe.none(),
-    });
+    if (question.state === 'answered') {
+      throw this.answeredRefusal(question.answer);
+    }
+    if (question.state === 'pending') {
+      this.handling = {
+        ...this.handling,
+        question: Maybe.some({ state: 'abandoned', cause: 'withdrawn' }),
+      };
+    }
+  }
+
+  // Removing either agent abandons a pending question, recording whose removal did it (ADR 0006).
+  abandonOnRemovalOf(removed: AgentName): void {
+    if (this.isPendingQuestion()) {
+      this.handling = {
+        ...this.handling,
+        question: Maybe.some({ state: 'abandoned', cause: 'removed', removed: removed.value }),
+      };
+    }
   }
 
   // Only the recipient's reading moves its state, and states only move forward (ADR 0004).
@@ -201,8 +224,16 @@ export class Message {
     return agent.equals(this.envelope.recipient) && this.handling.state !== 'acknowledged';
   }
 
+  isSentBy(agent: AgentName): boolean {
+    return agent.equals(this.envelope.sender);
+  }
+
+  isAddressedTo(agent: AgentName): boolean {
+    return agent.equals(this.envelope.recipient);
+  }
+
   isSentOrReceivedBy(agent: AgentName): boolean {
-    return this.envelope.sender.equals(agent) || this.envelope.recipient.equals(agent);
+    return this.isSentBy(agent) || this.isAddressedTo(agent);
   }
 
   toPrimitives(): MessagePrimitives {
@@ -226,6 +257,26 @@ export class Message {
     };
   }
 
+  private repeats(content: MessageContent): boolean {
+    const { kind, body } = this.envelope;
+    return (
+      kind.value === content.kind.value &&
+      body.value === content.body.value &&
+      this.goesTheSameWayAs(content)
+    );
+  }
+
+  private goesTheSameWayAs(content: MessageContent): boolean {
+    const { recipient, replyTo } = this.envelope;
+    if ('replyTo' in content) {
+      return replyTo.fold(
+        () => false,
+        (id) => id.equals(content.replyTo),
+      );
+    }
+    return replyTo.isNone() && recipient.value === content.to;
+  }
+
   private static unread(id: MessageId, envelope: Envelope): Message {
     const question: Maybe<QuestionState> = envelope.kind.isQuestion()
       ? Maybe.some({ state: 'pending' })
@@ -236,6 +287,70 @@ export class Message {
       acknowledgedAt: Maybe.none(),
       question,
     });
+  }
+
+  private replyFrom(draft: ReplyDraft): Message {
+    return Message.unread(MessageId.generate(), {
+      kind: draft.kind,
+      sender: draft.replier,
+      recipient: this.envelope.sender,
+      conversation: this.envelope.conversation,
+      replyTo: Maybe.some(this.id),
+      sentAt: draft.sentAt,
+      body: draft.body,
+      idempotencyKey: draft.idempotencyKey,
+    });
+  }
+
+  // A question takes one answer, and an abandoned one needs none (ADR 0006).
+  private checkAnswerable(): void {
+    const question = this.questionState();
+    if (question.state === 'answered') {
+      throw this.answeredRefusal(question.answer);
+    }
+    if (question.state === 'abandoned' && question.cause === 'withdrawn') {
+      throw DomainError.createConflict(
+        'question_abandoned',
+        `${this.id.value} was abandoned: its asker withdrew it. It needs no answer.`,
+        { id: this.id.value, cause: question.cause },
+      );
+    }
+    if (question.state === 'abandoned') {
+      throw DomainError.createConflict(
+        'question_abandoned',
+        `${this.id.value} was abandoned: ${question.removed} was removed. It needs no answer.`,
+        { id: this.id.value, cause: question.cause, removed: question.removed },
+      );
+    }
+  }
+
+  private isPendingQuestion(): boolean {
+    return this.handling.question.fold(
+      () => false,
+      (question) => question.state === 'pending',
+    );
+  }
+
+  private answeredRefusal(answer: string): DomainError {
+    return DomainError.createConflict(
+      'question_answered',
+      `${this.id.value} already has its answer, ${answer}. A question takes one answer.`,
+      { id: this.id.value, answer },
+    );
+  }
+
+  // Only a question takes an answer or can be withdrawn (ADR 0006).
+  private questionState(): QuestionState {
+    return this.handling.question.fold(
+      () => {
+        throw DomainError.createValidation(
+          'not_a_question',
+          `${this.id.value} is a ${this.envelope.kind.value}, not a question: only a question takes an answer or can be withdrawn.`,
+          { id: this.id.value },
+        );
+      },
+      (question) => question,
+    );
   }
 
   // Only a message's recipient replies to it or acknowledges it (ADRs 0004 and 0006).

@@ -1,9 +1,12 @@
 import type { Clock } from '../../shared/application/ports/Clock';
 import type { Transaction } from '../../shared/application/ports/Transaction';
+import { Maybe } from '../../shared/domain/Maybe';
+import type { Message, MessageContent } from '../domain/entities/Message';
 import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { AgentName } from '../domain/value-objects/AgentName';
 import { Body } from '../domain/value-objects/Body';
+import { IdempotencyKey } from '../domain/value-objects/IdempotencyKey';
 import { Kind } from '../domain/value-objects/Kind';
 import { MessageId } from '../domain/value-objects/MessageId';
 import type { MessageLookupService } from './MessageLookupService';
@@ -26,17 +29,39 @@ export class ReplyToMessageUseCase {
     const kind = Kind.createForReply(request.kind);
     const body = Body.create(request.body);
     const repliedTo = MessageId.create(request.message, 'message');
+    const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
     const replier = AgentName.create(request.replier);
     return this.transaction.run(async () => {
+      const earlier = await idempotencyKey.fold(
+        () => Promise.resolve(Maybe.none<Message>()),
+        (key) => this.messageRepository.findBySenderAndKey(replier, key),
+      );
+      if (earlier.isSome()) {
+        return this.replay(earlier.getOrThrow(), { kind, body, replyTo: repliedTo });
+      }
       const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
       const now = this.clock.now();
-      const reply = original.reply({ replier, kind, body, sentAt: now });
+      const reply = original.reply({
+        replier,
+        kind,
+        body,
+        sentAt: now,
+        idempotencyKey,
+      });
       const recipient = await this.agentRepository.findByName(original.otherAgentThan(replier));
       recipient.getOrThrow().checkReceivesMessages();
       original.acknowledgeBy(replier, now);
+      original.settleBy(reply);
       await this.messageRepository.save(reply);
       await this.messageRepository.save(original);
       return MessageMapper.toReceipt(reply);
     });
+  }
+
+  // ADR 0005: the same content stores nothing new and answers the first receipt, even when the
+  // reply was an answer that has since settled its question.
+  private replay(earlier: Message, content: MessageContent): ReceiptDto {
+    earlier.checkRepeatedBy(content);
+    return { ...MessageMapper.toReceipt(earlier), replay: true };
   }
 }

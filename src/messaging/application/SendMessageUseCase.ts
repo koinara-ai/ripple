@@ -3,7 +3,7 @@ import type { Transaction } from '../../shared/application/ports/Transaction';
 import { DomainError } from '../../shared/domain/DomainError';
 import { Maybe } from '../../shared/domain/Maybe';
 import type { Agent } from '../domain/entities/Agent';
-import { Message } from '../domain/entities/Message';
+import { Message, type MessageContent } from '../domain/entities/Message';
 import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { Address } from '../domain/value-objects/Address';
@@ -68,18 +68,9 @@ export class SendMessageUseCase {
     return recipient;
   }
 
-  // ADR 0005: the same content stores nothing new and answers the first receipt; other content
-  // under the same key is refused, so a retry never becomes a second message.
-  private replay(earlier: Message, content: { to: string; kind: Kind; body: Body }): ReceiptDto {
-    const receipt = MessageMapper.toReceipt(earlier);
-    if (!earlier.repeats({ ...content, replyTo: Maybe.none() })) {
-      const key = earlier.toPrimitives().idempotencyKey;
-      throw DomainError.createConflict(
-        'idempotency_key_conflict',
-        `You already sent ${receipt.id} with the idempotency key "${key}" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
-        { existing: receipt.id },
-      );
-    }
-    return { ...receipt, replay: true };
+  // ADR 0005: the same content stores nothing new and answers the first receipt.
+  private replay(earlier: Message, content: MessageContent): ReceiptDto {
+    earlier.checkRepeatedBy(content);
+    return { ...MessageMapper.toReceipt(earlier), replay: true };
   }
 }

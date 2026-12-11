@@ -70,13 +70,13 @@ Prints a new token for the agent on stdout, once, as `agent add` does. The old t
 ripple agent remove <name>
 ```
 
-Revokes the agent's token at once. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. It prints what it did:
+Revokes the agent's token at once. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. In the same change, every pending question the agent asked or was asked becomes abandoned, naming the agent removed, so an answer to it is refused. It prints what it did:
 
 ```text
-Removed builder-1.
+Removed builder-1 and abandoned 2 pending questions.
 ```
 
-Removing an agent that is already removed changes nothing and prints `builder-1 was already removed.`
+It prints `Removed builder-1.` when no question was pending. Removing an agent that is already removed changes nothing and prints `builder-1 was already removed.`
 
 ## `ripple agent list`
 

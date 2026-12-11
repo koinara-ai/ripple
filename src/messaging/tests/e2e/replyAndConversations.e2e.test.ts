@@ -139,7 +139,7 @@ describe('Replying and following conversations', () => {
         expect.objectContaining({ code: 'invalid_argument', argument: 'message' }),
         {
           code: 'invalid_argument',
-          message: 'Unknown argument "to". This tool takes message, kind, body.',
+          message: 'Unknown argument "to". This tool takes message, kind, body, idempotency_key.',
           argument: 'to',
         },
       ]);
@@ -287,6 +287,7 @@ describe('Replying and following conversations', () => {
             message: messageId,
             kind: { type: 'string', enum: ['note', 'question', 'answer', 'result'] },
             body: { type: 'string', minLength: 1, maxLength: 20000 },
+            idempotency_key: { type: 'string', pattern: '^[A-Za-z0-9._:-]{1,128}$' },
           },
           required: ['message', 'kind', 'body'],
           additionalProperties: false,
