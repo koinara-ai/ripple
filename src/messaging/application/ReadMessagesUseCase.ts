@@ -42,11 +42,8 @@ export class ReadMessagesUseCase {
         (messageIds) => this.findNamed(readerName, messageIds),
       );
       const { taken, left } = takeBatch(candidates, roomForMessages(), sizeInResult);
-      const readAt = this.clock.now();
-      for (const message of taken) {
-        message.readBy(readerName, readAt);
-        await this.messageRepository.save(message);
-      }
+      await this.markRead(readerName, taken);
+      // Without ids, the messages left out stay unread and count in unread_left.
       return {
         messages: taken.map(MessageMapper.toMessage),
         unread_left: await this.messageRepository.countUnreadMessages(readerName),
@@ -55,6 +52,15 @@ export class ReadMessagesUseCase {
           : {}),
       };
     });
+  }
+
+  // Reading marks a message read only for its recipient, in the transaction that returns it (ADR 0004).
+  private async markRead(reader: AgentName, messages: Message[]): Promise<void> {
+    const readAt = this.clock.now();
+    for (const message of messages) {
+      message.readBy(reader, readAt);
+      await this.messageRepository.save(message);
+    }
   }
 
   // All or nothing (ADR 0004): every id is checked before any message is marked read.
