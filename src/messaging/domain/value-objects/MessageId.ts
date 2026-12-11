@@ -27,6 +27,11 @@ export class MessageId {
     return new MessageId(value);
   }
 
+  // A stored id was checked when it was made.
+  static fromPrimitives(value: string): MessageId {
+    return new MessageId(value);
+  }
+
   equals(other: MessageId): boolean {
     return this.value === other.value;
   }

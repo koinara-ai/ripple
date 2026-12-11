@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Maybe } from '../../../../shared/domain/Maybe';
-import { Message } from '../../../domain/entities/Message';
+import { Message, type MessagePrimitives } from '../../../domain/entities/Message';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { Body } from '../../../domain/value-objects/Body';
 import { IdempotencyKey } from '../../../domain/value-objects/IdempotencyKey';
@@ -73,6 +73,47 @@ describe('Message', () => {
     );
   });
 
-  it.todo('is rebuilt from its primitives with every recipient and question state');
+  it('is rebuilt from its primitives with every recipient and question state', () => {
+    const first = {
+      id: 'msg_3h8j2k5m7n9p1q4r6s8t',
+      kind: 'question',
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: 'msg_3h8j2k5m7n9p1q4r6s8t',
+      sentAt: '2026-12-11T09:30:12.345Z',
+      state: 'unread',
+      question: { state: 'pending' },
+      body: 'Which parser?',
+    } satisfies MessagePrimitives;
+    const stored: MessagePrimitives[] = [
+      first,
+      {
+        ...first,
+        id: 'msg_7k2m9x4q8r1t5v3w6y0z',
+        kind: 'answer',
+        sender: 'builder-1',
+        recipient: 'coordinator',
+        replyTo: first.id,
+        state: 'read',
+        readAt: '2026-12-11T09:31:00.000Z',
+        body: 'The fast one.',
+        idempotencyKey: 'answer-1',
+      },
+      {
+        ...first,
+        state: 'acknowledged',
+        readAt: '2026-12-11T09:31:00.000Z',
+        acknowledgedAt: '2026-12-11T09:32:00.000Z',
+        question: { state: 'answered', answer: 'msg_7k2m9x4q8r1t5v3w6y0z' },
+      },
+      { ...first, question: { state: 'abandoned', cause: 'withdrawn' } },
+      { ...first, question: { state: 'abandoned', cause: 'removed', removed: 'builder-1' } },
+    ];
+
+    const rebuilt = stored.map((primitives) => Message.fromPrimitives(primitives).toPrimitives());
+
+    expect(rebuilt).toEqual(stored);
+  });
+
   it.todo('was sent or received only by its two agents');
 });

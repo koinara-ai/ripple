@@ -1,9 +1,9 @@
 import { DomainError } from '../../../shared/domain/DomainError';
 import { Maybe } from '../../../shared/domain/Maybe';
-import type { AgentName } from '../value-objects/AgentName';
-import type { Body } from '../value-objects/Body';
-import type { IdempotencyKey } from '../value-objects/IdempotencyKey';
-import type { Kind, KindName } from '../value-objects/Kind';
+import { AgentName } from '../value-objects/AgentName';
+import { Body } from '../value-objects/Body';
+import { IdempotencyKey } from '../value-objects/IdempotencyKey';
+import { Kind, type KindName } from '../value-objects/Kind';
 import { MessageId } from '../value-objects/MessageId';
 
 export type RecipientState = 'unread' | 'read' | 'acknowledged';
@@ -21,8 +21,11 @@ export type MessagePrimitives = {
   sender: string;
   recipient: string;
   conversation: string;
+  replyTo?: string;
   sentAt: string;
   state: RecipientState;
+  readAt?: string;
+  acknowledgedAt?: string;
   question?: QuestionState;
   body: string;
   idempotencyKey?: string;
@@ -42,19 +45,34 @@ type Envelope = {
   sender: AgentName;
   recipient: AgentName;
   conversation: MessageId;
+  replyTo: Maybe<MessageId>;
   sentAt: Date;
   body: Body;
   idempotencyKey: Maybe<IdempotencyKey>;
 };
 
+// What has happened to the message since it was sent: its recipient's state (ADR 0004) and, for a
+// question, its own (ADR 0006).
+type Handling = {
+  state: RecipientState;
+  readAt: Maybe<Date>;
+  acknowledgedAt: Maybe<Date>;
+  question: Maybe<QuestionState>;
+};
+
+// A field with no value is left out, never undefined (overview, Conventions).
+const absent = () => ({});
+
+const optionalDate = (value: string | undefined): Maybe<Date> =>
+  Maybe.fromNullable(value).map((text) => new Date(text));
+
 // A unit of communication from one agent to exactly one other (ADR 0001). Its envelope and body
-// never change (ADR 0004); only its recipient's state moves forward.
+// never change (ADR 0004); only what happens to it moves forward.
 export class Message {
   private constructor(
     readonly id: MessageId,
     private readonly envelope: Envelope,
-    private readonly state: RecipientState,
-    private readonly question: Maybe<QuestionState>,
+    private readonly handling: Handling,
   ) {}
 
   static send(draft: MessageDraft): Message {
@@ -68,28 +86,53 @@ export class Message {
     const question: Maybe<QuestionState> = draft.kind.isQuestion()
       ? Maybe.some({ state: 'pending' })
       : Maybe.none();
-    return new Message(id, { ...draft, conversation: id }, 'unread', question);
+    return new Message(
+      id,
+      { ...draft, conversation: id, replyTo: Maybe.none() },
+      { state: 'unread', readAt: Maybe.none(), acknowledgedAt: Maybe.none(), question },
+    );
+  }
+
+  static fromPrimitives(primitives: MessagePrimitives): Message {
+    return new Message(
+      MessageId.fromPrimitives(primitives.id),
+      {
+        kind: Kind.fromPrimitives(primitives.kind),
+        sender: AgentName.create(primitives.sender),
+        recipient: AgentName.create(primitives.recipient),
+        conversation: MessageId.fromPrimitives(primitives.conversation),
+        replyTo: Maybe.fromNullable(primitives.replyTo).map(MessageId.fromPrimitives),
+        sentAt: new Date(primitives.sentAt),
+        body: Body.create(primitives.body),
+        idempotencyKey: Maybe.fromNullable(primitives.idempotencyKey).map(IdempotencyKey.create),
+      },
+      {
+        state: primitives.state,
+        readAt: optionalDate(primitives.readAt),
+        acknowledgedAt: optionalDate(primitives.acknowledgedAt),
+        question: Maybe.fromNullable(primitives.question),
+      },
+    );
   }
 
   toPrimitives(): MessagePrimitives {
-    const { kind, sender, recipient, conversation, sentAt, body, idempotencyKey } = this.envelope;
+    const { envelope, handling } = this;
     return {
       id: this.id.toPrimitives(),
-      kind: kind.toPrimitives(),
-      sender: sender.toPrimitives(),
-      recipient: recipient.toPrimitives(),
-      conversation: conversation.toPrimitives(),
-      sentAt: sentAt.toISOString(),
-      state: this.state,
-      ...this.question.fold(
-        () => ({}),
-        (question) => ({ question }),
-      ),
-      body: body.toPrimitives(),
-      ...idempotencyKey.fold(
-        () => ({}),
-        (key) => ({ idempotencyKey: key.toPrimitives() }),
-      ),
+      kind: envelope.kind.toPrimitives(),
+      sender: envelope.sender.toPrimitives(),
+      recipient: envelope.recipient.toPrimitives(),
+      conversation: envelope.conversation.toPrimitives(),
+      ...envelope.replyTo.fold(absent, (replyTo) => ({ replyTo: replyTo.toPrimitives() })),
+      sentAt: envelope.sentAt.toISOString(),
+      state: handling.state,
+      ...handling.readAt.fold(absent, (readAt) => ({ readAt: readAt.toISOString() })),
+      ...handling.acknowledgedAt.fold(absent, (acknowledgedAt) => ({
+        acknowledgedAt: acknowledgedAt.toISOString(),
+      })),
+      ...handling.question.fold(absent, (question) => ({ question })),
+      body: envelope.body.toPrimitives(),
+      ...envelope.idempotencyKey.fold(absent, (key) => ({ idempotencyKey: key.toPrimitives() })),
     };
   }
 }
