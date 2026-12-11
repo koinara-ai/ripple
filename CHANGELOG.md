@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.3.0](https://github.com/ivanzamarro/ripple/compare/v0.2.0...v0.3.0) (2026-12-11)
+
+
+### ✨ Features
+
+* **config:** ripple.toml, config check and apply ([#136](https://github.com/ivanzamarro/ripple/issues/136)) ([a97c69b](https://github.com/ivanzamarro/ripple/commit/a97c69bb7a8cfa6aac341b177f82a01fdac67ad0))
+* send one message to several agents ([#154](https://github.com/ivanzamarro/ripple/issues/154)) ([2b7a5df](https://github.com/ivanzamarro/ripple/commit/2b7a5df1103a5fbfd235845b0ba7c026222a3d7f))
+* show whether an agent is there ([#131](https://github.com/ivanzamarro/ripple/issues/131)) ([2fd6535](https://github.com/ivanzamarro/ripple/commit/2fd65350d56aa92ae0fad79b145153b22da835fc))
+
+
+### 🐛 Bug fixes
+
+* index each agent's news and measure the load ([#204](https://github.com/ivanzamarro/ripple/issues/204)) ([7626dab](https://github.com/ivanzamarro/ripple/commit/7626dab4725201d8b03a70a4cb73579edb1004f8))
+* **skill:** follow only the pointer, reach the agent meant ([#181](https://github.com/ivanzamarro/ripple/issues/181)) ([9f195b8](https://github.com/ivanzamarro/ripple/commit/9f195b88dcee610f9d579a0870591983b7835e6a))
+
+
+### 📚 Documentation
+
+* decide how Ripple ships as a harness plugin ([#143](https://github.com/ivanzamarro/ripple/issues/143)) ([8a97133](https://github.com/ivanzamarro/ripple/commit/8a9713357082f52cac35668ca494f1918d945ed2))
+* design message hooks in ADR 0025 ([#161](https://github.com/ivanzamarro/ripple/issues/161)) ([0cc2481](https://github.com/ivanzamarro/ripple/commit/0cc2481b817d9344363feafb0324567943847be9))
+* keep the site's release and verified claims true ([#199](https://github.com/ivanzamarro/ripple/issues/199)) ([806612f](https://github.com/ivanzamarro/ripple/commit/806612f35a18558c69a8f566eab02cb2e2076346))
+
 ## [0.2.0](https://github.com/ivanzamarro/ripple/compare/v0.1.0...v0.2.0) (2026-12-11)
 
 
