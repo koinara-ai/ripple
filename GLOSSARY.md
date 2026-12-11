@@ -48,6 +48,10 @@ _Avoid_: handle, mailbox id, pane id
 The secret an **Agent** presents on every request to prove which **Agent** it is. Ripple issues it to the **Operator**.
 _Avoid_: API key, password, session id
 
+**Operator token**:
+The secret that proves a request speaks for the **Operator**. A **Daemon** makes a new one each time it starts and shows it only to programs of the user who started it. An **Agent token** never serves as one.
+_Avoid_: admin token, API key, cookie, operator password
+
 ### Messages
 
 **Message**:
