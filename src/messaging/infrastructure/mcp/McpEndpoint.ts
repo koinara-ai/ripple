@@ -3,6 +3,7 @@ import { AcknowledgeToolHandler } from './AcknowledgeToolHandler';
 import { AgentsToolHandler } from './AgentsToolHandler';
 import { ConversationsToolHandler } from './ConversationsToolHandler';
 import { InboxToolHandler } from './InboxToolHandler';
+import { QuestionsToolHandler } from './QuestionsToolHandler';
 import { ReadToolHandler } from './ReadToolHandler';
 import { ReplyToolHandler } from './ReplyToolHandler';
 import { SendToolHandler } from './SendToolHandler';
@@ -35,6 +36,7 @@ export type McpTools = {
   inbox: InboxToolHandler;
   read: ReadToolHandler;
   acknowledge: AcknowledgeToolHandler;
+  questions: QuestionsToolHandler;
   conversations: ConversationsToolHandler;
 };
 
@@ -81,6 +83,11 @@ export class McpEndpoint {
         name: 'acknowledge',
         definition: AcknowledgeToolHandler.definition,
         tool: this.tools.acknowledge,
+      },
+      {
+        name: 'questions',
+        definition: QuestionsToolHandler.definition,
+        tool: this.tools.questions,
       },
       {
         name: 'conversations',

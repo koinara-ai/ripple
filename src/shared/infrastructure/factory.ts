@@ -7,6 +7,7 @@ import { ListAgentsUseCase } from '../../messaging/application/ListAgentsUseCase
 import { ListConversationMessagesUseCase } from '../../messaging/application/ListConversationMessagesUseCase';
 import { ListConversationsUseCase } from '../../messaging/application/ListConversationsUseCase';
 import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
+import { ListQuestionsUseCase } from '../../messaging/application/ListQuestionsUseCase';
 import { MessageLookupService } from '../../messaging/application/MessageLookupService';
 import { ReadMessagesUseCase } from '../../messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '../../messaging/application/RemoveAgentUseCase';
@@ -23,6 +24,7 @@ import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsTool
 import { ConversationsToolHandler } from '../../messaging/infrastructure/mcp/ConversationsToolHandler';
 import { InboxToolHandler } from '../../messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
+import { QuestionsToolHandler } from '../../messaging/infrastructure/mcp/QuestionsToolHandler';
 import { ReadToolHandler } from '../../messaging/infrastructure/mcp/ReadToolHandler';
 import { ReplyToolHandler } from '../../messaging/infrastructure/mcp/ReplyToolHandler';
 import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHandler';
@@ -75,6 +77,7 @@ export class Factory {
       acknowledge: new AcknowledgeToolHandler(
         new AcknowledgeMessagesUseCase(messageLookup, messageRepository, transaction, clock),
       ),
+      questions: new QuestionsToolHandler(new ListQuestionsUseCase(messageRepository, transaction)),
       conversations: new ConversationsToolHandler(
         new ListConversationsUseCase(messageLookup, messageRepository, transaction),
         new ListConversationMessagesUseCase(messageLookup, messageRepository, transaction),
