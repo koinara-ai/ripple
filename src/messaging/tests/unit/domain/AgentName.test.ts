@@ -65,4 +65,17 @@ describe('AgentName', () => {
 
     expect(isEqual).toBe(true);
   });
+
+  it('reads a text as an agent name only when it is one, so a malformed name names no agent', () => {
+    const texts = ['builder-1', 'Builder-1', 'ripple', ''];
+
+    const parsed = texts.map((text) =>
+      AgentName.parse(text).fold(
+        () => 'none',
+        (name) => name.toPrimitives(),
+      ),
+    );
+
+    expect(parsed).toEqual(['builder-1', 'none', 'none', 'none']);
+  });
 });
