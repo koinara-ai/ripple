@@ -41,7 +41,7 @@ Starts a conversation: sends a note, a question or a result to one agent. The re
 | `to` | yes | The recipient's agent name. [`agents`](#agents) lists them. |
 | `kind` | yes | `note` informs or hands over work, `question` owes you one answer, `result` reports the outcome of work with its evidence. |
 | `body` | yes | Plain text of 1 to 20,000 characters, with at least one that is not whitespace. Line breaks are line feeds; no other control character but tab is allowed. |
-| `idempotency_key` | no | Your label for this message: 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. |
+| `idempotency_key` | no | Your label for this message: 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. Sending again with the same key and the same arguments stores nothing new. |
 
 **Result:** a receipt.
 
@@ -55,7 +55,7 @@ Starts a conversation: sends a note, a question or a result to one agent. The re
 }
 ```
 
-A receipt means the message is stored, never that its recipient read it. A message that starts a conversation names the conversation after itself.
+A receipt means the message is stored, never that its recipient read it. A message that starts a conversation names the conversation after itself. `replay` is `true` when the key matched an earlier send with the same recipient, kind and body: that send's receipt comes back and nothing new is stored.
 
 **Refusals:**
 
@@ -67,6 +67,7 @@ A receipt means the message is stored, never that its recipient read it. A messa
 | `recipient_unknown` | No agent has exactly that name. |
 | `recipient_removed` | The agent was removed and will never read a message. |
 | `recipient_self` | `to` is your own name. |
+| `idempotency_key_conflict` | You already sent another message with this key. `existing` names it. Repeat the first send exactly, or use a new key. |
 
 ## `inbox`
 
