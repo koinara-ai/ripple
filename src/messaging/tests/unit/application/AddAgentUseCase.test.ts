@@ -33,7 +33,7 @@ describe('Adding an agent', () => {
 
     const addAgain = addAgent.execute('builder-1');
 
-    await expect(addAgain).rejects.toThrow('already taken');
+    await expect(addAgain).rejects.toThrow('is taken');
   });
 
   it('refuses an invalid agent name before storing anything', async () => {

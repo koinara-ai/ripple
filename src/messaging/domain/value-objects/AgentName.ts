@@ -11,11 +11,15 @@ export class AgentName {
   static create(value: string): AgentName {
     if (!agentNameFormat.test(value)) {
       throw DomainError.createValidation(
-        `"${value}" is not a valid agent name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-"`,
+        'invalid_argument',
+        `"${value}" is not a valid agent name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-".`,
+        { argument: 'name' },
       );
     }
     if (reservedNames.includes(value)) {
-      throw DomainError.createValidation(`"${value}" is a reserved name`);
+      throw DomainError.createValidation('invalid_argument', `"${value}" is a reserved name.`, {
+        argument: 'name',
+      });
     }
     return new AgentName(value);
   }

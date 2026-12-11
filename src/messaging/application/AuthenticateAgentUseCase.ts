@@ -6,6 +6,7 @@ import { AgentToken } from '../domain/value-objects/AgentToken';
 // ADR 0015: every refusal reads the same, so a caller cannot tell an unknown token from a revoked one.
 const refusal = () =>
   DomainError.createNotFound(
+    'token_invalid',
     'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
   );
 

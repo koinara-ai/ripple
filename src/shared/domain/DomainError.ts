@@ -6,28 +6,43 @@ export type DomainErrorType =
   | 'cancelled'
   | 'other';
 
+// The stable codes clients act on (ADR 0017). Adapters map a code to the wire, never a message.
+export type RefusalCode = 'invalid_argument' | 'token_invalid' | 'agent_name_taken';
+
+export type RefusalDetails = Record<string, string | number>;
+
 export class DomainError extends Error {
   private constructor(
     readonly type: DomainErrorType,
+    readonly code: RefusalCode,
     message: string,
+    readonly details: RefusalDetails,
   ) {
     super(message);
     this.name = 'DomainError';
   }
 
-  static createNotFound(message: string): DomainError {
-    return new DomainError('notFound', message);
+  static createNotFound(
+    code: RefusalCode,
+    message: string,
+    details: RefusalDetails = {},
+  ): DomainError {
+    return new DomainError('notFound', code, message, details);
   }
 
-  static createValidation(message: string): DomainError {
-    return new DomainError('validation', message);
+  static createValidation(
+    code: RefusalCode,
+    message: string,
+    details: RefusalDetails = {},
+  ): DomainError {
+    return new DomainError('validation', code, message, details);
   }
 
-  static createConflict(message: string): DomainError {
-    return new DomainError('conflict', message);
-  }
-
-  static create(message: string): DomainError {
-    return new DomainError('other', message);
+  static createConflict(
+    code: RefusalCode,
+    message: string,
+    details: RefusalDetails = {},
+  ): DomainError {
+    return new DomainError('conflict', code, message, details);
   }
 }

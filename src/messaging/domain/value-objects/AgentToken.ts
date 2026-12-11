@@ -22,7 +22,10 @@ export class AgentToken {
 
   static create(value: string): AgentToken {
     if (!AgentToken.isWellFormed(value)) {
-      throw DomainError.createValidation('The presented credential is not an agent token');
+      throw DomainError.createValidation(
+        'token_invalid',
+        'The presented credential is not an agent token.',
+      );
     }
     return new AgentToken(value);
   }

@@ -20,7 +20,8 @@ export class AddAgentUseCase {
       const existing = await this.agentRepository.findByName(agentName);
       if (existing.isSome()) {
         throw DomainError.createConflict(
-          `The agent name "${name}" is already taken; names are never reissued`,
+          'agent_name_taken',
+          `The name "${name}" is taken. Names are never reissued, even after removal: choose another.`,
         );
       }
       await this.agentRepository.save(Agent.register(agentName, tokenHash));
