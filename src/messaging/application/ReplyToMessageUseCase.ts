@@ -1,6 +1,7 @@
 import type { Clock } from '../../shared/application/ports/Clock';
 import type { Transaction } from '../../shared/application/ports/Transaction';
 import { Maybe } from '../../shared/domain/Maybe';
+import type { Message, MessageContent } from '../domain/entities/Message';
 import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
 import { AgentName } from '../domain/value-objects/AgentName';
@@ -31,6 +32,13 @@ export class ReplyToMessageUseCase {
     const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
     const replier = AgentName.create(request.replier);
     return this.transaction.run(async () => {
+      const earlier = await idempotencyKey.fold(
+        () => Promise.resolve(Maybe.none<Message>()),
+        (key) => this.messageRepository.findBySenderAndKey(replier, key),
+      );
+      if (earlier.isSome()) {
+        return this.replay(earlier.getOrThrow(), { kind, body, replyTo: repliedTo });
+      }
       const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
       const now = this.clock.now();
       const reply = original.reply({
@@ -47,5 +55,11 @@ export class ReplyToMessageUseCase {
       await this.messageRepository.save(original);
       return MessageMapper.toReceipt(reply);
     });
+  }
+  // ADR 0005: the same content stores nothing new and answers the first receipt, even when the
+  // reply was an answer that has since settled its question.
+  private replay(earlier: Message, content: MessageContent): ReceiptDto {
+    earlier.checkRepeatedBy(content);
+    return { ...MessageMapper.toReceipt(earlier), replay: true };
   }
 }

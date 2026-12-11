@@ -367,7 +367,18 @@ describe('Replying again with an idempotency key', () => {
     });
   });
 
-  it.todo('replays a reply repeated with its key, storing nothing new');
+  it('replays a reply repeated with its key, storing nothing new', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendMessage.execute(fromCoordinator);
+    const keyed = { ...fromBuilder, message: handover.id, idempotencyKey: 'reply-1' };
+    const first = await replyToMessage.execute(keyed);
+
+    const again = await replyToMessage.execute(keyed);
+
+    expect(again).toEqual({ ...first, replay: true });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(1);
+  });
+
   it.todo('refuses the key for other content, naming the first message');
   it.todo('replays an answer through its key once its question is answered');
   it.todo('replays a reply after its recipient was removed');
