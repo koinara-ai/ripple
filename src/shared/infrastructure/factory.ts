@@ -9,6 +9,7 @@ import { ListConversationsUseCase } from '../../messaging/application/ListConver
 import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
 import { ListQuestionsUseCase } from '../../messaging/application/ListQuestionsUseCase';
 import { MessageLookupService } from '../../messaging/application/MessageLookupService';
+import { NewsAnnouncementService } from '../../messaging/application/NewsAnnouncementService';
 import { ReadMessagesUseCase } from '../../messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '../../messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '../../messaging/application/ReplyToMessageUseCase';
@@ -16,6 +17,8 @@ import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgent
 import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
 import { ShowMessageUseCase } from '../../messaging/application/ShowMessageUseCase';
 import { WithdrawQuestionUseCase } from '../../messaging/application/WithdrawQuestionUseCase';
+import { InProcessNewsSignal } from '../../messaging/infrastructure/adapters/InProcessNewsSignal';
+import { SilentNotifier } from '../../messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '../../messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
@@ -52,6 +55,8 @@ export class Factory {
     const agentLookup = new AgentLookupService(agentRepository);
     const messageLookup = new MessageLookupService(messageRepository);
     const clock = new SystemClock();
+    const newsSignal = new InProcessNewsSignal(clock);
+    const newsAnnouncement = new NewsAnnouncementService(newsSignal, new SilentNotifier());
     const listInbox = new ListInboxUseCase(
       agentLookup,
       messageLookup,
@@ -61,7 +66,13 @@ export class Factory {
     const mcpEndpoint = new McpEndpoint(version, {
       agents: new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
       send: new SendToolHandler(
-        new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+        new SendMessageUseCase(
+          agentRepository,
+          messageRepository,
+          transaction,
+          clock,
+          newsAnnouncement,
+        ),
       ),
       reply: new ReplyToolHandler(
         new ReplyToMessageUseCase(

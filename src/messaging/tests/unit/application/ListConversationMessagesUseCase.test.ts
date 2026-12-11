@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'bun:test';
 import { ListConversationMessagesUseCase } from '../../../application/ListConversationMessagesUseCase';
 import { MessageLookupService } from '../../../application/MessageLookupService';
+import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
 import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { Agent } from '../../../domain/entities/Agent';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
+import { SilentNotifier } from '../../../infrastructure/adapters/SilentNotifier';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
@@ -21,10 +24,17 @@ const createUseCases = () => {
   const messageRepository = new InMemoryMessageRepository();
   const messageLookup = new MessageLookupService(messageRepository);
   const transaction = new ImmediateTransaction();
+  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), new SilentNotifier());
   const clock = new FixedClock(new Date(sentAt));
   return {
     messageRepository,
-    sendMessage: new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+    sendMessage: new SendMessageUseCase(
+      agentRepository,
+      messageRepository,
+      transaction,
+      clock,
+      newsAnnouncement,
+    ),
     replyToMessage: new ReplyToMessageUseCase(
       messageLookup,
       agentRepository,

@@ -3,6 +3,7 @@ import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
 import { MessageLookupService } from '../../../application/MessageLookupService';
+import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
 import { RemoveAgentUseCase } from '../../../application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
@@ -11,13 +12,16 @@ import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepos
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
+import { SilentNotifier } from '../../../infrastructure/adapters/SilentNotifier';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
 
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository();
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
+  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), new SilentNotifier());
   const clock = new FixedClock(new Date('2026-12-11T09:30:12.345Z'));
   const messageLookup = new MessageLookupService(messageRepository);
   return {
@@ -26,7 +30,13 @@ const createUseCases = () => {
     transaction,
     addAgent: new AddAgentUseCase(agentRepository, transaction),
     authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
-    sendMessage: new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+    sendMessage: new SendMessageUseCase(
+      agentRepository,
+      messageRepository,
+      transaction,
+      clock,
+      newsAnnouncement,
+    ),
     replyToMessage: new ReplyToMessageUseCase(
       messageLookup,
       agentRepository,
