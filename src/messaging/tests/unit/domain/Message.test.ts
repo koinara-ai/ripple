@@ -5,6 +5,7 @@ import { AgentName } from '../../../domain/value-objects/AgentName';
 import { Body } from '../../../domain/value-objects/Body';
 import { IdempotencyKey } from '../../../domain/value-objects/IdempotencyKey';
 import { Kind } from '../../../domain/value-objects/Kind';
+import { MessageId } from '../../../domain/value-objects/MessageId';
 
 const sentAt = new Date('2026-12-11T09:30:12.345Z');
 
@@ -123,5 +124,25 @@ describe('Message', () => {
     );
 
     expect(agents).toEqual([true, true, false]);
+  });
+
+  it('repeats a send only with the same recipient, kind, body and replied-to message', () => {
+    const message = sendFromCoordinator('note');
+    const same = {
+      to: 'builder-1',
+      kind: Kind.startingConversation('note'),
+      body: Body.create('Build the parser.'),
+      replyTo: Maybe.none<MessageId>(),
+    };
+
+    const repeats = [
+      same,
+      { ...same, to: 'builder-2' },
+      { ...same, kind: Kind.startingConversation('result') },
+      { ...same, body: Body.create('Build the lexer.') },
+      { ...same, replyTo: Maybe.some(MessageId.generate()) },
+    ].map((content) => message.repeats(content));
+
+    expect(repeats).toEqual([true, false, false, false, false]);
   });
 });

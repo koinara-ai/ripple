@@ -40,6 +40,15 @@ export type MessageDraft = {
   idempotencyKey: Maybe<IdempotencyKey>;
 };
 
+// What makes a send the same message again (ADR 0005). The recipient is the address as sent, which
+// a retry repeats before Ripple judges it.
+export type MessageContent = {
+  to: string;
+  kind: Kind;
+  body: Body;
+  replyTo: Maybe<MessageId>;
+};
+
 type Envelope = {
   kind: Kind;
   sender: AgentName;
@@ -112,6 +121,24 @@ export class Message {
         acknowledgedAt: optionalDate(primitives.acknowledgedAt),
         question: Maybe.fromNullable(primitives.question),
       },
+    );
+  }
+
+  repeats(content: MessageContent): boolean {
+    const { recipient, kind, body, replyTo } = this.envelope;
+    const repliesToSame = replyTo.fold(
+      () => content.replyTo.isNone(),
+      (id) =>
+        content.replyTo.fold(
+          () => false,
+          (other) => other.equals(id),
+        ),
+    );
+    return (
+      recipient.value === content.to &&
+      kind.value === content.kind.value &&
+      body.value === content.body.value &&
+      repliesToSame
     );
   }
 
