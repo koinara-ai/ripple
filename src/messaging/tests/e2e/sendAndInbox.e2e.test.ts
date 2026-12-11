@@ -1,0 +1,189 @@
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import type { Client } from '@modelcontextprotocol/client';
+import {
+  connectAgent,
+  operatorEnvironment,
+  type ProtocolEra,
+  type RunningDaemon,
+  removeDataDirectory,
+  runRipple,
+  startDaemon,
+} from '../../../shared/tests/e2e/daemonProcess';
+
+type ToolResult = Awaited<ReturnType<Client['callTool']>>;
+
+const messageIdFormat = /^msg_[0-9a-hjkmnp-tv-z]{20}$/;
+const timestampFormat = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+const textOf = (result: ToolResult): string => {
+  const [block] = result.content;
+  return block?.type === 'text' ? block.text : '';
+};
+
+// A success carries its structured content, and the same JSON as its one text block (ADR 0017).
+const successOf = (result: ToolResult): Record<string, unknown> => {
+  const text = JSON.stringify(result.structuredContent);
+  expect(result.isError).toBeFalsy();
+  expect(textOf(result)).toBe(text);
+  return JSON.parse(text);
+};
+
+// A refusal carries no structured content and one text block, {"error":{...}} (ADR 0017).
+const refusalOf = (result: ToolResult): Record<string, unknown> => {
+  expect(result.isError).toBe(true);
+  expect(result.structuredContent).toBeUndefined();
+  return JSON.parse(textOf(result)).error;
+};
+
+describe('Sending messages and listing inboxes', () => {
+  let daemon: RunningDaemon;
+  const register = async (name: string) =>
+    (await runRipple(['agent', 'add', name], operatorEnvironment(daemon))).stdout.trim();
+
+  beforeAll(async () => {
+    daemon = await startDaemon();
+  });
+
+  afterAll(async () => {
+    await daemon.stop();
+    await removeDataDirectory(daemon.dataDirectory);
+  });
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`sends a note that the recipient finds in its inbox without its body, in the ${era} protocol era`, async () => {
+      const [sender, recipient] = [`${era}-note-from`, `${era}-note-to`];
+      const sending = await connectAgent(daemon, await register(sender), era);
+      const receiving = await connectAgent(daemon, await register(recipient), era);
+
+      const receipt = successOf(
+        await sending.callTool({
+          name: 'send',
+          arguments: { to: recipient, kind: 'note', body: 'Build the parser.\nTests first.' },
+        }),
+      );
+      const inbox = successOf(await receiving.callTool({ name: 'inbox', arguments: {} }));
+
+      expect(receipt).toEqual({
+        id: expect.stringMatching(messageIdFormat),
+        conversation: receipt.id,
+        to: recipient,
+        sent_at: expect.stringMatching(timestampFormat),
+        replay: false,
+      });
+      expect(inbox).toEqual({
+        messages: [
+          {
+            id: receipt.id,
+            kind: 'note',
+            from: sender,
+            to: recipient,
+            conversation: receipt.id,
+            sent_at: receipt.sent_at,
+            state: 'unread',
+          },
+        ],
+        open: 1,
+      });
+      await Promise.all([sending.close(), receiving.close()]);
+    });
+  }
+
+  it('shows a question pending in the inbox, and a result as sent', async () => {
+    const [sender, recipient] = ['asking-builder', 'asked-coordinator'];
+    const sending = await connectAgent(daemon, await register(sender), 'modern');
+    const receiving = await connectAgent(daemon, await register(recipient), 'modern');
+
+    const receipts = [
+      successOf(
+        await sending.callTool({
+          name: 'send',
+          arguments: {
+            to: recipient,
+            kind: 'question',
+            body: 'Which parser?',
+            idempotency_key: 'q-1',
+          },
+        }),
+      ),
+      successOf(
+        await sending.callTool({
+          name: 'send',
+          arguments: { to: recipient, kind: 'result', body: 'Parser done: branch feat/parser.' },
+        }),
+      ),
+    ];
+    const inbox = successOf(await receiving.callTool({ name: 'inbox', arguments: {} }));
+
+    expect(inbox).toMatchObject({
+      messages: [
+        { id: receipts[0]?.id, kind: 'question', question: { state: 'pending' } },
+        { id: receipts[1]?.id, kind: 'result' },
+      ],
+      open: 2,
+    });
+    expect(JSON.stringify(inbox)).not.toContain('Which parser?');
+    await Promise.all([sending.close(), receiving.close()]);
+  });
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`refuses each send and inbox call it cannot serve with its code, changing nothing, in the ${era} protocol era`, async () => {
+      const [sender, recipient, retired] = [`${era}-refused`, `${era}-untouched`, `${era}-retired`];
+      const client = await connectAgent(daemon, await register(sender), era);
+      const receiving = await connectAgent(daemon, await register(recipient), era);
+      await register(retired);
+      await runRipple(['agent', 'remove', retired], operatorEnvironment(daemon));
+      const note = { to: recipient, kind: 'note', body: 'Build it.' };
+      const calls = [
+        { name: 'send', arguments: { ...note, kind: 'answer' } },
+        { name: 'send', arguments: { ...note, key: 'k-1' } },
+        { name: 'send', arguments: { ...note, body: 'y'.repeat(20_001) } },
+        { name: 'send', arguments: { ...note, to: `${recipient}@laptop` } },
+        { name: 'send', arguments: { ...note, to: 'nobody' } },
+        { name: 'send', arguments: { ...note, to: retired } },
+        { name: 'send', arguments: { ...note, to: sender } },
+        { name: 'inbox', arguments: { cursor: 'page-2' } },
+      ];
+
+      const refusals = [];
+      for (const call of calls) {
+        refusals.push(refusalOf(await client.callTool(call)));
+      }
+
+      expect(refusals).toEqual([
+        expect.objectContaining({ code: 'invalid_argument', argument: 'kind' }),
+        {
+          code: 'invalid_argument',
+          message: 'Unknown argument "key". This tool takes to, kind, body, idempotency_key.',
+          argument: 'key',
+        },
+        {
+          code: 'body_too_long',
+          message:
+            'The body has 20001 characters, more than the limit of 20000. Put long evidence in a file or branch and send its path, or split the message.',
+          limit: 20_000,
+        },
+        {
+          code: 'address_unsupported',
+          message:
+            'Ripple does not support addresses with "@" yet. Send to an agent name: agents lists them.',
+        },
+        {
+          code: 'recipient_unknown',
+          message: 'No agent is named "nobody". Call agents for the names you can send to.',
+        },
+        {
+          code: 'recipient_removed',
+          message: `${retired} was removed and will never read a message.`,
+        },
+        {
+          code: 'recipient_self',
+          message: `You are ${sender}: you cannot send a message to yourself.`,
+        },
+        expect.objectContaining({ code: 'invalid_argument', argument: 'cursor' }),
+      ]);
+      const inbox = successOf(await receiving.callTool({ name: 'inbox', arguments: {} }));
+      expect(inbox).toEqual({ messages: [], open: 0 });
+      await Promise.all([client.close(), receiving.close()]);
+    });
+  }
+});

@@ -1,0 +1,43 @@
+import type { JsonSchemaType } from '@modelcontextprotocol/server';
+
+// The output shapes of messages that several tools return (overview, Shapes). Output schemas never
+// close an object or list a string's values, so a later field, kind or state stays valid (ADR 0017).
+
+const questionStateSchema: JsonSchemaType = {
+  type: 'object',
+  properties: {
+    state: { type: 'string' },
+    answer: { type: 'string' },
+    cause: { type: 'string' },
+    removed: { type: 'string' },
+  },
+  required: ['state'],
+};
+
+export const messageSummarySchema: JsonSchemaType = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    kind: { type: 'string' },
+    from: { type: 'string' },
+    to: { type: 'string' },
+    conversation: { type: 'string' },
+    reply_to: { type: 'string' },
+    sent_at: { type: 'string' },
+    state: { type: 'string' },
+    question: questionStateSchema,
+  },
+  required: ['id', 'kind', 'from', 'to', 'conversation', 'sent_at', 'state'],
+};
+
+export const receiptSchema: JsonSchemaType = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    conversation: { type: 'string' },
+    to: { type: 'string' },
+    sent_at: { type: 'string' },
+    replay: { type: 'boolean' },
+  },
+  required: ['id', 'conversation', 'to', 'sent_at', 'replay'],
+};

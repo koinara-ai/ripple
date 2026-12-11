@@ -1,5 +1,13 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { AgentsToolHandler } from './AgentsToolHandler';
+import { InboxToolHandler } from './InboxToolHandler';
+import { SendToolHandler } from './SendToolHandler';
+
+export type McpTools = {
+  agents: AgentsToolHandler;
+  send: SendToolHandler;
+  inbox: InboxToolHandler;
+};
 
 // The agents' interface: MCP over Streamable HTTP, stateless, for both protocol eras (ADR 0003).
 // The daemon authenticates the request first and passes the agent name in as the client id.
@@ -10,7 +18,7 @@ export class McpEndpoint {
 
   constructor(
     private readonly version: string,
-    private readonly agentsTool: AgentsToolHandler,
+    private readonly tools: McpTools,
   ) {}
 
   handle(request: Request, agentName: string): Promise<Response> {
@@ -35,7 +43,13 @@ export class McpEndpoint {
       },
     );
     server.registerTool('agents', AgentsToolHandler.definition, (args, context) =>
-      this.agentsTool.handle(this.callerOf(context.http?.authInfo?.clientId), args),
+      this.tools.agents.handle(this.callerOf(context.http?.authInfo?.clientId), args),
+    );
+    server.registerTool('send', SendToolHandler.definition, (args, context) =>
+      this.tools.send.handle(this.callerOf(context.http?.authInfo?.clientId), args),
+    );
+    server.registerTool('inbox', InboxToolHandler.definition, (args, context) =>
+      this.tools.inbox.handle(this.callerOf(context.http?.authInfo?.clientId), args),
     );
     return server;
   }
