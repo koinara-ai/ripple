@@ -22,6 +22,10 @@ _Avoid_: agent type, queue
 The program that runs an AI agent and connects it to Ripple, such as Claude Code or OpenCode.
 _Avoid_: client, runtime
 
+**Skill**:
+The instructions a **Harness** loads to teach an **Agent** how to use Ripple. It is the same for every **Agent** and never names a **Role**.
+_Avoid_: prompt, plugin, system instructions, guide
+
 **Session**:
 One running conversation in a **Harness** that acts as an **Agent** for a while. Ripple can neither address nor see it.
 _Avoid_: connection, instance
