@@ -31,6 +31,17 @@ const createRoutes = (overrides: Partial<DaemonRoutes> = {}) => {
 // The handler only turns off the idle timeout of the Bun server for an /mcp request.
 const server = { timeout: () => {} } satisfies Pick<Server<undefined>, 'timeout'>;
 
+// A Bun server that records each idle timeout the handler sets, in seconds.
+const createTimeoutRecorder = () => {
+  const timeouts: number[] = [];
+  const recorder = {
+    timeout: (_request: Request, seconds: number) => {
+      timeouts.push(seconds);
+    },
+  } satisfies Pick<Server<undefined>, 'timeout'>;
+  return { timeouts, recorder };
+};
+
 const mcpRequest = () =>
   new Request('http://127.0.0.1:7475/mcp', {
     method: 'POST',
@@ -63,6 +74,62 @@ describe('The daemon request handler', () => {
     expect(response.status).toBe(401);
     expect(await response.json()).toMatchObject({ error: { data: { code: 'token_invalid' } } });
     expect(steps).toEqual([]);
+    log.mockRestore();
+  });
+
+  it('turns off the idle timeout of an authenticated request before serving it, so a wait can hold it open', async () => {
+    const { steps, handler } = createRoutes();
+    const request = mcpRequest();
+    const recorder = {
+      timeout: (timed: Request, seconds: number) => {
+        steps.push(
+          timed === request ? `idle timeout ${seconds}` : 'idle timeout of another request',
+        );
+      },
+    } satisfies Pick<Server<undefined>, 'timeout'>;
+
+    await handler.handle(request, recorder);
+
+    expect(steps).toEqual([
+      'authenticate rpl_token',
+      'idle timeout 0',
+      'mark builder-1 seen',
+      'serve builder-1',
+    ]);
+  });
+
+  it('keeps the idle timeout of a request it refuses for its token', async () => {
+    const log = spyOn(console, 'error').mockImplementation(() => undefined);
+    const { handler } = createRoutes({
+      authenticateAgent: async () => {
+        throw DomainError.createNotFound('token_invalid', 'Ripple refused this agent token.');
+      },
+    });
+    const { timeouts, recorder } = createTimeoutRecorder();
+
+    const response = await handler.handle(mcpRequest(), recorder);
+
+    expect(response.status).toBe(401);
+    expect(timeouts).toEqual([]);
+    log.mockRestore();
+  });
+
+  it('keeps the idle timeout of a request with no token, authenticating nothing', async () => {
+    const log = spyOn(console, 'error').mockImplementation(() => undefined);
+    const { steps, handler } = createRoutes();
+    const { timeouts, recorder } = createTimeoutRecorder();
+    const request = new Request('http://127.0.0.1:7475/mcp', {
+      method: 'POST',
+      headers: { host: '127.0.0.1:7475' },
+      body: '{}',
+    });
+
+    const response = await handler.handle(request, recorder);
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toMatchObject({ error: { data: { code: 'token_missing' } } });
+    expect(steps).toEqual([]);
+    expect(timeouts).toEqual([]);
     log.mockRestore();
   });
 

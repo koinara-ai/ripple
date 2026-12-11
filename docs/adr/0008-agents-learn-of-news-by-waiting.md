@@ -31,5 +31,5 @@ No surveyed harness shows a server push to the model by default, and nothing com
 
 - Each question records, for the agent that did not cause its abandonment, whether that agent has been told.
 - Each empty wait costs the model one step. A coordinator that waits an hour at the default makes about 72 calls. The setup docs give each harness's tool-call limit, how to raise it, and the `timeout_seconds` to put in the operator's prompt. In an interactive Claude Code session, a call that runs past two minutes moves to a background task, and an HTTP call with no response fails after five minutes, so a longer wait there needs those limits changed too.
-- The MCP route keeps Bun's idle timeout off for every request (ADR 0003), or 2025-era waits die at about 12 s.
+- The MCP route keeps Bun's idle timeout off for every authenticated request (ADR 0003), or 2025-era waits die at about 12 s. (Amended: a refused request keeps Bun's default.)
 - The agent skill teaches waiting in a loop while blocked on another agent, checking with `timeout_seconds: 0` after each step and before ending a turn, and listing the inbox after a wait that failed.

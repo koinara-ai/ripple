@@ -31,9 +31,7 @@ export class DaemonRequestHandler {
       return logRefusal(pathname, refusal.getOrThrow(), 'untrusted_caller');
     }
     if (pathname === '/mcp') {
-      // A wait holds its request open; Bun's 10 s idle timeout would cut it (ADR 0003).
-      server.timeout(request, 0);
-      return this.serveAgent(request, pathname);
+      return this.serveAgent(request, pathname, server);
     }
     if (pathname.startsWith('/operator/')) {
       return this.routes.serveOperator(request);
@@ -45,13 +43,20 @@ export class DaemonRequestHandler {
     return this.routes.closeMcp();
   }
 
-  private async serveAgent(request: Request, pathname: string): Promise<Response> {
+  private async serveAgent(
+    request: Request,
+    pathname: string,
+    server: Pick<Server<undefined>, 'timeout'>,
+  ): Promise<Response> {
     const token = readBearerToken(request);
     if (token.isNone()) {
       return logRefusal(pathname, refuseAgentCredential('token_missing'), 'token_missing');
     }
     try {
       const agentName = await this.routes.authenticateAgent(token.getOrThrow());
+      // A wait holds its request open; Bun's 10 s idle timeout would cut it (ADR 0003). A refused
+      // request keeps that timeout, so its connection cannot stay open for good.
+      server.timeout(request, 0);
       await this.routes.markAgentSeen(agentName);
       return await this.routes.serveMcp(request, agentName, token.getOrThrow());
     } catch (error) {
