@@ -79,4 +79,10 @@ describe('A conversation', () => {
 
     expect(hasResult).toEqual([false, true]);
   });
+
+  it('cannot exist without its first message', () => {
+    const create = () => Conversation.create([]);
+
+    expect(create).toThrow('A conversation holds at least its first message');
+  });
 });

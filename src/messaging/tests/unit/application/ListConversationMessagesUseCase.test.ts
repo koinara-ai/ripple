@@ -162,4 +162,22 @@ describe('Listing the messages of a conversation', () => {
       details: { argument: 'cursor' },
     });
   });
+
+  it('gives no cursor when the only page holds exactly 100', async () => {
+    const { sendMessage, replyToMessage, listConversationMessages } = createUseCases();
+    const handover = await sendMessage.execute(handoverTo('builder-1'));
+    for (let count = 0; count < 99; count += 1) {
+      await replyToMessage.execute({
+        replier: 'builder-1',
+        message: handover.id,
+        kind: 'note',
+        body: 'On it.',
+      });
+    }
+
+    const listed = await listConversationMessages.execute('coordinator', handover.id);
+
+    expect(listed.messages).toHaveLength(100);
+    expect(listed).not.toHaveProperty('next_cursor');
+  });
 });

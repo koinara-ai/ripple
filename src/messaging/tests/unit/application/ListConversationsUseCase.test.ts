@@ -183,4 +183,13 @@ describe('Listing conversations', () => {
       { code: 'invalid_argument', details: { argument: 'cursor' } },
     ]);
   });
+
+  it('lists no conversations for an agent that has none', async () => {
+    const { sendMessage, listConversations } = createUseCases();
+    await sendMessage.execute(handoverTo('builder-2'));
+
+    const listed = await listConversations.execute('builder-1');
+
+    expect(listed).toEqual({ conversations: [] });
+  });
 });

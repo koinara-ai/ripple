@@ -62,4 +62,13 @@ describe('The unread batch', () => {
 
     expect(batch).toEqual({ taken: [], left: [] });
   });
+
+  it('takes a message that fills the room exactly', () => {
+    const messages = ['x'.repeat(60), 'x'.repeat(40), 'x'].map(noteOf);
+
+    const batch = takeBatch(messages, 100, sizeOfBody);
+
+    expect(batch.taken).toEqual(messages.slice(0, 2));
+    expect(batch.left).toEqual(messages.slice(2));
+  });
 });

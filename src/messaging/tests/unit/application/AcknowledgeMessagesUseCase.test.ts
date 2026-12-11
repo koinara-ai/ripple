@@ -154,4 +154,24 @@ describe('Acknowledging messages', () => {
     );
     expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(100);
   });
+
+  it('acknowledges new and already acknowledged messages together, keeping each first time', async () => {
+    const first = createUseCases();
+    const handled = await first.sendMessage.execute(note('coordinator', 'builder-1'));
+    const fresh = await first.sendMessage.execute(note('coordinator', 'builder-1'));
+    await first.acknowledgeMessages.execute('builder-1', [handled.id]);
+    const later = new AcknowledgeMessagesUseCase(
+      new MessageLookupService(first.messageRepository),
+      first.messageRepository,
+      new ImmediateTransaction(),
+      new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
+    );
+
+    await later.execute('builder-1', [handled.id, fresh.id]);
+
+    expect(await statesOf(first.messageRepository, [handled.id, fresh.id])).toMatchObject([
+      { state: 'acknowledged', acknowledgedAt },
+      { state: 'acknowledged', acknowledgedAt: '2026-12-11T10:00:00.000Z' },
+    ]);
+  });
 });
