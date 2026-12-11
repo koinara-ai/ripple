@@ -30,6 +30,13 @@ export const messageSummarySchema: JsonSchemaType = {
   required: ['id', 'kind', 'from', 'to', 'conversation', 'sent_at', 'state'],
 };
 
+// A message as read and wait return it: its summary and then its body.
+export const messageSchema: JsonSchemaType = {
+  type: 'object',
+  properties: { ...messageSummarySchema.properties, body: { type: 'string' } },
+  required: [...(messageSummarySchema.required ?? []), 'body'],
+};
+
 export const receiptSchema: JsonSchemaType = {
   type: 'object',
   properties: {

@@ -4,6 +4,8 @@ import { AgentLookupService } from '../../messaging/application/AgentLookupServi
 import { AuthenticateAgentUseCase } from '../../messaging/application/AuthenticateAgentUseCase';
 import { ListAgentsUseCase } from '../../messaging/application/ListAgentsUseCase';
 import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
+import { MessageLookupService } from '../../messaging/application/MessageLookupService';
+import { ReadMessagesUseCase } from '../../messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '../../messaging/application/RemoveAgentUseCase';
 import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
 import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
@@ -14,6 +16,7 @@ import { InspectCommandHandler } from '../../messaging/infrastructure/cli/Inspec
 import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsToolHandler';
 import { InboxToolHandler } from '../../messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '../../messaging/infrastructure/mcp/McpEndpoint';
+import { ReadToolHandler } from '../../messaging/infrastructure/mcp/ReadToolHandler';
 import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHandler';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
 import { DaemonClient } from './cli/DaemonClient';
@@ -35,13 +38,18 @@ export class Factory {
     const transaction = new SqliteTransaction(store);
     const authenticateAgent = new AuthenticateAgentUseCase(agentRepository, transaction);
     const agentLookup = new AgentLookupService(agentRepository);
+    const messageLookup = new MessageLookupService(messageRepository);
+    const clock = new SystemClock();
     const listInbox = new ListInboxUseCase(agentLookup, messageRepository, transaction);
     const mcpEndpoint = new McpEndpoint(version, {
       agents: new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
       send: new SendToolHandler(
-        new SendMessageUseCase(agentRepository, messageRepository, transaction, new SystemClock()),
+        new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
       ),
       inbox: new InboxToolHandler(listInbox),
+      read: new ReadToolHandler(
+        new ReadMessagesUseCase(messageLookup, messageRepository, transaction, clock),
+      ),
     });
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
