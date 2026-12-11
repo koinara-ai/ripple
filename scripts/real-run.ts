@@ -16,8 +16,13 @@
 // loads project and local settings only (no user plugins, skills or hooks), and OpenCode gets a
 // config folder of its own and an explicit model, keeping only its stored provider login.
 //
-// Usage: bun run real-run   (needs `claude` and `opencode` on PATH, logged in)
+// Usage: bun run real-run   (needs `opencode` on PATH and the coordinator's harness, logged in)
+// RIPPLE_REAL_RUN_COORDINATOR picks the coordinator's harness: claude-code (default) or omp.
+//   omp runs from an isolated install with its own HOME, never the operator's ~/.omp:
+//     mkdir -p dist/harnesses/omp && cd dist/harnesses/omp && echo '{}' > package.json
+//     bun add @oh-my-pi/pi-coding-agent && HOME="$PWD/home" ./node_modules/.bin/omp   # then /login
 // RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/claude-sonnet-5.5).
+// Each pair writes its evidence to its own folder under docs/evidence/.
 
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -25,7 +30,11 @@ import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { $, type Subprocess } from 'bun';
 import { harnessEnvironment } from './harness-environment';
-import { renderClaudeCodeTranscript, renderOpenCodeTranscript } from './transcripts';
+import {
+  renderClaudeCodeTranscript,
+  renderOmpTranscript,
+  renderOpenCodeTranscript,
+} from './transcripts';
 
 type CommandResult = { stdout: string; stderr: string; exitCode: number };
 
@@ -46,7 +55,8 @@ const workspace = join(runDirectory, 'workspace');
 const harnessConfiguration = join(runDirectory, 'harness-config');
 const builderModel =
   process.env.RIPPLE_REAL_RUN_BUILDER_MODEL ?? 'github-copilot/claude-sonnet-5.5';
-const publishedEvidence = join(root, 'docs', 'evidence', 'first-increment');
+const ompRoot = join(root, 'dist', 'harnesses', 'omp');
+const ompBinary = join(ompRoot, 'node_modules', '.bin', 'omp');
 
 const task = [
   'Implement slugify(text: string): string in src/slugify.ts and export it.',
@@ -148,40 +158,124 @@ const prepareWorkspace = async () => {
   );
 };
 
-const writeHarnessConfigurations = async (port: number, tokens: Record<string, string>) => {
-  const url = `http://127.0.0.1:${port}/mcp`;
-  const claudeConfiguration = join(runDirectory, 'coordinator.mcp.json');
-  await writeFile(
-    claudeConfiguration,
-    JSON.stringify({
-      mcpServers: {
-        ripple: { type: 'http', url, headers: { Authorization: `Bearer ${tokens.coordinator}` } },
-      },
-    }),
-    { mode: 0o600 },
+// The coordinator's harness: how it is configured and started, and how its transcript is curated.
+type CoordinatorHarness = {
+  name: string;
+  evidence: string;
+  version: string[];
+  isolation: string;
+  environment: Record<string, string>;
+  start: (url: string, token: string) => Promise<string[]>;
+  render: (raw: string, agent: string) => string;
+};
+
+const mcpServers = (url: string, token: string) =>
+  JSON.stringify({
+    mcpServers: { ripple: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } } },
+  });
+
+const coordinatorHarnesses: Record<string, CoordinatorHarness> = {
+  'claude-code': {
+    name: 'Claude Code',
+    evidence: 'first-increment',
+    version: ['claude', '--version'],
+    isolation:
+      'minimal environment; Claude Code with --setting-sources project,local; OpenCode with its own config folder',
+    environment: {},
+    start: async (url, token) => {
+      const configuration = join(runDirectory, 'coordinator.mcp.json');
+      await writeFile(configuration, mcpServers(url, token), { mode: 0o600 });
+      return [
+        'claude',
+        '-p',
+        coordinatorPrompt,
+        '--mcp-config',
+        configuration,
+        '--strict-mcp-config',
+        '--setting-sources',
+        'project,local',
+        '--allowedTools',
+        'mcp__ripple',
+        'Skill',
+        'Read',
+        'Bash(bun test:*)',
+        '--output-format',
+        'stream-json',
+        '--verbose',
+      ];
+    },
+    render: renderClaudeCodeTranscript,
+  },
+  // OMP reads project MCP servers from .omp/mcp.json, which outranks the builder's opencode.json.
+  omp: {
+    name: 'OMP',
+    evidence: 'omp-opencode',
+    version: [ompBinary, '--version'],
+    isolation:
+      'minimal environment; OMP from an isolated install with its own HOME; OpenCode with its own config folder',
+    environment: { HOME: join(ompRoot, 'home') },
+    start: async (url, token) => {
+      await mkdir(join(workspace, '.omp'), { recursive: true });
+      await writeFile(join(workspace, '.omp', 'mcp.json'), mcpServers(url, token), { mode: 0o600 });
+      return [
+        ompBinary,
+        '-p',
+        '--mode',
+        'json',
+        '--no-session',
+        '--cwd',
+        workspace,
+        coordinatorPrompt,
+      ];
+    },
+    render: renderOmpTranscript,
+  },
+};
+
+const coordinatorChoice = process.env.RIPPLE_REAL_RUN_COORDINATOR ?? 'claude-code';
+const coordinatorHarness = coordinatorHarnesses[coordinatorChoice];
+if (coordinatorHarness === undefined) {
+  throw new Error(
+    `RIPPLE_REAL_RUN_COORDINATOR must be claude-code or omp, not "${coordinatorChoice}"`,
   );
+}
+if (coordinatorChoice === 'omp' && !(await Bun.file(ompBinary).exists())) {
+  throw new Error(
+    'OMP is not installed for real runs: see the usage notes at the top of scripts/real-run.ts',
+  );
+}
+const publishedEvidence = join(root, 'docs', 'evidence', coordinatorHarness.evidence);
+
+const writeBuilderConfiguration = async (url: string, token: string) => {
   await writeFile(
     join(workspace, 'opencode.json'),
     JSON.stringify({
       $schema: 'https://opencode.ai/config.json',
       mcp: {
         servers: {
-          ripple: { type: 'remote', url, headers: { Authorization: `Bearer ${tokens.builder}` } },
+          ripple: { type: 'remote', url, headers: { Authorization: `Bearer ${token}` } },
         },
       },
     }),
     { mode: 0o600 },
   );
-  return claudeConfiguration;
 };
 
 // Each session writes its raw transcript into the run directory (never the repository) as it runs.
-const startSession = (name: string, command: string[]): Session => {
+const startSession = (
+  name: string,
+  command: string[],
+  environment: Record<string, string> = {},
+): Session => {
   const transcript = join(runDirectory, `${name}.jsonl`);
   const child = Bun.spawn(command, {
     cwd: workspace,
     // OpenCode finds its project (opencode.json, .agents/skills) from PWD, not the process cwd.
-    env: harnessEnvironment(process.env, { PWD: workspace, XDG_CONFIG_HOME: harnessConfiguration }),
+    env: harnessEnvironment(process.env, {
+      PWD: workspace,
+      XDG_CONFIG_HOME: harnessConfiguration,
+      ...environment,
+    }),
     stdout: Bun.file(transcript),
     stderr: Bun.file(join(runDirectory, `${name}.stderr.log`)),
   });
@@ -327,11 +421,11 @@ type Evidence = {
 
 const composeReadme = (evidence: Evidence) =>
   [
-    '# First increment: real run',
+    `# Real run: ${coordinatorHarness.name} coordinator, OpenCode builder`,
     '',
     `Run from ${evidence.startedAt} to ${evidence.finishedAt}. Outcome: **${evidence.passed ? 'passed' : 'failed'}**.`,
     '',
-    'A coordinator in Claude Code and a builder in OpenCode, both real headless sessions, exchanged messages through a real `ripple serve`, all started by `scripts/real-run.ts`. Nothing in this run is simulated. The script plays the operator: Ripple v0.1 wakes no idle session, so it starts the builder once the coordinator has handed it work.',
+    `A coordinator in ${coordinatorHarness.name} and a builder in OpenCode, both real headless sessions, exchanged messages through a real \`ripple serve\`, all started by \`scripts/real-run.ts\`. Nothing in this run is simulated. The script plays the operator: Ripple v0.1 wakes no idle session, so it starts the builder once the coordinator has handed it work.`,
     '',
     '## Versions',
     '',
@@ -379,7 +473,7 @@ const writeEvidence = async (evidence: Evidence) => {
   );
   await write(
     'coordinator.transcript.md',
-    `# Coordinator (Claude Code)\n\n${renderClaudeCodeTranscript(evidence.transcripts.coordinator, 'coordinator')}\n`,
+    `# Coordinator (${coordinatorHarness.name})\n\n${coordinatorHarness.render(evidence.transcripts.coordinator, 'coordinator')}\n`,
   );
   await write(
     'builder.transcript.md',
@@ -420,27 +514,18 @@ try {
     '--dir',
     join(workspace, '.agents', 'skills'),
   ]);
-  const claudeConfiguration = await writeHarnessConfigurations(port, tokens);
+  const url = `http://127.0.0.1:${port}/mcp`;
+  await writeBuilderConfiguration(url, tokens.builder);
+  const coordinatorCommand = await coordinatorHarness.start(url, tokens.coordinator);
   const startedAt = new Date().toISOString();
-  console.log(`real run: daemon on port ${port}, workspace ${workspace}`);
-  const coordinator = startSession('coordinator', [
-    'claude',
-    '-p',
-    coordinatorPrompt,
-    '--mcp-config',
-    claudeConfiguration,
-    '--strict-mcp-config',
-    '--setting-sources',
-    'project,local',
-    '--allowedTools',
-    'mcp__ripple',
-    'Skill',
-    'Read',
-    'Bash(bun test:*)',
-    '--output-format',
-    'stream-json',
-    '--verbose',
-  ]);
+  console.log(
+    `real run: ${coordinatorHarness.name} coordinator, daemon on port ${port}, workspace ${workspace}`,
+  );
+  const coordinator = startSession(
+    'coordinator',
+    coordinatorCommand,
+    coordinatorHarness.environment,
+  );
   sessions.push(coordinator);
   const handedOver = await waitForHandover(port);
   console.log(
@@ -478,13 +563,12 @@ try {
     passed,
     versions: {
       ripple: (await run([binary, '--version'])).stdout.trim(),
-      'Claude Code': (await run(['claude', '--version'])).stdout.trim(),
+      [coordinatorHarness.name]: (await run(coordinatorHarness.version)).stdout.trim(),
       OpenCode: (await run(['opencode', '--version'])).stdout.trim(),
       Bun: Bun.version,
       'Coordinator model': /"model":"([^"]+)"/.exec(coordinatorTranscript)?.[1] ?? 'unknown',
       'Builder model': builderModel,
-      Isolation:
-        'minimal environment; Claude Code with --setting-sources project,local; OpenCode with its own config folder',
+      Isolation: coordinatorHarness.isolation,
     },
     flow,
     summaries,
