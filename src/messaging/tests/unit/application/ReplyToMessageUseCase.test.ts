@@ -245,6 +245,48 @@ describe('Replying to a message', () => {
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
   });
 
+  it('settles the question with its first answer', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+
+    const answer = await replyToMessage.execute({
+      ...fromBuilder,
+      kind: 'answer',
+      message: question.id,
+    });
+
+    expect(await findStored(messageRepository, question.id)).toMatchObject({
+      state: 'acknowledged',
+      question: { state: 'answered', answer: answer.id },
+    });
+  });
+
+  it('refuses a second answer, naming the first and storing nothing', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    const first = await replyToMessage.execute({
+      ...fromBuilder,
+      kind: 'answer',
+      message: question.id,
+    });
+
+    const second = replyToMessage.execute({
+      ...fromBuilder,
+      kind: 'answer',
+      body: 'The slow one.',
+      message: question.id,
+    });
+
+    await expect(second).rejects.toMatchObject({
+      code: 'question_answered',
+      details: { id: question.id, answer: first.id },
+    });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(1);
+    expect(await findStored(messageRepository, question.id)).toMatchObject({
+      question: { state: 'answered', answer: first.id },
+    });
+  });
+
   it('judges an answer before whether its recipient was removed', async () => {
     const { agentRepository, messageRepository, sendMessage, replyToMessage } = createUseCases();
     const handover = await sendMessage.execute(fromCoordinator);
