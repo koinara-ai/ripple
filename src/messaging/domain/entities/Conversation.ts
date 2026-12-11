@@ -36,4 +36,8 @@ export class Conversation {
   count(): number {
     return this.messages.length;
   }
+
+  openFor(agent: AgentName): number {
+    return this.messages.filter((message) => message.isOpenFor(agent)).length;
+  }
 }
