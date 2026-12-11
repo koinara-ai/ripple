@@ -2,14 +2,15 @@ import { DomainError } from '../../../shared/domain/DomainError';
 
 // ADR 0018: `msg_` and 20 random lowercase Crockford base32 characters, 100 random bits. It holds
 // no time and no order, never contains `@`, and is compared exactly.
-const messageIdFormat = /^msg_[0-9a-hjkmnp-tv-z]{20}$/;
-const crockfordAlphabet = '0123456789abcdefghjkmnpqrstvwxyz';
-const randomCharacterCount = 20;
+// The tools advertise the format in their schemas too (ADR 0017).
+export const messageIdFormat = /^msg_[0-9a-hjkmnp-tv-z]{20}$/;
 
 export class MessageId {
   private constructor(readonly value: string) {}
 
   static generate(): MessageId {
+    const crockfordAlphabet = '0123456789abcdefghjkmnpqrstvwxyz';
+    const randomCharacterCount = 20;
     // 256 is a multiple of 32, so keeping five bits of each byte draws every character equally.
     const bytes = crypto.getRandomValues(new Uint8Array(randomCharacterCount));
     const characters = Array.from(bytes, (byte) => crockfordAlphabet[byte % 32]);

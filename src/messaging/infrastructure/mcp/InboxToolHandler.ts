@@ -1,5 +1,6 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { ListInboxUseCase } from '../../application/ListInboxUseCase';
+import { messageIdFormat } from '../../domain/value-objects/MessageId';
 import { messageSummarySchema } from './messageSchemas';
 import { readOptionalText, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
@@ -16,7 +17,7 @@ export class InboxToolHandler {
       properties: {
         cursor: {
           type: 'string',
-          pattern: '^msg_[0-9a-hjkmnp-tv-z]{20}$',
+          pattern: messageIdFormat.source,
           description: 'The next_cursor of the previous page.',
         },
       },

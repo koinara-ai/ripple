@@ -3,8 +3,8 @@ import { DomainError } from '../../../shared/domain/DomainError';
 // ADR 0018: plain text for a model to read, stored exactly as sent. At most 20,000 UTF-16 code
 // units, so one message always fits a 50,000-character result. No control character but tab and
 // line feed, because `ripple inspect message` prints bodies on the operator's terminal.
-const limit = 20_000;
-const forbiddenControlCharacter = /(?![\t\n])\p{Cc}/u;
+// The tools advertise the limit in their schemas too (ADR 0017).
+export const bodyLimit = 20_000;
 
 const invalidBody = (message: string) =>
   DomainError.createValidation('invalid_argument', message, { argument: 'body' });
@@ -16,11 +16,12 @@ export class Body {
   private constructor(readonly value: string) {}
 
   static create(value: string): Body {
-    if (value.length > limit) {
+    const forbiddenControlCharacter = /(?![\t\n])\p{Cc}/u;
+    if (value.length > bodyLimit) {
       throw DomainError.createValidation(
         'body_too_long',
-        `The body has ${value.length} characters, more than the limit of ${limit}. Put long evidence in a file or branch and send its path, or split the message.`,
-        { limit },
+        `The body has ${value.length} characters, more than the limit of ${bodyLimit}. Put long evidence in a file or branch and send its path, or split the message.`,
+        { limit: bodyLimit },
       );
     }
     if (value.trim() === '') {

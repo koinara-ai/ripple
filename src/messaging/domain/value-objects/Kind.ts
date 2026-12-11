@@ -4,10 +4,11 @@ import { DomainError } from '../../../shared/domain/DomainError';
 // a result; an answer is only ever a reply.
 export type KindName = 'note' | 'question' | 'answer' | 'result';
 
-const startingKinds: KindName[] = ['note', 'question', 'result'];
+// The send tool advertises these in its schema too (ADR 0017).
+export const firstMessageKinds: KindName[] = ['note', 'question', 'result'];
 
-const isStartingKind = (value: string): value is KindName =>
-  startingKinds.some((kind) => kind === value);
+const isFirstMessageKind = (value: string): value is KindName =>
+  firstMessageKinds.some((kind) => kind === value);
 
 export class Kind {
   private constructor(readonly value: KindName) {}
@@ -20,7 +21,7 @@ export class Kind {
         { argument: 'kind' },
       );
     }
-    if (!isStartingKind(value)) {
+    if (!isFirstMessageKind(value)) {
       throw DomainError.createValidation(
         'invalid_argument',
         'kind must be note, question or result.',

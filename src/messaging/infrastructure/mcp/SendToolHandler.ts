@@ -1,5 +1,8 @@
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { SendMessageUseCase } from '../../application/SendMessageUseCase';
+import { bodyLimit } from '../../domain/value-objects/Body';
+import { idempotencyKeyFormat } from '../../domain/value-objects/IdempotencyKey';
+import { firstMessageKinds } from '../../domain/value-objects/Kind';
 import { receiptSchema } from './messageSchemas';
 import { readOptionalText, readText, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
@@ -17,19 +20,19 @@ export class SendToolHandler {
         to: { type: 'string', description: 'The agent name of the recipient. agents lists them.' },
         kind: {
           type: 'string',
-          enum: ['note', 'question', 'result'],
+          enum: firstMessageKinds,
           description:
             'note informs or hands over work, question owes you one answer, result reports the outcome of work with its evidence.',
         },
         body: {
           type: 'string',
           minLength: 1,
-          maxLength: 20000,
-          description: 'Plain text, at most 20000 characters. Line breaks are line feeds.',
+          maxLength: bodyLimit,
+          description: `Plain text, at most ${bodyLimit} characters. Line breaks are line feeds.`,
         },
         idempotency_key: {
           type: 'string',
-          pattern: '^[A-Za-z0-9._:-]{1,128}$',
+          pattern: idempotencyKeyFormat.source,
           description:
             'Your label for this message. Sending again with the same key stores nothing new.',
         },

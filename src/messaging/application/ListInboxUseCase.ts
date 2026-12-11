@@ -8,8 +8,6 @@ import type { AgentLookupService } from './AgentLookupService';
 import type { InboxDto } from './InboxDto';
 import { MessageMapper } from './MessageMapper';
 
-const pageSize = 100;
-
 // Lists an inbox without changing anything (ADR 0004), for its agent and for the operator alike.
 export class ListInboxUseCase {
   constructor(
@@ -19,6 +17,7 @@ export class ListInboxUseCase {
   ) {}
 
   async execute(agent: string, cursor?: string): Promise<InboxDto> {
+    const pageSize = 100;
     const after = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));
     return this.transaction.run(async () => {
       const recipient = (await this.agentLookup.findNamed(agent)).name;
