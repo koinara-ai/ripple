@@ -147,6 +147,7 @@ export class Message {
 
   // A reply goes back to this message's sender and joins its conversation (ADR 0006).
   reply(draft: ReplyDraft): Message {
+    this.checkRecipient(draft.replier);
     return Message.unread(MessageId.generate(), {
       kind: draft.kind,
       sender: draft.replier,
@@ -166,15 +167,9 @@ export class Message {
     }
   }
 
-  // Only the recipient acknowledges, and acknowledging again changes nothing (ADR 0004).
+  // Acknowledging again changes nothing (ADR 0004).
   acknowledgeBy(recipient: AgentName, at: Date): void {
-    if (!recipient.equals(this.envelope.recipient)) {
-      throw DomainError.createConflict(
-        'not_recipient',
-        `You sent ${this.id.value}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
-        { id: this.id.value },
-      );
-    }
+    this.checkRecipient(recipient);
     if (this.handling.state !== 'acknowledged') {
       this.handling = { ...this.handling, state: 'acknowledged', acknowledgedAt: Maybe.some(at) };
     }
@@ -215,5 +210,16 @@ export class Message {
       acknowledgedAt: Maybe.none(),
       question,
     });
+  }
+
+  // Only a message's recipient replies to it or acknowledges it (ADRs 0004 and 0006).
+  private checkRecipient(agent: AgentName): void {
+    if (!agent.equals(this.envelope.recipient)) {
+      throw DomainError.createConflict(
+        'not_recipient',
+        `You sent ${this.id.value}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+        { id: this.id.value },
+      );
+    }
   }
 }

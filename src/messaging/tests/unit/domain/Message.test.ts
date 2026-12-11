@@ -286,6 +286,14 @@ describe('Message', () => {
       question: { state: 'pending' },
     });
   });
-  it.todo('refuses a reply by its own sender');
+  it('refuses a reply by its own sender', () => {
+    const note = sendFromCoordinator('note');
+
+    const reply = () => note.reply(replyOf('coordinator', 'note'));
+
+    expect(reply).toThrow(
+      expect.objectContaining({ code: 'not_recipient', details: { id: note.id.value } }),
+    );
+  });
   it.todo('refuses an answer to a message that is not a question');
 });
