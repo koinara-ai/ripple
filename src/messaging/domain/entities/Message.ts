@@ -1,3 +1,4 @@
+import { DomainError } from '../../../shared/domain/DomainError';
 import { Maybe } from '../../../shared/domain/Maybe';
 import type { AgentName } from '../value-objects/AgentName';
 import type { Body } from '../value-objects/Body';
@@ -57,6 +58,12 @@ export class Message {
   ) {}
 
   static send(draft: MessageDraft): Message {
+    if (draft.recipient.equals(draft.sender)) {
+      throw DomainError.createValidation(
+        'recipient_self',
+        `You are ${draft.sender.value}: you cannot send a message to yourself.`,
+      );
+    }
     const id = MessageId.generate();
     const question: Maybe<QuestionState> = draft.kind.isQuestion()
       ? Maybe.some({ state: 'pending' })

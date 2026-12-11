@@ -52,7 +52,27 @@ describe('Message', () => {
     expect(primitives.idempotencyKey).toBe('task-42');
   });
 
-  it.todo('refuses to be sent to its own sender');
+  it('refuses to be sent to its own sender', () => {
+    const builder = AgentName.create('builder-1');
+
+    const send = () =>
+      Message.send({
+        sender: builder,
+        recipient: builder,
+        kind: Kind.startingConversation('note'),
+        body: Body.create('Note to self.'),
+        sentAt,
+        idempotencyKey: Maybe.none(),
+      });
+
+    expect(send).toThrow(
+      expect.objectContaining({
+        code: 'recipient_self',
+        message: 'You are builder-1: you cannot send a message to yourself.',
+      }),
+    );
+  });
+
   it.todo('is rebuilt from its primitives with every recipient and question state');
   it.todo('was sent or received only by its two agents');
 });

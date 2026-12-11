@@ -14,7 +14,8 @@ export type RefusalCode =
   | 'agent_unknown'
   | 'agent_removed'
   | 'body_too_long'
-  | 'address_unsupported';
+  | 'address_unsupported'
+  | 'recipient_self';
 
 export type RefusalDetails = Record<string, string | number>;
 
