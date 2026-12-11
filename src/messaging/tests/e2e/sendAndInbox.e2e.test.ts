@@ -187,6 +187,32 @@ describe('Sending messages and listing inboxes', () => {
       await Promise.all([client.close(), receiving.close()]);
     });
   }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`replays a send repeated with its key, and refuses the key for other content, in the ${era} protocol era`, async () => {
+      const [sender, recipient] = [`${era}-retrying`, `${era}-retried`];
+      const sending = await connectAgent(daemon, await register(sender), era);
+      const receiving = await connectAgent(daemon, await register(recipient), era);
+      const keyed = { to: recipient, kind: 'result', body: 'Done.', idempotency_key: 'result-1' };
+      const first = successOf(await sending.callTool({ name: 'send', arguments: keyed }));
+
+      const again = successOf(await sending.callTool({ name: 'send', arguments: keyed }));
+      const conflict = refusalOf(
+        await sending.callTool({ name: 'send', arguments: { ...keyed, body: 'Done, again.' } }),
+      );
+
+      expect(again).toEqual({ ...first, replay: true });
+      expect(conflict).toEqual({
+        code: 'idempotency_key_conflict',
+        message: `You already sent ${first.id} with the idempotency key "result-1" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
+        existing: first.id,
+      });
+      expect(successOf(await receiving.callTool({ name: 'inbox', arguments: {} }))).toMatchObject({
+        open: 1,
+      });
+      await Promise.all([sending.close(), receiving.close()]);
+    });
+  }
 });
 
 describe('Messages across a daemon restart', () => {
