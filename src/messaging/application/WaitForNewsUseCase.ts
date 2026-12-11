@@ -61,14 +61,19 @@ export class WaitForNewsUseCase {
   // It subscribes before it reads, so a raise between the two is not lost.
   private async waitForNews(watch: Watch): Promise<NewsDto> {
     const signalled = this.newsSignal.next(watch.waiter, watch.deadline, watch.abort);
-    const news = await this.transaction.run(() => this.takeNews(watch.waiter));
+    const news = await this.transaction.run(() => this.takeNews(watch));
     if (news.isSome()) {
       return news.getOrThrow();
     }
     return (await signalled) === 'raised' ? this.waitForNews(watch) : noNews();
   }
 
-  private async takeNews(waiter: AgentName): Promise<Maybe<NewsDto>> {
+  // Messages are marked read only in the transaction that builds a result for a client still
+  // there, so a client that cancelled or disconnected changes nothing (ADR 0008).
+  private async takeNews({ waiter, abort }: Watch): Promise<Maybe<NewsDto>> {
+    if (abort.aborted) {
+      return Maybe.none();
+    }
     const abandoned = await this.messageRepository.findUntoldAbandonments(waiter);
     // A question abandoned before it was read is both: one instance takes both marks.
     const unread = (await this.messageRepository.findUnreadMessages(waiter, batchLimit)).map(

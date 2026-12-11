@@ -270,8 +270,33 @@ describe('Waiting for news', () => {
 
     expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
   });
-  it.todo('ends with nothing changed when its client aborts');
-  it.todo('reads nothing for a client that has already gone');
+  it('ends with no news when its client aborts', async () => {
+    const { newsSignal, tokens, waitForNews } = await createUseCases();
+    const client = new AbortController();
+    const waiting = waitForNews.execute({
+      ...checkOf(tokens.builder),
+      timeoutSeconds: 50,
+      abort: client.signal,
+    });
+    await waitFor(() => newsSignal.isWaiting(builderName));
+
+    client.abort();
+
+    expect(await waiting).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(newsSignal.isWaiting(builderName)).toBe(false);
+  });
+
+  it('reads nothing for a client that has already gone, so its messages stay unread', async () => {
+    const { messageRepository, tokens, sendMessage, waitForNews } = await createUseCases();
+    await sendMessage.execute(note('Build the parser.'));
+    const client = new AbortController();
+    client.abort();
+
+    const news = await waitForNews.execute({ ...checkOf(tokens.builder), abort: client.signal });
+
+    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
+  });
   it.todo("ends with token_invalid when the waiter's token is rotated while it waits");
   it.todo('ends with token_invalid when the waiter is removed while it waits');
   it.todo("refuses a token that is no longer its agent's, reading nothing");
