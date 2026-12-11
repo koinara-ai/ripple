@@ -76,7 +76,34 @@ describe('The operator inspecting a message', () => {
     expect(read).toMatchObject({ messages: [{ state: 'read' }] });
   });
 
-  it.todo('refuses a malformed id with 400 and an id no message has with 404, changing nothing');
+  it('refuses a malformed id with 400 and an id no message has with 404, changing nothing', async () => {
+    const note = await send({ kind: 'note', body: 'Build it.' });
+    const unknown = 'msg_0000000000000000000z';
+
+    const answers = [
+      await callOperatorApi(daemon, 'GET', '/operator/messages/first'),
+      await callOperatorApi(daemon, 'GET', `/operator/messages/${unknown}`),
+      await callOperatorApi(daemon, 'GET', `/operator/messages/${note.id}`),
+    ];
+
+    expect(answers).toEqual([
+      {
+        status: 400,
+        body: { error: expect.objectContaining({ code: 'invalid_argument', argument: 'id' }) },
+      },
+      {
+        status: 404,
+        body: {
+          error: {
+            code: 'message_unknown',
+            message: `No message has the id ${unknown}.`,
+            id: unknown,
+          },
+        },
+      },
+      { status: 200, body: { message: expect.objectContaining({ id: note.id, state: 'unread' }) } },
+    ]);
+  });
   it.todo('prints each field that has a value as a line, then a blank line and the body');
   it.todo('refuses an id no message has with exit 1, and a missing id with exit 2');
 });
