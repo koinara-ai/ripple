@@ -1,0 +1,104 @@
+# The repository's labels, as code. Colors are quoted: unquoted, YAML reads 5319e7 as a number. `bun run labels:check` (part of validate) proves every label an
+# issue form applies is declared here; the labels workflow creates or updates them on GitHub.
+
+# What an issue is. Each issue form applies one.
+- name: "type: bug"
+  color: "d73a4a"
+  description: Ripple does something different from what its docs say
+- name: "type: feature"
+  color: "a2eeef"
+  description: A change to what Ripple does, starting from a problem
+- name: "type: idea"
+  color: "c5def5"
+  description: An idea to explore before it becomes a feature request
+- name: "type: docs"
+  color: "0075ca"
+  description: A docs page is wrong, unclear or missing
+- name: "type: task"
+  color: "bfd4f2"
+  description: "Planned work with a clear end: tooling, a refactor, a process change"
+
+# Where an issue is in its life. Forms open at triage.
+- name: "status: triage"
+  color: "ededed"
+  description: New, not reviewed yet
+- name: "status: todo"
+  color: "d4c5f9"
+  description: Planned, not started
+- name: "status: in progress"
+  color: "fbca04"
+  description: Being worked on
+- name: "status: in review"
+  color: "0e8a16"
+  description: PR open
+
+# The part of Ripple it touches.
+- name: "area: core"
+  color: "1d76db"
+  description: "Messaging core: inboxes, messages, the daemon"
+- name: "area: config"
+  color: "1d76db"
+  description: Configuration as code
+- name: "area: security"
+  color: "b60205"
+  description: Authentication, confidentiality and transport security
+- name: "area: performance"
+  color: "1d76db"
+  description: Load, limits and resource use
+- name: "area: docs-site"
+  color: "1d76db"
+  description: The documentation site
+- name: "area: release"
+  color: "1d76db"
+  description: Release pipeline and distribution
+- name: "area: tooling"
+  color: "1d76db"
+  description: Build, lint, test and repository tooling
+- name: "area: project"
+  color: "1d76db"
+  description: "How the project is run: templates, process, contributing"
+
+# Planning.
+- name: epic
+  color: "5319e7"
+  description: Tracks a group of implementation issues
+- name: "wayfinder:map"
+  color: "0e8a16"
+  description: "Wayfinder map: the index of an effort"
+- name: "wayfinder:research"
+  color: "1d76db"
+  description: Wayfinder ticket resolved by research
+- name: "wayfinder:grilling"
+  color: "d93f0b"
+  description: Wayfinder ticket resolved in conversation
+- name: "wayfinder:prototype"
+  color: "fbca04"
+  description: Wayfinder ticket resolved with a prototype
+- name: "wayfinder:task"
+  color: "5319e7"
+  description: "Wayfinder ticket: manual work that unblocks a decision"
+
+# Triage outcomes and contributors.
+- name: good first issue
+  color: "7057ff"
+  description: A small, well-defined change for a first contribution
+- name: help wanted
+  color: "008672"
+  description: Open for anyone to pick up
+- name: duplicate
+  color: "cfd3d7"
+  description: Already reported in another issue
+- name: invalid
+  color: "e4e669"
+  description: Not a problem with Ripple
+- name: wontfix
+  color: "ffffff"
+  description: Ripple will not change for this
+
+# Managed by release-please.
+- name: "autorelease: pending"
+  color: "ededed"
+  description: A release PR waiting to merge
+- name: "autorelease: tagged"
+  color: "ededed"
+  description: A merged release PR that has been tagged

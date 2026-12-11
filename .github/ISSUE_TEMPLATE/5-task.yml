@@ -1,0 +1,20 @@
+name: Task
+description: Planned work with a clear end, such as tooling, a refactor or a process change
+labels: ["type: task", "status: todo"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: The work and why it is needed, in the words of whoever asked for it.
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: The checks that close the task, one per line.
+      value: |
+        - [ ] 
+    validations:
+      required: true
