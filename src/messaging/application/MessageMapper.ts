@@ -1,4 +1,5 @@
 import type { Message } from '../domain/entities/Message';
+import type { MessageDto } from './MessageDto';
 import type { MessageSummaryDto } from './MessageSummaryDto';
 
 // Builds the wire's shapes of a message once, for the tools and the operator API alike, with the
@@ -17,5 +18,9 @@ export class MessageMapper {
       state: primitives.state,
       ...(primitives.question === undefined ? {} : { question: primitives.question }),
     };
+  }
+
+  static toMessage(message: Message): MessageDto {
+    return { ...MessageMapper.toSummary(message), body: message.toPrimitives().body };
   }
 }
