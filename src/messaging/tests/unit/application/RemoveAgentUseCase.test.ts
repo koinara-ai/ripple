@@ -44,5 +44,15 @@ describe('Removing an agent', () => {
     expect(stored.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
   });
 
-  it.todo('refuses a name that no agent has, well formed or not');
+  it('refuses a name that no agent has, well formed or not', async () => {
+    const { removeAgent } = createUseCases();
+
+    const refusals = await Promise.all(
+      ['nobody', 'Not-A-Name'].map((name) =>
+        removeAgent.execute(name).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([{ code: 'agent_unknown' }, { code: 'agent_unknown' }]);
+  });
 });
