@@ -166,5 +166,21 @@ describe('The in-memory message repository', () => {
     expect(bodiesOf(unread)).toEqual(['first', 'second']);
   });
 
-  it.todo("counts a recipient's unread messages");
+  it("counts a recipient's unread messages", async () => {
+    const repository = new InMemoryMessageRepository();
+    const messages = [
+      read(noteTo('builder-1')),
+      noteTo('builder-1'),
+      noteTo('builder-2'),
+      acknowledged(noteTo('builder-1')),
+      noteTo('builder-1'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const unread = await repository.countUnreadMessages(builder);
+
+    expect(unread).toBe(2);
+  });
 });

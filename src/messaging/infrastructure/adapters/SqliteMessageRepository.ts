@@ -112,6 +112,15 @@ export class SqliteMessageRepository implements MessageRepository {
       .map((row) => this.toMessage(row));
   }
 
+  async countUnreadMessages(recipient: AgentName): Promise<number> {
+    const row = this.database
+      .query<{ unread: number }, { recipient: string }>(
+        `select count(*) as unread from messages where recipient = $recipient and state = 'unread'`,
+      )
+      .get({ recipient: recipient.value });
+    return row?.unread ?? 0;
+  }
+
   private toRow(primitives: MessagePrimitives): MessageRow {
     const { question } = primitives;
     return {
