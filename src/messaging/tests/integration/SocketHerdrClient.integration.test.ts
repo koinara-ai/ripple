@@ -49,4 +49,17 @@ describe('The Herdr socket client', () => {
       { method: 'pane.get', params: { pane_id: 'w1:p2' } },
     ]);
   });
+  it('types the text into the pane with agent.prompt', async () => {
+    herdr = startHerdr(() => ({ result: { type: 'agent_prompted' } }));
+    const client = new SocketHerdrClient('/nowhere/herdr.sock');
+
+    await client.prompt(hintIn(herdr.path), '<ripple>1 new message for builder.</ripple>');
+
+    expect(herdr.requests.map(({ method, params }) => ({ method, params }))).toEqual([
+      {
+        method: 'agent.prompt',
+        params: { target: 'w1:p2', text: '<ripple>1 new message for builder.</ripple>' },
+      },
+    ]);
+  });
 });

@@ -14,7 +14,9 @@ export class SocketHerdrClient implements HerdrClient {
     return pane?.agent_status ?? 'unknown';
   }
 
-  async prompt(_hint: HerdrHint, _text: string): Promise<void> {}
+  async prompt(hint: HerdrHint, text: string): Promise<void> {
+    await this.request(hint, 'agent.prompt', { target: hint.pane, text });
+  }
 
   private request(
     hint: HerdrHint,
