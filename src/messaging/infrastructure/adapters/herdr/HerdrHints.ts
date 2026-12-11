@@ -6,8 +6,12 @@ export class HerdrHints {
   private latest: Maybe<HerdrHint> = Maybe.none();
 
   record(_agent: string, headers: Headers): void {
+    const pane = headers.get('Ripple-Herdr-Pane');
+    if (pane === null) {
+      return;
+    }
     this.latest = Maybe.some({
-      pane: headers.get('Ripple-Herdr-Pane') ?? '',
+      pane,
       socket: Maybe.fromNullable(headers.get('Ripple-Herdr-Socket')),
     });
   }

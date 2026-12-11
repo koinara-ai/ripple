@@ -16,4 +16,11 @@ describe('The Herdr delivery hints', () => {
     expect(hint.pane).toBe('w1:p2');
     expect(hint.socket.getOrThrow()).toBe('/run/herdr.sock');
   });
+  it('records nothing for a request without the headers', () => {
+    const hints = new HerdrHints();
+
+    hints.record('builder', request({}));
+
+    expect(hints.hintFor('builder').isNone()).toBe(true);
+  });
 });
