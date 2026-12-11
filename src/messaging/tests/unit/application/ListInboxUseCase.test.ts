@@ -30,6 +30,7 @@ const createUseCases = () => {
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
   return {
+    agentRepository,
     messageRepository,
     sendMessage: new SendMessageUseCase(
       agentRepository,
@@ -183,5 +184,27 @@ describe('Listing an inbox', () => {
       },
       { code: 'invalid_argument', details: { argument: 'cursor' } },
     ]);
+  });
+
+  it('lists the open messages of a removed agent, which removal keeps', async () => {
+    const { agentRepository, sendMessage, listInbox } = createUseCases();
+    const kept = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const builder = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
+    builder.remove();
+    await agentRepository.save(builder);
+
+    const inbox = await listInbox.execute('builder-1');
+
+    expect(idsOf(inbox.messages)).toEqual([kept.id]);
+  });
+
+  it('accepts as cursor a message the agent sent, listing what was committed after it', async () => {
+    const { sendMessage, listInbox } = createUseCases();
+    const sent = await sendMessage.execute(note('builder-1', 'coordinator'));
+    const later = await sendMessage.execute(note('coordinator', 'builder-1'));
+
+    const inbox = await listInbox.execute('builder-1', sent.id);
+
+    expect(idsOf(inbox.messages)).toEqual([later.id]);
   });
 });
