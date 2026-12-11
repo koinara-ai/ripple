@@ -1,11 +1,26 @@
 import type { Clock } from '../../shared/application/ports/Clock';
 import type { Transaction } from '../../shared/application/ports/Transaction';
+import type { Message } from '../domain/entities/Message';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
-import { batchLimit } from '../domain/services/unreadBatch';
+import { batchLimit, resultLimit, takeBatch } from '../domain/services/unreadBatch';
 import { AgentName } from '../domain/value-objects/AgentName';
 import { MessageMapper } from './MessageMapper';
+import type { MessageSummaryDto } from './MessageSummaryDto';
 import type { NewsDto } from './NewsDto';
 import type { WaitForNewsRequest } from './WaitForNewsRequest';
+
+// The budget is measured on the result's text, its compact JSON (ADR 0017). unread_left gets the
+// most room it can ever take, and each message or summary takes its JSON and a separating comma.
+const roomForNews =
+  resultLimit -
+  JSON.stringify({ messages: [], abandoned: [], unread_left: Number.MAX_SAFE_INTEGER }).length;
+
+const sizeInResult = (shape: object): number => JSON.stringify(shape).length + 1;
+
+const sizeOfMessage = (message: Message): number => sizeInResult(MessageMapper.toMessage(message));
+
+const sizeOfAll = (summaries: MessageSummaryDto[]): number =>
+  summaries.reduce((size, summary) => size + sizeInResult(summary), 0);
 
 export class WaitForNewsUseCase {
   constructor(
@@ -19,8 +34,10 @@ export class WaitForNewsUseCase {
     return this.transaction.run(async () => {
       const abandoned = await this.messageRepository.findUntoldAbandonments(waiter);
       const unread = await this.messageRepository.findUnreadMessages(waiter, batchLimit);
+      const summaries = abandoned.map(MessageMapper.toSummary);
+      const { taken } = takeBatch(unread, roomForNews - sizeOfAll(summaries), sizeOfMessage);
       const now = this.clock.now();
-      for (const message of unread) {
+      for (const message of taken) {
         message.readBy(waiter, now);
         await this.messageRepository.save(message);
       }
@@ -29,8 +46,8 @@ export class WaitForNewsUseCase {
         await this.messageRepository.save(question);
       }
       return {
-        messages: unread.map(MessageMapper.toMessage),
-        abandoned: abandoned.map(MessageMapper.toSummary),
+        messages: taken.map(MessageMapper.toMessage),
+        abandoned: summaries,
         unread_left: await this.messageRepository.countUnreadMessages(waiter),
       };
     });

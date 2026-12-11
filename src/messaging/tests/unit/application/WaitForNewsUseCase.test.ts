@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
+import { AgentLookupService } from '../../../application/AgentLookupService';
 import { MessageLookupService } from '../../../application/MessageLookupService';
 import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
+import { RemoveAgentUseCase } from '../../../application/RemoveAgentUseCase';
+import { RotateAgentTokenUseCase } from '../../../application/RotateAgentTokenUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { WaitForNewsUseCase } from '../../../application/WaitForNewsUseCase';
 import { WithdrawQuestionUseCase } from '../../../application/WithdrawQuestionUseCase';
@@ -29,7 +32,9 @@ const createUseCases = async () => {
   const tokens = {
     coordinator: await addAgent.execute('coordinator'),
     builder: await addAgent.execute('builder-1'),
+    otherBuilder: await addAgent.execute('builder-2'),
   };
+  const agentLookup = new AgentLookupService(agentRepository);
   return {
     messageRepository,
     newsSignal,
@@ -45,6 +50,20 @@ const createUseCases = async () => {
       new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
+      newsAnnouncement,
+    ),
+    rotateAgentToken: new RotateAgentTokenUseCase(
+      agentLookup,
+      agentRepository,
+      transaction,
+      newsSignal,
+    ),
+    removeAgent: new RemoveAgentUseCase(
+      agentLookup,
+      agentRepository,
+      messageRepository,
+      transaction,
+      newsSignal,
       newsAnnouncement,
     ),
     waitForNews: new WaitForNewsUseCase(messageRepository, transaction, clock),
@@ -125,8 +144,54 @@ describe('Waiting for news', () => {
     expect(stored.getOrThrow().toPrimitives().abandonmentToldAt).toBe(sentAt);
   });
 
-  it.todo('returns the batch of read without ids, counting the unread messages left');
-  it.todo('counts the abandonments first against the 50,000 characters');
+  it('returns the batch of read without ids, at most 10, counting the unread messages left', async () => {
+    const { tokens, sendMessage, waitForNews } = await createUseCases();
+    for (const count of Array.from({ length: 12 }, (_, position) => position + 1)) {
+      await sendMessage.execute(note(`Step ${count}.`));
+    }
+
+    const news = await waitForNews.execute(checkOf(tokens.builder));
+
+    expect(news.messages.map((message) => message.body)).toEqual(
+      Array.from({ length: 10 }, (_, position) => `Step ${position + 1}.`),
+    );
+    expect(news.unread_left).toBe(2);
+  });
+
+  // Three notes of 16,400 characters fill 49,770 of the 49,939 characters the messages get when no
+  // abandonment is told. One abandonment, counted first, leaves room for two.
+  it('returns as many messages as fit in 50,000 characters of result', async () => {
+    const { tokens, sendMessage, waitForNews } = await createUseCases();
+    for (const letter of ['a', 'b', 'c']) {
+      await sendMessage.execute(note(letter.repeat(16_400)));
+    }
+
+    const news = await waitForNews.execute(checkOf(tokens.builder));
+
+    expect(news.messages).toHaveLength(3);
+    expect(JSON.stringify(news).length).toBeLessThanOrEqual(50_000);
+  });
+
+  it('counts the abandonments it tells first against the 50,000 characters', async () => {
+    const { tokens, sendMessage, removeAgent, waitForNews } = await createUseCases();
+    await sendMessage.execute({
+      sender: 'builder-1',
+      to: 'builder-2',
+      kind: 'question',
+      body: 'Which lexer?',
+    });
+    await removeAgent.execute('builder-2');
+    for (const letter of ['a', 'b', 'c']) {
+      await sendMessage.execute(note(letter.repeat(16_400)));
+    }
+
+    const news = await waitForNews.execute(checkOf(tokens.builder));
+
+    expect(news.abandoned).toHaveLength(1);
+    expect(news.messages.map((message) => message.body[0])).toEqual(['a', 'b']);
+    expect(news.unread_left).toBe(1);
+    expect(JSON.stringify(news).length).toBeLessThanOrEqual(50_000);
+  });
   it.todo('returns one message even when the abandonments fill the budget');
   it.todo('holds the call until news arrives, and returns it');
   it.todo('keeps waiting after a raise that brings it no news');
