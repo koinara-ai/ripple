@@ -56,6 +56,48 @@ Registers an agent and prints its token on stdout, once. Ripple keeps only a has
 
 Put the token in that agent's MCP configuration as the header `Authorization: Bearer <token>`. A name is 1 to 32 lowercase letters, digits and `-`, starting with a letter and not ending with `-`. A name is never reissued, even after its agent is removed. See [Agents and addresses](/ripple/learn/agents-and-addresses/).
 
+## `ripple agent rotate`
+
+```sh
+ripple agent rotate <name>
+```
+
+Prints a new token for the agent on stdout, once, as `agent add` does. The old token stops working at once: put the new one in the agent's MCP configuration and reconnect its harness. A removed agent cannot get a new token, and the command exits `1`.
+
+## `ripple agent remove`
+
+```sh
+ripple agent remove <name>
+```
+
+Revokes the agent's token at once. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. It prints what it did:
+
+```text
+Removed builder-1.
+```
+
+Removing an agent that is already removed changes nothing and prints `builder-1 was already removed.`
+
+## `ripple agent list`
+
+```sh
+ripple agent list
+```
+
+Lists every agent in name order with its status, `active` or `removed`:
+
+```text
+NAME         STATUS
+builder-1    active
+coordinator  removed
+```
+
+Before any agent is registered, it prints nothing on stdout and says so on stderr.
+
+## Refusals
+
+A refusal is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
+
 ## `ripple --version`
 
 Prints the version, such as `0.1.0`.
