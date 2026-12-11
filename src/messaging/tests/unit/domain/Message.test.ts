@@ -241,4 +241,32 @@ describe('Message', () => {
 
     expect(repeats).toEqual([true, false, false, false, false]);
   });
+
+  it('replies back to its sender in its conversation, as an unread message of the replier', () => {
+    const note = sendFromCoordinator('note');
+
+    const reply = note.reply({
+      replier: AgentName.create('builder-1'),
+      kind: Kind.create('note'),
+      body: Body.create('On it.'),
+      sentAt: readAt,
+    });
+
+    expect(reply.toPrimitives()).toEqual({
+      id: reply.id.toPrimitives(),
+      kind: 'note',
+      sender: 'builder-1',
+      recipient: 'coordinator',
+      conversation: note.id.toPrimitives(),
+      replyTo: note.id.toPrimitives(),
+      sentAt: '2026-12-11T09:31:00.000Z',
+      state: 'unread',
+      body: 'On it.',
+    });
+  });
+
+  it.todo('keeps the conversation of the first message when replying to a reply');
+  it.todo('starts a reply pending when it is a question');
+  it.todo('refuses a reply by its own sender');
+  it.todo('refuses an answer to a message that is not a question');
 });

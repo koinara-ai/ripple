@@ -40,6 +40,13 @@ export type MessageDraft = {
   idempotencyKey: Maybe<IdempotencyKey>;
 };
 
+export type ReplyDraft = {
+  replier: AgentName;
+  kind: Kind;
+  body: Body;
+  sentAt: Date;
+};
+
 // What makes a send the same message again (ADR 0005). The recipient is the address as sent, which
 // a retry repeats before Ripple judges it.
 export type MessageContent = {
@@ -93,14 +100,7 @@ export class Message {
       );
     }
     const id = MessageId.generate();
-    const question: Maybe<QuestionState> = draft.kind.isQuestion()
-      ? Maybe.some({ state: 'pending' })
-      : Maybe.none();
-    return new Message(
-      id,
-      { ...draft, conversation: id, replyTo: Maybe.none() },
-      { state: 'unread', readAt: Maybe.none(), acknowledgedAt: Maybe.none(), question },
-    );
+    return Message.unread(id, { ...draft, conversation: id, replyTo: Maybe.none() });
   }
 
   static fromPrimitives(primitives: MessagePrimitives): Message {
@@ -127,6 +127,18 @@ export class Message {
     );
   }
 
+  private static unread(id: MessageId, envelope: Envelope): Message {
+    const question: Maybe<QuestionState> = envelope.kind.isQuestion()
+      ? Maybe.some({ state: 'pending' })
+      : Maybe.none();
+    return new Message(id, envelope, {
+      state: 'unread',
+      readAt: Maybe.none(),
+      acknowledgedAt: Maybe.none(),
+      question,
+    });
+  }
+
   repeats(content: MessageContent): boolean {
     const { recipient, kind, body, replyTo } = this.envelope;
     const repliesToSame = replyTo.fold(
@@ -143,6 +155,20 @@ export class Message {
       body.value === content.body.value &&
       repliesToSame
     );
+  }
+
+  // A reply goes back to this message's sender and joins its conversation (ADR 0006).
+  reply(draft: ReplyDraft): Message {
+    return Message.unread(MessageId.generate(), {
+      kind: draft.kind,
+      sender: draft.replier,
+      recipient: this.envelope.sender,
+      conversation: this.envelope.conversation,
+      replyTo: Maybe.some(this.id),
+      sentAt: draft.sentAt,
+      body: draft.body,
+      idempotencyKey: Maybe.none(),
+    });
   }
 
   // Only the recipient's reading moves its state, and states only move forward (ADR 0004).
