@@ -122,6 +122,19 @@ describe('Reading messages', () => {
     expect(result.unread_left).toBe(8);
   });
 
+  it('measures the budget on the result as JSON, where escaped characters count twice', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    for (let count = 0; count < 3; count += 1) {
+      await sendMessage.execute(note('coordinator', 'builder-1', '"'.repeat(15_000)));
+    }
+
+    const result = await readMessages.execute('builder-1');
+
+    expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
+    expect(result.messages).toHaveLength(1);
+    expect(result.unread_left).toBe(2);
+  });
+
   it('returns no messages when the reader has none unread', async () => {
     const { sendMessage, readMessages } = createUseCases();
     await sendMessage.execute(note('builder-1', 'coordinator'));
