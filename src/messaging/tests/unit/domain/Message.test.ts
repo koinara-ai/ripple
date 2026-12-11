@@ -231,8 +231,8 @@ describe('Message', () => {
     expect(message.toPrimitives()).toEqual(before);
   });
 
-  it('repeats a send only with the same recipient, kind, body and replied-to message', () => {
-    const message = sendFromCoordinator('note');
+  it('is repeated by a send only with the same recipient, kind, body and replied-to message', () => {
+    const message = sendFromCoordinator('note', Maybe.some(IdempotencyKey.create('note-1')));
     const same = {
       to: 'builder-1',
       kind: Kind.createForFirstMessage('note'),
@@ -240,15 +240,27 @@ describe('Message', () => {
       replyTo: Maybe.none<MessageId>(),
     };
 
-    const repeats = [
+    const judged = [
       same,
       { ...same, to: 'builder-2' },
       { ...same, kind: Kind.createForFirstMessage('result') },
       { ...same, body: Body.create('Build the lexer.') },
       { ...same, replyTo: Maybe.some(MessageId.generate()) },
-    ].map((content) => message.repeats(content));
+    ].map((content) => {
+      try {
+        message.checkRepeatedBy(content);
+        return 'repeated';
+      } catch (error) {
+        return error;
+      }
+    });
 
-    expect(repeats).toEqual([true, false, false, false, false]);
+    const conflict = expect.objectContaining({
+      code: 'idempotency_key_conflict',
+      message: `You already sent ${message.id.value} with the idempotency key "note-1" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
+      details: { existing: message.id.value },
+    });
+    expect(judged).toEqual(['repeated', conflict, conflict, conflict, conflict]);
   });
 
   it('replies back to its sender in its conversation, as an unread message of the replier', () => {

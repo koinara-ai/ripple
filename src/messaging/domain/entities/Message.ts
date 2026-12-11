@@ -127,22 +127,17 @@ export class Message {
     );
   }
 
-  repeats(content: MessageContent): boolean {
-    const { recipient, kind, body, replyTo } = this.envelope;
-    const repliesToSame = replyTo.fold(
-      () => content.replyTo.isNone(),
-      (id) =>
-        content.replyTo.fold(
-          () => false,
-          (other) => other.equals(id),
-        ),
-    );
-    return (
-      recipient.value === content.to &&
-      kind.value === content.kind.value &&
-      body.value === content.body.value &&
-      repliesToSame
-    );
+  // ADR 0005: under a key its sender already used, a message must repeat the first one exactly, or
+  // it is refused, so a retry never becomes a second message.
+  checkRepeatedBy(content: MessageContent): void {
+    if (!this.repeats(content)) {
+      const key = this.envelope.idempotencyKey.map((stored) => stored.value).getOrThrow();
+      throw DomainError.createConflict(
+        'idempotency_key_conflict',
+        `You already sent ${this.id.value} with the idempotency key "${key}" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
+        { existing: this.id.value },
+      );
+    }
   }
 
   // A reply goes back to this message's sender and joins its conversation, and only a question
@@ -252,6 +247,24 @@ export class Message {
       body: envelope.body.toPrimitives(),
       ...envelope.idempotencyKey.fold(absent, (key) => ({ idempotencyKey: key.toPrimitives() })),
     };
+  }
+
+  private repeats(content: MessageContent): boolean {
+    const { recipient, kind, body, replyTo } = this.envelope;
+    const repliesToSame = replyTo.fold(
+      () => content.replyTo.isNone(),
+      (id) =>
+        content.replyTo.fold(
+          () => false,
+          (other) => other.equals(id),
+        ),
+    );
+    return (
+      recipient.value === content.to &&
+      kind.value === content.kind.value &&
+      body.value === content.body.value &&
+      repliesToSame
+    );
   }
 
   private static unread(id: MessageId, envelope: Envelope): Message {

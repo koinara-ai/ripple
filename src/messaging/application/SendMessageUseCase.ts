@@ -68,18 +68,9 @@ export class SendMessageUseCase {
     return recipient;
   }
 
-  // ADR 0005: the same content stores nothing new and answers the first receipt; other content
-  // under the same key is refused, so a retry never becomes a second message.
+  // ADR 0005: the same content stores nothing new and answers the first receipt.
   private replay(earlier: Message, content: { to: string; kind: Kind; body: Body }): ReceiptDto {
-    const receipt = MessageMapper.toReceipt(earlier);
-    if (!earlier.repeats({ ...content, replyTo: Maybe.none() })) {
-      const key = earlier.toPrimitives().idempotencyKey;
-      throw DomainError.createConflict(
-        'idempotency_key_conflict',
-        `You already sent ${receipt.id} with the idempotency key "${key}" and other content. To retry, repeat the same arguments. For a new message, use a new key.`,
-        { existing: receipt.id },
-      );
-    }
-    return { ...receipt, replay: true };
+    earlier.checkRepeatedBy({ ...content, replyTo: Maybe.none() });
+    return { ...MessageMapper.toReceipt(earlier), replay: true };
   }
 }
