@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { AddAgentUseCase } from '../../messaging/application/AddAgentUseCase';
 import { AuthenticateAgentUseCase } from '../../messaging/application/AuthenticateAgentUseCase';
 import { ListAgentsUseCase } from '../../messaging/application/ListAgentsUseCase';
+import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
 import { AgentsToolHandler } from '../../messaging/infrastructure/mcp/AgentsToolHandler';
@@ -30,6 +31,7 @@ export class Factory {
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
       listAgents: new ListAgentsUseCase(agentRepository, transaction),
+      rotateAgentToken: new RotateAgentTokenUseCase(agentRepository, transaction),
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),

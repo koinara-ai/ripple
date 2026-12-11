@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import {
+  connectAgent,
   operatorEnvironment,
   type RunningDaemon,
   removeDataDirectory,
@@ -7,15 +8,22 @@ import {
   startDaemon,
 } from '../../../shared/tests/e2e/daemonProcess';
 
+// What /mcp answers a token before any tool runs.
+const mcpAnswerTo = async (daemon: RunningDaemon, token: string) => {
+  const response = await fetch(daemon.mcpUrl, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}` },
+    body: '{}',
+  });
+  return { status: response.status, body: await response.json() };
+};
+
 describe('The operator managing agents', () => {
   let daemon: RunningDaemon;
   const ripple = (...args: string[]) => runRipple(args, operatorEnvironment(daemon));
 
   beforeAll(async () => {
     daemon = await startDaemon();
-    for (const name of ['coordinator', 'builder-1']) {
-      await ripple('agent', 'add', name);
-    }
   });
 
   afterAll(async () => {
@@ -23,17 +31,26 @@ describe('The operator managing agents', () => {
     await removeDataDirectory(daemon.dataDirectory);
   });
 
-  it('lists the agents in name order with their status, under a header', async () => {
-    const listed = await ripple('agent', 'list');
+  it('rotates a token: prints the new one alone, which works, and refuses the old one at once', async () => {
+    const oldToken = (await ripple('agent', 'add', 'rotated')).stdout.trim();
 
-    expect(listed).toEqual({
-      stdout: 'NAME         STATUS\nbuilder-1    active\ncoordinator  active\n',
-      stderr: '',
-      exitCode: 0,
+    const rotated = await ripple('agent', 'rotate', 'rotated');
+
+    expect(rotated.exitCode).toBe(0);
+    expect(rotated.stdout).toMatch(/^rpl_[A-Za-z0-9_-]{43}\n$/);
+    expect(rotated.stderr).toBe(
+      "Rotated the token of rotated. The old token stopped working: put the new one in the agent's MCP configuration and reconnect it.\n",
+    );
+    expect(await mcpAnswerTo(daemon, oldToken)).toMatchObject({
+      status: 401,
+      body: { error: { data: { code: 'token_invalid' } } },
     });
+    const client = await connectAgent(daemon, rotated.stdout.trim(), 'modern');
+    const result = await client.callTool({ name: 'agents', arguments: {} });
+    expect(result.structuredContent).toMatchObject({ you: 'rotated' });
+    await client.close();
   });
 
-  it.todo('rotates a token: the new one works and the old one is refused at once');
   it.todo(
     'removes an agent: its token is refused, agents shows it removed, its name is not reissued',
   );
@@ -41,8 +58,25 @@ describe('The operator managing agents', () => {
   it.todo('refuses an agent that does not exist, with exit 1');
 });
 
-describe('Listing agents before any is registered', () => {
-  it('prints nothing on stdout and says how to register one', async () => {
+describe('Listing agents', () => {
+  it('lists the agents in name order with their status, under a header', async () => {
+    const daemon = await startDaemon();
+    for (const name of ['coordinator', 'builder-1']) {
+      await runRipple(['agent', 'add', name], operatorEnvironment(daemon));
+    }
+
+    const listed = await runRipple(['agent', 'list'], operatorEnvironment(daemon));
+
+    expect(listed).toEqual({
+      stdout: 'NAME         STATUS\nbuilder-1    active\ncoordinator  active\n',
+      stderr: '',
+      exitCode: 0,
+    });
+    await daemon.stop();
+    await removeDataDirectory(daemon.dataDirectory);
+  });
+
+  it('prints nothing on stdout before any agent is registered, and says how to register one', async () => {
     const daemon = await startDaemon();
 
     const listed = await runRipple(['agent', 'list'], operatorEnvironment(daemon));

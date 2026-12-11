@@ -15,6 +15,15 @@ export class AgentCommandHandler {
     };
   }
 
+  async rotate(name: string): Promise<CommandOutput> {
+    const { body } = await this.daemonClient.send('POST', this.agentPath(name, 'rotate'));
+    const token = this.daemonClient.readField(body, 'token');
+    return {
+      stdout: `${token}\n`,
+      stderr: `Rotated the token of ${name}. The old token stopped working: put the new one in the agent's MCP configuration and reconnect it.\n`,
+    };
+  }
+
   async list(): Promise<CommandOutput> {
     const { body } = await this.daemonClient.send('GET', '/operator/agents');
     const rows = this.daemonClient
@@ -27,5 +36,9 @@ export class AgentCommandHandler {
       return { stdout: '', stderr: 'No agents yet. Register one with ripple agent add <name>.\n' };
     }
     return { stdout: formatTable(['NAME', 'STATUS'], rows), stderr: '' };
+  }
+
+  private agentPath(name: string, action: string): string {
+    return `/operator/agents/${encodeURIComponent(name)}/${action}`;
   }
 }

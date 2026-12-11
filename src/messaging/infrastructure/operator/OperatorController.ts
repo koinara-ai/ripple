@@ -7,6 +7,7 @@ import {
 } from '../../../shared/infrastructure/daemon/requestRefusals';
 import type { AddAgentUseCase } from '../../application/AddAgentUseCase';
 import type { ListAgentsUseCase } from '../../application/ListAgentsUseCase';
+import type { RotateAgentTokenUseCase } from '../../application/RotateAgentTokenUseCase';
 
 // The operator API under /operator/ (ADR 0013): token, then version, then route (ADR 0019).
 // Every answer after the token check carries the daemon's version.
@@ -14,6 +15,7 @@ import type { ListAgentsUseCase } from '../../application/ListAgentsUseCase';
 export type OperatorUseCases = {
   addAgent: AddAgentUseCase;
   listAgents: ListAgentsUseCase;
+  rotateAgentToken: RotateAgentTokenUseCase;
 };
 
 type Route = {
@@ -50,6 +52,11 @@ export class OperatorController {
       answer: (request) => this.registerAgent(request),
     },
     { method: 'GET', path: /^\/operator\/agents$/, answer: () => this.listAgents() },
+    {
+      method: 'POST',
+      path: /^\/operator\/agents\/([^/]+)\/rotate$/,
+      answer: (_request, [name = '']) => this.rotateAgentToken(name),
+    },
   ];
 
   constructor(
@@ -119,6 +126,11 @@ export class OperatorController {
 
   private async listAgents(): Promise<Response> {
     return Response.json({ agents: await this.useCases.listAgents.execute() });
+  }
+
+  private async rotateAgentToken(name: string): Promise<Response> {
+    const token = await this.useCases.rotateAgentToken.execute(name);
+    return Response.json({ name, token });
   }
 
   private async readJsonObject(request: Request): Promise<Record<string, unknown>> {
