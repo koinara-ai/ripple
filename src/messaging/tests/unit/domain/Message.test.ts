@@ -416,7 +416,19 @@ describe('A question', () => {
     expect(question.toPrimitives().question).toEqual({ state: 'abandoned', cause: 'withdrawn' });
   });
 
-  it.todo('stays as it was when withdrawn again after its abandonment');
+  it('stays as it was, its cause included, when withdrawn after its abandonment', () => {
+    const coordinator = AgentName.create('coordinator');
+    const [withdrawn, removed] = [sendFromCoordinator('question'), sendFromCoordinator('question')];
+    withdrawn.withdrawBy(coordinator);
+    removed.abandonOnRemovalOf(AgentName.create('builder-1'));
+    const before = [withdrawn.toPrimitives(), removed.toPrimitives()];
+
+    withdrawn.withdrawBy(coordinator);
+    removed.withdrawBy(coordinator);
+
+    expect([withdrawn.toPrimitives(), removed.toPrimitives()]).toEqual(before);
+  });
+
   it.todo('refuses to be withdrawn by the agent it was asked of');
   it.todo('refuses to be withdrawn once answered, naming the answer');
   it('is abandoned when either agent is removed, recording which', () => {

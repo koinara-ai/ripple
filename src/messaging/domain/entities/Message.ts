@@ -156,12 +156,15 @@ export class Message {
     return reply;
   }
 
-  // Its asker no longer needs the answer (ADR 0006).
+  // Its asker no longer needs the answer. Withdrawing an abandoned question changes nothing, so
+  // its cause stays what it was (ADR 0006).
   withdrawBy(_asker: AgentName): void {
-    this.handling = {
-      ...this.handling,
-      question: Maybe.some({ state: 'abandoned', cause: 'withdrawn' }),
-    };
+    if (this.questionState().state === 'pending') {
+      this.handling = {
+        ...this.handling,
+        question: Maybe.some({ state: 'abandoned', cause: 'withdrawn' }),
+      };
+    }
   }
 
   // Removing either agent abandons the question, recording whose removal did it (ADR 0006).
