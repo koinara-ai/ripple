@@ -24,3 +24,32 @@ condition = "AND"
 regexTarget = "line"
 regexes = ['''idempotency_key''']
 rules = ["generic-api-key"]
+
+# Personal data: harness transcripts and local paths must never be committed either. These rules
+# catch them at pre-commit, before a pull request, so history never needs rewriting.
+
+[[rules]]
+id = "personal-home-path"
+description = "An absolute home path names the local user"
+regex = '''(?:/Users/|/home/|C:\\Users\\)[A-Za-z0-9._-]+'''
+keywords = ["/users/", "/home/", "c:\\users\\"]
+[[rules.allowlists]]
+description = "Documentation examples and test fixtures use the fictional user ada"
+regexTarget = "match"
+regexes = ['''(?:/Users/|/home/|C:\\Users\\)ada$''']
+
+[[rules]]
+id = "harness-session-metadata"
+description = "Raw harness transcripts carry the operator's account, plugins and usage"
+regex = '''rate_limit_event|overageDisabledReason|claude/plugins/synced|"slash_commands":\s*\[|"plugins":\s*\[\{'''
+keywords = ["rate_limit_event", "overagedisabledreason", "plugins/synced", "slash_commands", "\"plugins\""]
+
+[[rules]]
+id = "personal-email"
+description = "An email address other than the project's placeholders"
+regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
+keywords = ["@"]
+[[rules.allowlists]]
+description = "Commit trailers, placeholders and license notices"
+regexTarget = "match"
+regexes = ['''^noreply@anthropic\.com$''', '''@example\.(?:invalid|com|org)$''', '''^[A-Za-z0-9._-]+@users\.noreply\.github\.com$''']
