@@ -24,6 +24,10 @@ export class Agent {
     return new Agent(name, primitives.tokenHash, primitives.status);
   }
 
+  isActive(): boolean {
+    return this.status === 'active';
+  }
+
   toPrimitives(): AgentPrimitives {
     return { name: this.name.toPrimitives(), tokenHash: this.tokenHash, status: this.status };
   }

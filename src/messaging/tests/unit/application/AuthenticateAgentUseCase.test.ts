@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'bun:test';
+import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
+import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
+import { Agent } from '../../../domain/entities/Agent';
+import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
+import { AgentName } from '../../../domain/value-objects/AgentName';
+import { AgentToken } from '../../../domain/value-objects/AgentToken';
+import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+
+const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
+  const transaction = new ImmediateTransaction();
+  return {
+    addAgent: new AddAgentUseCase(agentRepository, transaction),
+    authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
+  };
+};
+
+describe('Authenticating an agent', () => {
+  it('names the active agent that holds the presented token', async () => {
+    const { addAgent, authenticateAgent } = createUseCases();
+    const token = await addAgent.execute('builder-1');
+
+    const name = await authenticateAgent.execute(token);
+
+    expect(name).toBe('builder-1');
+  });
+
+  it('refuses a token that no agent holds', async () => {
+    const { authenticateAgent } = createUseCases();
+
+    const authenticate = authenticateAgent.execute(AgentToken.generate().toPrimitives());
+
+    await expect(authenticate).rejects.toThrow('refused this agent token');
+  });
+
+  it('refuses a value that is not shaped like an agent token, without a lookup', async () => {
+    const { authenticateAgent } = createUseCases();
+
+    const authenticate = authenticateAgent.execute('rpo_operator-token');
+
+    await expect(authenticate).rejects.toThrow('refused this agent token');
+  });
+
+  it('refuses the token of a removed agent', async () => {
+    const token = AgentToken.generate();
+    const removed = Agent.fromPrimitives(AgentName.create('builder-1'), {
+      tokenHash: await token.hash(),
+      status: 'removed',
+    });
+    const { authenticateAgent } = createUseCases(new InMemoryAgentRepository([removed]));
+
+    const authenticate = authenticateAgent.execute(token.toPrimitives());
+
+    await expect(authenticate).rejects.toThrow('refused this agent token');
+  });
+});

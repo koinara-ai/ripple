@@ -3,7 +3,7 @@
 export const migrations = [
   `create table agents (
     name text primary key,
-    token_hash text not null unique,
+    token_hash text unique,
     status text not null check (status in ('active', 'removed'))
   ) strict`,
 ];

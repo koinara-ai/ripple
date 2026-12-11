@@ -16,8 +16,12 @@ export class AgentToken {
     return new AgentToken(`rpl_${bytes.toBase64({ alphabet: 'base64url', omitPadding: true })}`);
   }
 
+  static isWellFormed(value: string): boolean {
+    return agentTokenFormat.test(value);
+  }
+
   static create(value: string): AgentToken {
-    if (!agentTokenFormat.test(value)) {
+    if (!AgentToken.isWellFormed(value)) {
       throw DomainError.createValidation('The presented credential is not an agent token');
     }
     return new AgentToken(value);
