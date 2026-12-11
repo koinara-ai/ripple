@@ -32,11 +32,20 @@ export class InMemoryMessageRepository implements MessageRepository {
 
   async findOpenMessages(
     recipient: AgentName,
-    _after: Maybe<MessageId>,
-    _limit: number,
+    after: Maybe<MessageId>,
+    limit: number,
   ): Promise<Message[]> {
     return this.messages
+      .slice(this.positionAfter(after))
       .filter((stored) => stored.recipient === recipient.value && stored.state !== 'acknowledged')
+      .slice(0, limit)
       .map(Message.fromPrimitives);
+  }
+
+  private positionAfter(after: Maybe<MessageId>): number {
+    return after.fold(
+      () => 0,
+      (id) => this.messages.findIndex((stored) => stored.id === id.value) + 1,
+    );
   }
 }

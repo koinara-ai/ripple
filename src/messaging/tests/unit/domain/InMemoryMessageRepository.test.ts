@@ -56,7 +56,29 @@ describe('The in-memory message repository', () => {
     expect(bodiesOf(open)).toEqual(['first', 'second']);
   });
 
-  it.todo('lists at most the given number, starting after a given message');
+  it('lists at most the given number, starting after a given message of any agent', async () => {
+    const repository = new InMemoryMessageRepository();
+    const messages = [
+      noteTo('builder-1', 'first'),
+      noteTo('builder-2', 'cursor'),
+      noteTo('builder-1', 'second'),
+      noteTo('builder-1', 'third'),
+      noteTo('builder-1', 'fourth'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+    const after = Maybe.some(messages[1]?.id ?? MessageId.generate());
+
+    const [firstPage, nextPage] = await Promise.all([
+      repository.findOpenMessages(builder, Maybe.none(), 2),
+      repository.findOpenMessages(builder, after, 2),
+    ]);
+
+    expect(bodiesOf(firstPage)).toEqual(['first', 'second']);
+    expect(bodiesOf(nextPage)).toEqual(['second', 'third']);
+  });
+
   it.todo('keeps a message in its place in commit order when it is saved again');
   it.todo("counts a recipient's open messages");
 });
