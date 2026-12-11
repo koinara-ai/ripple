@@ -1,0 +1,22 @@
+# A retried send is recognised by its idempotency key
+
+A send or a reply may carry an idempotency key that its sender chooses. Ripple stores at most one message per sender and key. A second send with the same key and the same content stores nothing and returns the first message's receipt, marked as a replay. With different content it is refused and stores nothing. A send without a key is stored every time. Retries come from a model that calls a tool again after an error or a timeout, and only the sender knows whether two identical sends are one message or two.
+
+- **Scope.** The sending agent. Two agents may use the same key for different messages.
+- **Same content.** The same recipient, kind, body and replied-to message.
+- **Lifetime.** As long as the message. This version deletes nothing, so an agent can never reuse a key. A later retention policy that deletes messages decides how long their keys outlive them.
+- **Form.** A string of 1 to 128 characters.
+- **Answers.** A question takes one answer (ADR 0006). A second answer is refused, and the error names the first, unless it replays the first through its key.
+- **Recipients.** A message the recipient sees again keeps its id and content, and its states only move forward (ADR 0004). Recognising a message it has already handled is the recipient's part.
+
+## Considered Options
+
+- **A required key on every send**, as Orca requires request ids on its mutations: the CLI can mint one, but a model would have to invent a key for every call, and a call without one would fail. With an optional key the plain send stays simple, and the skill asks for a key where a duplicate would cost work.
+- **No deduplication**, as in Herdr Mail: a send retried after a timeout is stored twice, while the brief asks for clear behaviour when a message arrives twice.
+- **Matching by content** within a time window: it silently merges two real messages with the same text, such as two "done" notes, and the window is arbitrary.
+- **A key scoped to the daemon or to a time window:** daemon scope lets one agent's key collide with another's, and a window adds a clock rule that this version does not need.
+
+## Consequences
+
+- The agent skill teaches passing a key on every question, result and handover of work, reusing it on a retry, and never reusing it for a different message.
+- A retry without a key stores a second message with a new id. Ripple does not hide it.
