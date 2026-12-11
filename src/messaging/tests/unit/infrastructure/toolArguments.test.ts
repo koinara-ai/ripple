@@ -69,14 +69,16 @@ describe('Tool arguments', () => {
       text: 'msg_7k2m9x4q8r1t5v3w6y0z',
     };
 
-    const [ids, missing] = [readOptionalTextList(args, 'ids'), readOptionalTextList(args, 'other')];
+    const [ids, missing, numbers, text] = [
+      readOptionalTextList(args, 'ids'),
+      readOptionalTextList(args, 'other'),
+      refusalOf(() => readOptionalTextList(args, 'numbers')),
+      refusalOf(() => readOptionalTextList(args, 'text')),
+    ];
 
     expect(ids.getOrThrow()).toEqual(['msg_7k2m9x4q8r1t5v3w6y0z']);
     expect(missing.isNone()).toBe(true);
-    expect([
-      refusalOf(() => readOptionalTextList(args, 'numbers')),
-      refusalOf(() => readOptionalTextList(args, 'text')),
-    ]).toEqual([
+    expect([numbers, text]).toEqual([
       {
         code: 'invalid_argument',
         message: 'numbers must be an array of strings.',
@@ -89,13 +91,16 @@ describe('Tool arguments', () => {
   it('read a required list of texts, refusing one that is missing', () => {
     const args = { ids: ['msg_7k2m9x4q8r1t5v3w6y0z'] };
 
-    const reads = [() => readTextList(args, 'ids'), () => readTextList(args, 'other')].map(
-      refusalOf,
-    );
+    const [ids, missing] = [
+      readTextList(args, 'ids'),
+      refusalOf(() => readTextList(args, 'other')),
+    ];
 
-    expect(reads).toEqual([
-      'accepted',
-      { code: 'invalid_argument', message: 'other is required.', argument: 'other' },
-    ]);
+    expect(ids).toEqual(['msg_7k2m9x4q8r1t5v3w6y0z']);
+    expect(missing).toEqual({
+      code: 'invalid_argument',
+      message: 'other is required.',
+      argument: 'other',
+    });
   });
 });
