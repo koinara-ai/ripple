@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock } from 'bun:test';
 import { MessageLookupService } from '../../../application/MessageLookupService';
 import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
 import { ReadMessagesUseCase } from '../../../application/ReadMessagesUseCase';
@@ -8,7 +8,6 @@ import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepos
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
-import { SilentNotifier } from '../../../infrastructure/adapters/SilentNotifier';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
@@ -36,7 +35,7 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
-  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), new SilentNotifier());
+  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), { notify: mock() });
   return {
     messageRepository,
     sendMessage: new SendMessageUseCase(

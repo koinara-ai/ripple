@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from 'bun:test';
+import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { MessageLookupService } from '../../../application/MessageLookupService';
 import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
@@ -11,7 +11,6 @@ import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepos
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
-import { SilentNotifier } from '../../../infrastructure/adapters/SilentNotifier';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
@@ -27,7 +26,7 @@ const createUseCases = () => {
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
   const newsSignal = new QuietNewsSignal();
-  const newsAnnouncement = new NewsAnnouncementService(newsSignal, new SilentNotifier());
+  const newsAnnouncement = new NewsAnnouncementService(newsSignal, { notify: mock() });
   const clock = new FixedClock(new Date(sentAt));
   const messageLookup = new MessageLookupService(messageRepository);
   return {

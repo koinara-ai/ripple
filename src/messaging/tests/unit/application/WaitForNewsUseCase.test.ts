@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from 'bun:test';
+import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { MessageLookupService } from '../../../application/MessageLookupService';
@@ -13,7 +13,6 @@ import { InMemoryMessageRepository } from '../../../domain/repositories/MessageR
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
 import { InProcessNewsSignal } from '../../../infrastructure/adapters/InProcessNewsSignal';
-import { SilentNotifier } from '../../../infrastructure/adapters/SilentNotifier';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
 
@@ -28,7 +27,7 @@ const createUseCases = async (signalClock = new FixedClock(now)) => {
   const transaction = new ImmediateTransaction();
   const clock = new FixedClock(now);
   const newsSignal = new InProcessNewsSignal(signalClock);
-  const newsAnnouncement = new NewsAnnouncementService(newsSignal, new SilentNotifier());
+  const newsAnnouncement = new NewsAnnouncementService(newsSignal, { notify: mock() });
   const addAgent = new AddAgentUseCase(agentRepository, transaction);
   const tokens = {
     coordinator: await addAgent.execute('coordinator'),

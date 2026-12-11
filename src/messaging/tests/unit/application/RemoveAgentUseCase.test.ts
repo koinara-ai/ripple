@@ -1,9 +1,10 @@
-import { describe, expect, it, spyOn } from 'bun:test';
+import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
 import { MessageLookupService } from '../../../application/MessageLookupService';
 import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
+import type { Notifier } from '../../../application/ports/Notifier';
 import { RemoveAgentUseCase } from '../../../application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
@@ -12,7 +13,6 @@ import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepos
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
-import { SilentNotifier } from '../../../infrastructure/adapters/SilentNotifier';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
@@ -22,7 +22,8 @@ const createUseCases = () => {
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
   const newsSignal = new QuietNewsSignal();
-  const notifier = new SilentNotifier();
+  const notify = mock();
+  const notifier: Notifier = { notify };
   const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
   const clock = new FixedClock(new Date('2026-12-11T09:30:12.345Z'));
   const messageLookup = new MessageLookupService(messageRepository);
@@ -31,7 +32,7 @@ const createUseCases = () => {
     messageRepository,
     transaction,
     newsSignal,
-    notifier,
+    notify,
     addAgent: new AddAgentUseCase(agentRepository, transaction),
     authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
     sendMessage: new SendMessageUseCase(
@@ -227,12 +228,12 @@ describe('Removing an agent', () => {
   });
 
   it('notifies the agents told of an abandonment, never the removed agent', async () => {
-    const { notifier, addAgent, sendMessage, removeAgent } = createUseCases();
+    const { notify, addAgent, sendMessage, removeAgent } = createUseCases();
     for (const name of ['coordinator', 'builder-1']) {
       await addAgent.execute(name);
     }
     await sendMessage.execute(question('coordinator', 'builder-1'));
-    const notify = spyOn(notifier, 'notify');
+    notify.mockClear();
 
     await removeAgent.execute('builder-1');
 

@@ -87,8 +87,8 @@ describe('The in-process news signal', () => {
     ];
 
     signal.stop();
-
     const later = signal.next(builder, farDeadline, abort);
+
     expect(await Promise.all([...live, later])).toEqual(['deadline', 'deadline', 'deadline']);
     expect([signal.isWaiting(builder), signal.isWaiting(coordinator)]).toEqual([false, false]);
   });
