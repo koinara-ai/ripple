@@ -45,7 +45,7 @@ describe('Removing an agent', () => {
   });
 
   it('refuses a name that no agent has, well formed or not', async () => {
-    const { removeAgent } = createUseCases();
+    const { agentRepository, removeAgent } = createUseCases();
 
     const refusals = await Promise.all(
       ['nobody', 'Not-A-Name'].map((name) =>
@@ -54,5 +54,6 @@ describe('Removing an agent', () => {
     );
 
     expect(refusals).toMatchObject([{ code: 'agent_unknown' }, { code: 'agent_unknown' }]);
+    expect(await agentRepository.findAll()).toEqual([]);
   });
 });
