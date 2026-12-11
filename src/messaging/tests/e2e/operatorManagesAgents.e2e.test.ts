@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import {
+  callOperatorApi,
   connectAgent,
   operatorEnvironment,
   type ProtocolEra,
@@ -149,5 +150,59 @@ describe('Listing agents', () => {
     });
     await daemon.stop();
     await removeDataDirectory(daemon.dataDirectory);
+  });
+});
+
+describe('The operator API for agents', () => {
+  let daemon: RunningDaemon;
+
+  beforeAll(async () => {
+    daemon = await startDaemon();
+    for (const args of [
+      ['agent', 'add', 'builder-1'],
+      ['agent', 'add', 'gone'],
+      ['agent', 'remove', 'gone'],
+    ]) {
+      await runRipple(args, operatorEnvironment(daemon));
+    }
+  });
+
+  afterAll(async () => {
+    await daemon.stop();
+    await removeDataDirectory(daemon.dataDirectory);
+  });
+
+  it('answers each agent route with its status and body', async () => {
+    const answers = [
+      await callOperatorApi(daemon, 'GET', '/operator/agents'),
+      await callOperatorApi(daemon, 'POST', '/operator/agents/builder-1/remove'),
+    ];
+
+    expect(answers).toEqual([
+      {
+        status: 200,
+        body: {
+          agents: [
+            { name: 'builder-1', status: 'active' },
+            { name: 'gone', status: 'removed' },
+          ],
+        },
+      },
+      { status: 200, body: { name: 'builder-1', abandoned: 0, already_removed: false } },
+    ]);
+  });
+
+  it('refuses an unknown agent with 404, a removed one with 409, and a wrong method as no route', async () => {
+    const answers = [
+      await callOperatorApi(daemon, 'POST', '/operator/agents/Not-A-Name/rotate'),
+      await callOperatorApi(daemon, 'POST', '/operator/agents/gone/rotate'),
+      await callOperatorApi(daemon, 'GET', '/operator/agents/gone/rotate'),
+    ];
+
+    expect(answers).toMatchObject([
+      { status: 404, body: { error: { code: 'agent_unknown' } } },
+      { status: 409, body: { error: { code: 'agent_removed' } } },
+      { status: 404, body: { error: { code: 'route_unknown' } } },
+    ]);
   });
 });
