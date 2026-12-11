@@ -2,6 +2,7 @@ import type { Transaction } from '../../shared/application/ports/Transaction';
 import { Maybe } from '../../shared/domain/Maybe';
 import type { AgentRepository } from '../domain/repositories/AgentRepository';
 import type { MessageRepository } from '../domain/repositories/MessageRepository';
+import { MessageId } from '../domain/value-objects/MessageId';
 import { AgentLookupService } from './AgentLookupService';
 import type { InboxDto } from './InboxDto';
 import { MessageMapper } from './MessageMapper';
@@ -20,14 +21,24 @@ export class ListInboxUseCase {
     this.agentLookup = new AgentLookupService(agentRepository);
   }
 
-  execute(agent: string): Promise<InboxDto> {
+  execute(agent: string, cursor?: string): Promise<InboxDto> {
+    const after = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));
     return this.transaction.run(async () => {
       const recipient = (await this.agentLookup.findNamed(agent)).name;
-      const [page, open] = await Promise.all([
-        this.messageRepository.findOpenMessages(recipient, Maybe.none(), pageSize),
+      // One more than a page tells whether another page follows.
+      const [listed, open] = await Promise.all([
+        this.messageRepository.findOpenMessages(recipient, after, pageSize + 1),
         this.messageRepository.countOpenMessages(recipient),
       ]);
-      return { messages: page.map(MessageMapper.toSummary), open };
+      const page = listed.slice(0, pageSize);
+      const last = page.at(-1);
+      return {
+        messages: page.map(MessageMapper.toSummary),
+        open,
+        ...(listed.length > pageSize && last !== undefined
+          ? { next_cursor: last.id.toPrimitives() }
+          : {}),
+      };
     });
   }
 }

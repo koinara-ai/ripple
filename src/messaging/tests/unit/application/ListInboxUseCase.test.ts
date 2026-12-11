@@ -19,6 +19,8 @@ const note = (sender: string, to: string, body = 'Build the parser.') => ({
   body,
 });
 
+const idsOf = (messages: { id: string }[]) => messages.map((message) => message.id);
+
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
@@ -99,7 +101,23 @@ describe('Listing an inbox', () => {
     expect(inbox.open).toBe(1);
   });
 
-  it.todo('pages 100 at a time, with a cursor to the next page and the open count of all');
+  it('pages 100 at a time, with a cursor to the next page and the open count of all', async () => {
+    const { sendMessage, listInbox } = createUseCases();
+    const sent = [];
+    for (let count = 0; count < 101; count += 1) {
+      sent.push(await sendMessage.execute(note('coordinator', 'builder-1')));
+    }
+
+    const firstPage = await listInbox.execute('builder-1');
+    const nextPage = await listInbox.execute('builder-1', firstPage.next_cursor);
+
+    expect(idsOf(firstPage.messages)).toEqual(idsOf(sent.slice(0, 100)));
+    expect(firstPage).toMatchObject({ open: 101, next_cursor: sent[99]?.id });
+    expect(idsOf(nextPage.messages)).toEqual(idsOf(sent.slice(100)));
+    expect(nextPage.open).toBe(101);
+    expect(nextPage).not.toHaveProperty('next_cursor');
+  });
+
   it.todo('changes nothing: listed messages stay unread');
   it('refuses an agent that no one registered, well formed or not', async () => {
     const { listInbox } = createUseCases();
