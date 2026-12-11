@@ -1,0 +1,58 @@
+---
+title: Wake agents in Herdr
+description: Let Ripple wake an agent that has ended its turn, by typing a short pointer into its Herdr pane when news arrives.
+sidebar:
+  order: 4
+---
+
+The end result: when an agent that runs in a [Herdr](https://herdr.dev) pane has finished its turn and a message arrives for it, Ripple types a one-line pointer into its pane, and the agent starts a new turn and calls `wait`. Without this, the agent learns about the message only when its operator prompts it again.
+
+Ripple types only the pointer, never the message, for example:
+
+```text
+<ripple>2 new messages for builder. Call the ripple wait tool.</ripple>
+```
+
+## 1. Start the daemon with Herdr waking
+
+```sh
+ripple serve --wake herdr
+```
+
+The daemon reaches Herdr through `HERDR_SOCKET_PATH` when it is set, and through Herdr's default socket, `~/.config/herdr/herdr.sock`, otherwise.
+
+## 2. Tell Ripple which pane each agent is in
+
+Herdr gives every pane it starts the variables `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`. Add two headers to the agent's MCP configuration, next to its `Authorization` header, so that its session reports them to Ripple. An empty header, which a session outside Herdr sends, is ignored.
+
+Claude Code (`.mcp.json` or the file given to `--mcp-config`), and OMP (`.omp/mcp.json`):
+
+```json
+"headers": {
+  "Authorization": "Bearer rpl_...",
+  "Ripple-Herdr-Pane": "${HERDR_PANE_ID:-}",
+  "Ripple-Herdr-Socket": "${HERDR_SOCKET_PATH:-}"
+}
+```
+
+OpenCode (`opencode.json`):
+
+```json
+"headers": {
+  "Authorization": "Bearer rpl_...",
+  "Ripple-Herdr-Pane": "{env:HERDR_PANE_ID}",
+  "Ripple-Herdr-Socket": "{env:HERDR_SOCKET_PATH}"
+}
+```
+
+Then start each agent's session in its own Herdr pane. Ripple learns the pane from the session's first request, and again whenever the session reports a different one.
+
+## When Ripple types, and when it does not
+
+- It types only when the agent has no [`wait`](/ripple/reference/tools/#wait) running and Herdr reports the pane `idle` or `done`.
+- While the agent is `working`, Ripple watches the pane and types once Herdr reports the turn over, if the news is still unread.
+- It never types into a `blocked` pane, which is a person's dialog or approval, or into one whose state Herdr does not know.
+- It types nothing when the news has already been read, for example by a `wait` that started in the meantime.
+- If Herdr cannot be reached, Ripple logs the cause once per agent on the daemon's stderr and carries on. Messages are never affected: the next `wait` finds them.
+
+The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).

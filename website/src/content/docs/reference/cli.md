@@ -28,7 +28,7 @@ The default data directory is `$XDG_DATA_HOME/ripple` (by default `~/.local/shar
 ## `ripple serve`
 
 ```sh
-ripple serve [--port <n>] [--data-dir <path>]
+ripple serve [--port <n>] [--data-dir <path>] [--wake herdr]
 ```
 
 Runs the daemon in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints one line on stderr:
@@ -41,6 +41,7 @@ ripple 0.1.0 serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/sha
 - It creates the data directory with mode `700`. On Linux and macOS it refuses to start, with exit `1`, when the directory is open to other users.
 - It holds the store `ripple.db` exclusively, so a second daemon on the same data directory exits `1`.
 - While it runs, `operator.token` in the data directory lets operator commands reach it. The file is deleted when the daemon stops.
+- With `--wake herdr`, it wakes an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
 - On SIGINT or SIGTERM it stops taking requests, ends every agent's [`wait`](/ripple/reference/tools/#wait) with the no-news result, lets the running requests finish, and exits `0`.
 
 ## `ripple agent add`
