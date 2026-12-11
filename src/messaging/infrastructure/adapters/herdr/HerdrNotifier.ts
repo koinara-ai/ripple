@@ -1,13 +1,16 @@
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { HerdrClient } from './HerdrClient';
-import type { HerdrHints } from './HerdrHints';
+import type { HerdrHint, HerdrHints } from './HerdrHints';
 
+// Wakes an idle agent whose session runs in a Herdr pane by typing a pointer to its news (ADR 0022).
+// Delivery runs in the background and a failure is only logged (ADR 0009).
 export class HerdrNotifier implements Notifier {
   constructor(
     private readonly hints: HerdrHints,
     private readonly client: HerdrClient,
     private readonly countUnread: (agent: AgentName) => Promise<number>,
+    private readonly log: (line: string) => void = console.error,
   ) {}
 
   notify(agent: AgentName): void {
@@ -19,7 +22,16 @@ export class HerdrNotifier implements Notifier {
     if (found.isNone()) {
       return;
     }
-    const hint = found.getOrThrow();
+    try {
+      await this.wake(agent, found.getOrThrow());
+    } catch (error) {
+      this.log(
+        `herdr wake for ${agent.value} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  private async wake(agent: AgentName, hint: HerdrHint): Promise<void> {
     const status = await this.client.status(hint);
     if (status !== 'idle' && status !== 'done') {
       return;

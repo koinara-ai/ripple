@@ -84,4 +84,25 @@ describe('The Herdr notifier', () => {
       '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
     );
   });
+  it('logs a Herdr failure instead of throwing', async () => {
+    const lines: string[] = [];
+    const unreachable: HerdrClient = {
+      status: async () => {
+        throw new Error('connect ENOENT herdr.sock');
+      },
+      prompt: async () => undefined,
+    };
+    const notifier = new HerdrNotifier(
+      hintsWithBuilderIn('w1:p2'),
+      unreachable,
+      async () => 2,
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    await notifier.deliver(builder);
+
+    expect(lines).toEqual(['herdr wake for builder failed: connect ENOENT herdr.sock']);
+  });
 });
