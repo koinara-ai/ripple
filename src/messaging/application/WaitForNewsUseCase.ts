@@ -33,9 +33,12 @@ export class WaitForNewsUseCase {
     const waiter = AgentName.create(request.waiter);
     return this.transaction.run(async () => {
       const abandoned = await this.messageRepository.findUntoldAbandonments(waiter);
-      const unread = await this.messageRepository.findUnreadMessages(waiter, batchLimit);
-      const summaries = abandoned.map(MessageMapper.toSummary);
-      const { taken } = takeBatch(unread, roomForNews - sizeOfAll(summaries), sizeOfMessage);
+      // A question abandoned before it was read is both: one instance takes both marks.
+      const unread = (await this.messageRepository.findUnreadMessages(waiter, batchLimit)).map(
+        (message) => abandoned.find((question) => question.id.equals(message.id)) ?? message,
+      );
+      const room = roomForNews - sizeOfAll(abandoned.map(MessageMapper.toSummary));
+      const { taken } = takeBatch(unread, room, sizeOfMessage);
       const now = this.clock.now();
       for (const message of taken) {
         message.readBy(waiter, now);
@@ -47,7 +50,7 @@ export class WaitForNewsUseCase {
       }
       return {
         messages: taken.map(MessageMapper.toMessage),
-        abandoned: summaries,
+        abandoned: abandoned.map(MessageMapper.toSummary),
         unread_left: await this.messageRepository.countUnreadMessages(waiter),
       };
     });

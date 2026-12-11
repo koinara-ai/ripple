@@ -192,6 +192,23 @@ describe('Waiting for news', () => {
     expect(news.unread_left).toBe(1);
     expect(JSON.stringify(news).length).toBeLessThanOrEqual(50_000);
   });
+  it('reads and tells at once a question abandoned before it was read, keeping both marks', async () => {
+    const { messageRepository, tokens, sendMessage, withdrawQuestion, waitForNews } =
+      await createUseCases();
+    const question = await sendMessage.execute({ ...note('Which parser?'), kind: 'question' });
+    await withdrawQuestion.execute('coordinator', question.id);
+
+    const news = await waitForNews.execute(checkOf(tokens.builder));
+
+    expect(news.messages).toMatchObject([{ id: question.id, state: 'read' }]);
+    expect(news.abandoned).toMatchObject([{ id: question.id, state: 'read' }]);
+    const stored = await messageRepository.findById(MessageId.create(question.id, 'id'));
+    expect(stored.getOrThrow().toPrimitives()).toMatchObject({
+      state: 'read',
+      abandonmentToldAt: sentAt,
+    });
+  });
+
   it.todo('returns one message even when the abandonments fill the budget');
   it.todo('holds the call until news arrives, and returns it');
   it.todo('keeps waiting after a raise that brings it no news');
