@@ -27,6 +27,7 @@ export class ListConversationMessagesUseCase {
     const after = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));
     return this.transaction.run(async () => {
       const message = await this.messageLookup.findSentOrReceivedBy(agentName, named);
+      await this.messageLookup.checkCursor(agentName, after);
       // One more than a page tells whether another page follows.
       const listed = await this.messageRepository.findConversationMessages(
         message.conversation(),

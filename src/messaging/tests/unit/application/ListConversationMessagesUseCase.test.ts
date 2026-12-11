@@ -147,5 +147,16 @@ describe('Listing the messages of a conversation', () => {
       { code: 'invalid_argument', details: { argument: 'cursor' } },
     ]);
   });
-  it.todo('refuses a cursor that is not a message the agent sent or received');
+  it('refuses a cursor that is not a message the agent sent or received', async () => {
+    const { sendMessage, listConversationMessages } = createUseCases();
+    const handover = await sendMessage.execute(handoverTo('builder-1'));
+    const others = await sendMessage.execute(handoverTo('builder-2'));
+
+    const list = listConversationMessages.execute('builder-1', handover.id, others.id);
+
+    await expect(list).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'cursor' },
+    });
+  });
 });
