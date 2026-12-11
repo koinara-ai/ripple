@@ -98,7 +98,7 @@ describe('Message', () => {
     );
   });
 
-  it('is rebuilt from its primitives with every recipient and question state', () => {
+  it('is rebuilt from its primitives with every recipient and question state, told or not', () => {
     const first = {
       id: 'msg_3h8j2k5m7n9p1q4r6s8t',
       kind: 'question',
@@ -133,6 +133,11 @@ describe('Message', () => {
       },
       { ...first, question: { state: 'abandoned', cause: 'withdrawn' } },
       { ...first, question: { state: 'abandoned', cause: 'removed', removed: 'builder-1' } },
+      {
+        ...first,
+        question: { state: 'abandoned', cause: 'withdrawn' },
+        abandonmentToldAt: '2026-12-11T09:33:00.000Z',
+      },
     ];
 
     const rebuilt = stored.map((primitives) => Message.fromPrimitives(primitives).toPrimitives());
@@ -607,5 +612,91 @@ describe('A question', () => {
     }
 
     expect([answered.toPrimitives(), withdrawn.toPrimitives()]).toEqual(before);
+  });
+
+  it('is pending until it is answered or abandoned, and a note never is', () => {
+    const [pending, answered, withdrawn, note] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+      sendFromCoordinator('note'),
+    ];
+    answered.settleBy(answered.reply(replyOf('builder-1', 'answer')));
+    withdrawn.withdrawBy(AgentName.create('coordinator'));
+
+    const states = [pending, answered, withdrawn, note].map((message) =>
+      message.isPendingQuestion(),
+    );
+
+    expect(states).toEqual([true, false, false, false]);
+  });
+
+  it('is news for the agent it was asked of once its asker withdraws it, never for its asker', () => {
+    const question = sendFromCoordinator('question');
+
+    question.withdrawBy(AgentName.create('coordinator'));
+
+    expect([
+      question.isUntoldAbandonmentFor(AgentName.create('builder-1')),
+      question.isUntoldAbandonmentFor(AgentName.create('coordinator')),
+    ]).toEqual([true, false]);
+  });
+
+  it('is news for the agent that was not removed, never for the one removed', () => {
+    const [coordinator, builder] = [AgentName.create('coordinator'), AgentName.create('builder-1')];
+    const [byAsker, byRecipient] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+    ];
+
+    byAsker.abandonOnRemovalOf(coordinator);
+    byRecipient.abandonOnRemovalOf(builder);
+
+    expect([
+      byAsker.isUntoldAbandonmentFor(builder),
+      byAsker.isUntoldAbandonmentFor(coordinator),
+      byRecipient.isUntoldAbandonmentFor(coordinator),
+      byRecipient.isUntoldAbandonmentFor(builder),
+    ]).toEqual([true, false, true, false]);
+  });
+
+  it('is no abandonment news while pending or answered, nor is a note', () => {
+    const builder = AgentName.create('builder-1');
+    const [pending, answered, note] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+      sendFromCoordinator('note'),
+    ];
+    answered.settleBy(answered.reply(replyOf('builder-1', 'answer')));
+
+    const news = [pending, answered, note].map((message) =>
+      message.isUntoldAbandonmentFor(builder),
+    );
+
+    expect(news).toEqual([false, false, false]);
+  });
+
+  it('tells its abandonment once, recording when, and is news no more', () => {
+    const builder = AgentName.create('builder-1');
+    const question = sendFromCoordinator('question');
+    question.withdrawBy(AgentName.create('coordinator'));
+
+    question.tellAbandonmentTo(builder, readAt);
+    question.tellAbandonmentTo(builder, later);
+
+    expect(question.toPrimitives().abandonmentToldAt).toBe('2026-12-11T09:31:00.000Z');
+    expect(question.isUntoldAbandonmentFor(builder)).toBe(false);
+  });
+
+  it('tells its abandonment only to the agent that did not cause it', () => {
+    const question = sendFromCoordinator('question');
+    question.withdrawBy(AgentName.create('coordinator'));
+    const before = question.toPrimitives();
+
+    question.tellAbandonmentTo(AgentName.create('coordinator'), readAt);
+    question.tellAbandonmentTo(AgentName.create('builder-2'), readAt);
+
+    expect(question.toPrimitives()).toEqual(before);
+    expect(question.isUntoldAbandonmentFor(AgentName.create('builder-1'))).toBe(true);
   });
 });

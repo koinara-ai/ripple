@@ -1,8 +1,10 @@
-import { describe, expect, it, spyOn } from 'bun:test';
+import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
 import { MessageLookupService } from '../../../application/MessageLookupService';
+import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
+import type { Notifier } from '../../../application/ports/Notifier';
 import { RemoveAgentUseCase } from '../../../application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
@@ -13,33 +15,54 @@ import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
 
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository();
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
+  const newsSignal = new QuietNewsSignal();
+  const notify = mock();
+  const notifier: Notifier = { notify };
+  const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
   const clock = new FixedClock(new Date('2026-12-11T09:30:12.345Z'));
   const messageLookup = new MessageLookupService(messageRepository);
   return {
     agentRepository,
     messageRepository,
     transaction,
+    newsSignal,
+    notify,
     addAgent: new AddAgentUseCase(agentRepository, transaction),
     authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
-    sendMessage: new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+    sendMessage: new SendMessageUseCase(
+      agentRepository,
+      messageRepository,
+      transaction,
+      clock,
+      newsAnnouncement,
+    ),
     replyToMessage: new ReplyToMessageUseCase(
       messageLookup,
       agentRepository,
       messageRepository,
       transaction,
       clock,
+      newsAnnouncement,
     ),
-    withdrawQuestion: new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
+    withdrawQuestion: new WithdrawQuestionUseCase(
+      messageLookup,
+      messageRepository,
+      transaction,
+      newsAnnouncement,
+    ),
     removeAgent: new RemoveAgentUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
+      newsSignal,
+      newsAnnouncement,
     ),
   };
 };
@@ -180,5 +203,54 @@ describe('Removing an agent', () => {
 
     expect(refusals).toMatchObject([{ code: 'agent_unknown' }, { code: 'agent_unknown' }]);
     expect(await agentRepository.findAll()).toEqual([]);
+  });
+
+  it("announces each abandonment to its question's other agent and raises the removed agent's signal, once committed", async () => {
+    const { transaction, newsSignal, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1', 'builder-2']) {
+      await addAgent.execute(name);
+    }
+    await sendMessage.execute(question('coordinator', 'builder-1'));
+    await sendMessage.execute(question('builder-1', 'builder-2'));
+    const events: string[] = [];
+    spyOn(transaction, 'run').mockImplementation(async (work) => {
+      const result = await work();
+      events.push('commit');
+      return result;
+    });
+    spyOn(newsSignal, 'raise').mockImplementation((agents) => {
+      events.push(`raise ${agents.map((agent) => agent.value).join(', ')}`);
+    });
+
+    await removeAgent.execute('builder-1');
+
+    expect(events).toEqual(['commit', 'raise coordinator, builder-2', 'raise builder-1']);
+  });
+
+  it('notifies the agents told of an abandonment, never the removed agent', async () => {
+    const { notify, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1']) {
+      await addAgent.execute(name);
+    }
+    await sendMessage.execute(question('coordinator', 'builder-1'));
+    notify.mockClear();
+
+    await removeAgent.execute('builder-1');
+
+    expect(notify.mock.calls).toEqual([[AgentName.create('coordinator')]]);
+  });
+
+  it('raises nothing when the agent was already removed', async () => {
+    const { newsSignal, addAgent, sendMessage, removeAgent } = createUseCases();
+    for (const name of ['coordinator', 'builder-1']) {
+      await addAgent.execute(name);
+    }
+    await sendMessage.execute(question('coordinator', 'builder-1'));
+    await removeAgent.execute('builder-1');
+    const raise = spyOn(newsSignal, 'raise');
+
+    await removeAgent.execute('builder-1');
+
+    expect(raise.mock.calls.flatMap(([agents]) => agents)).toEqual([]);
   });
 });

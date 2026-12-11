@@ -118,7 +118,7 @@ describe('The SQLite message repository', () => {
     expect(unknown.isNone()).toBe(true);
   });
 
-  it('keeps every recipient state, question state, reply and idempotency key', async () => {
+  it('keeps every recipient state, question state, told abandonment, reply and idempotency key', async () => {
     const repository = await createRepository();
     const first = {
       id: 'msg_3h8j2k5m7n9p1q4r6s8t',
@@ -154,6 +154,7 @@ describe('The SQLite message repository', () => {
         conversation: 'msg_0000000000000000000a',
         state: 'unread',
         question: { state: 'abandoned', cause: 'withdrawn' },
+        abandonmentToldAt: '2026-12-11T09:33:00.000Z',
         idempotencyKey: 'question-2',
       },
       {
@@ -424,5 +425,50 @@ describe('The SQLite message repository', () => {
     const pending = await repository.findPendingQuestions(builder);
 
     expect(bodiesOf(pending)).toEqual(['asked of builder', 'asked by builder']);
+  });
+
+  it('lists the abandonments an agent did not cause and was not told of, in commit order', async () => {
+    const repository = await createRepository();
+    const abandon = (asked: Message, abandoning: (message: Message) => void) => {
+      abandoning(asked);
+      return asked;
+    };
+    const told = withdrawn(question('coordinator', 'builder-1', 'told'));
+    told.tellAbandonmentTo(builder, new Date('2026-12-11T09:32:00.000Z'));
+    const messages = [
+      withdrawn(question('coordinator', 'builder-1', 'withdrawn from builder')),
+      abandon(question('builder-1', 'coordinator', 'withdrawn by builder'), (asked) =>
+        asked.withdrawBy(builder),
+      ),
+      abandon(question('builder-1', 'coordinator', 'coordinator removed'), (asked) =>
+        asked.abandonOnRemovalOf(AgentName.create('coordinator')),
+      ),
+      abandon(question('coordinator', 'builder-1', 'builder removed'), (asked) =>
+        asked.abandonOnRemovalOf(builder),
+      ),
+      told,
+      question('coordinator', 'builder-1', 'pending'),
+      withdrawn(question('coordinator', 'builder-2', 'not builder')),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const untold = await repository.findUntoldAbandonments(builder);
+
+    expect(bodiesOf(untold)).toEqual(['withdrawn from builder', 'coordinator removed']);
+  });
+
+  it('keeps an abandonment told once it is saved again, and lists it untold no more', async () => {
+    const repository = await createRepository();
+    const asked = withdrawn(question('coordinator', 'builder-1', 'withdrawn'));
+    await repository.save(asked);
+    asked.tellAbandonmentTo(builder, new Date('2026-12-11T09:32:00.000Z'));
+
+    await repository.save(asked);
+
+    const stored = (await repository.findById(asked.id)).getOrThrow();
+    expect(stored.toPrimitives().abandonmentToldAt).toBe('2026-12-11T09:32:00.000Z');
+    expect(await repository.findUntoldAbandonments(builder)).toEqual([]);
   });
 });

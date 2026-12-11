@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { version } from '../../../../package.json' with { type: 'json' };
 import {
   createDataDirectory,
+  logOnceItShows,
   operatorEnvironment,
   type RunningDaemon,
   removeDataDirectory,
@@ -59,7 +60,9 @@ describe('The daemon', () => {
     ]);
 
     expect([foreignHost.status, withOrigin.status]).toEqual([403, 403]);
-    expect(daemon.log()).toContain('ripple: refused 403 /mcp untrusted_caller');
+    expect(await logOnceItShows(daemon, 'ripple: refused 403 /mcp untrusted_caller')).toContain(
+      'ripple: refused 403 /mcp untrusted_caller',
+    );
   });
 
   it('answers 404 with no body on any path other than /mcp and /operator/', async () => {

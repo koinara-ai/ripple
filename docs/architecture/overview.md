@@ -98,7 +98,7 @@ Every use case:
 - does all its store work in one `Transaction.run`, and checks every rule before its first write ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md));
 - takes primitives and returns primitives or plain data, never an entity;
 - refuses with a `DomainError` that carries a stable code from the catalogue in [Wire format](#wire-format), with that code's detail fields;
-- gives news, if it gives any, only after its commit, through `NewsAnnouncementService.announce(agents)`. The service raises `NewsSignal` for those agents and calls `Notifier.notify` for each one that had no live wait ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Send and reply announce to the recipient, withdraw to the question's recipient, and remove to the other agent of each question it abandons. Rotating a token or removing an agent also raises the signal for that agent, to end its waits. That is not news, so nobody is notified.
+- gives news, if it gives any, only after its commit, through `NewsAnnouncementService.announce(agents)`. The service raises `NewsSignal` for those agents and calls `Notifier.notify` for each one that had no live wait ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Send and reply announce to the recipient, withdraw to the question's recipient, and remove to the other agent of each question it abandons. A replay stores nothing and a withdrawal of a question already abandoned changes nothing, so neither is news. Rotating a token or removing an agent also raises the signal for that agent, to end its waits. That is not news, so nobody is notified.
 
 The authorization rules live in the use cases: an agent reads, acknowledges, withdraws and lists only what it may (ADRs [0004](../adr/0004-messages-stay-open-until-acknowledged.md) and [0006](../adr/0006-only-questions-carry-an-obligation.md)). An adapter decides only whose request it is. The MCP endpoint passes the authenticated agent. An operator route passes the agent or message the operator named.
 
@@ -170,7 +170,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 4. With news, it returns them. Without, it waits for the subscription to resolve:
    - a raise sends it back to step 2;
    - the deadline returns the no-news result;
-   - the client's abort ends it, with nothing changed.
+   - the client's abort ends it, with nothing changed. A 2026-era client cancels by closing the call's request, which aborts it. A 2025-era client cancels with `notifications/cancelled` in a request of its own, which the SDK's stateless server for that era cannot tie to the running call, so the wait runs on until news or its timeout. Messages it then takes stay open, as with any result lost after its commit. A client that disconnects ends its wait in both eras.
 5. Rotating the agent's token or removing the agent raises its signal. Step 3 then fails the token check, and the wait ends with a tool error with the code `token_invalid`, the code its next call would get as a `401` ([ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md), [ADR 0017](../adr/0017-tool-results-are-json-and-refusals-carry-stable-codes.md)). A graceful stop ends every wait with the no-news result.
 
 ## Persistence

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock, spyOn } from 'bun:test';
+import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { Agent } from '../../../domain/entities/Agent';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
@@ -7,6 +8,7 @@ import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
@@ -19,14 +21,19 @@ const createUseCase = () => {
     removed,
   ]);
   const messageRepository = new InMemoryMessageRepository();
+  const transaction = new ImmediateTransaction();
+  const newsSignal = new QuietNewsSignal();
   return {
     agentRepository,
     messageRepository,
+    transaction,
+    newsSignal,
     sendMessage: new SendMessageUseCase(
       agentRepository,
       messageRepository,
-      new ImmediateTransaction(),
+      transaction,
       new FixedClock(new Date(sentAt)),
+      new NewsAnnouncementService(newsSignal, { notify: mock() }),
     ),
   };
 };
@@ -242,5 +249,34 @@ describe('Sending a message', () => {
     expect(second.id).not.toBe(first.id);
     expect(second.replay).toBe(false);
     expect(await messageRepository.countOpenMessages(AgentName.create('coordinator'))).toBe(1);
+  });
+
+  it('announces the message to its recipient once it is committed', async () => {
+    const { transaction, newsSignal, sendMessage } = createUseCase();
+    const events: string[] = [];
+    spyOn(transaction, 'run').mockImplementation(async (work) => {
+      const result = await work();
+      events.push('commit');
+      return result;
+    });
+    spyOn(newsSignal, 'raise').mockImplementation((agents) => {
+      events.push(`raise ${agents.map((agent) => agent.value).join(', ')}`);
+    });
+
+    await sendMessage.execute(fromCoordinator);
+
+    expect(events).toEqual(['commit', 'raise builder-1']);
+  });
+
+  it('announces nothing for a refused send or a replay, which store nothing new', async () => {
+    const { newsSignal, sendMessage } = createUseCase();
+    const keyed = { ...fromCoordinator, idempotencyKey: 'k-1' };
+    await sendMessage.execute(keyed);
+    const raise = spyOn(newsSignal, 'raise');
+
+    await sendMessage.execute(keyed);
+    await sendMessage.execute({ ...fromCoordinator, to: 'retired' }).catch(() => 'refused');
+
+    expect(raise).not.toHaveBeenCalled();
   });
 });

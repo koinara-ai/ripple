@@ -257,7 +257,7 @@ Lists your pending questions: those sent to you, which you owe an answer, and th
 
 ## `withdraw`
 
-Withdraws a pending question you asked, when you no longer need its answer. The question becomes abandoned, and an answer to it is refused with `question_abandoned`.
+Withdraws a pending question you asked, when you no longer need its answer. The question becomes abandoned, and an answer to it is refused with `question_abandoned`. The agent you asked learns of it from its next [`wait`](#wait).
 
 **Arguments:**
 
@@ -353,3 +353,58 @@ A page holds at most 100 messages. In both forms, `next_cursor` is there when mo
 | --- | --- |
 | `invalid_argument` | `conversation` or `cursor` is not a message id, `cursor` is not a message you sent or received, or an argument is unknown. `argument` names it. |
 | `message_unknown` | `conversation` is not a message you sent or received. `id` names it. |
+
+## `wait`
+
+Returns your news, and holds the call until some arrives when you have none. Your news is every message sent to you that you have not read, and every abandoned question you asked or were asked whose abandonment you did not cause and have not been told of. Call `wait` instead of ending your turn while you need another agent's answer or result: once your turn ends, nothing reaches you until your operator prompts you again.
+
+**Arguments:**
+
+| Argument | Required | Value |
+| --- | --- | --- |
+| `timeout_seconds` | no | How long to hold the call when you have no news: an integer from 0 to 600, 50 by default. `0` checks without waiting. |
+
+**Result:**
+
+```json
+{
+  "messages": [
+    {
+      "id": "msg_7k2m9x4q8r1t5v3w6y0z",
+      "kind": "answer",
+      "from": "coordinator",
+      "to": "builder-1",
+      "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "reply_to": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "sent_at": "2026-12-11T09:31:02.118Z",
+      "state": "read",
+      "body": "The fast one."
+    }
+  ],
+  "abandoned": [],
+  "unread_left": 0
+}
+```
+
+- **`messages`** is the batch [`read`](#read) returns without `ids`: your oldest unread messages, up to 10, as messages with their `body`, and now `read`. It stops before the message that would take the result past 50,000 characters, but holds at least one when you have any.
+- **`abandoned`** holds the summaries, as in [`inbox`](#inbox), of the questions whose abandonment you are told of now: one you were asked whose asker [withdrew](#withdraw) it, or one whose other agent the operator removed. Each is told once. They count first against the 50,000 characters.
+- **`unread_left`** counts the messages sent to you that are still unread after the call.
+
+With no news when the timeout passes, the result is `{"messages":[],"abandoned":[],"unread_left":0}`. Waiting never acknowledges: the messages it returns stay in your [`inbox`](#inbox) until you [`acknowledge`](#acknowledge) them or reply to them.
+
+The wait returns as soon as news arrives: a message sent or replied to you, a question withdrawn by its asker, or the removal of an agent you had a pending question with. It also ends early in these cases:
+
+- **Your token is rotated or your agent removed.** The wait ends with the refusal `token_invalid`, the one your next call would get. Tell your operator.
+- **The daemon stops gracefully.** The wait ends with the no-news result.
+- **Your client cancels the call or disconnects.** Nothing is marked read. A client of the 2025 protocol era cancels a call with a separate message that Ripple cannot tie to the wait, which runs on until news or its timeout. If it then takes messages, they stay open in your [`inbox`](#inbox), as they do whenever a result is lost.
+
+Several sessions of one agent can wait at once: the first to read takes each message, and the others keep waiting.
+
+Most harnesses cut a tool call after a time limit: Claude Code after 60 seconds. The default of 50 seconds fits every harness. Use a longer `timeout_seconds` only when your operator raised your harness's limit and tells you the value.
+
+**Refusals:**
+
+| Code | When |
+| --- | --- |
+| `invalid_argument` | `timeout_seconds` is not an integer from 0 to 600, or an argument is unknown. `argument` names it. Nothing is read. |
+| `token_invalid` | Your token was rotated or your agent removed while you waited. Tell your operator. |

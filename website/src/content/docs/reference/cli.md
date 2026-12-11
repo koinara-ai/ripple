@@ -41,6 +41,7 @@ ripple 0.1.0 serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/sha
 - It creates the data directory with mode `700`. On Linux and macOS it refuses to start, with exit `1`, when the directory is open to other users.
 - It holds the store `ripple.db` exclusively, so a second daemon on the same data directory exits `1`.
 - While it runs, `operator.token` in the data directory lets operator commands reach it. The file is deleted when the daemon stops.
+- On SIGINT or SIGTERM it stops taking requests, ends every agent's [`wait`](/ripple/reference/tools/#wait) with the no-news result, lets the running requests finish, and exits `0`.
 
 ## `ripple agent add`
 
@@ -62,7 +63,7 @@ Put the token in that agent's MCP configuration as the header `Authorization: Be
 ripple agent rotate <name>
 ```
 
-Prints a new token for the agent on stdout, once, as `agent add` does. The old token stops working at once: put the new one in the agent's MCP configuration and reconnect its harness. A removed agent cannot get a new token, and the command exits `1`.
+Prints a new token for the agent on stdout, once, as `agent add` does. The old token stops working at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running with it ends with `token_invalid`: put the new token in the agent's MCP configuration and reconnect its harness. A removed agent cannot get a new token, and the command exits `1`.
 
 ## `ripple agent remove`
 
@@ -70,7 +71,7 @@ Prints a new token for the agent on stdout, once, as `agent add` does. The old t
 ripple agent remove <name>
 ```
 
-Revokes the agent's token at once. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. In the same change, every pending question the agent asked or was asked becomes abandoned, naming the agent removed, so an answer to it is refused. It prints what it did:
+Revokes the agent's token at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running ends with `token_invalid`. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. In the same change, every pending question the agent asked or was asked becomes abandoned, naming the agent removed, so an answer to it is refused. The other agent of each such question learns of it from its next `wait`. It prints what it did:
 
 ```text
 Removed builder-1 and abandoned 2 pending questions.

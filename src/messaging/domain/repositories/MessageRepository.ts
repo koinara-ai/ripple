@@ -32,6 +32,9 @@ export interface MessageRepository {
   ): Promise<Conversation[]>;
   // Every pending question the agent asked or was asked (ADR 0006).
   findPendingQuestions(agent: AgentName): Promise<Message[]>;
+  // Every abandoned question whose abandonment is news for the agent: it did not cause it and was
+  // not told of it yet (ADR 0008).
+  findUntoldAbandonments(agent: AgentName): Promise<Message[]>;
 }
 
 // The reference implementation. It stores snapshots in commit order, so a change counts only once
@@ -124,6 +127,12 @@ export class InMemoryMessageRepository implements MessageRepository {
           (stored.sender === agent.value || stored.recipient === agent.value),
       )
       .map(Message.fromPrimitives);
+  }
+
+  async findUntoldAbandonments(agent: AgentName): Promise<Message[]> {
+    return this.messages
+      .map(Message.fromPrimitives)
+      .filter((message) => message.isUntoldAbandonmentFor(agent));
   }
 
   private unreadMessagesOf(recipient: AgentName): MessagePrimitives[] {

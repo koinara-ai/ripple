@@ -9,13 +9,17 @@ import { ListConversationsUseCase } from '../../messaging/application/ListConver
 import { ListInboxUseCase } from '../../messaging/application/ListInboxUseCase';
 import { ListQuestionsUseCase } from '../../messaging/application/ListQuestionsUseCase';
 import { MessageLookupService } from '../../messaging/application/MessageLookupService';
+import { NewsAnnouncementService } from '../../messaging/application/NewsAnnouncementService';
 import { ReadMessagesUseCase } from '../../messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '../../messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '../../messaging/application/ReplyToMessageUseCase';
 import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
 import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
 import { ShowMessageUseCase } from '../../messaging/application/ShowMessageUseCase';
+import { WaitForNewsUseCase } from '../../messaging/application/WaitForNewsUseCase';
 import { WithdrawQuestionUseCase } from '../../messaging/application/WithdrawQuestionUseCase';
+import { InProcessNewsSignal } from '../../messaging/infrastructure/adapters/InProcessNewsSignal';
+import { SilentNotifier } from '../../messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '../../messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
@@ -29,6 +33,7 @@ import { QuestionsToolHandler } from '../../messaging/infrastructure/mcp/Questio
 import { ReadToolHandler } from '../../messaging/infrastructure/mcp/ReadToolHandler';
 import { ReplyToolHandler } from '../../messaging/infrastructure/mcp/ReplyToolHandler';
 import { SendToolHandler } from '../../messaging/infrastructure/mcp/SendToolHandler';
+import { WaitToolHandler } from '../../messaging/infrastructure/mcp/WaitToolHandler';
 import { WithdrawToolHandler } from '../../messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '../../messaging/infrastructure/operator/OperatorController';
 import { DaemonClient } from './cli/DaemonClient';
@@ -52,6 +57,8 @@ export class Factory {
     const agentLookup = new AgentLookupService(agentRepository);
     const messageLookup = new MessageLookupService(messageRepository);
     const clock = new SystemClock();
+    const newsSignal = new InProcessNewsSignal(clock);
+    const newsAnnouncement = new NewsAnnouncementService(newsSignal, new SilentNotifier());
     const listInbox = new ListInboxUseCase(
       agentLookup,
       messageLookup,
@@ -61,7 +68,13 @@ export class Factory {
     const mcpEndpoint = new McpEndpoint(version, {
       agents: new AgentsToolHandler(new ListAgentsUseCase(agentRepository, transaction), version),
       send: new SendToolHandler(
-        new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+        new SendMessageUseCase(
+          agentRepository,
+          messageRepository,
+          transaction,
+          clock,
+          newsAnnouncement,
+        ),
       ),
       reply: new ReplyToolHandler(
         new ReplyToMessageUseCase(
@@ -70,6 +83,7 @@ export class Factory {
           messageRepository,
           transaction,
           clock,
+          newsAnnouncement,
         ),
       ),
       inbox: new InboxToolHandler(listInbox),
@@ -81,31 +95,49 @@ export class Factory {
       ),
       questions: new QuestionsToolHandler(new ListQuestionsUseCase(messageRepository, transaction)),
       withdraw: new WithdrawToolHandler(
-        new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
+        new WithdrawQuestionUseCase(
+          messageLookup,
+          messageRepository,
+          transaction,
+          newsAnnouncement,
+        ),
       ),
       conversations: new ConversationsToolHandler(
         new ListConversationsUseCase(messageLookup, messageRepository, transaction),
         new ListConversationMessagesUseCase(messageLookup, messageRepository, transaction),
       ),
+      wait: new WaitToolHandler(
+        new WaitForNewsUseCase(agentRepository, messageRepository, newsSignal, transaction, clock),
+      ),
     });
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
       listAgents: new ListAgentsUseCase(agentRepository, transaction),
-      rotateAgentToken: new RotateAgentTokenUseCase(agentLookup, agentRepository, transaction),
+      rotateAgentToken: new RotateAgentTokenUseCase(
+        agentLookup,
+        agentRepository,
+        transaction,
+        newsSignal,
+      ),
       removeAgent: new RemoveAgentUseCase(
         agentLookup,
         agentRepository,
         messageRepository,
         transaction,
+        newsSignal,
+        newsAnnouncement,
       ),
       listInbox,
       showMessage: new ShowMessageUseCase(messageRepository, transaction),
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),
-      serveMcp: (request, agentName) => mcpEndpoint.handle(request, agentName),
+      serveMcp: (request, agentName, token) => mcpEndpoint.handle(request, agentName, token),
       serveOperator: (request) => operatorController.handle(request),
-      closeMcp: () => mcpEndpoint.close(),
+      closeMcp: () => {
+        newsSignal.stop();
+        return mcpEndpoint.close();
+      },
     });
   }
 

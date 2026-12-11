@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { MessageLookupService } from '../../../application/MessageLookupService';
+import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
 import { RemoveAgentUseCase } from '../../../application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
@@ -12,6 +13,7 @@ import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
@@ -23,24 +25,42 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
+  const newsSignal = new QuietNewsSignal();
+  const newsAnnouncement = new NewsAnnouncementService(newsSignal, { notify: mock() });
   const clock = new FixedClock(new Date(sentAt));
   const messageLookup = new MessageLookupService(messageRepository);
   return {
     messageRepository,
-    sendMessage: new SendMessageUseCase(agentRepository, messageRepository, transaction, clock),
+    transaction,
+    newsSignal,
+    sendMessage: new SendMessageUseCase(
+      agentRepository,
+      messageRepository,
+      transaction,
+      clock,
+      newsAnnouncement,
+    ),
     replyToMessage: new ReplyToMessageUseCase(
       messageLookup,
       agentRepository,
       messageRepository,
       transaction,
       clock,
+      newsAnnouncement,
     ),
-    withdrawQuestion: new WithdrawQuestionUseCase(messageLookup, messageRepository, transaction),
+    withdrawQuestion: new WithdrawQuestionUseCase(
+      messageLookup,
+      messageRepository,
+      transaction,
+      newsAnnouncement,
+    ),
     removeAgent: new RemoveAgentUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
+      new QuietNewsSignal(),
+      newsAnnouncement,
     ),
   };
 };
@@ -184,5 +204,47 @@ describe('Withdrawing a question', () => {
       code: 'invalid_argument',
       details: { argument: 'question' },
     });
+  });
+
+  it('announces the withdrawal to the agent it was asked of, once it is committed', async () => {
+    const { transaction, newsSignal, sendMessage, withdrawQuestion } = createUseCases();
+    const question = await sendMessage.execute(questionFor('builder-1'));
+    const events: string[] = [];
+    spyOn(transaction, 'run').mockImplementation(async (work) => {
+      const result = await work();
+      events.push('commit');
+      return result;
+    });
+    spyOn(newsSignal, 'raise').mockImplementation((agents) => {
+      events.push(`raise ${agents.map((agent) => agent.value).join(', ')}`);
+    });
+
+    await withdrawQuestion.execute('coordinator', question.id);
+
+    expect(events).toEqual(['commit', 'raise builder-1']);
+  });
+
+  it('announces nothing when refused, nor to the removed agent of a question its removal abandoned', async () => {
+    const { newsSignal, sendMessage, withdrawQuestion, removeAgent } = createUseCases();
+    const toRemoved = await sendMessage.execute(questionFor('builder-1'));
+    const pending = await sendMessage.execute(questionFor('builder-2'));
+    await removeAgent.execute('builder-1');
+    const raise = spyOn(newsSignal, 'raise');
+
+    await withdrawQuestion.execute('coordinator', toRemoved.id);
+    await withdrawQuestion.execute('builder-2', pending.id).catch(() => 'refused');
+
+    expect(raise.mock.calls.flatMap(([agents]) => agents)).toEqual([]);
+  });
+
+  it('announces nothing when it withdraws again a question already withdrawn, which changes nothing', async () => {
+    const { newsSignal, sendMessage, withdrawQuestion } = createUseCases();
+    const question = await sendMessage.execute(questionFor('builder-1'));
+    await withdrawQuestion.execute('coordinator', question.id);
+    const raise = spyOn(newsSignal, 'raise');
+
+    await withdrawQuestion.execute('coordinator', question.id);
+
+    expect(raise.mock.calls.flatMap(([agents]) => agents)).toEqual([]);
   });
 });

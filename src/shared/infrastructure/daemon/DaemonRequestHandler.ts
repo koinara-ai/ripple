@@ -13,7 +13,7 @@ import {
 
 export type DaemonRoutes = {
   authenticateAgent: (token: string) => Promise<string>;
-  serveMcp: (request: Request, agentName: string) => Promise<Response>;
+  serveMcp: (request: Request, agentName: string, token: string) => Promise<Response>;
   serveOperator: (request: Request) => Promise<Response>;
   closeMcp: () => Promise<void>;
 };
@@ -49,7 +49,7 @@ export class DaemonRequestHandler {
     }
     try {
       const agentName = await this.routes.authenticateAgent(token.getOrThrow());
-      return await this.routes.serveMcp(request, agentName);
+      return await this.routes.serveMcp(request, agentName, token.getOrThrow());
     } catch (error) {
       const isRefusedToken = error instanceof DomainError && error.code === 'token_invalid';
       if (isRefusedToken) {

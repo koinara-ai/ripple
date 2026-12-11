@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { MessageLookupService } from '../../../application/MessageLookupService';
+import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
 import { RemoveAgentUseCase } from '../../../application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
@@ -12,6 +13,7 @@ import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 const repliedAt = '2026-12-11T09:35:00.000Z';
@@ -24,14 +26,19 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
+  const newsSignal = new QuietNewsSignal();
+  const newsAnnouncement = new NewsAnnouncementService(newsSignal, { notify: mock() });
   return {
     agentRepository,
     messageRepository,
+    transaction,
+    newsSignal,
     sendMessage: new SendMessageUseCase(
       agentRepository,
       messageRepository,
       transaction,
       new FixedClock(new Date(sentAt)),
+      newsAnnouncement,
     ),
     replyToMessage: new ReplyToMessageUseCase(
       new MessageLookupService(messageRepository),
@@ -39,17 +46,21 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       new FixedClock(new Date(repliedAt)),
+      newsAnnouncement,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
       new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
+      newsAnnouncement,
     ),
     removeAgent: new RemoveAgentUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
+      new QuietNewsSignal(),
+      newsAnnouncement,
     ),
   };
 };
@@ -156,6 +167,7 @@ describe('Replying to a message', () => {
       messageRepository,
       new ImmediateTransaction(),
       new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
+      new NewsAnnouncementService(new QuietNewsSignal(), { notify: mock() }),
     );
 
     await later.execute({ ...fromBuilder, message: handover.id });
@@ -365,6 +377,39 @@ describe('Replying to a message', () => {
 
     await expect(answer).rejects.toMatchObject({ code: 'not_a_question' });
     expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
+  });
+
+  it('announces the reply to the sender of the message it replies to, once it is committed', async () => {
+    const { transaction, newsSignal, sendMessage, replyToMessage } = createUseCases();
+    const note = await sendMessage.execute(fromCoordinator);
+    const events: string[] = [];
+    spyOn(transaction, 'run').mockImplementation(async (work) => {
+      const result = await work();
+      events.push('commit');
+      return result;
+    });
+    spyOn(newsSignal, 'raise').mockImplementation((agents) => {
+      events.push(`raise ${agents.map((agent) => agent.value).join(', ')}`);
+    });
+
+    await replyToMessage.execute({ ...fromBuilder, message: note.id });
+
+    expect(events).toEqual(['commit', 'raise coordinator']);
+  });
+
+  it('announces nothing for a refused reply or a replay, which store nothing new', async () => {
+    const { newsSignal, sendMessage, replyToMessage } = createUseCases();
+    const note = await sendMessage.execute(fromCoordinator);
+    const keyed = { ...fromBuilder, message: note.id, idempotencyKey: 'reply-1' };
+    await replyToMessage.execute(keyed);
+    const raise = spyOn(newsSignal, 'raise');
+
+    await replyToMessage.execute(keyed);
+    await replyToMessage
+      .execute({ ...fromBuilder, kind: 'answer', message: note.id })
+      .catch(() => 'refused');
+
+    expect(raise).not.toHaveBeenCalled();
   });
 });
 

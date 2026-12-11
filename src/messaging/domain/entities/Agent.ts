@@ -1,6 +1,7 @@
 import { DomainError } from '../../../shared/domain/DomainError';
 import { Maybe } from '../../../shared/domain/Maybe';
 import type { AgentName } from '../value-objects/AgentName';
+import { AgentToken } from '../value-objects/AgentToken';
 
 export type AgentStatus = 'active' | 'removed';
 
@@ -49,6 +50,18 @@ export class Agent {
         'recipient_removed',
         `${this.name.value} was removed and will never read a message.`,
       );
+    }
+  }
+
+  // A wait holds its call longer than any other, so it checks again that the token it came with
+  // is still current: a rotation or a removal ends it (ADR 0008).
+  checkToken(tokenHash: string): void {
+    const isCurrent = this.tokenHash.fold(
+      () => false,
+      (current) => current === tokenHash,
+    );
+    if (!isCurrent) {
+      throw AgentToken.refusal();
     }
   }
 

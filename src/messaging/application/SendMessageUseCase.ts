@@ -12,6 +12,7 @@ import { Body } from '../domain/value-objects/Body';
 import { IdempotencyKey } from '../domain/value-objects/IdempotencyKey';
 import { Kind } from '../domain/value-objects/Kind';
 import { MessageMapper } from './MessageMapper';
+import type { NewsAnnouncementService } from './NewsAnnouncementService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { SendMessageRequest } from './SendMessageRequest';
 
@@ -21,9 +22,20 @@ export class SendMessageUseCase {
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
+    private readonly newsAnnouncement: NewsAnnouncementService,
   ) {}
 
+  // The recipient learns of a new message only after it is committed (ADR 0008). A replay stores
+  // nothing, so it is no news.
   async execute(request: SendMessageRequest): Promise<ReceiptDto> {
+    const receipt = await this.store(request);
+    if (!receipt.replay) {
+      this.newsAnnouncement.announce([AgentName.fromPrimitives(receipt.to)]);
+    }
+    return receipt;
+  }
+
+  private store(request: SendMessageRequest): Promise<ReceiptDto> {
     const kind = Kind.createForFirstMessage(request.kind);
     const body = Body.create(request.body);
     const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);

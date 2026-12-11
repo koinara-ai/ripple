@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { DomainError } from '../../../../shared/domain/DomainError';
 import {
+  readOptionalNumber,
   readOptionalText,
   readOptionalTextList,
   readText,
@@ -101,6 +102,23 @@ describe('Tool arguments', () => {
       code: 'invalid_argument',
       message: 'other is required.',
       argument: 'other',
+    });
+  });
+
+  it('read an optional number argument, refusing one that is not a number', () => {
+    const args = { timeout_seconds: 30, cursor: '30' };
+
+    const [given, missing] = [
+      readOptionalNumber(args, 'timeout_seconds'),
+      readOptionalNumber(args, 'other'),
+    ];
+
+    expect(given.getOrThrow()).toBe(30);
+    expect(missing.isNone()).toBe(true);
+    expect(refusalOf(() => readOptionalNumber(args, 'cursor'))).toEqual({
+      code: 'invalid_argument',
+      message: 'cursor must be a number.',
+      argument: 'cursor',
     });
   });
 });

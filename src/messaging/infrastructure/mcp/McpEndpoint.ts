@@ -1,4 +1,9 @@
-import { type CallToolResult, createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import {
+  type AuthInfo,
+  type CallToolResult,
+  createMcpHandler,
+  McpServer,
+} from '@modelcontextprotocol/server';
 import { AcknowledgeToolHandler } from './AcknowledgeToolHandler';
 import { AgentsToolHandler } from './AgentsToolHandler';
 import { ConversationsToolHandler } from './ConversationsToolHandler';
@@ -7,11 +12,13 @@ import { QuestionsToolHandler } from './QuestionsToolHandler';
 import { ReadToolHandler } from './ReadToolHandler';
 import { ReplyToolHandler } from './ReplyToolHandler';
 import { SendToolHandler } from './SendToolHandler';
+import type { ToolCall } from './ToolCall';
 import type { toolSchema } from './toolResults';
+import { WaitToolHandler } from './WaitToolHandler';
 import { WithdrawToolHandler } from './WithdrawToolHandler';
 
 type ToolHandler = {
-  handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult>;
+  handle(caller: string, args: Record<string, unknown>, call: ToolCall): Promise<CallToolResult>;
 };
 
 // Every Ripple tool advertises raw JSON Schemas and its hints (ADRs 0014 and 0017).
@@ -40,6 +47,7 @@ export type McpTools = {
   questions: QuestionsToolHandler;
   withdraw: WithdrawToolHandler;
   conversations: ConversationsToolHandler;
+  wait: WaitToolHandler;
 };
 
 // The agents' interface: MCP over Streamable HTTP, stateless, for both protocol eras (ADR 0003).
@@ -48,21 +56,32 @@ export class McpEndpoint {
   private readonly handler = createMcpHandler(() => this.createServer(), {
     onerror: (error) => console.error('ripple: MCP endpoint error:', error.message),
   });
+  private answering: Promise<Response>[] = [];
 
   constructor(
     private readonly version: string,
     private readonly tools: McpTools,
   ) {}
 
-  handle(request: Request, agentName: string): Promise<Response> {
-    return this.handler.fetch(request, {
-      authInfo: { token: '', clientId: agentName, scopes: [] },
+  async handle(request: Request, agentName: string, token: string): Promise<Response> {
+    const answer = this.handler.fetch(request, {
+      authInfo: { token, clientId: agentName, scopes: [] },
     });
+    this.answering = [...this.answering, answer];
+    try {
+      return await answer;
+    } finally {
+      this.answering = this.answering.filter((pending) => pending !== answer);
+    }
   }
 
-  // Ends the long-lived streams some harnesses keep open, so a graceful stop can finish.
-  close(): Promise<void> {
-    return this.handler.close();
+  // A graceful stop first lets the 2026-era calls in flight answer, waits that were just ended
+  // included, since closing the handler aborts them. A 2025-era call has its response stream before
+  // its tool runs, and closing the handler leaves it alone: the listener's graceful stop waits for
+  // it. Closing then ends the long-lived streams some harnesses keep open, so the stop can finish.
+  async close(): Promise<void> {
+    await Promise.allSettled(this.answering);
+    await this.handler.close();
   }
 
   private createServer(): McpServer {
@@ -97,19 +116,24 @@ export class McpEndpoint {
         definition: ConversationsToolHandler.definition,
         tool: this.tools.conversations,
       },
+      { name: 'wait', definition: WaitToolHandler.definition, tool: this.tools.wait },
     ];
     for (const { name, definition, tool } of registrations) {
-      server.registerTool(name, definition, (args, context) =>
-        tool.handle(this.callerOf(context.http?.authInfo?.clientId), args),
-      );
+      server.registerTool(name, definition, (args, context) => {
+        const authInfo = this.authenticated(context.http?.authInfo);
+        return tool.handle(authInfo.clientId, args, {
+          token: authInfo.token,
+          abort: context.mcpReq.signal,
+        });
+      });
     }
     return server;
   }
 
-  private callerOf(clientId: string | undefined): string {
-    if (clientId === undefined || clientId === '') {
+  private authenticated(authInfo: AuthInfo | undefined): AuthInfo {
+    if (authInfo === undefined || authInfo.clientId === '') {
       throw new Error('An MCP request reached a tool without an authenticated agent');
     }
-    return clientId;
+    return authInfo;
   }
 }

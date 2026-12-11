@@ -16,18 +16,20 @@ export class AgentToken {
     return new AgentToken(`rpl_${bytes.toBase64({ alphabet: 'base64url', omitPadding: true })}`);
   }
 
-  static isWellFormed(value: string): boolean {
-    return agentTokenFormat.test(value);
-  }
-
   static create(value: string): AgentToken {
-    if (!AgentToken.isWellFormed(value)) {
-      throw DomainError.createValidation(
-        'token_invalid',
-        'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
-      );
+    if (!agentTokenFormat.test(value)) {
+      throw AgentToken.refusal();
     }
     return new AgentToken(value);
+  }
+
+  // ADR 0015: every refusal of a token reads the same, so a caller cannot tell an unknown token
+  // from a rotated or revoked one.
+  static refusal(): DomainError {
+    return DomainError.createNotFound(
+      'token_invalid',
+      'Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.',
+    );
   }
 
   async hash(): Promise<string> {

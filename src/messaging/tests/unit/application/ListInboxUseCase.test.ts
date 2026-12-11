@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock } from 'bun:test';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { ListInboxUseCase } from '../../../application/ListInboxUseCase';
 import { MessageLookupService } from '../../../application/MessageLookupService';
+import { NewsAnnouncementService } from '../../../application/NewsAnnouncementService';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
 import { Agent } from '../../../domain/entities/Agent';
 import { Message } from '../../../domain/entities/Message';
@@ -11,6 +12,7 @@ import { AgentName } from '../../../domain/value-objects/AgentName';
 import { MessageId } from '../../../domain/value-objects/MessageId';
 import { FixedClock } from '../../fakes/FixedClock';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
@@ -31,6 +33,7 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
+  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), { notify: mock() });
   return {
     agentRepository,
     messageRepository,
@@ -39,6 +42,7 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       new FixedClock(new Date(sentAt)),
+      newsAnnouncement,
     ),
     listInbox: new ListInboxUseCase(
       new AgentLookupService(agentRepository),
