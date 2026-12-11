@@ -21,9 +21,13 @@ describe('Tool arguments', () => {
   it('refuse an unknown argument, naming it and the arguments the tool takes', () => {
     const args = { timeout: 5 };
 
-    const refuse = () => refuseUnknownArguments(args, ['timeout_seconds']);
+    const refusal = refusalOf(() => refuseUnknownArguments(args, ['timeout_seconds']));
 
-    expect(refuse).toThrow('Unknown argument "timeout". This tool takes timeout_seconds.');
+    expect(refusal).toEqual({
+      code: 'invalid_argument',
+      message: 'Unknown argument "timeout". This tool takes timeout_seconds.',
+      argument: 'timeout',
+    });
   });
 
   it('read a text argument, refusing one that is missing or not a string', () => {
