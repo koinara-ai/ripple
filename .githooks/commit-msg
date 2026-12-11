@@ -1,3 +1,12 @@
 #!/bin/sh
-# Every commit message follows Conventional Commits (issue #59); CI checks pull requests the same way.
+# Every commit message follows Conventional Commits (issue #59), and a commit that releases a new
+# binary (feat, fix, perf or a breaking change) changes the product, judged by the files of the
+# commit (issue #126). CI checks pull requests the same way.
+# Git tells a hook of an amend only on its own command line, so the hook reads its parent's, and the
+# check measures an amend from the amended commit's parent. Git Bash's ps on Windows has no -o, so
+# its usage error is silenced: with no output the hook falls back to the plain check, and CI stays
+# the source of truth.
+case " $(ps -ww -o args= -p "$PPID" 2>/dev/null) " in
+*" --amend "*) exec bun scripts/check-commits.ts --file "$1" --amend ;;
+esac
 exec bun scripts/check-commits.ts --file "$1"

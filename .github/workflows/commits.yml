@@ -1,6 +1,8 @@
 name: Commits
 
-# Every commit of a pull request, and its title, follow Conventional Commits (CONTRIBUTING.md).
+# Every commit of a pull request, and its title, follow Conventional Commits (CONTRIBUTING.md),
+# and a commit that releases a new binary changes the product: each commit by its own files, the
+# title by the files of the whole pull request, which is squash-merged into one commit under it.
 # Its own workflow, so editing a title re-runs only this cheap check.
 on:
   pull_request:
@@ -31,4 +33,6 @@ jobs:
       - name: The pull request title
         env:
           TITLE: ${{ github.event.pull_request.title }}
-        run: bun scripts/check-commits.ts --title "$TITLE"
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD"

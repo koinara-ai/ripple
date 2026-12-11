@@ -52,13 +52,64 @@ const headerProblems = (headerLine: string): string[] => {
   return descriptionProblems(description);
 };
 
-type Options = { allowAutosquash?: boolean };
+const isTestFile = (file: string): boolean => file.includes('/tests/') || file.endsWith('.test.ts');
+
+const isProductFile = (file: string): boolean => {
+  // Outside src/ and skills/, these decide the binary: the dependencies it bundles, the Bun runtime
+  // it is compiled with (release.yml), the release build flags and how its imports resolve.
+  const buildInputs = [
+    'package.json',
+    'bun.lock',
+    '.bun-version',
+    'scripts/build-release.ts',
+    'tsconfig.json',
+  ];
+  return (
+    (file.startsWith('src/') && !isTestFile(file)) ||
+    file.startsWith('skills/') ||
+    buildInputs.includes(file)
+  );
+};
+
+// release-please never releases on a change that stays in the docs site (exclude-paths).
+const staysInTheSite = (files: readonly string[]): boolean =>
+  files.length > 0 && files.every((file) => file.startsWith('website/'));
+
+// These types, and a breaking change of any type, raise the version, so release-please releases a
+// new binary on them (ADR 0020).
+const releasesTheBinary = (lines: string[]): boolean => {
+  const releasingTypes = ['feat', 'fix', 'perf'];
+  const breakingHeader = /^\w+(\([a-z0-9-]+\))?!: /;
+  const breakingFooter = /^BREAKING[ -]CHANGE: /;
+  const headerLine = lines[0] ?? '';
+  const type = headerShape.exec(headerLine)?.[1] ?? '';
+  return (
+    releasingTypes.includes(type) ||
+    breakingHeader.test(headerLine) ||
+    lines.some((line) => breakingFooter.test(line))
+  );
+};
+
+const productProblems = (lines: string[], files: readonly string[] | undefined): string[] => {
+  if (!files || !releasesTheBinary(lines)) {
+    return [];
+  }
+  if (files.some(isProductFile) || staysInTheSite(files)) {
+    return [];
+  }
+  return [
+    'feat, fix, perf and breaking changes must change the product (src/ outside tests, skills/, package.json, bun.lock, .bun-version, tsconfig.json or scripts/build-release.ts): use refactor, test, docs, chore, build or ci, without a breaking mark',
+  ];
+};
+
+type Options = { allowAutosquash?: boolean; files?: readonly string[] | undefined };
 
 export const commitMessageProblems = (message: string, options: Options = {}): string[] => {
   const autosquash = autosquashPrefix.exec(message);
   if (autosquash) {
+    // The commit it folds into carries the files of the change: they are not checked here.
     return options.allowAutosquash
-      ? commitMessageProblems(message.slice(autosquash[0].length), options)
+      ? commitMessageProblems(message.slice(autosquash[0].length), { allowAutosquash: true })
       : [`fold "${autosquash[1]}!" commits with git rebase --autosquash before the pull request`];
   }
   const lines = message.split('\n').filter((line) => !line.startsWith('#'));
@@ -66,5 +117,9 @@ export const commitMessageProblems = (message: string, options: Options = {}): s
   if (gitWrittenHeader.test(headerLine)) {
     return [];
   }
-  return [...headerProblems(headerLine), ...bodyProblems(lines)];
+  return [
+    ...headerProblems(headerLine),
+    ...bodyProblems(lines),
+    ...productProblems(lines, options.files),
+  ];
 };

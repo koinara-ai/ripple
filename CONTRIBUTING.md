@@ -60,6 +60,8 @@ Every commit follows [Conventional Commits](https://www.conventionalcommits.org/
 
 A change to the agent skill is `feat(skill)` or `fix(skill)`, so the changelog tells operators to install the skill again. Release-please turns the history into `CHANGELOG.md` and the next version, so a commit that changes what users see is never `chore` or `docs`. Commits that only touch `website/` never draft a release: the docs site publishes on its own ([ADR 0020](docs/adr/0020-release-please-drafts-each-release-from-product-commits.md)).
 
+A `feat`, `fix` or `perf`, and a breaking change of any type, releases a new binary, so it must change the product: a file under `src/` that is not a test, a file under `skills/`, or one of the build inputs `package.json`, `bun.lock`, `.bun-version`, `tsconfig.json` and `scripts/build-release.ts`. A change that stays under `website/` is the exception, because it never drafts a release. Anything else is `refactor`, `test`, `docs`, `chore`, `build` or `ci`, without a breaking mark. The `commit-msg` hook judges the files of the commit (an amend from the amended commit's parent), CI judges each commit by its own files, and the pull request title by the files of the whole pull request, because the title becomes the commit on `main`.
+
 ```text
 feat(cli): add inspect message command
 fix(messaging): refuse a second answer

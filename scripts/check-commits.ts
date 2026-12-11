@@ -1,51 +1,85 @@
 // Checks commit messages against Conventional Commits (rules in ./commit-message.ts).
-//   bun scripts/check-commits.ts --file <path>     the commit-msg hook: one message, fixup! allowed
+//   bun scripts/check-commits.ts --file <path> [--amend]
+//                                                  the commit-msg hook: one message, fixup! allowed
 //   bun scripts/check-commits.ts --range <a>..<b>  CI: every non-merge commit of a pull request
-//   bun scripts/check-commits.ts --title <text>    CI: the pull request title
+//   bun scripts/check-commits.ts --title <text> --diff <base>...<head>
+//                                                  CI: the pull request title, against all its files
 import { readFile } from 'node:fs/promises';
 import { commitMessageProblems } from './commit-message';
 
 type Checked = { label: string; problems: string[] };
 
-const commitsIn = async (range: string): Promise<Checked[]> => {
-  const git = Bun.spawn(['git', 'log', '--no-merges', '--format=%h%x00%B%x1e', range], {
-    stdout: 'pipe',
-  });
-  const output = await new Response(git.stdout).text();
-  if ((await git.exited) !== 0) {
-    throw new Error(`git log ${range} failed`);
+const git = async (args: string[]): Promise<string> => {
+  const child = Bun.spawn(['git', ...args], { stdout: 'pipe' });
+  const output = await new Response(child.stdout).text();
+  if ((await child.exited) !== 0) {
+    throw new Error(`git ${args.join(' ')} failed`);
   }
+  return output;
+};
+
+// Both sides of a move, because moving a file out of src/ changes the product, and each path
+// as it is, ending in \0, because git quotes a path with non-ASCII bytes, " or \.
+const changedPathsOptions = ['--name-only', '--no-renames', '-z'];
+
+const pathsIn = (output: string): string[] => output.split('\0').filter((path) => path !== '');
+
+// An amend replaces HEAD, so its files are measured from HEAD's parent, or from nothing for the first commit.
+const amendedFrom = async (): Promise<string> => {
+  const [parent = ''] = (await git(['log', '-1', '--format=%P', 'HEAD'])).trim().split(' ');
+  return parent !== '' ? parent : (await git(['hash-object', '-t', 'tree', '/dev/null'])).trim();
+};
+
+const commitsIn = async (range: string): Promise<Checked[]> => {
+  // Each commit reads as \x1e, its sha, \0, its message, \0, then a newline and the paths it
+  // changes, each ending in \0.
+  const output = await git([
+    'log',
+    '--no-merges',
+    ...changedPathsOptions,
+    '--format=%x1e%h%x00%B%x00',
+    range,
+  ]);
   return output
     .split('\x1e')
-    .map((entry) => entry.trim())
     .filter((entry) => entry !== '')
     .map((entry) => {
-      const [sha = '', message = ''] = entry.split('\0');
+      const [sha = '', message = '', ...changes] = entry.split('\0');
       const header = message.split('\n')[0] ?? '';
-      return { label: `${sha} ${header}`, problems: commitMessageProblems(message.trim()) };
+      const files = changes.map((path) => path.replace(/^\n/, '')).filter((path) => path !== '');
+      return {
+        label: `${sha} ${header}`,
+        problems: commitMessageProblems(message.trim(), { files }),
+      };
     });
 };
 
-const check = async (mode: string | undefined, value: string | undefined): Promise<Checked[]> => {
+const check = async ([mode, value, option, range]: string[]): Promise<Checked[]> => {
   if (mode === '--file' && value) {
     const message = await readFile(value, 'utf8');
+    const base = option === '--amend' ? [await amendedFrom()] : [];
+    const files = pathsIn(await git(['diff', '--cached', ...changedPathsOptions, ...base]));
     return [
-      { label: 'this commit', problems: commitMessageProblems(message, { allowAutosquash: true }) },
+      {
+        label: 'this commit',
+        problems: commitMessageProblems(message, { allowAutosquash: true, files }),
+      },
     ];
   }
   if (mode === '--range' && value) {
     return commitsIn(value);
   }
-  if (mode === '--title' && value !== undefined) {
-    return [{ label: `title "${value}"`, problems: commitMessageProblems(value) }];
+  if (mode === '--title' && value !== undefined && option === '--diff' && range) {
+    const files = pathsIn(await git(['diff', ...changedPathsOptions, range]));
+    return [{ label: `title "${value}"`, problems: commitMessageProblems(value, { files }) }];
   }
   console.error(
-    'usage: bun scripts/check-commits.ts --file <path> | --range <a>..<b> | --title <text>',
+    'usage: bun scripts/check-commits.ts --file <path> [--amend] | --range <a>..<b> | --title <text> --diff <base>...<head>',
   );
   process.exit(2);
 };
 
-const results = await check(Bun.argv[2], Bun.argv[3]);
+const results = await check(Bun.argv.slice(2));
 const failed = results.filter((result) => result.problems.length > 0);
 for (const { label, problems } of failed) {
   console.error(`${label}\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);

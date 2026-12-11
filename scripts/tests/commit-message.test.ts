@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import { commitMessageProblems } from '../commit-message';
 
+const productHint =
+  'feat, fix, perf and breaking changes must change the product (src/ outside tests, skills/, package.json, bun.lock, .bun-version, tsconfig.json or scripts/build-release.ts): use refactor, test, docs, chore, build or ci, without a breaking mark';
+
 describe('commitMessageProblems', () => {
   it('accepts a conventional header', () => {
     const message = 'feat: add registration endpoint';
@@ -119,5 +122,202 @@ describe('commitMessageProblems', () => {
       'the header must read <type>(<scope>): <description>, as in "feat(cli): add inspect"',
       'leave a blank line between the header and the body',
     ]);
+  });
+
+  describe('with the files the change touches', () => {
+    it('refuses a feat that changes only scripts, with a hint to retype it', () => {
+      const message = 'feat: add tester kit';
+
+      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('accepts a feat that changes a file under src/', () => {
+      const message = 'feat(messaging): add a reply';
+
+      const problems = commitMessageProblems(message, {
+        files: ['scripts/tester-kit.ts', 'src/messaging/domain/entities/Message.ts'],
+      });
+
+      expect(problems).toEqual([]);
+    });
+    it('lets a chore through whatever it changes', () => {
+      const message = 'chore: add tester kit';
+
+      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+
+      expect(problems).toEqual([]);
+    });
+    it('refuses a fix that changes only scripts', () => {
+      const message = 'fix: keep the tester kit offline';
+
+      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('refuses a perf that changes only scripts', () => {
+      const message = 'perf: cache the tester kit build';
+
+      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('refuses a fix that changes only the tests under src/', () => {
+      const message = 'fix(messaging): cover a late reply';
+
+      const problems = commitMessageProblems(message, {
+        files: ['src/messaging/tests/unit/domain/Message.test.ts'],
+      });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('refuses a fix that changes only a test file beside the code', () => {
+      const message = 'fix(cli): cover the inspect output';
+
+      const problems = commitMessageProblems(message, { files: ['src/cli/inspect.test.ts'] });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('accepts a feat that changes the agent skill', () => {
+      const message = 'feat(skill): treat a pointer as a call to wait';
+
+      const problems = commitMessageProblems(message, { files: ['skills/ripple/SKILL.md'] });
+
+      expect(problems).toEqual([]);
+    });
+    it('accepts a feat that changes package.json', () => {
+      const message = 'feat: ship the mcp server package';
+
+      const problems = commitMessageProblems(message, { files: ['package.json'] });
+
+      expect(problems).toEqual([]);
+    });
+    it('accepts a fix that changes bun.lock', () => {
+      const message = 'fix: pin the patched mcp server';
+
+      const problems = commitMessageProblems(message, { files: ['bun.lock'] });
+
+      expect(problems).toEqual([]);
+    });
+    it('refuses a breaking feat that changes only scripts', () => {
+      const message = 'feat(cli)!: rename the tester kit';
+
+      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('checks nothing about the files when none are given', () => {
+      const message = 'feat: add tester kit';
+
+      const problems = commitMessageProblems(message, {});
+
+      expect(problems).toEqual([]);
+    });
+    it('accepts a fix that changes only the docs site', () => {
+      const message = 'fix(site): full-size monograms';
+
+      const problems = commitMessageProblems(message, {
+        files: ['website/src/components/Monogram.astro', 'website/package.json'],
+      });
+
+      expect(problems).toEqual([]);
+    });
+    it('does not count a src folder outside the root as the product', () => {
+      const message = 'feat: sync the skill into the site';
+
+      const problems = commitMessageProblems(message, {
+        files: [
+          'website/src/content/docs/skill.md',
+          'website/scripts/sync-content.ts',
+          'README.md',
+        ],
+      });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('leaves the files of a fixup commit to the commit it folds into', () => {
+      const message = 'fixup! feat(messaging): add a reply';
+
+      const problems = commitMessageProblems(message, {
+        allowAutosquash: true,
+        files: ['src/messaging/tests/unit/domain/Message.test.ts'],
+      });
+
+      expect(problems).toEqual([]);
+    });
+    it('accepts a fix that bumps the bun runtime', () => {
+      const message = 'fix: take the bun runtime with the socket fix';
+
+      const problems = commitMessageProblems(message, { files: ['.bun-version'] });
+
+      expect(problems).toEqual([]);
+    });
+    it('accepts a fix to the release build', () => {
+      const message = 'fix: keep the sourcemap out of the release build';
+
+      const problems = commitMessageProblems(message, { files: ['scripts/build-release.ts'] });
+
+      expect(problems).toEqual([]);
+    });
+    it('accepts a fix to how imports resolve', () => {
+      const message = 'fix: resolve the src alias in the binary';
+
+      const problems = commitMessageProblems(message, { files: ['tsconfig.json'] });
+
+      expect(problems).toEqual([]);
+    });
+    it('refuses a fix that changes only a fake under src tests', () => {
+      const message = 'fix(messaging): let the fake clock jump';
+
+      const problems = commitMessageProblems(message, {
+        files: ['src/messaging/tests/fakes/FakeClock.ts'],
+      });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('refuses a feat that changes only a nested skills folder', () => {
+      const message = 'feat: describe the agent skill';
+
+      const problems = commitMessageProblems(message, { files: ['docs/skills/ripple.md'] });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('refuses a feat that changes only the site package.json and a script', () => {
+      const message = 'feat: build the site with astro 6';
+
+      const problems = commitMessageProblems(message, {
+        files: ['website/package.json', 'scripts/tester-kit.ts'],
+      });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('refuses a breaking chore that changes only scripts', () => {
+      const message = 'chore(cli)!: drop the tester kit';
+
+      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('refuses a chore with a breaking change footer that changes only scripts', () => {
+      const message = 'chore: drop the tester kit\n\nBREAKING CHANGE: the kit is gone.';
+
+      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('refuses a chore with a hyphenated breaking change footer', () => {
+      const message = 'chore: drop the tester kit\n\nBREAKING-CHANGE: the kit is gone.';
+
+      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+
+      expect(problems).toEqual([productHint]);
+    });
+    it('refuses a feat that changes no file', () => {
+      const message = 'feat: add tester kit';
+
+      const problems = commitMessageProblems(message, { files: [] });
+
+      expect(problems).toEqual([productHint]);
+    });
   });
 });
