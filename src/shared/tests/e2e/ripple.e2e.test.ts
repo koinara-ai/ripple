@@ -73,7 +73,7 @@ describe('ripple', () => {
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
-      'usage: ripple serve [--port <n>] [--data-dir <path>]',
+      'usage: ripple serve [--port <n>] [--data-dir <path>] [--wake herdr]',
       '"http" is not a port: use a number from 0 to 65535',
     ]);
   });

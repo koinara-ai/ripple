@@ -13,7 +13,7 @@ import { CommandFailure, type CommandOutput, type ExitCode } from './CommandFail
 const usage = `usage: ripple <command>
 
 Commands:
-  serve [--port <n>] [--data-dir <path>]   run the daemon in the foreground
+  serve [--port <n>] [--data-dir <path>] [--wake herdr]   run the daemon in the foreground
   agent add <name>                         register an agent and print its token
   agent rotate <name>                      print a new token; the old one stops working
   agent remove <name>                      revoke an agent's token, keeping its messages
@@ -50,13 +50,21 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
     try {
       return parseArgs({
         args,
-        options: { port: { type: 'string' }, 'data-dir': { type: 'string' } },
+        options: {
+          port: { type: 'string' },
+          'data-dir': { type: 'string' },
+          wake: { type: 'string' },
+        },
         strict: true,
       });
     } catch {
-      throw usageFailure('serve [--port <n>] [--data-dir <path>]');
+      throw usageFailure(serveUsage);
     }
   })();
+  const wake = Maybe.fromNullable(parsed.values.wake);
+  if (wake.isSome() && wake.getOrThrow() !== 'herdr') {
+    throw usageFailure(serveUsage);
+  }
   const dataDirectory = dataDirectoryFrom(Maybe.fromNullable(parsed.values['data-dir']));
   const port = portFrom(Maybe.fromNullable(parsed.values.port));
   try {
@@ -65,13 +73,15 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       port,
       version,
       createRequestHandler: (store, operatorToken) =>
-        Factory.createDaemonRequestHandler(store, operatorToken, version),
+        Factory.createDaemonRequestHandler(store, operatorToken, version, wake.isSome()),
     });
   } catch (error) {
     throw new CommandFailure(error instanceof Error ? error.message : String(error), 1);
   }
   return { stdout: '', stderr: '' };
 };
+
+const serveUsage = 'serve [--port <n>] [--data-dir <path>] [--wake herdr]';
 
 const agentUsage = new Map([
   ['add', 'agent add <name>'],

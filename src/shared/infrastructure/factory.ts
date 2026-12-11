@@ -1,4 +1,6 @@
 import type { Database } from 'bun:sqlite';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
 import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
@@ -18,6 +20,9 @@ import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
 import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
 import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import { HerdrHints } from '@/messaging/infrastructure/adapters/herdr/HerdrHints';
+import { HerdrNotifier } from '@/messaging/infrastructure/adapters/herdr/HerdrNotifier';
+import { SocketHerdrClient } from '@/messaging/infrastructure/adapters/herdr/SocketHerdrClient';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
 import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
@@ -43,6 +48,10 @@ import type { OperatorToken } from './daemon/OperatorToken';
 import { SystemClock } from './SystemClock';
 import { SqliteTransaction } from './sqlite/SqliteTransaction';
 
+// Herdr's own default: HERDR_SOCKET_PATH, else the socket under its config directory.
+const defaultHerdrSocket = () =>
+  process.env.HERDR_SOCKET_PATH ?? join(homedir(), '.config', 'herdr', 'herdr.sock');
+
 // The composition root. `ripple serve` builds the daemon's graph once; an operator command builds
 // only a client of the daemon (ADR 0013).
 export class Factory {
@@ -50,6 +59,7 @@ export class Factory {
     store: Database,
     operatorToken: OperatorToken,
     version: string,
+    wakeThroughHerdr = false,
   ): DaemonRequestHandler {
     const agentRepository = new SqliteAgentRepository(store);
     const messageRepository = new SqliteMessageRepository(store);
@@ -59,7 +69,15 @@ export class Factory {
     const messageLookup = new MessageLookupService(messageRepository);
     const clock = new SystemClock();
     const newsSignal = new InProcessNewsSignal(clock);
-    const newsAnnouncement = new NewsAnnouncementService(newsSignal, new SilentNotifier());
+    // ADR 0022: with --wake herdr, each agent's MCP requests report its pane, and the Herdr notifier
+    // types a pointer into it when news arrives while the agent is idle.
+    const herdrHints = new HerdrHints();
+    const notifier = wakeThroughHerdr
+      ? new HerdrNotifier(herdrHints, new SocketHerdrClient(defaultHerdrSocket()), (agent) =>
+          messageRepository.countUnreadMessages(agent),
+        )
+      : new SilentNotifier();
+    const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
     const listInbox = new ListInboxUseCase(
       agentLookup,
       messageLookup,
@@ -133,7 +151,12 @@ export class Factory {
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),
-      serveMcp: (request, agentName, token) => mcpEndpoint.handle(request, agentName, token),
+      serveMcp: (request, agentName, token) => {
+        if (wakeThroughHerdr) {
+          herdrHints.record(agentName, request.headers);
+        }
+        return mcpEndpoint.handle(request, agentName, token);
+      },
       serveOperator: (request) => operatorController.handle(request),
       closeMcp: () => {
         newsSignal.stop();

@@ -49,13 +49,26 @@ const collectText = (stream: ReadableStream<Uint8Array>, onText: (text: string) 
   })();
 };
 
-export const startDaemon = async (dataDirectory?: string): Promise<RunningDaemon> => {
+export const startDaemon = async (
+  dataDirectory?: string,
+  extra: { args?: string[]; environment?: Record<string, string> } = {},
+): Promise<RunningDaemon> => {
   const directory = dataDirectory ?? (await createDataDirectory());
   const child = Bun.spawn(
-    [process.execPath, entryPoint, 'serve', '--port', '0', '--data-dir', directory],
+    [
+      process.execPath,
+      entryPoint,
+      'serve',
+      '--port',
+      '0',
+      '--data-dir',
+      directory,
+      ...(extra.args ?? []),
+    ],
     {
       stdout: 'pipe',
       stderr: 'pipe',
+      env: { ...process.env, ...extra.environment },
     },
   );
   let log = '';
@@ -119,6 +132,7 @@ export const connectAgent = async (
   daemon: RunningDaemon,
   token: string,
   era: ProtocolEra,
+  headers: Record<string, string> = {},
 ): Promise<Client> => {
   const client = new Client(
     { name: 'ripple-e2e', version: '0.0.0' },
@@ -127,7 +141,7 @@ export const connectAgent = async (
       : { supportedProtocolVersions: ['2025-06-18'] },
   );
   const transport = new StreamableHTTPClientTransport(new URL(daemon.mcpUrl), {
-    requestInit: { headers: { authorization: `Bearer ${token}` } },
+    requestInit: { headers: { authorization: `Bearer ${token}`, ...headers } },
   });
   await client.connect(transport);
   // With the tool list cached, the client checks every structured result against its tool's
