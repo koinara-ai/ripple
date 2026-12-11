@@ -1,4 +1,4 @@
-import type { Maybe } from '../../../shared/domain/Maybe';
+import { Maybe } from '../../../shared/domain/Maybe';
 import type { AgentName } from '../value-objects/AgentName';
 import type { Body } from '../value-objects/Body';
 import type { IdempotencyKey } from '../value-objects/IdempotencyKey';
@@ -6,6 +6,13 @@ import type { Kind, KindName } from '../value-objects/Kind';
 import { MessageId } from '../value-objects/MessageId';
 
 export type RecipientState = 'unread' | 'read' | 'acknowledged';
+
+// The wire's question state (overview, Shapes): who settled the question, or why it never will be.
+export type QuestionState =
+  | { state: 'pending' }
+  | { state: 'answered'; answer: string }
+  | { state: 'abandoned'; cause: 'withdrawn' }
+  | { state: 'abandoned'; cause: 'removed'; removed: string };
 
 export type MessagePrimitives = {
   id: string;
@@ -15,6 +22,7 @@ export type MessagePrimitives = {
   conversation: string;
   sentAt: string;
   state: RecipientState;
+  question?: QuestionState;
   body: string;
 };
 
@@ -43,11 +51,15 @@ export class Message {
     readonly id: MessageId,
     private readonly envelope: Envelope,
     private readonly state: RecipientState,
+    private readonly question: Maybe<QuestionState>,
   ) {}
 
   static send(draft: MessageDraft): Message {
     const id = MessageId.generate();
-    return new Message(id, { ...draft, conversation: id }, 'unread');
+    const question: Maybe<QuestionState> = draft.kind.isQuestion()
+      ? Maybe.some({ state: 'pending' })
+      : Maybe.none();
+    return new Message(id, { ...draft, conversation: id }, 'unread', question);
   }
 
   toPrimitives(): MessagePrimitives {
@@ -60,6 +72,10 @@ export class Message {
       conversation: conversation.toPrimitives(),
       sentAt: sentAt.toISOString(),
       state: this.state,
+      ...this.question.fold(
+        () => ({}),
+        (question) => ({ question }),
+      ),
       body: body.toPrimitives(),
     };
   }

@@ -36,7 +36,14 @@ describe('Message', () => {
     });
   });
 
-  it.todo('starts pending when it is a question');
+  it('starts pending when it is a question', () => {
+    const message = sendFromCoordinator('question');
+
+    const primitives = message.toPrimitives();
+
+    expect(primitives.question).toEqual({ state: 'pending' });
+  });
+
   it.todo('keeps the idempotency key its sender gave it');
   it.todo('refuses to be sent to its own sender');
   it.todo('is rebuilt from its primitives with every recipient and question state');
