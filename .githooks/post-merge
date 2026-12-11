@@ -1,0 +1,16 @@
+#!/bin/sh
+# After a pull or a merge, install the dependencies whose lockfile changed (issue #74): a checkout
+# must never run with a node_modules older than its lockfile. The merge itself has already
+# succeeded, so a failed install only warns.
+changed=$(git diff --name-only ORIG_HEAD HEAD 2> /dev/null) || exit 0
+for lockfile in bun.lock website/bun.lock; do
+  if printf '%s\n' "$changed" | grep -qx "$lockfile"; then
+    folder=$(dirname "$lockfile")
+    echo "post-merge: $lockfile changed, installing in $folder/"
+    if (cd "$folder" && bun install --frozen-lockfile > /dev/null); then
+      echo "post-merge: installed. Restart a running dev server so it loads the new packages."
+    else
+      echo "post-merge: bun install failed in $folder/. Run it by hand." >&2
+    fi
+  fi
+done
