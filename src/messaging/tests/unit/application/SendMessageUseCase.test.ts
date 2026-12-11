@@ -20,6 +20,7 @@ const createUseCase = () => {
   ]);
   const messageRepository = new InMemoryMessageRepository();
   return {
+    agentRepository,
     messageRepository,
     sendMessage: new SendMessageUseCase(
       agentRepository,
@@ -168,4 +169,19 @@ describe('Sending a message', () => {
       details: { argument: 'idempotency_key' },
     });
   });
+
+  it('answers a repeated send with its first receipt, marked as a replay, storing nothing new', async () => {
+    const { messageRepository, sendMessage } = createUseCase();
+    const keyed = { ...fromCoordinator, kind: 'question', idempotencyKey: 'q-1' };
+    const first = await sendMessage.execute(keyed);
+
+    const again = await sendMessage.execute(keyed);
+
+    expect(again).toEqual({ ...first, replay: true });
+    expect(await messageRepository.countOpenMessages(AgentName.create('builder-1'))).toBe(1);
+  });
+
+  it.todo('answers a replay before judging the address, even when its recipient was removed since');
+  it.todo('refuses a key used for other content, naming the first message and storing nothing');
+  it.todo('lets two senders use the same key for different messages');
 });

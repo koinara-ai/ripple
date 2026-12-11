@@ -26,10 +26,18 @@ export class SendMessageUseCase {
     const kind = Kind.startingConversation(request.kind);
     const body = Body.create(request.body);
     const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
+    const sender = AgentName.create(request.sender);
     return this.transaction.run(async () => {
+      const earlier = await idempotencyKey.fold(
+        () => Promise.resolve(Maybe.none<Message>()),
+        (key) => this.messageRepository.findBySenderAndKey(sender, key),
+      );
+      if (earlier.isSome()) {
+        return { ...this.receiptOf(earlier.getOrThrow()), replay: true };
+      }
       const recipient = await this.findRecipient(request.to);
       const message = Message.send({
-        sender: AgentName.create(request.sender),
+        sender,
         recipient: recipient.name,
         kind,
         body,
