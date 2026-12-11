@@ -8,8 +8,8 @@ Every harness Ripple targets loads skills in the Agent Skills format (`SKILL.md`
   - `~/.claude/skills/ripple/SKILL.md` reaches Claude Code.
 
   `--dir <skills-dir>`, repeatable, writes `<skills-dir>/ripple/SKILL.md` instead of those two, for a project or another harness folder. The command creates missing folders and replaces the file atomically. It touches no other file and prints each path with the version it wrote. It needs neither the daemon nor a token. `ripple skill print` writes the skill to stdout. Downloading the release asset is the manual alternative.
-- **Version.** The skill's frontmatter carries the binary's version as `metadata.version`. release-please bumps it with every release. The operator runs `ripple skill install` after every upgrade. Nothing installs or updates the skill implicitly.
-- **Pointers only.** The first line of the daemon's MCP server instructions says what Ripple is. The rest tells the agent to load the `ripple` skill, or, when it is missing, to ask its operator to run `ripple skill install`. Ripple ships no MCP prompts, no `AGENTS.md` snippet and no harness plugin.
+- **Version.** The skill's frontmatter carries the binary's version as `metadata.version`. release-please bumps it with every release. The operator runs `ripple skill install`, or updates the Ripple plugin (ADR 0030), after every upgrade. Ripple never installs or updates the skill implicitly, and a harness updates its plugin copy only when its operator runs the update or, in Claude Code, turns on auto-update. (Amended: the plugin of ADR 0030 is a second way to install the skill.)
+- **Pointers only.** The first line of the daemon's MCP server instructions says what Ripple is. The rest tells the agent to load the `ripple` skill, or, when it is missing, to ask its operator to run `ripple skill install`. Ripple ships no MCP prompts and no `AGENTS.md` snippet. (Amended: ADR 0030 adds a harness plugin.)
 - **Protocol, not roles.** The skill teaches the protocol, and it teaches both sides of an exchange: handing out work and doing it. The operator's prompt tells an agent its role and the addresses it works with.
 - **Content.** One file of under 500 lines, written in the glossary's words. The arguments of each tool live in its MCP description, so the skill names each tool and says when to call it. The skill teaches:
   - how the harness exposes the tools of the MCP server `ripple` (`mcp__ripple__<tool>` in Claude Code, `tools.ripple.<tool>(...)` in OpenCode's Code Mode);
@@ -29,7 +29,6 @@ Every harness Ripple targets loads skills in the Agent Skills format (`SKILL.md`
 - **A tool that returns the skill:** matched to the daemon with no install. But the agent has to know to call it. And its result is ordinary conversation that compaction can drop, while a harness lists an installed skill in its catalogue and loads it on demand.
 - **Copying from the repository or the site, or a third-party installer such as `npx skills add`:** nothing ties the copy to the binary's version, and `npx` needs Node, which the host may not have.
 - **`--harness <name>` with a table of skill folders per harness:** two folders already reach the nine harnesses surveyed, and `--dir` covers the rest. The table would need upkeep for no gain.
-- **A Claude Code plugin:** it reaches one harness, and the MCP entry a plugin could bundle differs per agent, because it carries the agent's token.
 - **One skill per role:** Ripple knows no roles (ADR 0001), and one agent can both hand out work and do it.
 - **A versioned docs site:** there is one release line before 1.0, and the binary already carries the skill and help for its own version.
 
