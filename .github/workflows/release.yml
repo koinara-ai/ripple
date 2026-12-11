@@ -3,13 +3,18 @@ name: Release
 # release-please keeps a release PR open from the conventional commits on main.
 # Merging it tags a draft release; this workflow then builds, smoke-tests and publishes it.
 # Starting it by hand on any branch is a dry run: build and smoke test, no release (ADR 0011).
-# If a release run fails after tagging, use "Re-run failed jobs": re-running all jobs re-runs
-# release-please, which then reports no new release and skips the build.
+# If a release run fails after tagging, use "Re-run failed jobs", or start the workflow by hand
+# with the tag: re-running all jobs re-runs release-please, which then finds no new release.
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Build, smoke-test and publish this existing tag (recovery). Empty: a dry run."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -36,13 +41,15 @@ jobs:
   build:
     needs: release-please
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
+    env:
+      RELEASE_TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
+          ref: ${{ needs.release-please.outputs.tag_name || inputs.tag || github.ref }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
@@ -51,9 +58,8 @@ jobs:
       - run: bun run validate
       # A release must print its tag's version; a dry run prints package.json's.
       - id: version
-        env:
-          TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
+          TAG="$RELEASE_TAG"
           if [ -n "$TAG" ]; then version="${TAG#v}"; else version="$(bun -p 'require("./package.json").version')"; fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: bun run release:build
@@ -110,7 +116,7 @@ jobs:
 
   publish:
     needs: [release-please, smoke]
-    if: ${{ !cancelled() && needs.release-please.outputs.release_created == 'true' && needs.smoke.result == 'success' }}
+    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') && needs.smoke.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -121,7 +127,7 @@ jobs:
           path: release
       - env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name }}
+          TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
         run: |
           gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
