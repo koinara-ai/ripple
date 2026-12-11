@@ -216,5 +216,20 @@ describe('Reading messages', () => {
       state: 'unread',
     });
   });
-  it.todo('refuses ids that are none, too many, repeated or malformed');
+  it('refuses ids that are none, too many, repeated or malformed, reading nothing', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const mine = await sendMessage.execute(note('coordinator', 'builder-1'));
+    const lists = [[], Array.from({ length: 11 }, () => mine.id), [mine.id, mine.id], ['first']];
+
+    const refusals = await Promise.all(
+      lists.map((ids) => readMessages.execute('builder-1', ids).catch((error: unknown) => error)),
+    );
+
+    expect(refusals).toMatchObject(
+      lists.map(() => ({ code: 'invalid_argument', details: { argument: 'ids' } })),
+    );
+    expect((await findStored(messageRepository, mine.id)).toPrimitives()).toMatchObject({
+      state: 'unread',
+    });
+  });
 });
