@@ -1,7 +1,26 @@
-import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { type CallToolResult, createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { AgentsToolHandler } from './AgentsToolHandler';
 import { InboxToolHandler } from './InboxToolHandler';
 import { SendToolHandler } from './SendToolHandler';
+import type { toolSchema } from './toolResults';
+
+type ToolHandler = {
+  handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult>;
+};
+
+// Every Ripple tool advertises raw JSON Schemas and its hints (ADRs 0014 and 0017).
+type ToolDefinition = {
+  title: string;
+  description: string;
+  inputSchema: ReturnType<typeof toolSchema>;
+  outputSchema: ReturnType<typeof toolSchema>;
+  annotations: {
+    readOnlyHint: boolean;
+    destructiveHint?: boolean;
+    idempotentHint?: boolean;
+    openWorldHint: boolean;
+  };
+};
 
 export type McpTools = {
   agents: AgentsToolHandler;
@@ -42,16 +61,16 @@ export class McpEndpoint {
         ].join('\n'),
       },
     );
-    server.registerTool('agents', AgentsToolHandler.definition, (args, context) =>
-      this.tools.agents.handle(this.callerOf(context.http?.authInfo?.clientId), args),
-    );
-    server.registerTool('send', SendToolHandler.definition, (args, context) =>
-      this.tools.send.handle(this.callerOf(context.http?.authInfo?.clientId), args),
-    );
-    server.registerTool('inbox', InboxToolHandler.definition, (args, context) =>
-      this.tools.inbox.handle(this.callerOf(context.http?.authInfo?.clientId), args),
-    );
+    this.register(server, 'agents', AgentsToolHandler.definition, this.tools.agents);
+    this.register(server, 'send', SendToolHandler.definition, this.tools.send);
+    this.register(server, 'inbox', InboxToolHandler.definition, this.tools.inbox);
     return server;
+  }
+
+  private register(server: McpServer, name: string, definition: ToolDefinition, tool: ToolHandler) {
+    server.registerTool(name, definition, (args, context) =>
+      tool.handle(this.callerOf(context.http?.authInfo?.clientId), args),
+    );
   }
 
   private callerOf(clientId: string | undefined): string {
