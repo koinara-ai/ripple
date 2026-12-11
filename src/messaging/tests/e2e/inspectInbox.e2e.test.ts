@@ -65,7 +65,37 @@ describe('The operator inspecting an inbox', () => {
     });
   });
 
-  it.todo('refuses an unknown agent with 404 and a malformed cursor with 400');
+  it('refuses an unknown agent with 404 and a malformed or foreign cursor with 400', async () => {
+    const elsewhere = await send('builder-2', 'note');
+    const paths = [
+      '/operator/agents/nobody/inbox',
+      '/operator/agents/builder-1/inbox?cursor=page-2',
+      `/operator/agents/builder-3/inbox?cursor=${elsewhere.id}`,
+    ];
+
+    const answers = await Promise.all(paths.map((path) => callOperatorApi(daemon, 'GET', path)));
+
+    expect(answers).toEqual([
+      {
+        status: 404,
+        body: {
+          error: {
+            code: 'agent_unknown',
+            message: 'No agent is named "nobody". ripple agent list shows the agents.',
+          },
+        },
+      },
+      {
+        status: 400,
+        body: { error: expect.objectContaining({ code: 'invalid_argument', argument: 'cursor' }) },
+      },
+      {
+        status: 400,
+        body: { error: expect.objectContaining({ code: 'invalid_argument', argument: 'cursor' }) },
+      },
+    ]);
+  });
+
   it.todo('prints the open messages oldest first under a header, with each question state');
   it.todo('says when an agent has no open messages');
   it.todo('follows next_cursor to the last page');
