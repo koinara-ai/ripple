@@ -265,11 +265,18 @@ export class Message {
         { id: this.id.value, answer: question.answer },
       );
     }
-    if (question.state === 'abandoned') {
+    if (question.state === 'abandoned' && question.cause === 'withdrawn') {
       throw DomainError.createConflict(
         'question_abandoned',
         `${this.id.value} was abandoned: its asker withdrew it. It needs no answer.`,
         { id: this.id.value, cause: question.cause },
+      );
+    }
+    if (question.state === 'abandoned') {
+      throw DomainError.createConflict(
+        'question_abandoned',
+        `${this.id.value} was abandoned: ${question.removed} was removed. It needs no answer.`,
+        { id: this.id.value, cause: question.cause, removed: question.removed },
       );
     }
     this.handling = {

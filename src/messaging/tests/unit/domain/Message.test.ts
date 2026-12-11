@@ -391,7 +391,23 @@ describe('A question', () => {
     expect(question.toPrimitives()).toEqual(before);
   });
 
-  it.todo('refuses an answer once an agent of it was removed, naming that agent');
+  it('refuses an answer once an agent of it was removed, naming that agent', () => {
+    const question = sendFromCoordinator('question');
+    question.abandonOnRemovalOf(AgentName.create('coordinator'));
+    const before = question.toPrimitives();
+
+    const answer = () => question.reply(replyOf('builder-1', 'answer'));
+
+    expect(answer).toThrow(
+      expect.objectContaining({
+        code: 'question_abandoned',
+        message: `${question.id.value} was abandoned: coordinator was removed. It needs no answer.`,
+        details: { id: question.id.value, cause: 'removed', removed: 'coordinator' },
+      }),
+    );
+    expect(question.toPrimitives()).toEqual(before);
+  });
+
   it('is withdrawn by its asker, becoming abandoned', () => {
     const question = sendFromCoordinator('question');
 
