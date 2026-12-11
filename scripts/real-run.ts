@@ -10,13 +10,21 @@
 // setup, so only curated transcripts are written (scripts/transcripts.ts), and every file is
 // redacted of home paths and tokens.
 //
+// Isolation (issue #70): the sessions see neither the operator's environment nor their personal
+// harness setup. Each gets a minimal environment (scripts/harness-environment.ts), so no session
+// token, plugin directory or model choice of the shell that starts the run leaks in. Claude Code
+// loads project and local settings only (no user plugins, skills or hooks), and OpenCode gets a
+// config folder of its own and an explicit model, keeping only its stored provider login.
+//
 // Usage: bun run real-run   (needs `claude` and `opencode` on PATH, logged in)
+// RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/claude-sonnet-5.5).
 
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { $, type Subprocess } from 'bun';
+import { harnessEnvironment } from './harness-environment';
 import { renderClaudeCodeTranscript, renderOpenCodeTranscript } from './transcripts';
 
 type CommandResult = { stdout: string; stderr: string; exitCode: number };
@@ -35,6 +43,9 @@ const binary = join(root, 'dist', 'ripple');
 const runDirectory = join(root, 'dist', 'real-run', new Date().toISOString().replaceAll(':', '-'));
 const dataDirectory = join(runDirectory, 'data');
 const workspace = join(runDirectory, 'workspace');
+const harnessConfiguration = join(runDirectory, 'harness-config');
+const builderModel =
+  process.env.RIPPLE_REAL_RUN_BUILDER_MODEL ?? 'github-copilot/claude-sonnet-5.5';
 const publishedEvidence = join(root, 'docs', 'evidence', 'first-increment');
 
 const task = [
@@ -170,7 +181,7 @@ const startSession = (name: string, command: string[]): Session => {
   const child = Bun.spawn(command, {
     cwd: workspace,
     // OpenCode finds its project (opencode.json, .agents/skills) from PWD, not the process cwd.
-    env: { ...process.env, PWD: workspace },
+    env: harnessEnvironment(process.env, { PWD: workspace, XDG_CONFIG_HOME: harnessConfiguration }),
     stdout: Bun.file(transcript),
     stderr: Bun.file(join(runDirectory, `${name}.stderr.log`)),
   });
@@ -387,6 +398,7 @@ const writeEvidence = async (evidence: Evidence) => {
 
 await $`bun run build`.cwd(root).quiet();
 await mkdir(dataDirectory, { recursive: true });
+await mkdir(harnessConfiguration, { recursive: true });
 await chmod(dataDirectory, 0o700);
 await prepareWorkspace();
 const { port, daemon, log } = await startDaemon();
@@ -418,6 +430,8 @@ try {
     '--mcp-config',
     claudeConfiguration,
     '--strict-mcp-config',
+    '--setting-sources',
+    'project,local',
     '--allowedTools',
     'mcp__ripple',
     'Skill',
@@ -440,6 +454,8 @@ try {
         '--auto',
         '--format',
         'json',
+        '--model',
+        builderModel,
         builderPrompt,
       ])
     : undefined;
@@ -466,7 +482,9 @@ try {
       OpenCode: (await run(['opencode', '--version'])).stdout.trim(),
       Bun: Bun.version,
       'Coordinator model': /"model":"([^"]+)"/.exec(coordinatorTranscript)?.[1] ?? 'unknown',
-      'Builder model': "OpenCode's configured default",
+      'Builder model': builderModel,
+      Isolation:
+        'minimal environment; Claude Code with --setting-sources project,local; OpenCode with its own config folder',
     },
     flow,
     summaries,
