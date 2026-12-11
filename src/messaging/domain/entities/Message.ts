@@ -221,8 +221,16 @@ export class Message {
     return agent.equals(this.envelope.recipient) && this.handling.state !== 'acknowledged';
   }
 
+  isSentBy(agent: AgentName): boolean {
+    return agent.equals(this.envelope.sender);
+  }
+
+  isAddressedTo(agent: AgentName): boolean {
+    return agent.equals(this.envelope.recipient);
+  }
+
   isSentOrReceivedBy(agent: AgentName): boolean {
-    return this.envelope.sender.equals(agent) || this.envelope.recipient.equals(agent);
+    return this.isSentBy(agent) || this.isAddressedTo(agent);
   }
 
   toPrimitives(): MessagePrimitives {
