@@ -64,12 +64,7 @@ export class SendMessageUseCase {
       );
     }
     const recipient = found.getOrThrow();
-    if (!recipient.isActive()) {
-      throw DomainError.createConflict(
-        'recipient_removed',
-        `${to} was removed and will never read a message.`,
-      );
-    }
+    recipient.checkReceivesMessages();
     return recipient;
   }
 
