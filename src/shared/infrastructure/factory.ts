@@ -108,7 +108,12 @@ export class Factory {
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
       listAgents: new ListAgentsUseCase(agentRepository, transaction),
-      rotateAgentToken: new RotateAgentTokenUseCase(agentLookup, agentRepository, transaction),
+      rotateAgentToken: new RotateAgentTokenUseCase(
+        agentLookup,
+        agentRepository,
+        transaction,
+        newsSignal,
+      ),
       removeAgent: new RemoveAgentUseCase(
         agentLookup,
         agentRepository,

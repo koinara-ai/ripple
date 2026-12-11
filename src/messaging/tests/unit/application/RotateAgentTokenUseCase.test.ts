@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { AddAgentUseCase } from '../../../application/AddAgentUseCase';
 import { AgentLookupService } from '../../../application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '../../../application/AuthenticateAgentUseCase';
@@ -7,17 +7,22 @@ import { Agent } from '../../../domain/entities/Agent';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
 import { AgentName } from '../../../domain/value-objects/AgentName';
 import { ImmediateTransaction } from '../../fakes/ImmediateTransaction';
+import { QuietNewsSignal } from '../../fakes/QuietNewsSignal';
 
 const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
   const transaction = new ImmediateTransaction();
+  const newsSignal = new QuietNewsSignal();
   return {
     agentRepository,
+    transaction,
+    newsSignal,
     addAgent: new AddAgentUseCase(agentRepository, transaction),
     authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
     rotateAgentToken: new RotateAgentTokenUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
       transaction,
+      newsSignal,
     ),
   };
 };
@@ -60,5 +65,23 @@ describe('Rotating an agent token', () => {
     await expect(rotate).rejects.toMatchObject({ code: 'agent_removed' });
     const stored = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
     expect(stored.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
+  });
+
+  it("raises the agent's signal once committed, so its live waits check the new token", async () => {
+    const { transaction, newsSignal, addAgent, rotateAgentToken } = createUseCases();
+    await addAgent.execute('builder-1');
+    const events: string[] = [];
+    spyOn(transaction, 'run').mockImplementation(async (work) => {
+      const result = await work();
+      events.push('commit');
+      return result;
+    });
+    spyOn(newsSignal, 'raise').mockImplementation((agents) => {
+      events.push(`raise ${agents.map((agent) => agent.value).join(', ')}`);
+    });
+
+    await rotateAgentToken.execute('builder-1');
+
+    expect(events).toEqual(['commit', 'raise builder-1']);
   });
 });
