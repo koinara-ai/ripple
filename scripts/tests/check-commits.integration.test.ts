@@ -91,16 +91,16 @@ afterEach(async () => {
 
 describe('The commit check', () => {
   it('refuses in the hook a feat whose staged files are only scripts', async () => {
-    await stage('scripts/tester-kit.ts');
+    await stage('scripts/labels.ts');
 
-    const result = await checkInHook('feat: add tester kit');
+    const result = await checkInHook('feat: add label script');
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(productHint);
   });
   it('measures an amend from the parent of the amended commit', async () => {
     await commitChange(productFile, 'feat(messaging): add a reply');
-    await stage('scripts/tester-kit.ts');
+    await stage('scripts/labels.ts');
 
     const result = await checkInHook('feat(messaging): add a reply', '--amend');
 
@@ -109,19 +109,19 @@ describe('The commit check', () => {
   it('accepts an amend that adds a script to a feat that changed src', async () => {
     await installCommitMsgHook();
     await commitChange(productFile, 'feat(messaging): add a reply');
-    await stage('scripts/tester-kit.ts');
+    await stage('scripts/labels.ts');
 
     git('commit', '--quiet', '--amend', '--no-edit');
 
     expect(git('show', '--name-only', '--format=', 'HEAD').split('\n')).toEqual([
-      'scripts/tester-kit.ts',
+      'scripts/labels.ts',
       productFile,
     ]);
   });
   it('refuses in the hook an empty feat, as CI does', async () => {
     expect(git('diff', '--cached', '--name-only')).toBe('');
 
-    const result = await checkInHook('feat: add tester kit');
+    const result = await checkInHook('feat: add label script');
 
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(productHint);
@@ -135,7 +135,7 @@ describe('The commit check', () => {
     expect(result).toEqual({ exitCode: 0, stderr: '' });
   });
   it('refuses to check a title without the files of its pull request', () => {
-    const result = check('--title', 'feat: add tester kit');
+    const result = check('--title', 'feat: add label script');
 
     expect(result.exitCode).toBe(2);
     expect(result.stderr).toStartWith('usage: ');
@@ -171,25 +171,25 @@ describe('The commit check', () => {
   it('checks each commit of a range against its own files', async () => {
     const base = git('rev-parse', 'HEAD');
     await commitChange(productFile, 'feat(messaging): add a reply');
-    await commitChange('scripts/tester-kit.ts', 'feat: add tester kit');
+    await commitChange('scripts/labels.ts', 'feat: add label script');
     const tip = git('rev-parse', '--short', 'HEAD');
 
     const result = check('--range', `${base}..HEAD`);
 
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain(`${tip} feat: add tester kit\n${productHint}\n`);
+    expect(result.stderr).toContain(`${tip} feat: add label script\n${productHint}\n`);
     expect(result.stderr).not.toContain('feat(messaging): add a reply');
   });
   it('refuses a feat title when the pull request changes no product file', async () => {
     git('switch', '--quiet', '--create', 'pull-request');
-    await commitChange('scripts/tester-kit.ts', 'chore: add tester kit');
+    await commitChange('scripts/labels.ts', 'chore: add label script');
     git('switch', '--quiet', 'main');
     await commitChange(productFile, 'feat(messaging): add a reply');
 
-    const result = check('--title', 'feat: add tester kit', '--diff', 'main...pull-request');
+    const result = check('--title', 'feat: add label script', '--diff', 'main...pull-request');
 
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain(`title "feat: add tester kit"\n${productHint}\n`);
+    expect(result.stderr).toContain(`title "feat: add label script"\n${productHint}\n`);
   });
   it('counts a file moved out of src/ as a product change', async () => {
     await commitChange(productFile, 'feat(messaging): add a reply');

@@ -126,9 +126,9 @@ describe('commitMessageProblems', () => {
 
   describe('with the files the change touches', () => {
     it('refuses a feat that changes only scripts, with a hint to retype it', () => {
-      const message = 'feat: add tester kit';
+      const message = 'feat: add label script';
 
-      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+      const problems = commitMessageProblems(message, { files: ['scripts/labels.ts'] });
 
       expect(problems).toEqual([productHint]);
     });
@@ -136,29 +136,29 @@ describe('commitMessageProblems', () => {
       const message = 'feat(messaging): add a reply';
 
       const problems = commitMessageProblems(message, {
-        files: ['scripts/tester-kit.ts', 'src/messaging/domain/entities/Message.ts'],
+        files: ['scripts/labels.ts', 'src/messaging/domain/entities/Message.ts'],
       });
 
       expect(problems).toEqual([]);
     });
     it('lets a chore through whatever it changes', () => {
-      const message = 'chore: add tester kit';
+      const message = 'chore: add label script';
 
-      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+      const problems = commitMessageProblems(message, { files: ['scripts/labels.ts'] });
 
       expect(problems).toEqual([]);
     });
     it('refuses a fix that changes only scripts', () => {
-      const message = 'fix: keep the tester kit offline';
+      const message = 'fix: keep the label script offline';
 
-      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+      const problems = commitMessageProblems(message, { files: ['scripts/labels.ts'] });
 
       expect(problems).toEqual([productHint]);
     });
     it('refuses a perf that changes only scripts', () => {
-      const message = 'perf: cache the tester kit build';
+      const message = 'perf: cache the label script build';
 
-      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+      const problems = commitMessageProblems(message, { files: ['scripts/labels.ts'] });
 
       expect(problems).toEqual([productHint]);
     });
@@ -200,14 +200,14 @@ describe('commitMessageProblems', () => {
       expect(problems).toEqual([]);
     });
     it('refuses a breaking feat that changes only scripts', () => {
-      const message = 'feat(cli)!: rename the tester kit';
+      const message = 'feat(cli)!: rename the label script';
 
-      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+      const problems = commitMessageProblems(message, { files: ['scripts/labels.ts'] });
 
       expect(problems).toEqual([productHint]);
     });
     it('checks nothing about the files when none are given', () => {
-      const message = 'feat: add tester kit';
+      const message = 'feat: add label script';
 
       const problems = commitMessageProblems(message, {});
 
@@ -286,34 +286,34 @@ describe('commitMessageProblems', () => {
       const message = 'feat: build the site with astro 6';
 
       const problems = commitMessageProblems(message, {
-        files: ['website/package.json', 'scripts/tester-kit.ts'],
+        files: ['website/package.json', 'scripts/labels.ts'],
       });
 
       expect(problems).toEqual([productHint]);
     });
     it('refuses a breaking chore that changes only scripts', () => {
-      const message = 'chore(cli)!: drop the tester kit';
+      const message = 'chore(cli)!: drop the label script';
 
-      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+      const problems = commitMessageProblems(message, { files: ['scripts/labels.ts'] });
 
       expect(problems).toEqual([productHint]);
     });
     it('refuses a chore with a breaking change footer that changes only scripts', () => {
-      const message = 'chore: drop the tester kit\n\nBREAKING CHANGE: the kit is gone.';
+      const message = 'chore: drop the label script\n\nBREAKING CHANGE: the script is gone.';
 
-      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+      const problems = commitMessageProblems(message, { files: ['scripts/labels.ts'] });
 
       expect(problems).toEqual([productHint]);
     });
     it('refuses a chore with a hyphenated breaking change footer', () => {
-      const message = 'chore: drop the tester kit\n\nBREAKING-CHANGE: the kit is gone.';
+      const message = 'chore: drop the label script\n\nBREAKING-CHANGE: the script is gone.';
 
-      const problems = commitMessageProblems(message, { files: ['scripts/tester-kit.ts'] });
+      const problems = commitMessageProblems(message, { files: ['scripts/labels.ts'] });
 
       expect(problems).toEqual([productHint]);
     });
     it('refuses a feat that changes no file', () => {
-      const message = 'feat: add tester kit';
+      const message = 'feat: add label script';
 
       const problems = commitMessageProblems(message, { files: [] });
 

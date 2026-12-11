@@ -23,8 +23,7 @@
     "version-lines:check": "bun scripts/check-version-lines.ts",
     "configuration-reference:check": "bun scripts/check-configuration-reference.ts",
     "secrets:scan": "bun scripts/scan-secrets.ts all",
-    "test:scripts": "bun test ./scripts",
-    "tester-kit": "bun scripts/tester-kit.ts"
+    "test:scripts": "bun test ./scripts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
