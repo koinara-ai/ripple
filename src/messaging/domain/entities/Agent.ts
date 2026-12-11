@@ -24,6 +24,10 @@ export class Agent {
     return new Agent(name, primitives.tokenHash, primitives.status);
   }
 
+  rotateToken(tokenHash: string): void {
+    this.tokenHash = tokenHash;
+  }
+
   isActive(): boolean {
     return this.status === 'active';
   }
