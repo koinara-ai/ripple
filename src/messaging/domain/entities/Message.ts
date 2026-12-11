@@ -158,8 +158,16 @@ export class Message {
 
   // Its asker no longer needs the answer. Withdrawing an abandoned question changes nothing, so
   // its cause stays what it was (ADR 0006).
-  withdrawBy(_asker: AgentName): void {
-    if (this.questionState().state === 'pending') {
+  withdrawBy(asker: AgentName): void {
+    const question = this.questionState();
+    if (!asker.equals(this.envelope.sender)) {
+      throw DomainError.createConflict(
+        'not_sender',
+        `${this.id.value} was asked by ${this.envelope.sender.value}: only its asker can withdraw it. Answer it instead.`,
+        { id: this.id.value },
+      );
+    }
+    if (question.state === 'pending') {
       this.handling = {
         ...this.handling,
         question: Maybe.some({ state: 'abandoned', cause: 'withdrawn' }),

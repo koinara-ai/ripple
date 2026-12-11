@@ -429,7 +429,21 @@ describe('A question', () => {
     expect([withdrawn.toPrimitives(), removed.toPrimitives()]).toEqual(before);
   });
 
-  it.todo('refuses to be withdrawn by the agent it was asked of');
+  it('refuses to be withdrawn by the agent it was asked of, staying pending', () => {
+    const question = sendFromCoordinator('question');
+
+    const withdraw = () => question.withdrawBy(AgentName.create('builder-1'));
+
+    expect(withdraw).toThrow(
+      expect.objectContaining({
+        code: 'not_sender',
+        message: `${question.id.value} was asked by coordinator: only its asker can withdraw it. Answer it instead.`,
+        details: { id: question.id.value },
+      }),
+    );
+    expect(question.toPrimitives().question).toEqual({ state: 'pending' });
+  });
+
   it.todo('refuses to be withdrawn once answered, naming the answer');
   it('is abandoned when either agent is removed, recording which', () => {
     const [byAsker, byRecipient] = [

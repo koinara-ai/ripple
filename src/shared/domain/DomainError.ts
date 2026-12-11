@@ -23,7 +23,8 @@ export type RefusalCode =
   | 'not_recipient'
   | 'not_a_question'
   | 'question_answered'
-  | 'question_abandoned';
+  | 'question_abandoned'
+  | 'not_sender';
 
 export type RefusalDetails = Record<string, string | number>;
 
