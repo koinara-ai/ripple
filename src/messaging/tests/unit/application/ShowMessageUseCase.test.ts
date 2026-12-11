@@ -68,6 +68,27 @@ describe('Showing a message to the operator', () => {
     const after = await messageRepository.findById(MessageId.create(question.id, 'id'));
     expect(after.getOrThrow().toPrimitives()).toEqual(stored);
   });
-  it.todo('refuses an id that no message has');
-  it.todo('refuses an id not shaped like a message id');
+  it('refuses an id that no message has', async () => {
+    const { showMessage } = await createUseCase([question]);
+    const unknown = MessageId.generate().toPrimitives();
+
+    const show = showMessage.execute(unknown);
+
+    await expect(show).rejects.toMatchObject({
+      code: 'message_unknown',
+      message: `No message has the id ${unknown}.`,
+      details: { id: unknown },
+    });
+  });
+
+  it('refuses an id not shaped like a message id, naming it', async () => {
+    const { showMessage } = await createUseCase([question]);
+
+    const show = showMessage.execute('msg_1');
+
+    await expect(show).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'id' },
+    });
+  });
 });
