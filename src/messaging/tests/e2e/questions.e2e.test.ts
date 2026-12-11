@@ -356,6 +356,9 @@ describe('Removing an agent with pending questions', () => {
         owed: [expect.objectContaining({ id: unrelated.id, question: { state: 'pending' } })],
         asked: [],
       });
+      expect(
+        (await callOperatorApi(daemon, 'GET', `/operator/agents/${leaving}/inbox`)).body,
+      ).toMatchObject({ messages: [{ id: askedOfLeaving.id, question: abandoned }], open: 1 });
       await Promise.all([remaining.close(), watching.close()]);
     });
   }
