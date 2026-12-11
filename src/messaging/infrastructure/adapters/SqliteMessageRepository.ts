@@ -121,6 +121,14 @@ export class SqliteMessageRepository implements MessageRepository {
     return row?.unread ?? 0;
   }
 
+  async findConversationMessages(
+    _conversation: MessageId,
+    _after: Maybe<MessageId>,
+    _limit: number,
+  ): Promise<Message[]> {
+    return [];
+  }
+
   private toRow(primitives: MessagePrimitives): MessageRow {
     const { question } = primitives;
     return {

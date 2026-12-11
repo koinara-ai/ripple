@@ -19,6 +19,11 @@ export interface MessageRepository {
   countOpenMessages(recipient: AgentName): Promise<number>;
   findUnreadMessages(recipient: AgentName, limit: number): Promise<Message[]>;
   countUnreadMessages(recipient: AgentName): Promise<number>;
+  findConversationMessages(
+    conversation: MessageId,
+    after: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Message[]>;
 }
 
 // The reference implementation. It stores snapshots in commit order, so a change counts only once
@@ -67,6 +72,18 @@ export class InMemoryMessageRepository implements MessageRepository {
 
   async countUnreadMessages(recipient: AgentName): Promise<number> {
     return this.unreadMessagesOf(recipient).length;
+  }
+
+  async findConversationMessages(
+    conversation: MessageId,
+    after: Maybe<MessageId>,
+    limit: number,
+  ): Promise<Message[]> {
+    return this.messages
+      .slice(this.positionAfter(after))
+      .filter((stored) => stored.conversation === conversation.value)
+      .slice(0, limit)
+      .map(Message.fromPrimitives);
   }
 
   private unreadMessagesOf(recipient: AgentName): MessagePrimitives[] {

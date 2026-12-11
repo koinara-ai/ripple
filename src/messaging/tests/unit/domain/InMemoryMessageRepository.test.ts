@@ -30,6 +30,14 @@ const read = (message: Message) =>
     readAt: '2026-12-11T09:31:00.000Z',
   });
 
+const replyFrom = (message: Message, replier: string, body: string) =>
+  message.reply({
+    replier: AgentName.create(replier),
+    kind: Kind.create('note'),
+    body: Body.create(body),
+    sentAt: new Date('2026-12-11T09:31:00.000Z'),
+  });
+
 const bodiesOf = (messages: Message[]) => messages.map((message) => message.toPrimitives().body);
 
 describe('The in-memory message repository', () => {
@@ -183,4 +191,29 @@ describe('The in-memory message repository', () => {
 
     expect(unread).toBe(2);
   });
+
+  it('lists the messages of one conversation in commit order, at most the given number, after a given message', async () => {
+    const repository = new InMemoryMessageRepository();
+    const handover = noteTo('builder-1', 'handover');
+    const other = noteTo('builder-1', 'another conversation');
+    const question = replyFrom(handover, 'builder-1', 'question');
+    const answer = replyFrom(question, 'coordinator', 'answer');
+    const result = replyFrom(handover, 'builder-1', 'result');
+    for (const message of [handover, other, question, answer, result]) {
+      await repository.save(message);
+    }
+
+    const [firstPage, nextPage] = await Promise.all([
+      repository.findConversationMessages(handover.id, Maybe.none(), 3),
+      repository.findConversationMessages(handover.id, Maybe.some(question.id), 3),
+    ]);
+
+    expect(bodiesOf(firstPage)).toEqual(['handover', 'question', 'answer']);
+    expect(bodiesOf(nextPage)).toEqual(['answer', 'result']);
+  });
+
+  it.todo(
+    "lists an agent's conversations with all their messages, latest activity first, at most the given number",
+  );
+  it.todo('lists only the conversations whose latest message was committed before a given message');
 });
