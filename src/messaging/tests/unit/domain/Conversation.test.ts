@@ -39,7 +39,14 @@ describe('A conversation', () => {
     ]).toEqual([first.id.toPrimitives(), first.id.toPrimitives(), answer.id.toPrimitives(), 3]);
   });
 
-  it.todo('names the other agent, seen from either of its two');
+  it('names the other agent, seen from either of its two', () => {
+    const first = handover();
+    const conversation = Conversation.of([first, replyTo(first, builder, 'note')]);
+
+    const others = [conversation.otherAgentThan(coordinator), conversation.otherAgentThan(builder)];
+
+    expect(others.map((agent) => agent.toPrimitives())).toEqual(['builder-1', 'coordinator']);
+  });
   it.todo('counts the messages open for an agent: addressed to it and not acknowledged');
   it.todo('tells whether one of its messages is a result');
 });

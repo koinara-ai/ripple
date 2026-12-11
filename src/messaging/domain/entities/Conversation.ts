@@ -1,3 +1,4 @@
+import type { AgentName } from '../value-objects/AgentName';
 import type { MessageId } from '../value-objects/MessageId';
 import type { Message } from './Message';
 
@@ -25,6 +26,11 @@ export class Conversation {
 
   latest(): Message {
     return this.messages.at(-1) ?? this.firstMessage;
+  }
+
+  // Its messages always pass between the same two agents (ADR 0006).
+  otherAgentThan(agent: AgentName): AgentName {
+    return this.firstMessage.otherAgentThan(agent);
   }
 
   count(): number {

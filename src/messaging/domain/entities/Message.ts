@@ -183,6 +183,10 @@ export class Message {
     }
   }
 
+  otherAgentThan(agent: AgentName): AgentName {
+    return agent.equals(this.envelope.sender) ? this.envelope.recipient : this.envelope.sender;
+  }
+
   isSentOrReceivedBy(agent: AgentName): boolean {
     return this.envelope.sender.equals(agent) || this.envelope.recipient.equals(agent);
   }
