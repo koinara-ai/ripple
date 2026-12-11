@@ -10,6 +10,7 @@ import type { ListAgentsUseCase } from '../../application/ListAgentsUseCase';
 import type { ListInboxUseCase } from '../../application/ListInboxUseCase';
 import type { RemoveAgentUseCase } from '../../application/RemoveAgentUseCase';
 import type { RotateAgentTokenUseCase } from '../../application/RotateAgentTokenUseCase';
+import type { ShowMessageUseCase } from '../../application/ShowMessageUseCase';
 
 // The operator API under /operator/ (ADR 0013): token, then version, then route (ADR 0019).
 // Every answer after the token check carries the daemon's version.
@@ -20,6 +21,7 @@ export type OperatorUseCases = {
   rotateAgentToken: RotateAgentTokenUseCase;
   removeAgent: RemoveAgentUseCase;
   listInbox: ListInboxUseCase;
+  showMessage: ShowMessageUseCase;
 };
 
 type Route = {
@@ -63,6 +65,12 @@ export class OperatorController {
       method: 'GET',
       path: /^\/operator\/agents\/([^/]+)\/inbox$/,
       answer: (request, [name = '']) => this.listInbox(request, name),
+    },
+    {
+      method: 'GET',
+      path: /^\/operator\/messages\/([^/]+)$/,
+      answer: async (_request, [id = '']) =>
+        Response.json(await this.useCases.showMessage.execute(id)),
     },
   ];
 

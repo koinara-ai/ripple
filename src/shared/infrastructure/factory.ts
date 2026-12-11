@@ -10,6 +10,7 @@ import { ReadMessagesUseCase } from '../../messaging/application/ReadMessagesUse
 import { RemoveAgentUseCase } from '../../messaging/application/RemoveAgentUseCase';
 import { RotateAgentTokenUseCase } from '../../messaging/application/RotateAgentTokenUseCase';
 import { SendMessageUseCase } from '../../messaging/application/SendMessageUseCase';
+import { ShowMessageUseCase } from '../../messaging/application/ShowMessageUseCase';
 import { SqliteAgentRepository } from '../../messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '../../messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '../../messaging/infrastructure/cli/AgentCommandHandler';
@@ -62,6 +63,7 @@ export class Factory {
       rotateAgentToken: new RotateAgentTokenUseCase(agentLookup, agentRepository, transaction),
       removeAgent: new RemoveAgentUseCase(agentLookup, agentRepository, transaction),
       listInbox,
+      showMessage: new ShowMessageUseCase(messageRepository, transaction),
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),
