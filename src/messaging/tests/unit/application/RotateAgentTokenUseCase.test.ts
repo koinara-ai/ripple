@@ -29,6 +29,18 @@ describe('Rotating an agent token', () => {
     });
   });
 
-  it.todo('refuses a name that no agent has, well formed or not');
+  it('refuses a name that no agent has, well formed or not, and registers nothing', async () => {
+    const { agentRepository, rotateAgentToken } = createUseCases();
+
+    const refusals = await Promise.all(
+      ['nobody', 'Not-A-Name'].map((name) =>
+        rotateAgentToken.execute(name).catch((error: unknown) => error),
+      ),
+    );
+
+    expect(refusals).toMatchObject([{ code: 'agent_unknown' }, { code: 'agent_unknown' }]);
+    expect(await agentRepository.findAll()).toEqual([]);
+  });
+
   it.todo('refuses a removed agent and keeps it removed');
 });
