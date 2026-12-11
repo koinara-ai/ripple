@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'bun:test';
+import { AgentLookupService } from '../../../application/AgentLookupService';
 import { MessageLookupService } from '../../../application/MessageLookupService';
+import { RemoveAgentUseCase } from '../../../application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '../../../application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '../../../application/SendMessageUseCase';
+import { WithdrawQuestionUseCase } from '../../../application/WithdrawQuestionUseCase';
 import { Agent } from '../../../domain/entities/Agent';
 import { InMemoryAgentRepository } from '../../../domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '../../../domain/repositories/MessageRepository';
@@ -36,6 +39,17 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       new FixedClock(new Date(repliedAt)),
+    ),
+    withdrawQuestion: new WithdrawQuestionUseCase(
+      new MessageLookupService(messageRepository),
+      messageRepository,
+      transaction,
+    ),
+    removeAgent: new RemoveAgentUseCase(
+      new AgentLookupService(agentRepository),
+      agentRepository,
+      messageRepository,
+      transaction,
     ),
   };
 };
@@ -285,6 +299,40 @@ describe('Replying to a message', () => {
     expect(await findStored(messageRepository, question.id)).toMatchObject({
       question: { state: 'answered', answer: first.id },
     });
+  });
+
+  it('refuses an answer to a withdrawn question, storing nothing and acknowledging nothing', async () => {
+    const { messageRepository, sendMessage, replyToMessage, withdrawQuestion } = createUseCases();
+    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    await withdrawQuestion.execute('coordinator', question.id);
+
+    const answer = replyToMessage.execute({ ...fromBuilder, kind: 'answer', message: question.id });
+
+    await expect(answer).rejects.toMatchObject({
+      code: 'question_abandoned',
+      details: { id: question.id, cause: 'withdrawn' },
+    });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(0);
+    expect(await findStored(messageRepository, question.id)).toMatchObject({
+      state: 'unread',
+      question: { state: 'abandoned', cause: 'withdrawn' },
+    });
+  });
+
+  it('refuses an answer to a question its removed asker abandoned, before refusing the asker', async () => {
+    const { messageRepository, sendMessage, replyToMessage, removeAgent } = createUseCases();
+    const question = await sendMessage.execute({ ...fromCoordinator, kind: 'question' });
+    await removeAgent.execute('coordinator');
+
+    const answer = replyToMessage.execute({ ...fromBuilder, kind: 'answer', message: question.id });
+
+    await expect(answer).rejects.toMatchObject({
+      code: 'question_abandoned',
+      message: `${question.id} was abandoned: coordinator was removed. It needs no answer.`,
+      details: { id: question.id, cause: 'removed', removed: 'coordinator' },
+    });
+    expect(await openCount(messageRepository, 'coordinator')).toBe(0);
+    expect(await findStored(messageRepository, question.id)).toMatchObject({ state: 'unread' });
   });
 
   it('judges an answer before whether its recipient was removed', async () => {
