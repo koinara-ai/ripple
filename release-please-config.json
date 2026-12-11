@@ -15,7 +15,8 @@
           "type": "generic",
           "path": "skills/ripple/SKILL.md"
         }
-      ]
+      ],
+      "exclude-paths": ["website"]
     }
   }
 }

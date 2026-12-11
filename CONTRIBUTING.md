@@ -54,7 +54,7 @@ Every commit follows [Conventional Commits](https://www.conventionalcommits.org/
 | `ci` | the CI and release workflows | no |
 | `chore` | tooling, configuration and dependencies | no |
 
-A change to the agent skill is `feat(skill)` or `fix(skill)`, so the changelog tells operators to install the skill again. Release-please turns the history into `CHANGELOG.md` and the next version, so a commit that changes what users see is never `chore` or `docs`.
+A change to the agent skill is `feat(skill)` or `fix(skill)`, so the changelog tells operators to install the skill again. Release-please turns the history into `CHANGELOG.md` and the next version, so a commit that changes what users see is never `chore` or `docs`. Commits that only touch `website/` never draft a release: the docs site publishes on its own ([ADR 0020](docs/adr/0020-release-please-drafts-each-release-from-product-commits.md)).
 
 ```text
 feat(cli): add inspect message command
