@@ -295,5 +295,17 @@ describe('Message', () => {
       expect.objectContaining({ code: 'not_recipient', details: { id: note.id.value } }),
     );
   });
-  it.todo('refuses an answer to a message that is not a question');
+  it('refuses an answer to a message that is not a question', () => {
+    const result = sendFromCoordinator('result');
+
+    const answer = () => result.reply(replyOf('builder-1', 'answer'));
+
+    expect(answer).toThrow(
+      expect.objectContaining({
+        code: 'not_a_question',
+        message: `${result.id.value} is a result, not a question: only a question takes an answer or can be withdrawn.`,
+        details: { id: result.id.value },
+      }),
+    );
+  });
 });

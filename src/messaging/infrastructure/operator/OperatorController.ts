@@ -177,6 +177,7 @@ export class OperatorController {
       body_too_long: 400,
       address_unsupported: 400,
       recipient_self: 400,
+      not_a_question: 400,
       token_invalid: 401,
       agent_unknown: 404,
       recipient_unknown: 404,

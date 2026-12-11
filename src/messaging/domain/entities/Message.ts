@@ -145,9 +145,17 @@ export class Message {
     );
   }
 
-  // A reply goes back to this message's sender and joins its conversation (ADR 0006).
+  // A reply goes back to this message's sender and joins its conversation, and only a question
+  // takes an answer (ADR 0006).
   reply(draft: ReplyDraft): Message {
     this.checkRecipient(draft.replier);
+    if (draft.kind.isAnswer() && !this.envelope.kind.isQuestion()) {
+      throw DomainError.createValidation(
+        'not_a_question',
+        `${this.id.value} is a ${this.envelope.kind.value}, not a question: only a question takes an answer or can be withdrawn.`,
+        { id: this.id.value },
+      );
+    }
     return Message.unread(MessageId.generate(), {
       kind: draft.kind,
       sender: draft.replier,
