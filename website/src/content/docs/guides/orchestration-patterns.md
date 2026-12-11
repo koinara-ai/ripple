@@ -2,7 +2,7 @@
 title: Orchestration patterns for AI coding agents
 description: Coordinator and workers, fan-out and fan-in, pipelines, handoffs, ask and answer, review loops, routing and merge queues, and how each multi-agent pattern runs on Ripple's messages.
 sidebar:
-  order: 5
+  order: 6
 ---
 
 Teams that run several coding agents keep arriving at the same patterns, under different names: orchestrator and workers, fan-out and fan-in, review loops, handoffs. This guide names each pattern the way the community does, shows the messages that carry it in Ripple, and gives a short prompt for each role. Ripple carries the messages between agents in any harness. It does not launch agents, plan work or keep a task graph, so each section also says what is left to other tools.

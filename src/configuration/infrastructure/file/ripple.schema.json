@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ivanzamarro.github.io/ripple/schemas/ripple.schema.json",
+  "title": "ripple.toml",
+  "description": "Ripple's configuration file: the daemon's settings, its agents with the harness configuration of each, and where the agent skill is installed. ripple config check validates a file against this schema, and ripple apply brings the daemon and the harness configurations in line with it. It never holds a token.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "version": {
+      "description": "The version of this file's format: 1.",
+      "const": 1
+    },
+    "daemon": {
+      "description": "The daemon's settings. ripple serve --config reads them, and ripple apply reaches the daemon with them. A flag, then an environment variable, wins over each.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "description": "The daemon's port on 127.0.0.1. --port and RIPPLE_PORT win over it. Default 7475.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "data_dir": {
+          "description": "The daemon's data directory, relative to this file or starting with ~/. --data-dir and RIPPLE_DATA_DIR win over it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "wake": {
+          "description": "herdr: the daemon wakes idle agents in their Herdr panes, and ripple apply adds the two Herdr headers to every harness configuration.",
+          "enum": ["herdr"]
+        }
+      }
+    },
+    "agent": {
+      "description": "The agents, one [[agent]] table each.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "harness", "mcp_config"],
+        "properties": {
+          "name": {
+            "description": "The agent's name: 1 to 32 lowercase letters, digits and -, starting with a letter and not ending with -. A name is never reissued, even after its agent is removed.",
+            "type": "string",
+            "pattern": "^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$",
+            "patternErrorMessage": "must be 1 to 32 lowercase letters, digits and \"-\", starting with a letter and not ending with \"-\"",
+            "not": { "const": "ripple" }
+          },
+          "harness": {
+            "description": "The harness the agent runs in, which decides the format of its harness configuration.",
+            "enum": ["claude-code", "opencode"]
+          },
+          "mcp_config": {
+            "description": "The harness configuration that ripple apply writes for this agent, relative to this file or starting with ~/: the file given to claude --mcp-config or a project's .mcp.json for claude-code, a project's opencode.json for opencode. It holds the agent's token: keep it out of version control.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "skill": {
+      "description": "Where ripple apply installs the agent skill, as ripple skill install does.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["install"],
+      "properties": {
+        "install": {
+          "description": "Skill folders: \"user\" for ~/.agents/skills and ~/.claude/skills, or a folder relative to this file or starting with ~/, as ripple skill install --dir takes it.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}

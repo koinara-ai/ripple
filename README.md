@@ -32,7 +32,7 @@ The site documents how to use Ripple. This repository documents how it is built:
 
 | Path | What it holds |
 | --- | --- |
-| [`src/`](src/) | The daemon and the CLI, in hexagonal modules: `messaging`, `shared`, `skill` |
+| [`src/`](src/) | The daemon and the CLI, in hexagonal modules: `messaging`, `configuration`, `shared`, `skill` |
 | [`skills/ripple/`](skills/ripple/) | The agent skill, embedded in the binary |
 | [`docs/architecture/overview.md`](docs/architecture/overview.md) | Components, modules, request paths, storage and the wire format |
 | [`docs/adr/`](docs/adr/) | The decision records, each with the options it weighed |

@@ -27,6 +27,15 @@ export class DaemonAnswer {
     return value;
   }
 
+  readOneOf<Value extends string>(field: string, values: Value[]): Value {
+    const value = this.readText(field);
+    const known = values.find((candidate) => candidate === value);
+    if (known === undefined) {
+      throw this.notRippleBody();
+    }
+    return known;
+  }
+
   readNumber(field: string): number {
     const value = this.fields[field];
     if (typeof value !== 'number') {

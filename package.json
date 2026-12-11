@@ -10,12 +10,13 @@
     "check:staged": "biome check --staged --no-errors-on-unmatched --error-on-warnings",
     "fix": "biome check --write",
     "typecheck": "tsc",
-    "validate": "bun run check && bun run typecheck && bun run labels:check && bun run version-lines:check && bun test && bun run test:scripts",
+    "validate": "bun run check && bun run typecheck && bun run labels:check && bun run version-lines:check && bun run configuration-reference:check && bun test && bun run test:scripts",
     "build": "bun build src/main.ts --compile --minify --sourcemap --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/ripple",
     "release:build": "bun scripts/build-release.ts",
     "real-run": "bun scripts/real-run.ts",
     "labels:check": "bun scripts/labels.ts check",
     "version-lines:check": "bun scripts/check-version-lines.ts",
+    "configuration-reference:check": "bun scripts/check-configuration-reference.ts",
     "secrets:scan": "bun scripts/scan-secrets.ts all",
     "test:scripts": "bun test ./scripts",
     "tester-kit": "bun scripts/tester-kit.ts"
@@ -27,6 +28,7 @@
     "@modelcontextprotocol/client": "2.5.0"
   },
   "dependencies": {
-    "@modelcontextprotocol/server": "2.5.0"
+    "@modelcontextprotocol/server": "2.5.0",
+    "toml-eslint-parser": "1.0.3"
   }
 }

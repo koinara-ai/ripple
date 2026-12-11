@@ -2,7 +2,7 @@
 title: Wake agents in Herdr
 description: Let Ripple wake an agent that has ended its turn, by typing a short pointer into its Herdr pane when news arrives.
 sidebar:
-  order: 4
+  order: 5
 ---
 
 The end result: when an agent that runs in a [Herdr](https://herdr.dev) pane has finished its turn and a message arrives for it, Ripple types a one-line pointer into its pane, and the agent starts a new turn and calls `wait`. Without this, the agent learns about the message only when its operator prompts it again.
@@ -44,6 +44,8 @@ OpenCode (`opencode.json`):
   "Ripple-Herdr-Socket": "{env:HERDR_SOCKET_PATH}"
 }
 ```
+
+Since 0.3.0. With [`wake = "herdr"`](/ripple/reference/configuration-file/#wake) in the `[daemon]` table of a `ripple.toml`, `ripple serve --config ripple.toml` wakes through Herdr and `ripple apply` writes these headers into the Claude Code and OpenCode configurations it writes; OMP's stays yours to edit: see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
 
 Then start each agent's session in its own Herdr pane, for example with `herdr agent start <name> --kind <harness> --pane <pane>`. Herdr runs the harness's own executable, so the pane's `PATH` must hold it. For OpenCode, set the model in `opencode.json` and pass `--standalone`, so it starts a server of its own instead of sharing the background service of your other OpenCode sessions. Ripple learns the pane from the session's first request, and again whenever the session reports a different one.
 

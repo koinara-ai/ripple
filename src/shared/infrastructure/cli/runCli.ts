@@ -1,7 +1,11 @@
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { Maybe } from '@/shared/domain/Maybe';
-import { resolveDataDirectory, resolvePort } from '@/shared/infrastructure/daemon/daemonSettings';
+import {
+  type DaemonSettings,
+  resolveDataDirectory,
+  resolvePort,
+} from '@/shared/infrastructure/daemon/daemonSettings';
 import { serveDaemon } from '@/shared/infrastructure/daemon/serveDaemon';
 import { Factory } from '@/shared/infrastructure/factory';
 import { version } from '../../../../package.json' with { type: 'json' };
@@ -13,13 +17,17 @@ import { CommandFailure, type CommandOutput, type ExitCode } from './CommandFail
 const usage = `usage: ripple <command>
 
 Commands:
-  serve [--port <n>] [--data-dir <path>] [--wake herdr]   run the daemon in the foreground
+  serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]
+                                           run the daemon in the foreground
   agent add <name>                         register an agent and print its token
   agent rotate <name>                      print a new token; the old one stops working
   agent remove <name>                      revoke an agent's token, keeping its messages
   agent list                               list the agents with their status
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
+  config check [--config <path>]           check ripple.toml, naming the line of every error
+  apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...
+                                           bring the daemon and harness files in line with ripple.toml
   skill install [--dir <path>]...          install the agent skill for the harnesses
   skill print                              print the agent skill
   --version                                print the version
@@ -29,21 +37,33 @@ Commands:
 const usageFailure = (commandUsage: string) =>
   new CommandFailure(`usage: ripple ${commandUsage}`, 2);
 
-const dataDirectoryFrom = (option: Maybe<string>) =>
+const dataDirectoryFrom = (option: Maybe<string>, configured: Maybe<string>) =>
   resolveDataDirectory({
     option,
+    configured,
     environment: process.env,
     platform: process.platform,
     homeDirectory: homedir(),
   });
 
-const portFrom = (option: Maybe<string>) => {
+const portFrom = (option: Maybe<string>, configured: Maybe<number>) => {
   try {
-    return resolvePort({ option, environment: process.env });
+    return resolvePort({ option, configured, environment: process.env });
   } catch (error) {
     throw new CommandFailure(error instanceof Error ? error.message : String(error), 2);
   }
 };
+
+const configurationFileOption = { config: { type: 'string' } } as const;
+
+const defaultConfigurationFile = 'ripple.toml';
+
+// `ripple serve` reads a configuration file only when --config names one (ADR 0024).
+const daemonSettingsFrom = async (path: Maybe<string>): Promise<DaemonSettings> =>
+  path.fold<Promise<DaemonSettings>>(
+    () => Promise.resolve({ port: Maybe.none(), dataDirectory: Maybe.none(), wake: Maybe.none() }),
+    async (file) => (await Factory.readConfiguration(file, homedir())).daemon,
+  );
 
 const serve = async (args: string[]): Promise<CommandOutput> => {
   const parsed = (() => {
@@ -51,6 +71,7 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       return parseArgs({
         args,
         options: {
+          ...configurationFileOption,
           port: { type: 'string' },
           'data-dir': { type: 'string' },
           wake: { type: 'string' },
@@ -61,12 +82,18 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       throw usageFailure(serveUsage);
     }
   })();
-  const wake = Maybe.fromNullable(parsed.values.wake);
-  if (wake.isSome() && wake.getOrThrow() !== 'herdr') {
+  const wakeValue = parsed.values.wake;
+  if (wakeValue !== undefined && wakeValue !== 'herdr') {
     throw usageFailure(serveUsage);
   }
-  const dataDirectory = dataDirectoryFrom(Maybe.fromNullable(parsed.values['data-dir']));
-  const port = portFrom(Maybe.fromNullable(parsed.values.port));
+  const wakeOption = Maybe.fromNullable(wakeValue);
+  const configured = await daemonSettingsFrom(Maybe.fromNullable(parsed.values.config));
+  const wake = wakeOption.isSome() ? wakeOption : configured.wake;
+  const dataDirectory = dataDirectoryFrom(
+    Maybe.fromNullable(parsed.values['data-dir']),
+    configured.dataDirectory,
+  );
+  const port = portFrom(Maybe.fromNullable(parsed.values.port), configured.port);
   try {
     await serveDaemon({
       dataDirectory,
@@ -81,7 +108,7 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
   return { stdout: '', stderr: '' };
 };
 
-const serveUsage = 'serve [--port <n>] [--data-dir <path>] [--wake herdr]';
+const serveUsage = 'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]';
 
 const agentUsage = new Map([
   ['add', 'agent add <name>'],
@@ -95,8 +122,8 @@ const agentUsageFailure = (subcommand: string) =>
 
 const createAgentCommands = () =>
   Factory.createAgentCommandHandler(
-    dataDirectoryFrom(Maybe.none()),
-    portFrom(Maybe.none()),
+    dataDirectoryFrom(Maybe.none(), Maybe.none()),
+    portFrom(Maybe.none(), Maybe.none()),
     version,
   );
 
@@ -134,11 +161,70 @@ const inspect = (args: string[]): Promise<CommandOutput> => {
     );
   }
   const commands = Factory.createInspectCommandHandler(
-    dataDirectoryFrom(Maybe.none()),
-    portFrom(Maybe.none()),
+    dataDirectoryFrom(Maybe.none(), Maybe.none()),
+    portFrom(Maybe.none(), Maybe.none()),
     version,
   );
   return subcommand === 'inbox' ? commands.inspectInbox(operand) : commands.inspectMessage(operand);
+};
+
+const configUsage = 'config check [--config <path>]';
+
+const config = (args: string[]): Promise<CommandOutput> => {
+  const [subcommand, ...rest] = args;
+  const parsed = (() => {
+    try {
+      return parseArgs({ args: rest, options: configurationFileOption, strict: true });
+    } catch {
+      throw usageFailure(configUsage);
+    }
+  })();
+  if (subcommand !== 'check' || parsed.positionals.length > 0) {
+    throw usageFailure(configUsage);
+  }
+  return Factory.createConfigCommandHandler(homedir()).check(
+    parsed.values.config ?? defaultConfigurationFile,
+  );
+};
+
+const applyUsage = 'apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...';
+
+const apply = async (args: string[]): Promise<CommandOutput> => {
+  const parsed = (() => {
+    try {
+      return parseArgs({
+        args,
+        options: {
+          ...configurationFileOption,
+          'dry-run': { type: 'boolean' },
+          prune: { type: 'boolean' },
+          rotate: { type: 'string', multiple: true },
+        },
+        strict: true,
+      });
+    } catch {
+      throw usageFailure(applyUsage);
+    }
+  })();
+  if (parsed.positionals.length > 0) {
+    throw usageFailure(applyUsage);
+  }
+  const configurationPath = parsed.values.config ?? defaultConfigurationFile;
+  const configuration = await Factory.readConfiguration(configurationPath, homedir());
+  const handler = Factory.createApplyCommandHandler({
+    dataDirectory: dataDirectoryFrom(Maybe.none(), configuration.daemon.dataDirectory),
+    port: portFrom(Maybe.none(), configuration.daemon.port),
+    version,
+    wake: configuration.daemon.wake,
+    configurationPath,
+  });
+  const options = {
+    rotations: parsed.values.rotate ?? [],
+    drift: parsed.values.prune ? 'removed' : 'reported',
+  } as const;
+  return parsed.values['dry-run']
+    ? handler.plan(configuration, options)
+    : handler.apply(configuration, options);
 };
 
 const skillUsage = new Map([
@@ -190,6 +276,10 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return agent(rest);
     case 'inspect':
       return inspect(rest);
+    case 'config':
+      return config(rest);
+    case 'apply':
+      return apply(rest);
     case 'skill':
       return runSkillCommand(rest);
     default:

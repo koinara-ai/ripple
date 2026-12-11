@@ -56,7 +56,7 @@ describe('Waking an idle agent through Herdr', () => {
 
     expect(result.exitCode).toBe(2);
     expect(result.stderr.split('\n')[0]).toBe(
-      'usage: ripple serve [--port <n>] [--data-dir <path>] [--wake herdr]',
+      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]',
     );
   });
 });

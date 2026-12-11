@@ -1,14 +1,26 @@
 import { posix, win32 } from 'node:path';
 import type { Maybe } from '@/shared/domain/Maybe';
 
-// ADR 0013: options first, then environment variables, then the per-OS defaults.
+// ADR 0013: options first, then environment variables, then the per-OS defaults. ADR 0024 puts
+// the configuration file's values between the environment variables and the defaults.
 const defaultPort = 7475;
 const highestPort = 65535;
 
 type Environment = Record<string, string | undefined>;
 
+// How the daemon wakes an idle agent (ADR 0022).
+export type Wake = 'herdr';
+
+// The daemon's settings that a configuration file may hold (ADR 0024).
+export type DaemonSettings = {
+  readonly port: Maybe<number>;
+  readonly dataDirectory: Maybe<string>;
+  readonly wake: Maybe<Wake>;
+};
+
 type DataDirectorySources = {
   option: Maybe<string>;
+  configured: Maybe<string>;
   environment: Environment;
   platform: NodeJS.Platform;
   homeDirectory: string;
@@ -16,6 +28,7 @@ type DataDirectorySources = {
 
 type PortSources = {
   option: Maybe<string>;
+  configured: Maybe<number>;
   environment: Environment;
 };
 
@@ -43,7 +56,12 @@ const defaultDataDirectory = ({
 
 export const resolveDataDirectory = (sources: DataDirectorySources): string =>
   sources.option.fold(
-    () => readSetting(sources.environment.RIPPLE_DATA_DIR) ?? defaultDataDirectory(sources),
+    () =>
+      readSetting(sources.environment.RIPPLE_DATA_DIR) ??
+      sources.configured.fold(
+        () => defaultDataDirectory(sources),
+        (directory) => directory,
+      ),
     (directory) => directory,
   );
 
@@ -55,11 +73,14 @@ const parsePort = (value: string): number => {
   return port;
 };
 
-export const resolvePort = ({ option, environment }: PortSources): number =>
+export const resolvePort = ({ option, configured, environment }: PortSources): number =>
   option.fold(
     () =>
       readSetting(environment.RIPPLE_PORT) === undefined
-        ? defaultPort
+        ? configured.fold(
+            () => defaultPort,
+            (port) => port,
+          )
         : parsePort(environment.RIPPLE_PORT ?? ''),
     parsePort,
   );

@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'bun:test';
+import { findSchemaViolations } from '@/configuration/infrastructure/file/schemaViolations';
+
+const portSchema = {
+  type: 'object',
+  properties: { port: { type: 'integer' } },
+};
+
+describe('The violations of a JSON Schema', () => {
+  it('finds none in a value that satisfies the schema', () => {
+    const value = { port: 7475 };
+
+    const violations = findSchemaViolations(portSchema, value);
+
+    expect(violations).toEqual([]);
+  });
+
+  it('says which type a value of the wrong type must be', () => {
+    const value = { port: '7475' };
+
+    const violations = findSchemaViolations(portSchema, value);
+
+    expect(violations).toEqual([{ path: ['port'], message: 'port must be an integer.' }]);
+  });
+
+  it('says that a value must be an array or a string', () => {
+    const schema = {
+      type: 'object',
+      properties: { agent: { type: 'array' }, mcp_config: { type: 'string' } },
+    };
+
+    const violations = findSchemaViolations(schema, { agent: { name: 'a' }, mcp_config: 7 });
+
+    expect(violations).toEqual([
+      { path: ['agent'], message: 'agent must be an array.' },
+      { path: ['mcp_config'], message: 'mcp_config must be a string.' },
+    ]);
+  });
+
+  it('names a missing required key', () => {
+    const schema = { ...portSchema, required: ['port'] };
+
+    const violations = findSchemaViolations(schema, {});
+
+    expect(violations).toEqual([{ path: ['port'], message: 'Missing key port.' }]);
+  });
+
+  it('names an unknown key and the keys allowed', () => {
+    const schema = {
+      type: 'object',
+      additionalProperties: false,
+      properties: { port: {}, data_dir: {}, wake: {} },
+    };
+
+    const violations = findSchemaViolations(schema, { prot: 7475 });
+
+    expect(violations).toEqual([
+      { path: ['prot'], message: 'Unknown key prot: use port, data_dir or wake.' },
+    ]);
+  });
+
+  it('gives the full path of a violation in a nested table', () => {
+    const schema = { type: 'object', properties: { daemon: portSchema } };
+
+    const violations = findSchemaViolations(schema, { daemon: { port: 'x' } });
+
+    expect(violations).toEqual([
+      { path: ['daemon', 'port'], message: 'daemon.port must be an integer.' },
+    ]);
+  });
+
+  it('gives the index of a violation in an array item', () => {
+    const schema = {
+      type: 'object',
+      properties: { agent: { type: 'array', items: { type: 'object', required: ['harness'] } } },
+    };
+
+    const violations = findSchemaViolations(schema, { agent: [{ harness: 'x' }, {}] });
+
+    expect(violations).toEqual([
+      { path: ['agent', 1, 'harness'], message: 'Missing key agent[1].harness.' },
+    ]);
+  });
+
+  it('says the one value a constant allows', () => {
+    const schema = { type: 'object', properties: { version: { const: 1 } } };
+
+    const violations = findSchemaViolations(schema, { version: 2 });
+
+    expect(violations).toEqual([{ path: ['version'], message: 'version must be 1.' }]);
+  });
+
+  it('lists the values an enumeration allows', () => {
+    const schema = {
+      type: 'object',
+      properties: { harness: { enum: ['claude-code', 'opencode'] } },
+    };
+
+    const violations = findSchemaViolations(schema, { harness: 'codex' });
+
+    expect(violations).toEqual([
+      { path: ['harness'], message: 'harness must be "claude-code" or "opencode".' },
+    ]);
+  });
+
+  it('names the one value an enumeration of one allows', () => {
+    const schema = { type: 'object', properties: { wake: { enum: ['herdr'] } } };
+
+    const violations = findSchemaViolations(schema, { wake: 'tmux' });
+
+    expect(violations).toEqual([{ path: ['wake'], message: 'wake must be "herdr".' }]);
+  });
+
+  it('says the bounds of a number', () => {
+    const schema = {
+      type: 'object',
+      properties: { low: { minimum: 1 }, high: { maximum: 65535 }, fine: { minimum: 1 } },
+    };
+
+    const violations = findSchemaViolations(schema, { low: 0, high: 70000, fine: 1 });
+
+    expect(violations).toEqual([
+      { path: ['low'], message: 'low must be at least 1.' },
+      { path: ['high'], message: 'high must be at most 65535.' },
+    ]);
+  });
+
+  it('refuses an empty string where one character is the minimum', () => {
+    const schema = { type: 'object', properties: { mcp_config: { type: 'string', minLength: 1 } } };
+
+    const violations = findSchemaViolations(schema, { mcp_config: '' });
+
+    expect(violations).toEqual([
+      { path: ['mcp_config'], message: 'mcp_config must not be empty.' },
+    ]);
+  });
+
+  it("words a pattern's violation with its error message", () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        name: { pattern: '^[a-z]+$', patternErrorMessage: 'must be lowercase letters' },
+      },
+    };
+
+    const violations = findSchemaViolations(schema, { name: 'Builder' });
+
+    expect(violations).toEqual([{ path: ['name'], message: 'name must be lowercase letters.' }]);
+  });
+
+  it('says the value a negated constant forbids', () => {
+    const schema = { type: 'object', properties: { name: { not: { const: 'ripple' } } } };
+
+    const violations = findSchemaViolations(schema, { name: 'ripple' });
+
+    expect(violations).toEqual([{ path: ['name'], message: 'name must not be "ripple".' }]);
+  });
+
+  it('stops checking a value of the wrong type', () => {
+    const schema = {
+      type: 'object',
+      properties: { port: { type: 'integer', minimum: 1 } },
+    };
+
+    const violations = findSchemaViolations(schema, { port: -1.5 });
+
+    expect(violations).toEqual([{ path: ['port'], message: 'port must be an integer.' }]);
+  });
+
+  it('refuses a schema keyword it does not know', () => {
+    const schema = { type: 'object', properties: { url: { format: 'uri' } } };
+
+    const checking = () => findSchemaViolations(schema, { url: 'x' });
+
+    expect(checking).toThrow('The schema uses format, which this validator does not check.');
+  });
+
+  it('refuses a schema type it does not know', () => {
+    const schema = { type: 'object', properties: { on: { type: 'boolean' } } };
+
+    const checking = () => findSchemaViolations(schema, { on: true });
+
+    expect(checking).toThrow('The schema uses type boolean, which this validator does not check.');
+  });
+
+  it('refuses an unknown keyword even under a key the value lacks', () => {
+    const schema = { type: 'object', properties: { daemon: { items: { format: 'uri' } } } };
+
+    const checking = () => findSchemaViolations(schema, {});
+
+    expect(checking).toThrow('The schema uses format, which this validator does not check.');
+  });
+
+  it('reports every violation, not only the first', () => {
+    const schema = {
+      type: 'object',
+      additionalProperties: false,
+      required: ['version'],
+      properties: { version: { const: 1 }, daemon: portSchema },
+    };
+
+    const violations = findSchemaViolations(schema, { daemon: { port: 'x' }, extra: true });
+
+    expect(violations.map((violation) => violation.message)).toEqual([
+      'Missing key version.',
+      'Unknown key extra: use version or daemon.',
+      'daemon.port must be an integer.',
+    ]);
+  });
+
+  it('finds a key missing that only the prototype of the table holds', () => {
+    const schema = { type: 'object', required: ['toString'] };
+
+    const violations = findSchemaViolations(schema, {});
+
+    expect(violations).toEqual([{ path: ['toString'], message: 'Missing key toString.' }]);
+  });
+
+  it('checks no key that only the prototype of the table holds', () => {
+    const schema = { type: 'object', properties: { valueOf: { type: 'string' } } };
+
+    const violations = findSchemaViolations(schema, {});
+
+    expect(violations).toEqual([]);
+  });
+});

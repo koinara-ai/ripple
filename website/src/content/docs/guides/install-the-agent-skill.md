@@ -34,6 +34,8 @@ ripple skill install --dir .claude/skills --dir .agents/skills
 
 Run `ripple skill install` again. The skill states the version it was written for, and an agent compares it with the daemon's version at the start of each session: when they differ, the agent asks you to reinstall.
 
+Since 0.3.0. With a `ripple.toml`, list the folders in its [`[skill]`](/ripple/reference/configuration-file/#skill) table instead: `ripple apply` installs the skill wherever its copy differs from your binary's, so applying after an upgrade reinstalls it. See [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
+
 ## See the skill
 
 `ripple skill print` writes the skill of your binary to stdout. The [Agent skill](/ripple/reference/agent-skill/) page shows the copy on `main`.

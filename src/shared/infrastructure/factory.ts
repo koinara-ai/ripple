@@ -1,6 +1,16 @@
 import type { Database } from 'bun:sqlite';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { ApplyConfigurationUseCase } from '@/configuration/application/ApplyConfigurationUseCase';
+import { ConfigurationPlanningService } from '@/configuration/application/ConfigurationPlanningService';
+import { PlanConfigurationUseCase } from '@/configuration/application/PlanConfigurationUseCase';
+import { FileHarnessConfigurations } from '@/configuration/infrastructure/adapters/FileHarnessConfigurations';
+import { FileSkillCopies } from '@/configuration/infrastructure/adapters/FileSkillCopies';
+import { OperatorAgentRegistry } from '@/configuration/infrastructure/adapters/OperatorAgentRegistry';
+import { ApplyCommandHandler } from '@/configuration/infrastructure/cli/ApplyCommandHandler';
+import { ConfigCommandHandler } from '@/configuration/infrastructure/cli/ConfigCommandHandler';
+import { ConfigurationFile } from '@/configuration/infrastructure/file/ConfigurationFile';
+import type { Configuration } from '@/configuration/infrastructure/file/parseConfiguration';
 import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
 import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
@@ -42,9 +52,12 @@ import { SendToolHandler } from '@/messaging/infrastructure/mcp/SendToolHandler'
 import { WaitToolHandler } from '@/messaging/infrastructure/mcp/WaitToolHandler';
 import { WithdrawToolHandler } from '@/messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '@/messaging/infrastructure/operator/OperatorController';
+import type { Maybe } from '@/shared/domain/Maybe';
 import { SkillCommandHandler } from '@/skill/infrastructure/cli/SkillCommandHandler';
+import { skillText } from '@/skill/infrastructure/skillText';
 import { DaemonClient } from './cli/DaemonClient';
 import { DaemonRequestHandler } from './daemon/DaemonRequestHandler';
+import type { Wake } from './daemon/daemonSettings';
 import type { OperatorToken } from './daemon/OperatorToken';
 import { SystemClock } from './SystemClock';
 import { SqliteTransaction } from './sqlite/SqliteTransaction';
@@ -76,8 +89,9 @@ export class Factory {
     );
     const messageLookup = new MessageLookupService(messageRepository);
     const newsSignal = new InProcessNewsSignal(clock);
-    // ADR 0022: with --wake herdr, each agent's MCP requests report its pane, and the Herdr notifier
-    // types a pointer into it when news arrives while the agent is idle.
+    // ADR 0022: with Herdr waking (--wake herdr, or wake = "herdr" under [daemon] with ripple
+    // serve --config), each agent's MCP requests report its pane, and the Herdr notifier types a
+    // pointer into it when news arrives while the agent is idle.
     const herdrHints = new HerdrHints();
     const notifier = wakeThroughHerdr
       ? new HerdrNotifier(herdrHints, new SocketHerdrClient(defaultHerdrSocket()), (agent) =>
@@ -188,6 +202,44 @@ export class Factory {
     version: string,
   ): InspectCommandHandler {
     return new InspectCommandHandler(new DaemonClient(dataDirectory, port, version));
+  }
+
+  // `ripple apply` reaches the daemon as every operator command does, and writes each harness
+  // configuration with that daemon's MCP URL (ADR 0024).
+  static createApplyCommandHandler(settings: {
+    dataDirectory: string;
+    port: number;
+    version: string;
+    wake: Maybe<Wake>;
+    configurationPath: string;
+  }): ApplyCommandHandler {
+    const agentRegistry = new OperatorAgentRegistry(
+      new DaemonClient(settings.dataDirectory, settings.port, settings.version),
+    );
+    const harnessConfigurations = new FileHarnessConfigurations(
+      `http://127.0.0.1:${settings.port}/mcp`,
+      settings.wake,
+    );
+    const skillCopies = new FileSkillCopies(skillText);
+    const planning = new ConfigurationPlanningService(
+      agentRegistry,
+      harnessConfigurations,
+      skillCopies,
+    );
+    return new ApplyCommandHandler(
+      new PlanConfigurationUseCase(planning),
+      new ApplyConfigurationUseCase(planning, agentRegistry, harnessConfigurations, skillCopies),
+      { configurationPath: settings.configurationPath, version: settings.version },
+    );
+  }
+
+  // `ripple apply` and `ripple serve --config` need the file before they can build anything else.
+  static readConfiguration(path: string, homeDirectory: string): Promise<Configuration> {
+    return ConfigurationFile.read(path, homeDirectory);
+  }
+
+  static createConfigCommandHandler(homeDirectory: string): ConfigCommandHandler {
+    return new ConfigCommandHandler(homeDirectory);
   }
 
   static createSkillCommandHandler(version: string, homeDirectory: string): SkillCommandHandler {

@@ -26,11 +26,13 @@ export const createDataDirectory = () => mkdtemp(join(tmpdir(), 'ripple-e2e-'));
 export const runRipple = async (
   args: string[],
   environment: Record<string, string> = {},
+  workingDirectory?: string,
 ): Promise<CommandResult> => {
   const child = Bun.spawn([process.execPath, entryPoint, ...args], {
     stdout: 'pipe',
     stderr: 'pipe',
     env: { ...process.env, ...environment },
+    ...(workingDirectory === undefined ? {} : { cwd: workingDirectory }),
   });
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(child.stdout).text(),
@@ -49,22 +51,18 @@ const collectText = (stream: ReadableStream<Uint8Array>, onText: (text: string) 
   })();
 };
 
+// `ripple serve` until its startup line, failing if it exits first. By default it serves on a
+// free port with a data directory of its own; `bare` starts it with only the given arguments,
+// so that the environment or a configuration file decides them.
 export const startDaemon = async (
   dataDirectory?: string,
-  extra: { args?: string[]; environment?: Record<string, string> } = {},
+  extra: { args?: string[]; environment?: Record<string, string>; bare?: boolean } = {},
 ): Promise<RunningDaemon> => {
-  const directory = dataDirectory ?? (await createDataDirectory());
+  const settings = extra.bare
+    ? []
+    : ['--port', '0', '--data-dir', dataDirectory ?? (await createDataDirectory())];
   const child = Bun.spawn(
-    [
-      process.execPath,
-      entryPoint,
-      'serve',
-      '--port',
-      '0',
-      '--data-dir',
-      directory,
-      ...(extra.args ?? []),
-    ],
+    [process.execPath, entryPoint, 'serve', ...settings, ...(extra.args ?? [])],
     {
       stdout: 'pipe',
       stderr: 'pipe',
@@ -85,7 +83,7 @@ export const startDaemon = async (
   return {
     mcpUrl: match[1] ?? '',
     port: Number(match[2]),
-    dataDirectory: directory,
+    dataDirectory: match[3] ?? '',
     log: () => log,
     stop: async () => {
       child.kill('SIGTERM');

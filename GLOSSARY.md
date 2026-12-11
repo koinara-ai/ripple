@@ -163,3 +163,25 @@ _Avoid_: nudge, ping, poke
 **Notification**:
 A hint that an **Agent** has **News**, sent to **Wake** one of its **Sessions**. It is never the **Message** itself, and a **Message** arrives without one.
 _Avoid_: delivery, push, alert
+
+### Setup
+
+**Configuration file**:
+The file in which an **Operator** declares a **Daemon**'s settings, its **Agents** with the **Harness** and **Harness configuration** of each, and where the **Skill** is installed. It never holds an **Agent token**, so it can be kept in version control.
+_Avoid_: manifest, config, spec
+
+**Harness configuration**:
+The file a **Harness** reads its MCP servers from. For Ripple it holds the **Daemon**'s address and one **Agent**'s **Agent token**, so it is private to its user.
+_Avoid_: MCP config, settings
+
+**Apply**:
+To bring a **Daemon**'s **Agents**, their **Harness configurations** and the installed **Skill** in line with a **Configuration file**. Applying again changes nothing.
+_Avoid_: sync, deploy, provision
+
+**Plan**:
+The changes that applying a **Configuration file** would make, worked out before any of them is made.
+_Avoid_: diff, changeset
+
+**Drift**:
+An **Agent** that is active at a **Daemon** but that the **Configuration file** does not declare.
+_Avoid_: orphan, stray

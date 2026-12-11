@@ -49,6 +49,8 @@ ripple skill install
 
 This teaches every harness on the machine how to use Ripple. See [Install the agent skill](/ripple/guides/install-the-agent-skill/).
 
+Since 0.3.0, steps 3 to 5 can also live in one file under version control: [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) declares the agents in a `ripple.toml`, and `ripple apply` registers them, writes each harness configuration and installs the skill.
+
 ## 6. Give each agent its role
 
 Start each session with a prompt that names its role and its peer. For example, to the coordinator: `You are the agent "coordinator" in Ripple and your builder is "builder". Hand it this task, then wait for its questions and its result: ...`. To the builder: `You are the agent "builder" in Ripple and your coordinator is "coordinator". Check your Ripple inbox and do the work you are handed there.`

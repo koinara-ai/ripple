@@ -20,15 +20,15 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 
 | Variable | Used by | Meaning |
 | --- | --- | --- |
-| `RIPPLE_DATA_DIR` | every command | The daemon's data directory, when `--data-dir` is not given. |
-| `RIPPLE_PORT` | every command | The daemon's port, when `--port` is not given. Default `7475`. |
+| `RIPPLE_DATA_DIR` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` | The daemon's data directory, when `--data-dir` is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon). |
+| `RIPPLE_PORT` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` | The daemon's port, when `--port` is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. |
 
 The default data directory is `$XDG_DATA_HOME/ripple` (by default `~/.local/share/ripple`) on Linux and macOS, and `%LOCALAPPDATA%\ripple` on Windows.
 
 ## `ripple serve`
 
 ```sh
-ripple serve [--port <n>] [--data-dir <path>] [--wake herdr]
+ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]
 ```
 
 Runs the daemon in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints one line on stderr:
@@ -42,6 +42,7 @@ ripple 0.1.0 serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/sha
 - It holds the store `ripple.db` exclusively, so a second daemon on the same data directory exits `1`.
 - While it runs, `operator.token` in the data directory lets operator commands reach it. The file is deleted when the daemon stops.
 - With `--wake herdr`, it wakes an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
+- Since 0.3.0. With `--config <path>`, it takes its port, data directory and waking from the [`[daemon]`](/ripple/reference/configuration-file/#daemon) table of that configuration file. A flag, then an environment variable, still wins over the file. A file with errors stops it with exit `1`, as [`ripple config check`](#ripple-config-check) reports them. Without `--config`, it reads no file.
 - On SIGINT or SIGTERM it stops taking requests, ends every agent's [`wait`](/ripple/reference/tools/#wait) with the no-news result, lets the running requests finish, and exits `0`.
 
 ## `ripple agent add`
@@ -143,6 +144,60 @@ The fields are `id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`
 ## Refusals
 
 A refusal is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
+
+## `ripple config check`
+
+```sh
+ripple config check [--config <path>]
+```
+
+Since 0.3.0. Checks a [configuration file](/ripple/reference/configuration-file/), `ripple.toml` in the current folder by default, against its schema and rules. It needs no daemon, and neither `RIPPLE_PORT` nor `RIPPLE_DATA_DIR` changes it. A valid file prints `ripple.toml is valid.` on stdout. A file with errors prints every schema or rule error on stderr, one per line, as `<path>:<line>: <message>`, and exits `1`:
+
+```text
+ripple.toml:3: Missing key agent[0].mcp_config.
+ripple.toml:5: agent[0].harness must be "claude-code" or "opencode".
+```
+
+A TOML syntax error is reported alone, since the file cannot be read past it, at the line where the reading stopped, which can be several lines after the mistake. A missing file prints `There is no configuration file at ripple.toml. Write one, or name it with --config.` and exits `1`.
+
+## `ripple apply`
+
+```sh
+ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...
+```
+
+Since 0.3.0. Brings the daemon's agents, their harness configurations and the installed skill in line with a [configuration file](/ripple/reference/configuration-file/), `ripple.toml` in the current folder by default. It checks the file first, as `ripple config check` does, and stops with its errors and exit `1` when it has any. It reaches the daemon at `RIPPLE_PORT` and `RIPPLE_DATA_DIR`, then at the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) values, then at the defaults. Then it plans:
+
+1. for each declared agent, in the file's order, at most one step: register it when the daemon does not know it, and write its [harness configuration](/ripple/reference/configuration-file/#mcp_config) with its new token; otherwise, when `--rotate` names it, give it a new token and write it there; otherwise, when its harness configuration differs from what `ripple apply` writes or is open to other users, rewrite it with the token it holds;
+2. then each skill folder of [`install`](/ripple/reference/configuration-file/#install) whose copy differs from the binary's skill, in the order of `install`: install it;
+3. then, with `--prune`, each active agent that the file does not declare: remove it, as [`ripple agent remove`](#ripple-agent-remove) does.
+
+It runs the steps one by one and prints one line for each:
+
+```text
+Registered coordinator and wrote its configuration to /home/ada/team/.ripple/coordinator.mcp.json.
+Rotated the token of builder-1 and wrote it to /home/ada/app/opencode.json.
+Updated /home/ada/app-2/opencode.json for builder-2.
+Installed the ripple skill <version> at /home/ada/.agents/skills/ripple/SKILL.md.
+Removed builder-old.
+```
+
+`<version>` is the version of the `ripple` binary, whose skill it installs.
+
+- **`--dry-run`** prints the plan, one line per step in the present tense, such as `register coordinator and write its configuration to <path>`, and changes nothing.
+- **Nothing to do.** When the daemon and the files already match, it prints `Nothing to change.` and writes nothing.
+- **Drift.** Without `--prune`, it changes no undeclared agent and prints one line for each: `builder-old is active on the daemon but not declared in ripple.toml: ripple apply --prune removes it.` Removed agents are never drift.
+- **Tokens.** Only registration and `--rotate` make a token, and it goes only into the agent's harness configuration. `ripple apply` never prints one.
+- **Refusals.** Before any change, it refuses the whole plan, with one line per reason on stderr, then the line `ripple apply changed nothing.` and exit `1`. The reasons:
+  - a declared agent was removed, and its name is never reissued: `builder-1 was removed, and a name is never reissued: declare another name in ripple.toml.`;
+  - a declared agent's harness configuration holds no token, and `--rotate` does not name it: `builder-1 is registered, but <path> holds no token for it: run ripple apply --rotate builder-1 to give it a new one.`;
+  - `--rotate` names an agent the file does not declare: `--rotate builder-9 names no agent that ripple.toml declares.`;
+  - it would write a harness configuration in a folder its user may not write: `ripple apply cannot write <path> for builder-1: its user may not write the folder it goes in. Fix the permissions or declare another path.`;
+  - two declared agents lead to one real file, through a symbolic link: `builder-1 and coordinator would share one harness configuration, <path>, and overwrite each other's token: declare another mcp_config for builder-1.`;
+  - it cannot use a harness configuration: `ripple apply cannot use <path> for builder-1: <reason>. Fix the file or move it away.`, where the reason is one of `it is not valid JSON`, `it is not a JSON object`, `its mcpServers is not a JSON object` (for OpenCode, `its mcp is not a JSON object` or `its mcp.servers is not a JSON object`), `it leads to a folder`, `it leads through a symbolic link to nothing`, `it leads through . or .. under a folder that does not exist`, `it leads through too many symbolic links`, or the system's own reason for a file it cannot read or a path with too many symbolic links.
+- **A failed step** stops the run with exit `1`, or `3` when the daemon went away. Its stderr lists the steps already done and names the step that failed. Running `ripple apply` again continues from there, except when the daemon registered the agent or rotated its token but its harness configuration could not be written: the new token was lost, and after a rotation the old one no longer works either, so the message asks for `ripple apply --rotate <name>`, which gives it a new one.
+
+See [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
 
 ## `ripple skill install`
 

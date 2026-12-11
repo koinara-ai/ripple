@@ -51,6 +51,22 @@ describe('An answer of the daemon', () => {
     }
   });
 
+  it('reads a text that is one of its known values', () => {
+    const answer = new DaemonAnswer({ status: 'active' }, origin);
+
+    const status = answer.readOneOf('status', ['active', 'removed']);
+
+    expect(status).toBe('active');
+  });
+
+  it('refuses a text that is none of its known values as no Ripple body', () => {
+    const answer = new DaemonAnswer({ status: 'paused' }, origin);
+
+    const reading = () => answer.readOneOf('status', ['active', 'removed']);
+
+    expect(reading).toThrow(notRippleBody);
+  });
+
   it('reads an optional field as absent when the answer leaves it out', () => {
     const answer = new DaemonAnswer(
       { next_cursor: 'msg_7k2m9x4q8r1t5v3w6y0z', question: { state: 'pending' } },

@@ -9,6 +9,7 @@ describe('Resolving the data directory', () => {
     const directory = resolveDataDirectory({
       ...unix,
       option: Maybe.some('/srv/ripple'),
+      configured: Maybe.none(),
       environment: { RIPPLE_DATA_DIR: '/env/ripple' },
     });
 
@@ -19,22 +20,52 @@ describe('Resolving the data directory', () => {
     const directory = resolveDataDirectory({
       ...unix,
       option: Maybe.none(),
+      configured: Maybe.none(),
       environment: { RIPPLE_DATA_DIR: '/env/ripple', XDG_DATA_HOME: '/xdg' },
     });
 
     expect(directory).toBe('/env/ripple');
   });
 
+  it("takes the configuration file's data directory after RIPPLE_DATA_DIR", () => {
+    const configured = Maybe.some('/work/team/data');
+
+    const directories = [
+      resolveDataDirectory({
+        ...unix,
+        option: Maybe.none(),
+        configured,
+        environment: { RIPPLE_DATA_DIR: '/env/ripple' },
+      }),
+      resolveDataDirectory({ ...unix, option: Maybe.none(), configured, environment: {} }),
+    ];
+
+    expect(directories).toEqual(['/env/ripple', '/work/team/data']);
+  });
+
+  it('takes the --data-dir option over RIPPLE_DATA_DIR and the configuration file', () => {
+    const directory = resolveDataDirectory({
+      ...unix,
+      option: Maybe.some('/srv/ripple'),
+      configured: Maybe.some('/work/team/data'),
+      environment: { RIPPLE_DATA_DIR: '/env/ripple' },
+    });
+
+    expect(directory).toBe('/srv/ripple');
+  });
+
   it('uses XDG_DATA_HOME, or ~/.local/share, on Linux and macOS', () => {
     const withXdg = resolveDataDirectory({
       ...unix,
       option: Maybe.none(),
+      configured: Maybe.none(),
       environment: { XDG_DATA_HOME: '/xdg' },
     });
     const withoutXdg = resolveDataDirectory({
       platform: 'darwin',
       homeDirectory: '/Users/ada',
       option: Maybe.none(),
+      configured: Maybe.none(),
       environment: {},
     });
 
@@ -46,6 +77,7 @@ describe('Resolving the data directory', () => {
       platform: 'win32',
       homeDirectory: 'C:\\Users\\ada',
       option: Maybe.none(),
+      configured: Maybe.none(),
       environment: { LOCALAPPDATA: 'C:\\Users\\ada\\AppData\\Local' },
     });
 
@@ -56,16 +88,49 @@ describe('Resolving the data directory', () => {
 describe('Resolving the port', () => {
   it('takes the --port option, then RIPPLE_PORT, then 7475', () => {
     const ports = [
-      resolvePort({ option: Maybe.some('9000'), environment: { RIPPLE_PORT: '8000' } }),
-      resolvePort({ option: Maybe.none(), environment: { RIPPLE_PORT: '8000' } }),
-      resolvePort({ option: Maybe.none(), environment: {} }),
+      resolvePort({
+        option: Maybe.some('9000'),
+        configured: Maybe.none(),
+        environment: { RIPPLE_PORT: '8000' },
+      }),
+      resolvePort({
+        option: Maybe.none(),
+        configured: Maybe.none(),
+        environment: { RIPPLE_PORT: '8000' },
+      }),
+      resolvePort({ option: Maybe.none(), configured: Maybe.none(), environment: {} }),
     ];
 
     expect(ports).toEqual([9000, 8000, 7475]);
   });
 
+  it("takes the configuration file's port after RIPPLE_PORT", () => {
+    const configured = Maybe.some(7480);
+
+    const ports = [
+      resolvePort({ option: Maybe.none(), configured, environment: { RIPPLE_PORT: '8000' } }),
+      resolvePort({ option: Maybe.none(), configured, environment: {} }),
+    ];
+
+    expect(ports).toEqual([8000, 7480]);
+  });
+
+  it('takes the --port option over RIPPLE_PORT and the configuration file', () => {
+    const port = resolvePort({
+      option: Maybe.some('9000'),
+      configured: Maybe.some(7480),
+      environment: { RIPPLE_PORT: '8000' },
+    });
+
+    expect(port).toBe(9000);
+  });
+
   it('accepts port 0, which asks the system for a free port', () => {
-    const port = resolvePort({ option: Maybe.some('0'), environment: {} });
+    const port = resolvePort({
+      option: Maybe.some('0'),
+      configured: Maybe.none(),
+      environment: {},
+    });
 
     expect(port).toBe(0);
   });
@@ -74,7 +139,8 @@ describe('Resolving the port', () => {
     const invalid = ['http', '-1', '65536', '80.5'];
 
     const refusals = invalid.map(
-      (value) => () => resolvePort({ option: Maybe.some(value), environment: {} }),
+      (value) => () =>
+        resolvePort({ option: Maybe.some(value), configured: Maybe.none(), environment: {} }),
     );
 
     for (const refusal of refusals) {

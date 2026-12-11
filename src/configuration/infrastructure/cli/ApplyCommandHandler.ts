@@ -1,0 +1,168 @@
+import type { ApplyConfigurationUseCase } from '@/configuration/application/ApplyConfigurationUseCase';
+import type {
+  ConfigurationRequest,
+  DriftHandling,
+} from '@/configuration/application/ConfigurationRequest';
+import type { PlanConfigurationUseCase } from '@/configuration/application/PlanConfigurationUseCase';
+import type { StepFailure } from '@/configuration/application/ports/ApplyProgress';
+import type { Problem } from '@/configuration/domain/value-objects/Problem';
+import type { Step } from '@/configuration/domain/value-objects/Step';
+import { ApplyRecord, type Ending } from '@/configuration/infrastructure/cli/ApplyRecord';
+import type { Configuration } from '@/configuration/infrastructure/file/parseConfiguration';
+import { skillCopyPath } from '@/configuration/infrastructure/skillCopyPath';
+import { CommandFailure, type CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
+
+type Wording = { configurationPath: string; version: string };
+
+// The run's own options, from the command line.
+export type ApplyOptions = { rotations: readonly string[]; drift: DriftHandling };
+
+const requestOf = (configuration: Configuration, options: ApplyOptions): ConfigurationRequest => ({
+  agents: configuration.agents,
+  skillFolders: configuration.skillFolders,
+  ...options,
+});
+
+const reasonOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+// `ripple apply [--dry-run]` (ADR 0024): words the plan, or what the apply did, for the operator.
+export class ApplyCommandHandler {
+  constructor(
+    private readonly planConfiguration: PlanConfigurationUseCase,
+    private readonly applyConfiguration: ApplyConfigurationUseCase,
+    private readonly wording: Wording,
+  ) {}
+
+  async plan(configuration: Configuration, options: ApplyOptions): Promise<CommandOutput> {
+    const plan = await this.planConfiguration.execute(requestOf(configuration, options));
+    if (plan.problems.length > 0) {
+      throw this.refusalOf(plan.problems);
+    }
+    return this.report(
+      plan.steps.map((step) => this.describePlanned(step)),
+      plan.drift,
+    );
+  }
+
+  async apply(configuration: Configuration, options: ApplyOptions): Promise<CommandOutput> {
+    const record = new ApplyRecord();
+    await this.applyConfiguration.execute(requestOf(configuration, options), record);
+    return this.outcomeOf(record.ending(), record.stepsDone());
+  }
+
+  private outcomeOf(ending: Ending, applied: readonly Step[]): CommandOutput {
+    switch (ending.kind) {
+      case 'refused':
+        throw this.refusalOf(ending.problems);
+      case 'stopped':
+        throw this.stopOf(ending.failure, applied);
+      case 'finished':
+        return this.report(
+          applied.map((step) => this.describeDone(step)),
+          ending.drift,
+        );
+    }
+  }
+
+  // What was done stays done: the operator fixes the cause and applies again, which converges,
+  // except for a token the daemon issued that never reached its file.
+  private stopOf(failure: StepFailure, applied: readonly Step[]): CommandFailure {
+    const lines = [...applied.map((step) => this.describeDone(step)), ...this.explainStop(failure)];
+    const exitCode =
+      'error' in failure && failure.error instanceof CommandFailure ? failure.error.exitCode : 1;
+    return new CommandFailure(lines.join('\n'), exitCode);
+  }
+
+  private explainStop(failure: StepFailure): string[] {
+    const stoppedAt = `ripple apply stopped at "${this.describePlanned(failure.step)}"`;
+    switch (failure.kind) {
+      case 'failed':
+        return [`${stoppedAt}: ${reasonOf(failure.error)}`, 'Fix it, then run ripple apply again.'];
+      case 'tokenLost': {
+        const { name } = failure.step.agent;
+        return [
+          `${stoppedAt}: ${reasonOf(failure.error)}`,
+          failure.step.kind === 'register'
+            ? `The daemon registered ${name}, but its new token was lost.`
+            : `The daemon issued ${name} a new token, which was lost, and its old token no longer works.`,
+          `Fix it, then run ripple apply --rotate ${name}.`,
+        ];
+      }
+      case 'unreadable':
+        return [
+          `${stoppedAt}: ripple apply cannot use ${failure.step.agent.harnessConfiguration}: ${failure.reason}.`,
+          'Fix the file or move it away, then run ripple apply again.',
+        ];
+      case 'tokenGone': {
+        const { name } = failure.step.agent;
+        return [
+          `${stoppedAt}: the file no longer holds a token for ${name}.`,
+          `Run ripple apply --rotate ${name} to give it a new one.`,
+        ];
+      }
+    }
+  }
+
+  private refusalOf(problems: readonly Problem[]): CommandFailure {
+    const reasons = problems.map((problem) => this.explainRefusal(problem));
+    return new CommandFailure([...reasons, 'ripple apply changed nothing.'].join('\n'), 1);
+  }
+
+  private explainRefusal(problem: Problem): string {
+    const configurationPath = this.wording.configurationPath;
+    switch (problem.kind) {
+      case 'tokenLost':
+        return `${problem.agent.name} is registered, but ${problem.agent.harnessConfiguration} holds no token for it: run ripple apply --rotate ${problem.agent.name} to give it a new one.`;
+      case 'removed':
+        return `${problem.agent.name} was removed, and a name is never reissued: declare another name in ${configurationPath}.`;
+      case 'rotationUndeclared':
+        return `--rotate ${problem.name} names no agent that ${configurationPath} declares.`;
+      case 'sharedConfiguration':
+        return `${problem.agent.name} and ${problem.sharedWith.name} would share one harness configuration, ${problem.realPath}, and overwrite each other's token: declare another mcp_config for ${problem.agent.name}.`;
+      case 'unwritable':
+        return `ripple apply cannot write ${problem.agent.harnessConfiguration} for ${problem.agent.name}: its user may not write the folder it goes in. Fix the permissions or declare another path.`;
+      case 'unreadable':
+        return `ripple apply cannot use ${problem.agent.harnessConfiguration} for ${problem.agent.name}: ${problem.reason}. Fix the file or move it away.`;
+    }
+  }
+
+  private report(steps: readonly string[], drift: readonly string[]): CommandOutput {
+    const driftLines = drift.map(
+      (name) =>
+        `${name} is active on the daemon but not declared in ${this.wording.configurationPath}: ripple apply --prune removes it.`,
+    );
+    const lines = [...(steps.length === 0 ? ['Nothing to change.'] : steps), ...driftLines];
+    return { stdout: lines.map((line) => `${line}\n`).join(''), stderr: '' };
+  }
+
+  private describeDone(step: Step): string {
+    switch (step.kind) {
+      case 'register':
+        return `Registered ${step.agent.name} and wrote its configuration to ${step.agent.harnessConfiguration}.`;
+      case 'rotate':
+        return `Rotated the token of ${step.agent.name} and wrote it to ${step.agent.harnessConfiguration}.`;
+      case 'rewrite':
+        return `Updated ${step.agent.harnessConfiguration} for ${step.agent.name}.`;
+      case 'install':
+        return `Installed the ripple skill ${this.wording.version} at ${skillCopyPath(step.folder)}.`;
+      case 'remove':
+        return `Removed ${step.name}.`;
+    }
+  }
+
+  private describePlanned(step: Step): string {
+    switch (step.kind) {
+      case 'register':
+        return `register ${step.agent.name} and write its configuration to ${step.agent.harnessConfiguration}`;
+      case 'rotate':
+        return `rotate the token of ${step.agent.name} and write it to ${step.agent.harnessConfiguration}`;
+      case 'rewrite':
+        return `update ${step.agent.harnessConfiguration} for ${step.agent.name}`;
+      case 'install':
+        return `install the ripple skill ${this.wording.version} at ${skillCopyPath(step.folder)}`;
+      case 'remove':
+        return `remove ${step.name}`;
+    }
+  }
+}

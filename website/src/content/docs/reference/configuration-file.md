@@ -1,0 +1,142 @@
+---
+title: Configuration file
+description: Every key of ripple.toml, the harness configuration that ripple apply writes for each harness, and how the file is checked.
+sidebar:
+  order: 4
+---
+
+Since 0.3.0. `ripple.toml` declares a daemon's settings, its agents with the harness configuration of each, and where the agent skill is installed. [`ripple config check`](/ripple/reference/cli/#ripple-config-check) checks it, [`ripple apply`](/ripple/reference/cli/#ripple-apply) brings the daemon and the harness configurations in line with it, and [`ripple serve --config`](/ripple/reference/cli/#ripple-serve) takes the daemon's settings from it. [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) walks through a whole setup.
+
+```toml
+#:schema https://ivanzamarro.github.io/ripple/schemas/ripple.schema.json
+version = 1
+
+[daemon]
+port = 7475
+data_dir = "~/.local/share/ripple"
+
+[[agent]]
+name = "coordinator"
+harness = "claude-code"
+mcp_config = ".ripple/coordinator.mcp.json"
+
+[[agent]]
+name = "builder-1"
+harness = "opencode"
+mcp_config = "../app/opencode.json"
+
+[skill]
+install = ["user"]
+```
+
+The file is TOML 1.0. No key holds a token, so the file can be kept in version control.
+
+- **Paths.** A relative path is relative to the folder that holds the file. A path that starts with `~/` is relative to your home directory. The file means the same from any working directory.
+- **Unknown keys** are refused, so a mistyped key never goes unnoticed.
+- **The schema.** [`ripple.schema.json`](https://ivanzamarro.github.io/ripple/schemas/ripple.schema.json) describes every key. The `#:schema` comment on the first line lets an editor with a TOML language server, such as Taplo or the Even Better TOML extension, complete and check the file as you type. The schema on this site follows `main`: `ripple config check` with your own binary has the final word.
+
+## `version`
+
+```toml
+version = 1
+```
+
+Required. The version of the file's format. Only `1` exists. Later releases add optional keys and values without changing it, and a binary refuses a key or a value it does not know.
+
+## `[daemon]`
+
+Optional. The daemon's settings. `ripple serve --config` runs the daemon with them, and `ripple apply` reaches the daemon with them. For each one, a flag wins over an environment variable, and an environment variable wins over the file:
+
+| Setting | `ripple serve` takes it from | `ripple apply` takes it from |
+| --- | --- | --- |
+| Port | `--port`, `RIPPLE_PORT`, `port`, then 7475 | `RIPPLE_PORT`, `port`, then 7475 |
+| Data directory | `--data-dir`, `RIPPLE_DATA_DIR`, `data_dir`, then the default | `RIPPLE_DATA_DIR`, `data_dir`, then the default |
+| Waking | `--wake`, then `wake` | `wake` |
+
+Other commands, such as `ripple agent list`, read no file: when the file sets a port or a data directory, set `RIPPLE_PORT` and `RIPPLE_DATA_DIR` to match before you run them.
+
+### `port`
+
+```toml
+[daemon]
+port = 7475
+```
+
+The daemon's port on `127.0.0.1`, from 1 to 65535. `ripple apply` writes the MCP URL `http://127.0.0.1:<port>/mcp` into every harness configuration.
+
+### `data_dir`
+
+```toml
+[daemon]
+data_dir = "~/.local/share/ripple"
+```
+
+The daemon's data directory. The default is `$XDG_DATA_HOME/ripple` (by default `~/.local/share/ripple`) on Linux and macOS, and `%LOCALAPPDATA%\ripple` on Windows.
+
+### `wake`
+
+```toml
+[daemon]
+wake = "herdr"
+```
+
+The only value is `herdr`. The daemon wakes an idle agent in its Herdr pane, as `ripple serve --wake herdr` does, and `ripple apply` adds the two Herdr headers to every harness configuration. `ripple apply` takes waking only from this key: applied with a file that has no `wake`, it rewrites every harness configuration without the Herdr headers, even for a daemon started with `ripple serve --wake herdr`. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
+
+## `[[agent]]`
+
+One table per agent, each with the three keys below. Two agents cannot share a name or a harness configuration. Paths are compared ignoring case and how an accent is composed, on every system, because both spellings name one file on macOS's file systems: `A.json` and `a.json`, or a `é` typed as one character and as `e` with a combining accent, as a path copied from Finder is.
+
+### `name`
+
+```toml
+[[agent]]
+name = "builder-1"
+```
+
+The agent's name: 1 to 32 lowercase letters, digits and `-`, starting with a letter and not ending with `-`. `ripple` is reserved. A name is never reissued: once its agent is removed, `ripple apply` refuses to register it again. See [Agents and addresses](/ripple/learn/agents-and-addresses/).
+
+### `harness`
+
+```toml
+[[agent]]
+harness = "opencode"
+```
+
+The harness the agent runs in, which decides the format of its harness configuration:
+
+| `harness` | The file `mcp_config` names | Where the entry goes |
+| --- | --- | --- |
+| `claude-code` | the file given to `claude --mcp-config`, or a project's `.mcp.json` | `mcpServers.ripple` |
+| `opencode` | a project's `opencode.json` | `mcp.servers.ripple` |
+
+Each value writes the configuration format that a real run with Claude Code 2.1.345 and OpenCode 2.4.1 verified ([the first real run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment)).
+
+A value's format never changes. When a harness changes its format in a way its older releases cannot read, Ripple adds a new value for the new format, and the old value keeps writing the old one.
+
+### `mcp_config`
+
+```toml
+[[agent]]
+mcp_config = ".ripple/coordinator.mcp.json"
+```
+
+The harness configuration that `ripple apply` writes for the agent. It holds the agent's token, so keep it out of version control. `ripple apply` changes only the `ripple` entry: every other key and server in the file stays. It rewrites the file when it differs from what `ripple apply` writes, or is open to other users. On Linux and macOS it writes the file at mode `600`, and creates missing folders with mode `700`. It refuses a file that is not valid JSON or not a JSON object, so a file with comments is never overwritten, and a folder its user may not write. A path that names a folder, ending in `/`, `.` or `..`, is refused, and so is one the system itself cannot follow. A path that is a symbolic link keeps its link: `ripple apply` writes the file it leads to. Two agents may not lead to one file, whatever their paths.
+
+The entry is the one [Connect a harness](/ripple/guides/connect-a-harness/) shows for [Claude Code](/ripple/guides/connect-a-harness/#claude-code) and [OpenCode](/ripple/guides/connect-a-harness/#opencode), with the daemon's URL and the agent's token. With [`wake = "herdr"`](#wake), it also holds the two headers of [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/#2-tell-ripple-which-pane-each-agent-is-in).
+
+## `[skill]`
+
+Optional. Where `ripple apply` installs the agent skill embedded in the binary. Without it, `ripple apply` installs no skill.
+
+### `install`
+
+```toml
+[skill]
+install = ["user", "../app/.agents/skills"]
+```
+
+Required in the table. Skill folders. `"user"` stands for `~/.agents/skills` and `~/.claude/skills`, the two folders that [`ripple skill install`](/ripple/reference/cli/#ripple-skill-install) writes by default. Any other entry is a folder, as `ripple skill install --dir` takes it. `ripple apply` writes `<folder>/ripple/SKILL.md` where that file differs from the binary's skill.
+
+## Errors
+
+`ripple config check`, `ripple apply` and `ripple serve --config` refuse a file with errors, with exit `1`, and print each one as `<path>:<line>: <message>`; [`ripple config check`](/ripple/reference/cli/#ripple-config-check) shows the form and how a TOML syntax error is reported. A key that is missing gets the line of the table that lacks it.

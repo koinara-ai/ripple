@@ -1,0 +1,172 @@
+---
+title: Configure Ripple as code
+description: Declare the daemon, its agents and the skill in one ripple.toml kept in version control, and let ripple apply register the agents and write each harness configuration.
+sidebar:
+  order: 3
+---
+
+Since 0.3.0. The end result: one `ripple.toml` in version control that declares a coordinator in Claude Code and a builder in OpenCode, and one command, `ripple apply`, that registers both agents, writes each one's harness configuration with its own token, and installs the skill. Running it again changes nothing, so the same file sets up another machine the same way.
+
+It assumes you know [agents and addresses](/ripple/learn/agents-and-addresses/). Every key is in the [configuration file reference](/ripple/reference/configuration-file/).
+
+## 1. Declare the setup
+
+Write `ripple.toml` in the folder you keep under version control, such as your team's repository:
+
+```toml
+#:schema https://ivanzamarro.github.io/ripple/schemas/ripple.schema.json
+version = 1
+
+[[agent]]
+name = "coordinator"
+harness = "claude-code"
+mcp_config = ".ripple/coordinator.mcp.json"
+
+[[agent]]
+name = "builder-1"
+harness = "opencode"
+mcp_config = "../app/opencode.json"
+
+[skill]
+install = ["user"]
+```
+
+Each [`mcp_config`](/ripple/reference/configuration-file/#mcp_config) is the file that `ripple apply` writes for that agent, relative to `ripple.toml`. The coordinator gets a file to pass to `claude --mcp-config`. The builder gets the `opencode.json` of the project it works in. With the first line, an editor with a TOML language server completes and checks the file as you type.
+
+## 2. Check it
+
+```sh
+ripple config check
+```
+
+It needs no daemon. It prints `ripple.toml is valid.`, or each error with its line. With `harness = "codex"` for the builder, it prints:
+
+```text
+ripple.toml:11: agent[1].harness must be "claude-code" or "opencode".
+```
+
+It reports every schema error at once; a TOML syntax error is reported alone, as the [`ripple config check`](/ripple/reference/cli/#ripple-config-check) reference describes.
+
+## 3. Keep the tokens out of version control
+
+The files that `ripple apply` writes hold each agent's token in clear text, at mode `600` on Linux and macOS. `ripple.toml` holds none. Ignore the generated files in each repository that contains one:
+
+```sh
+echo '.ripple/' >> .gitignore
+echo 'opencode.json*' >> ../app/.gitignore
+```
+
+The `*` also covers a temporary file that holds the token, such as `opencode.json.<random>.tmp`, which an apply stopped halfway can leave beside its configuration. Ignoring `opencode.json` also takes that project's other OpenCode settings out of version control.
+
+## 4. See the plan
+
+Start the daemon in its own terminal:
+
+```sh
+ripple serve
+```
+
+Then ask for the plan. A dry run reads the daemon's agents and the files, and changes nothing:
+
+```sh
+ripple apply --dry-run
+```
+
+```text
+register coordinator and write its configuration to /home/ada/team/.ripple/coordinator.mcp.json
+register builder-1 and write its configuration to /home/ada/app/opencode.json
+install the ripple skill <version> at /home/ada/.agents/skills/ripple/SKILL.md
+install the ripple skill <version> at /home/ada/.claude/skills/ripple/SKILL.md
+```
+
+`<version>` is the version of your `ripple` binary, whose skill it installs.
+
+## 5. Apply it
+
+```sh
+ripple apply
+```
+
+```text
+Registered coordinator and wrote its configuration to /home/ada/team/.ripple/coordinator.mcp.json.
+Registered builder-1 and wrote its configuration to /home/ada/app/opencode.json.
+Installed the ripple skill <version> at /home/ada/.agents/skills/ripple/SKILL.md.
+Installed the ripple skill <version> at /home/ada/.claude/skills/ripple/SKILL.md.
+```
+
+Start each session with its configuration:
+
+```sh
+claude --mcp-config .ripple/coordinator.mcp.json   # in the team folder
+opencode                                           # in ../app
+```
+
+Run `ripple apply` again at any time. When the daemon and the files already match the file, it prints `Nothing to change.` and writes nothing.
+
+## 6. Change the setup
+
+Edit `ripple.toml`, run `ripple apply --dry-run` to see what will change, then `ripple apply`:
+
+- **Add an agent.** Add an `[[agent]]` table. `ripple apply` registers it and writes its configuration.
+- **Replace a token** that may have leaked: `ripple apply --rotate builder-1`. The old token stops working at once, and the new one goes into the agent's configuration. Restart that agent's session. `ripple apply` replaces a token only when `--rotate` names its agent.
+- **Remove an agent.** Delete its table. `ripple apply` then reports it, `builder-1 is active on the daemon but not declared in ripple.toml: ripple apply --prune removes it.`, and `ripple apply --prune` removes it. Its name is never reissued, so declare a new agent under another name.
+- **Move the daemon to another port.** Set it in [`[daemon]`](/ripple/reference/configuration-file/#daemon), restart the daemon with `ripple serve --config ripple.toml`, and run `ripple apply`, which writes the new URL into every configuration and keeps each token. Then restart each agent's session.
+- **Wake idle agents in Herdr.** Set [`wake = "herdr"`](/ripple/reference/configuration-file/#wake) in `[daemon]`, restart the daemon with `ripple serve --config ripple.toml`, and run `ripple apply`, which adds the Herdr headers to every configuration. Then restart each agent's session. `ripple apply` [takes waking only from the file](/ripple/reference/configuration-file/#wake).
+
+## When apply refuses
+
+`ripple apply` checks the whole plan before it changes anything. When something stands in the way, it prints every reason and `ripple apply changed nothing.`, and exits `1`. `<path>` is the agent's harness configuration, as `ripple apply` resolved it:
+
+| It says | Why | Fix |
+| --- | --- | --- |
+| `builder-1 was removed, and a name is never reissued` | The file declares an agent that was removed | Declare another name |
+| `builder-1 is registered, but <path> holds no token for it` | The agent's configuration was deleted or edited, and Ripple keeps only a hash of each token | `ripple apply --rotate builder-1` |
+| `--rotate builder-9 names no agent that ripple.toml declares` | A typo in `--rotate` | Name a declared agent |
+| `ripple apply cannot use <path> for builder-1: it is not valid JSON` | The configuration has comments, a trailing comma or nothing in it, and `ripple apply` never overwrites what it cannot read | Fix the file, or move it away |
+| `ripple apply cannot use <path> for builder-1: it is not a JSON object` | The configuration is JSON, but a list or a single value | Fix the file, or move it away |
+| `ripple apply cannot use <path> for builder-1: its mcpServers is not a JSON object` (for OpenCode, `its mcp` or `its mcp.servers`) | The key that holds the MCP servers holds something else | Fix the file, or move it away |
+| `ripple apply cannot use <path> for builder-1: it leads to a folder` | The path, or the target of a link on it, ends in `/`, `.` or `..` | Declare the path of a file |
+| `ripple apply cannot use <path> for builder-1: it leads through a symbolic link to nothing` | A folder on the path is a link whose target does not exist | Fix the link, or declare another path |
+| `ripple apply cannot use <path> for builder-1: it leads through . or .. under a folder that does not exist` | A link's target climbs out of a folder that is not there | Fix the link, or declare another path |
+| `ripple apply cannot use <path> for builder-1: EACCES: ...`, `EISDIR: ...` or `ELOOP: ...` | The system cannot read the file, the path names a folder, or its links loop | Fix the permissions, the path or the links |
+| `ripple apply cannot use <path> for builder-1: it leads through too many symbolic links` | The links on the path changed while `ripple apply` followed them | Fix the links |
+| `ripple apply cannot write <path> for builder-1: its user may not write the folder it goes in` | The folder of the configuration, or the nearest one that exists, is read-only | Fix the folder's permissions, or declare another path |
+| `builder-1 and coordinator would share one harness configuration` | Two paths lead to one file, through a symbolic link | Declare another `mcp_config` for one of them |
+
+If a step fails halfway, `ripple apply` stops, lists the steps it did, and names the one that failed. Fix the cause and run it again. When the daemon had already registered the agent or rotated its token, but its configuration could not be written, the new token is lost, and after a rotation the old one no longer works either: `ripple apply` says so and asks for `ripple apply --rotate <name>`, which gives the agent a new token. A configuration that is a symbolic link keeps its link: `ripple apply` writes the file it leads to, and makes that file private.
+
+## The complete result
+
+```toml
+#:schema https://ivanzamarro.github.io/ripple/schemas/ripple.schema.json
+version = 1
+
+[daemon]
+port = 7475
+wake = "herdr"
+
+[[agent]]
+name = "coordinator"
+harness = "claude-code"
+mcp_config = ".ripple/coordinator.mcp.json"
+
+[[agent]]
+name = "builder-1"
+harness = "opencode"
+mcp_config = "../app/opencode.json"
+
+[[agent]]
+name = "builder-2"
+harness = "opencode"
+mcp_config = "../app-2/opencode.json"
+
+[skill]
+install = ["user"]
+```
+
+```sh
+ripple config check
+ripple serve --config ripple.toml   # in its own terminal
+ripple apply --dry-run
+ripple apply
+```

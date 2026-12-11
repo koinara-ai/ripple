@@ -1,0 +1,674 @@
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import {
+  access,
+  chmod,
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startScriptedHerdr } from '@/messaging/tests/fakes/ScriptedHerdr';
+import {
+  connectAgent,
+  operatorEnvironment,
+  type RunningDaemon,
+  removeDataDirectory,
+  runRipple,
+  startDaemon,
+} from '@/shared/tests/e2e/daemonProcess';
+import { skillText } from '@/skill/infrastructure/skillText';
+import { version } from '../../../../package.json' with { type: 'json' };
+
+const team = [
+  'version = 1',
+  '',
+  '[[agent]]',
+  'name = "coordinator"',
+  'harness = "claude-code"',
+  'mcp_config = ".ripple/coordinator.mcp.json"',
+  '',
+  '[[agent]]',
+  'name = "builder-1"',
+  'harness = "opencode"',
+  'mcp_config = "app/opencode.json"',
+  '',
+  '[skill]',
+  'install = ["skills"]',
+  '',
+].join('\n');
+
+const freePort = () => {
+  const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() });
+  const port = probe.port ?? 0;
+  probe.stop(true);
+  return port;
+};
+
+const readJson = async (path: string) => JSON.parse(await readFile(path, 'utf8'));
+
+const exists = (path: string) =>
+  access(path).then(
+    () => true,
+    () => false,
+  );
+
+const tokenOf = (header: string) => header.replace('Bearer ', '');
+
+const tokenInClaudeCode = async (path: string) =>
+  tokenOf((await readJson(path)).mcpServers.ripple.headers.Authorization);
+
+// Answers the next read of a named pipe with this text. Before the text goes in, while the reader
+// waits on it, `meanwhile` runs.
+const feedPipe = async (
+  path: string,
+  text: string,
+  meanwhile: () => Promise<void> = async () => {},
+) => {
+  const pipe = await open(path, 'w');
+  await meanwhile();
+  await pipe.writeFile(text);
+  await pipe.close();
+};
+
+const statusOf = async (daemon: RunningDaemon, token: string) =>
+  (
+    await fetch(daemon.mcpUrl, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+      body: '{}',
+    })
+  ).status;
+
+// Waits, for at most two seconds, until the daemon refuses a token: by then it has rotated it.
+const untilRefused = async (daemon: RunningDaemon, token: string) => {
+  const deadline = Date.now() + 2_000;
+  while ((await statusOf(daemon, token)) !== 401) {
+    if (Date.now() >= deadline) {
+      throw new Error('the daemon still accepts the old token after 2 s');
+    }
+    await Bun.sleep(5);
+  }
+};
+
+const whoIs = async (daemon: RunningDaemon, token: string) => {
+  const client = await connectAgent(daemon, token, 'modern');
+  const result = await client.callTool({ name: 'agents', arguments: {} });
+  await client.close();
+  return (result.structuredContent as { you: string }).you;
+};
+
+// Every run gets a HOME of its own, so nothing here can touch the user's own skill folders.
+describe('Configuration as code', () => {
+  let folder: string;
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ripple-as-code-'));
+  });
+
+  afterEach(async () => {
+    await Promise.all(
+      ['.ripple', 'locked'].map((restored) =>
+        chmod(join(folder, restored), 0o700).catch(() => undefined),
+      ),
+    );
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  const ripple = (
+    args: string[],
+    environment: Record<string, string> = {},
+    workingDirectory?: string,
+  ) => runRipple(args, { HOME: folder, ...environment }, workingDirectory);
+
+  it('checks a configuration file, naming the line of every error', async () => {
+    const valid = join(folder, 'ripple.toml');
+    const invalid = join(folder, 'broken.toml');
+    await writeFile(valid, 'version = 1\n');
+    await writeFile(invalid, 'version = 1\n\n[[agent]]\nname = "builder-1"\nharness = "codex"\n');
+
+    const results = [
+      await ripple(['config', 'check', '--config', valid]),
+      await ripple(['config', 'check', '--config', invalid]),
+    ];
+
+    expect(results).toEqual([
+      { stdout: `${valid} is valid.\n`, stderr: '', exitCode: 0 },
+      {
+        stdout: '',
+        stderr: [
+          `${invalid}:3: Missing key agent[0].mcp_config.`,
+          `${invalid}:5: agent[0].harness must be "claude-code" or "opencode".`,
+          '',
+        ].join('\n'),
+        exitCode: 1,
+      },
+    ]);
+  });
+
+  describe('against a running daemon', () => {
+    let daemon: RunningDaemon;
+    let configurationPath: string;
+    const apply = (...args: string[]) =>
+      ripple(['apply', '--config', configurationPath, ...args], operatorEnvironment(daemon));
+
+    beforeEach(async () => {
+      daemon = await startDaemon();
+      configurationPath = join(folder, 'ripple.toml');
+      await writeFile(configurationPath, team);
+    });
+
+    afterEach(async () => {
+      await daemon.stop();
+      await removeDataDirectory(daemon.dataDirectory);
+    });
+
+    it('prints the plan of a dry run and changes nothing', async () => {
+      const dryRun = await apply('--dry-run');
+      const listed = await ripple(['agent', 'list'], operatorEnvironment(daemon));
+
+      expect(dryRun).toEqual({
+        stdout: [
+          `register coordinator and write its configuration to ${join(folder, '.ripple', 'coordinator.mcp.json')}`,
+          `register builder-1 and write its configuration to ${join(folder, 'app', 'opencode.json')}`,
+          `install the ripple skill ${version} at ${join(folder, 'skills', 'ripple', 'SKILL.md')}`,
+          '',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+      });
+      expect(listed).toEqual({
+        stdout: '',
+        stderr: 'No agents yet. Register one with ripple agent add <name>.\n',
+        exitCode: 0,
+      });
+      expect(await exists(join(folder, '.ripple'))).toBe(false);
+      expect(await exists(join(folder, 'skills'))).toBe(false);
+    });
+
+    it('registers the agents and writes their Claude Code and OpenCode configurations', async () => {
+      const claudeCode = join(folder, '.ripple', 'coordinator.mcp.json');
+      const openCode = join(folder, 'app', 'opencode.json');
+
+      const applied = await apply();
+      const coordinatorEntry = (await readJson(claudeCode)).mcpServers.ripple;
+      const builderFile = await readJson(openCode);
+      const yous = await Promise.all(
+        [coordinatorEntry, builderFile.mcp.servers.ripple].map(({ headers }) =>
+          whoIs(daemon, tokenOf(headers.Authorization)),
+        ),
+      );
+
+      expect(applied).toEqual({
+        stdout: [
+          `Registered coordinator and wrote its configuration to ${claudeCode}.`,
+          `Registered builder-1 and wrote its configuration to ${openCode}.`,
+          `Installed the ripple skill ${version} at ${join(folder, 'skills', 'ripple', 'SKILL.md')}.`,
+          '',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+      });
+      expect(coordinatorEntry).toMatchObject({ type: 'http', url: daemon.mcpUrl });
+      expect(builderFile).toMatchObject({
+        $schema: 'https://opencode.ai/config.json',
+        mcp: { servers: { ripple: { type: 'remote', url: daemon.mcpUrl } } },
+      });
+      expect((await stat(claudeCode)).mode & 0o777).toBe(0o600);
+      expect((await stat(openCode)).mode & 0o777).toBe(0o600);
+      expect(yous).toEqual(['coordinator', 'builder-1']);
+      expect(await readFile(join(folder, 'skills', 'ripple', 'SKILL.md'), 'utf8')).toBe(skillText);
+    });
+
+    it('changes nothing when applied again', async () => {
+      const files = [
+        join(folder, '.ripple', 'coordinator.mcp.json'),
+        join(folder, 'app', 'opencode.json'),
+        join(folder, 'skills', 'ripple', 'SKILL.md'),
+      ];
+      await apply();
+      const before = await Promise.all(files.map((file) => readFile(file, 'utf8')));
+
+      const again = await apply();
+
+      expect(again).toEqual({ stdout: 'Nothing to change.\n', stderr: '', exitCode: 0 });
+      expect(await Promise.all(files.map((file) => readFile(file, 'utf8')))).toEqual(before);
+    });
+
+    it('reports drift, and removes it with --prune', async () => {
+      const operator = operatorEnvironment(daemon);
+      await ripple(['agent', 'add', 'stray'], operator);
+      await apply();
+
+      const drift = await apply();
+      const pruned = await apply('--prune');
+      const listed = await ripple(['agent', 'list'], operator);
+
+      const driftLine = `stray is active on the daemon but not declared in ${configurationPath}: ripple apply --prune removes it.`;
+      expect(drift.stdout).toBe(`Nothing to change.\n${driftLine}\n`);
+      expect(pruned.stdout).toBe('Removed stray.\n');
+      expect(listed.stdout).toMatch(/^stray +removed +never +no$/m);
+    });
+
+    it('replaces a token only with --rotate', async () => {
+      const claudeCode = join(folder, '.ripple', 'coordinator.mcp.json');
+      await apply();
+      const oldToken = await tokenInClaudeCode(claudeCode);
+
+      const rotated = await apply('--rotate', 'coordinator');
+      const newToken = await tokenInClaudeCode(claudeCode);
+      const oldTokenStatus = await statusOf(daemon, oldToken);
+      const you = await whoIs(daemon, newToken);
+
+      expect(rotated).toEqual({
+        stdout: `Rotated the token of coordinator and wrote it to ${claudeCode}.\n`,
+        stderr: '',
+        exitCode: 0,
+      });
+      expect(newToken).not.toBe(oldToken);
+      expect(oldTokenStatus).toBe(401);
+      expect(you).toBe('coordinator');
+    });
+
+    it('asks for --rotate after a rotation whose configuration could not be written', async () => {
+      const teamFolder = join(folder, '.ripple');
+      const claudeCode = join(teamFolder, 'coordinator.mcp.json');
+      await apply();
+      const written = await readFile(claudeCode, 'utf8');
+      const oldToken = await tokenInClaudeCode(claudeCode);
+      await rm(claudeCode);
+      Bun.spawnSync(['mkfifo', claudeCode]);
+
+      const rotating = apply('--rotate', 'coordinator');
+      await feedPipe(claudeCode, written);
+      await untilRefused(daemon, oldToken).catch(async (error: unknown) => {
+        // The apply may still wait on the pipe: answer it, or let it end, so no process outlives
+        // the test.
+        await Promise.race([feedPipe(claudeCode, written), rotating]);
+        await rotating;
+        throw error;
+      });
+      await feedPipe(claudeCode, written, () => chmod(teamFolder, 0o500));
+      const stopped = await rotating;
+      await chmod(teamFolder, 0o700);
+      await rm(claudeCode);
+      const oldTokenStatus = await statusOf(daemon, oldToken);
+      const recovered = await apply('--rotate', 'coordinator');
+      const you = await whoIs(daemon, await tokenInClaudeCode(claudeCode));
+
+      expect(stopped.exitCode).toBe(1);
+      expect(stopped.stderr).toEndWith(
+        [
+          'The daemon issued coordinator a new token, which was lost, and its old token no longer works.',
+          'Fix it, then run ripple apply --rotate coordinator.',
+          '',
+        ].join('\n'),
+      );
+      expect(stopped.stderr).toStartWith(
+        `ripple apply stopped at "rotate the token of coordinator and write it to ${claudeCode}": `,
+      );
+      expect(oldTokenStatus).toBe(401);
+      expect(recovered).toEqual({
+        stdout: `Rotated the token of coordinator and wrote it to ${claudeCode}.\n`,
+        stderr: '',
+        exitCode: 0,
+      });
+      expect(you).toBe('coordinator');
+    });
+
+    it('refuses a configuration in a folder it cannot write before registering its agent', async () => {
+      const operator = operatorEnvironment(daemon);
+      await apply();
+      const locked = join(folder, 'locked');
+      await mkdir(locked, { mode: 0o500 });
+      await writeFile(
+        configurationPath,
+        `${team}[[agent]]\nname = "reviewer"\nharness = "claude-code"\nmcp_config = "locked/reviewer.mcp.json"\n`,
+      );
+
+      const refused = await apply();
+      const listed = await ripple(['agent', 'list'], operator);
+
+      expect(refused).toEqual({
+        stdout: '',
+        stderr: [
+          `ripple apply cannot write ${join(locked, 'reviewer.mcp.json')} for reviewer: its user may not write the folder it goes in. Fix the permissions or declare another path.`,
+          'ripple apply changed nothing.',
+          '',
+        ].join('\n'),
+        exitCode: 1,
+      });
+      expect(listed).toEqual({
+        stdout: expect.stringMatching(
+          /^NAME +STATUS +LAST SEEN +WAITING\nbuilder-1 +active +never +no\ncoordinator +active +never +no\n$/,
+        ),
+        stderr: '',
+        exitCode: 0,
+      });
+    });
+
+    const twoAgents = (first: string, second: string) =>
+      [
+        'version = 1',
+        '[[agent]]',
+        'name = "alice"',
+        'harness = "claude-code"',
+        `mcp_config = "${first}"`,
+        '[[agent]]',
+        'name = "bob"',
+        'harness = "claude-code"',
+        `mcp_config = "${second}"`,
+        '',
+      ].join('\n');
+
+    const sharedThroughDots: [target: string, other: string][] = [
+      ['missing/../x.json', 'x.json'],
+      ['missing/./x.json', 'missing/x.json'],
+    ];
+
+    for (const [target, other] of sharedThroughDots) {
+      it(`refuses a link to ${target} beside an agent on ${other}, registering no one`, async () => {
+        await symlink(target, join(folder, 'a.json'));
+        await writeFile(configurationPath, twoAgents('a.json', other));
+
+        const refused = await apply();
+        const listed = await ripple(['agent', 'list'], operatorEnvironment(daemon));
+
+        expect(refused).toEqual({
+          stdout: '',
+          stderr: [
+            `ripple apply cannot use ${join(folder, 'a.json')} for alice: it leads through . or .. under a folder that does not exist. Fix the file or move it away.`,
+            'ripple apply changed nothing.',
+            '',
+          ].join('\n'),
+          exitCode: 1,
+        });
+        expect(listed).toEqual({
+          stdout: '',
+          stderr: 'No agents yet. Register one with ripple agent add <name>.\n',
+          exitCode: 0,
+        });
+      });
+    }
+
+    it('refuses a link to dl//mcp.json, dl leading to the missing shared/, beside an agent on shared/mcp.json, registering no one', async () => {
+      await symlink(join(folder, 'shared'), join(folder, 'dl'));
+      await symlink('dl//mcp.json', join(folder, 'b.json'));
+      await writeFile(configurationPath, twoAgents('shared/mcp.json', 'b.json'));
+
+      const refused = await apply();
+      const listed = await ripple(['agent', 'list'], operatorEnvironment(daemon));
+
+      expect(refused).toEqual({
+        stdout: '',
+        stderr: [
+          `ripple apply cannot use ${join(folder, 'b.json')} for bob: it leads through a symbolic link to nothing. Fix the file or move it away.`,
+          'ripple apply changed nothing.',
+          '',
+        ].join('\n'),
+        exitCode: 1,
+      });
+      expect(listed).toEqual({
+        stdout: '',
+        stderr: 'No agents yet. Register one with ripple agent add <name>.\n',
+        exitCode: 0,
+      });
+    });
+
+    it('refuses a harness configuration declared as a folder, registering no one', async () => {
+      await mkdir(join(folder, 'app'));
+      await writeFile(
+        configurationPath,
+        'version = 1\n[[agent]]\nname = "alice"\nharness = "claude-code"\nmcp_config = "app/."\n',
+      );
+
+      const refused = await apply();
+      const listed = await ripple(['agent', 'list'], operatorEnvironment(daemon));
+
+      expect(refused).toEqual({
+        stdout: '',
+        stderr: [
+          `ripple apply cannot use ${join(folder, 'app')}/ for alice: it leads to a folder. Fix the file or move it away.`,
+          'ripple apply changed nothing.',
+          '',
+        ].join('\n'),
+        exitCode: 1,
+      });
+      expect(listed).toEqual({
+        stdout: '',
+        stderr: 'No agents yet. Register one with ripple agent add <name>.\n',
+        exitCode: 0,
+      });
+    });
+
+    it('refuses a declared agent that was removed, changing nothing', async () => {
+      const operator = operatorEnvironment(daemon);
+      await ripple(['agent', 'add', 'builder-1'], operator);
+      await ripple(['agent', 'remove', 'builder-1'], operator);
+
+      const refused = await apply();
+      const listed = await ripple(['agent', 'list'], operator);
+
+      expect(refused).toEqual({
+        stdout: '',
+        stderr: [
+          `builder-1 was removed, and a name is never reissued: declare another name in ${configurationPath}.`,
+          'ripple apply changed nothing.',
+          '',
+        ].join('\n'),
+        exitCode: 1,
+      });
+      expect(listed).toEqual({
+        stdout: expect.stringMatching(
+          /^NAME +STATUS +LAST SEEN +WAITING\nbuilder-1 +removed +never +no\n$/,
+        ),
+        stderr: '',
+        exitCode: 0,
+      });
+      expect(await exists(join(folder, '.ripple'))).toBe(false);
+      expect(await exists(join(folder, 'app'))).toBe(false);
+      expect(await exists(join(folder, 'skills'))).toBe(false);
+    });
+  });
+
+  describe('with the daemon its file declares', () => {
+    const noVariables = { RIPPLE_PORT: '', RIPPLE_DATA_DIR: '' };
+    let port: number;
+    let daemon: RunningDaemon;
+
+    beforeEach(async () => {
+      port = freePort();
+      const daemonTable = [
+        'version = 1',
+        '[daemon]',
+        `port = ${port}`,
+        'data_dir = "daemon-data"',
+        'wake = "herdr"',
+      ];
+      const agents = team.replace('version = 1\n', '');
+      await writeFile(join(folder, 'ripple.toml'), [...daemonTable, agents].join('\n'));
+      daemon = await startDaemon(undefined, {
+        bare: true,
+        args: ['--config', join(folder, 'ripple.toml')],
+        environment: { HOME: folder, ...noVariables },
+      });
+    });
+
+    afterEach(async () => {
+      await daemon.stop();
+    });
+
+    it('serves on the port and data directory the file names', () => {
+      const startupLog = daemon.log();
+
+      expect(startupLog).toContain(
+        `serving http://127.0.0.1:${port}/mcp with data in ${join(folder, 'daemon-data')}`,
+      );
+    });
+
+    it("applies the working directory's ripple.toml to the daemon it names", async () => {
+      const here = await realpath(folder);
+
+      const checked = await ripple(['config', 'check'], noVariables, folder);
+      const applied = await ripple(['apply'], noVariables, folder);
+
+      expect(checked).toEqual({ stdout: 'ripple.toml is valid.\n', stderr: '', exitCode: 0 });
+      expect(applied.exitCode).toBe(0);
+      expect(applied.stdout).toStartWith(
+        `Registered coordinator and wrote its configuration to ${join(here, '.ripple', 'coordinator.mcp.json')}.\n`,
+      );
+    });
+
+    it('changes nothing when applied again with Herdr waking', async () => {
+      await ripple(['apply'], noVariables, folder);
+
+      const again = await ripple(['apply'], noVariables, folder);
+
+      expect(again).toEqual({ stdout: 'Nothing to change.\n', stderr: '', exitCode: 0 });
+    });
+
+    it('adds the Herdr headers to every configuration when the file wakes through Herdr', async () => {
+      const here = await realpath(folder);
+
+      await ripple(['apply'], noVariables, folder);
+
+      const claudeCode = await readJson(join(here, '.ripple', 'coordinator.mcp.json'));
+      const openCode = await readJson(join(here, 'app', 'opencode.json'));
+      expect(claudeCode.mcpServers.ripple.headers).toMatchObject({
+        'Ripple-Herdr-Pane': `\${HERDR_PANE_ID:-}`,
+        'Ripple-Herdr-Socket': `\${HERDR_SOCKET_PATH:-}`,
+      });
+      expect(openCode.mcp.servers.ripple.headers).toMatchObject({
+        'Ripple-Herdr-Pane': '{env:HERDR_PANE_ID}',
+        'Ripple-Herdr-Socket': '{env:HERDR_SOCKET_PATH}',
+      });
+    });
+  });
+
+  it('refuses to serve with a configuration file that is not valid', async () => {
+    const path = join(folder, 'ripple.toml');
+    await writeFile(path, 'version = 2\n');
+
+    const served = await ripple(['serve', '--config', path, '--port', '0']);
+
+    expect(served).toEqual({ stdout: '', stderr: `${path}:1: version must be 1.\n`, exitCode: 1 });
+  });
+
+  it("serves with the file's data directory, while --port still wins", async () => {
+    const path = join(folder, 'ripple.toml');
+    await writeFile(path, 'version = 1\n[daemon]\nport = 7999\ndata_dir = "daemon-data"\n');
+
+    const daemon = await startDaemon(undefined, {
+      bare: true,
+      args: ['--config', path, '--port', '0'],
+      environment: { HOME: folder, RIPPLE_PORT: '', RIPPLE_DATA_DIR: '' },
+    });
+    await daemon.stop();
+
+    expect(daemon.dataDirectory).toBe(join(folder, 'daemon-data'));
+    expect(daemon.port).not.toBe(7999);
+  });
+
+  it("serves with --data-dir over the file's data directory", async () => {
+    const path = join(folder, 'ripple.toml');
+    const chosen = join(folder, 'chosen-data');
+    await writeFile(path, 'version = 1\n[daemon]\ndata_dir = "daemon-data"\n');
+
+    const daemon = await startDaemon(undefined, {
+      bare: true,
+      args: ['--config', path, '--port', '0', '--data-dir', chosen],
+      environment: { HOME: folder, RIPPLE_PORT: '', RIPPLE_DATA_DIR: '' },
+    });
+    await daemon.stop();
+
+    expect(daemon.dataDirectory).toBe(chosen);
+  });
+
+  it('says it cannot reach the daemon and writes no file', async () => {
+    const dataDirectory = join(folder, 'data');
+    await mkdir(dataDirectory);
+    await writeFile(join(dataDirectory, 'operator.token'), 'a-daemon-that-stopped\n');
+    const port = freePort();
+    const path = join(folder, 'ripple.toml');
+    await writeFile(path, team);
+
+    const applied = await ripple(['apply', '--config', path], {
+      RIPPLE_DATA_DIR: dataDirectory,
+      RIPPLE_PORT: String(port),
+    });
+
+    expect(applied).toEqual({
+      stdout: '',
+      stderr: `Cannot reach the Ripple daemon at http://127.0.0.1:${port}. Start it with ripple serve.\n`,
+      exitCode: 3,
+    });
+    expect(await exists(join(folder, '.ripple'))).toBe(false);
+    expect(await exists(join(folder, 'app'))).toBe(false);
+    expect(await exists(join(folder, 'skills'))).toBe(false);
+  });
+
+  it('wakes idle agents through Herdr when the file says so', async () => {
+    const herdr = startScriptedHerdr(({ method }) =>
+      method === 'pane.get'
+        ? { result: { type: 'pane_info', pane: { pane_id: 'w1:p2', agent_status: 'idle' } } }
+        : { result: { type: 'agent_prompted' } },
+    );
+    const path = join(folder, 'ripple.toml');
+    await writeFile(path, 'version = 1\n[daemon]\nwake = "herdr"\n');
+    const daemon = await startDaemon(undefined, {
+      args: ['--config', path],
+      environment: { HERDR_SOCKET_PATH: herdr.path },
+    });
+    try {
+      const register = async (name: string) =>
+        (await ripple(['agent', 'add', name], operatorEnvironment(daemon))).stdout.trim();
+      const coordinator = await connectAgent(daemon, await register('coordinator'), 'modern');
+      await connectAgent(daemon, await register('builder'), 'modern', {
+        'Ripple-Herdr-Pane': 'w1:p2',
+      });
+
+      await coordinator.callTool({
+        name: 'send',
+        arguments: { to: 'builder', kind: 'note', body: 'Build the parser.' },
+      });
+      for (let attempt = 0; attempt < 400; attempt++) {
+        if (herdr.requests.some(({ method }) => method === 'agent.prompt')) {
+          break;
+        }
+        await Bun.sleep(5);
+      }
+
+      expect(herdr.requests.some(({ method }) => method === 'agent.prompt')).toBe(true);
+    } finally {
+      await daemon.stop();
+      await removeDataDirectory(daemon.dataDirectory);
+      herdr.stop();
+    }
+  });
+
+  it('refuses a command line it cannot read, with the usage', async () => {
+    const results = await Promise.all(
+      [
+        ['config'],
+        ['config', 'check', 'ripple.toml'],
+        ['apply', '--bogus'],
+        ['apply', 'ripple.toml'],
+        ['apply', '--rotate'],
+      ].map((args) => ripple(args)),
+    );
+
+    expect(results.map(({ exitCode, stderr }) => [exitCode, stderr])).toEqual([
+      [2, 'usage: ripple config check [--config <path>]\n'],
+      [2, 'usage: ripple config check [--config <path>]\n'],
+      [2, 'usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n'],
+      [2, 'usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n'],
+      [2, 'usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n'],
+    ]);
+  });
+});

@@ -2,7 +2,7 @@
 title: Keep the daemon running
 description: Run ripple serve as a user service with launchd on macOS or systemd on Linux.
 sidebar:
-  order: 3
+  order: 4
 ---
 
 The end result: `ripple serve` starts at login and restarts if it stops. Running it as a user service also keeps the port yours while you are logged in, so no other user on a shared machine can listen on it and collect the tokens your harnesses send.

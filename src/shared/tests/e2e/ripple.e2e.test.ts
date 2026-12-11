@@ -52,7 +52,9 @@ describe('ripple', () => {
     const result = await runRipple(args);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain('serve [--port <n>] [--data-dir <path>]');
+    expect(result.stdout).toContain('serve [--config <path>] [--port <n>] [--data-dir <path>]');
+    expect(result.stdout).toContain('config check [--config <path>]');
+    expect(result.stdout).toContain('apply [--config <path>] [--dry-run] [--prune]');
     expect(result.stdout).toContain('agent add <name>');
     expect(result.stdout).toContain('inspect message <id>');
   });
@@ -73,7 +75,7 @@ describe('ripple', () => {
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
-      'usage: ripple serve [--port <n>] [--data-dir <path>] [--wake herdr]',
+      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]',
       '"http" is not a port: use a number from 0 to 65535',
     ]);
   });

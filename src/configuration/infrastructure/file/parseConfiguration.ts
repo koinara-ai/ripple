@@ -1,0 +1,125 @@
+import { resolve, sep } from 'node:path';
+import type { DeclaredAgent } from '@/configuration/domain/value-objects/DeclaredAgent';
+import type { Harness } from '@/configuration/domain/value-objects/Harness';
+import {
+  type Declaration,
+  findRepeatedDeclarations,
+} from '@/configuration/infrastructure/file/repeatedDeclarations';
+import {
+  findSchemaViolations,
+  type SchemaViolation,
+} from '@/configuration/infrastructure/file/schemaViolations';
+import { TomlDocument } from '@/configuration/infrastructure/file/TomlDocument';
+import { Maybe } from '@/shared/domain/Maybe';
+import type { DaemonSettings, Wake } from '@/shared/infrastructure/daemon/daemonSettings';
+import schema from './ripple.schema.json' with { type: 'json' };
+
+// Reads ripple.toml (ADR 0024): TOML 1.0 checked against the published schema, every error with
+// its line, and every path resolved against the file's folder or the home directory.
+
+export type Configuration = {
+  readonly daemon: DaemonSettings;
+  readonly agents: readonly DeclaredAgent[];
+  readonly skillFolders: readonly string[];
+};
+
+export type ConfigurationError = { line: number; message: string };
+
+export type ParsedConfiguration =
+  | { kind: 'valid'; configuration: Configuration }
+  | { kind: 'invalid'; errors: ConfigurationError[] };
+
+type Location = { directory: string; homeDirectory: string };
+
+// The shape the schema guarantees once a file passes it.
+type ValidFile = {
+  daemon?: { port?: number; data_dir?: string; wake?: Wake };
+  agent?: { name: string; harness: Harness; mcp_config: string }[];
+  skill?: { install: string[] };
+};
+
+// A path in the file means the same from any working directory: relative to the file's folder,
+// or to the home directory when it starts with ~/.
+// After ~/, further separators still mean the home directory, as a shell reads ~//x.json.
+const resolvePath = (path: string, location: Location): string =>
+  path.startsWith('~/')
+    ? resolve(location.homeDirectory, path.slice(2).replace(/^\/+/, ''))
+    : resolve(location.directory, path);
+
+// A file's path whose last written part is empty, . or .. names a folder. Resolving would turn it
+// into a file's path, where the harness, given the path as written, finds a folder: it keeps a
+// separator at its end instead, which apply refuses.
+const namesFolder = (path: string): boolean =>
+  ['', '.', '..'].includes(path.split('/').at(-1) ?? '');
+
+const resolveFilePath = (path: string, location: Location): string =>
+  `${resolvePath(path, location)}${namesFolder(path) ? sep : ''}`;
+
+// "user" names the two folders that `ripple skill install` writes by default (ADR 0007).
+const skillFoldersOf = (entry: string, location: Location): string[] =>
+  entry === 'user'
+    ? [
+        resolve(location.homeDirectory, '.agents', 'skills'),
+        resolve(location.homeDirectory, '.claude', 'skills'),
+      ]
+    : [resolvePath(entry, location)];
+
+const configurationOf = (file: ValidFile, location: Location): Configuration => ({
+  daemon: {
+    port: Maybe.fromNullable(file.daemon?.port),
+    dataDirectory: Maybe.fromNullable(file.daemon?.data_dir).map((path) =>
+      resolvePath(path, location),
+    ),
+    wake: Maybe.fromNullable(file.daemon?.wake),
+  },
+  agents: (file.agent ?? []).map((agent) => ({
+    name: agent.name,
+    harness: agent.harness,
+    harnessConfiguration: resolveFilePath(agent.mcp_config, location),
+  })),
+  skillFolders: [
+    ...new Set((file.skill?.install ?? []).flatMap((entry) => skillFoldersOf(entry, location))),
+  ],
+});
+
+const textOf = (value: unknown): Maybe<string> =>
+  typeof value === 'string' ? Maybe.some(value) : Maybe.none();
+
+// The agents as far as the uniqueness rule needs them, from a file that may break the schema, so
+// that its repeats are reported with every other error.
+const declarationsIn = (file: unknown, location: Location): Declaration[] => {
+  const agents = (file as { agent?: unknown }).agent;
+  return (Array.isArray(agents) ? agents : []).map(
+    (agent: { name?: unknown; mcp_config?: unknown }) => ({
+      name: textOf(agent?.name),
+      harnessConfiguration: textOf(agent?.mcp_config).map((path) => resolvePath(path, location)),
+    }),
+  );
+};
+
+const invalidAt = (document: TomlDocument, violations: SchemaViolation[]): ParsedConfiguration => ({
+  kind: 'invalid',
+  errors: violations
+    .map((violation) => ({ line: document.lineOf(violation.path), message: violation.message }))
+    .toSorted((first, second) => first.line - second.line),
+});
+
+export const parseConfiguration = (source: string, location: Location): ParsedConfiguration => {
+  const reading = TomlDocument.read(source);
+  if (reading.kind === 'syntaxError') {
+    return { kind: 'invalid', errors: [{ line: reading.line, message: reading.message }] };
+  }
+  if (reading.kind === 'forbiddenKeys') {
+    return { kind: 'invalid', errors: reading.errors };
+  }
+  const { document } = reading;
+  const file = document.value();
+  const violations = [
+    ...findSchemaViolations(schema, file),
+    ...findRepeatedDeclarations(declarationsIn(file, location)),
+  ];
+  if (violations.length > 0) {
+    return invalidAt(document, violations);
+  }
+  return { kind: 'valid', configuration: configurationOf(file as ValidFile, location) };
+};
