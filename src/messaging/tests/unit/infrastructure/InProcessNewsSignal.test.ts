@@ -49,6 +49,19 @@ describe('The in-process news signal', () => {
     await coordinatorSession;
   });
   it.todo('ends a subscription at its deadline');
-  it.todo('ends a subscription when its client aborts, at once when it already had');
+  it('ends a subscription when its client aborts, and at once when it already had', async () => {
+    const signal = createSignal();
+    const [live, gone] = [new AbortController(), new AbortController()];
+    gone.abort();
+    const subscriptions = [
+      signal.next(builder, farDeadline, live.signal),
+      signal.next(builder, farDeadline, gone.signal),
+    ];
+
+    live.abort();
+
+    expect(await Promise.all(subscriptions)).toEqual(['aborted', 'aborted']);
+    expect(signal.isWaiting(builder)).toBe(false);
+  });
   it.todo('ends every subscription as at its deadline when stopped, and every later one at once');
 });

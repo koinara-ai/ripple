@@ -18,6 +18,9 @@ export class InProcessNewsSignal implements NewsSignal {
   }
 
   next(agent: AgentName, _deadline: Date, abort: AbortSignal): Promise<SignalEnd> {
+    if (abort.aborted) {
+      return Promise.resolve('aborted');
+    }
     const { promise, resolve } = Promise.withResolvers<SignalEnd>();
     const onAbort = () => subscription.end('aborted');
     const subscription: Subscription = {
