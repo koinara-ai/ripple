@@ -66,4 +66,12 @@ describe('The Herdr notifier', () => {
 
     expect(herdr.prompts).toEqual([]);
   });
+  it('types nothing when a wait has already taken the news', async () => {
+    const herdr = herdrReporting('idle');
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), herdr.client, async () => 0);
+
+    await notifier.deliver(builder);
+
+    expect(herdr.prompts).toEqual([]);
+  });
 });

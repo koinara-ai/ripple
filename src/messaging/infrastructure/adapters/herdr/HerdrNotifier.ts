@@ -25,6 +25,9 @@ export class HerdrNotifier implements Notifier {
       return;
     }
     const unread = await this.countUnread(agent);
+    if (unread === 0) {
+      return;
+    }
     await this.client.prompt(
       hint,
       `<ripple>${unread} new messages for ${agent.value}. Call the ripple wait tool.</ripple>`,
