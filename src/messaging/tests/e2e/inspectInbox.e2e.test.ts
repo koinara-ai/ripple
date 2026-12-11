@@ -114,7 +114,35 @@ describe('The operator inspecting an inbox', () => {
     });
   });
 
-  it.todo('says when an agent has no open messages');
-  it.todo('follows next_cursor to the last page');
-  it.todo('refuses an agent that does not exist, with exit 1');
+  it('says when an agent has no open messages, printing nothing on stdout', async () => {
+    const inspected = await ripple('inspect', 'inbox', 'idle');
+
+    expect(inspected).toEqual({ stdout: '', stderr: 'idle has no open messages.\n', exitCode: 0 });
+  });
+
+  it('refuses an agent that does not exist, with exit 1', async () => {
+    const inspected = await ripple('inspect', 'inbox', 'nobody');
+
+    expect(inspected).toEqual({
+      stdout: '',
+      stderr: 'No agent is named "nobody". ripple agent list shows the agents.\n',
+      exitCode: 1,
+    });
+  });
+
+  it('follows next_cursor to the last page', async () => {
+    const sent: Receipt[] = [];
+    for (let count = 0; count < 101; count += 1) {
+      sent.push(await send('busy', 'note'));
+    }
+
+    const inspected = await ripple('inspect', 'inbox', 'busy');
+
+    const ids = inspected.stdout
+      .trimEnd()
+      .split('\n')
+      .slice(1)
+      .map((line) => line.split(' ')[0]);
+    expect(ids).toEqual(sent.map((receipt) => receipt.id));
+  });
 });
