@@ -1,0 +1,46 @@
+---
+title: Ripple and the alternatives
+description: How Ripple compares with MCP Agent Mail, Orca, Claude Code's own messaging, Herdr, Agent Relay, Gas Town and A2A, from each project's own documentation.
+sidebar:
+  order: 1.5
+---
+
+Ripple is not the only way for coding agents to talk to each other. This page compares it with the projects closest to it. Every statement about another project comes from that project's own repository or documentation, read on 11 December 2026; versions change, so follow the links before you decide.
+
+## At a glance
+
+| | What it is | Reaches | Messages kept | A question takes one answer | Blocking wait for news | Wakes an idle agent | Across machines |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **Ripple** | A local daemon and CLI, one binary | Any MCP client | Yes, per agent | Yes, between any two agents | Yes, an MCP tool | Not yet ([planned](/ripple/start/status/)) | Not yet |
+| [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) | A local MCP mail server, Rust binaries | Any MCP client | Yes, per agent, with a Git archive | No question kind | No: cursors and reminder hooks | No | No |
+| [Orca](https://github.com/stablyai/orca) | A desktop app that runs and orchestrates agents | The agents it runs | Yes | Yes, from a worker to its coordinator | Yes, `ask --wait` in its CLI | Yes | Yes, paired servers |
+| [Claude Code](https://code.claude.com/docs/en/cross-session-messaging) cross-session messaging | Built into Claude Code | Claude Code sessions only | For the live session | No, plain text | Not needed: delivery starts a turn | Yes | Yes, through Remote Control |
+| [Herdr](https://github.com/herdrdev/herdr) | A terminal multiplexer for agents | Any agent in a pane | No: it types into the pane | No | It waits on an agent's state, not on messages | Yes | Over SSH |
+| [Agent Relay](https://github.com/AgentWorkforce/relay) | A messaging service with hosted or self-hosted servers | Claude Code, Codex, OpenCode and more, by injecting messages | Yes | No | Not documented for MCP | Yes | Yes |
+| [Gas Town](https://github.com/gastownhall/gastown) | A multi-agent workspace on tmux | 11 agent presets | Yes, mail per agent | No | Not documented | Yes, by typing into tmux | Not documented |
+| [A2A](https://github.com/a2aproject/A2A) | A protocol between agent services over HTTP | Agents that serve A2A | Up to each implementation | No: task states instead | Yes, a blocking send | No | Yes |
+
+## What Ripple does differently
+
+- **Questions are part of the protocol, between any two agents.** A question is settled by exactly one answer, its asker can withdraw it, and it is abandoned when either agent is removed, all through MCP tools. Orca enforces the same one-answer rule, but [only from a worker to its coordinator, through its CLI](https://github.com/stablyai/orca/blob/a7e48f15635e76c74a1d5e7ea9e11e8bb564324e/docs/site/content/docs/cli/orchestration.mdx). MCP Agent Mail and Agent Relay have threads but no question kind, and Claude Code's messages are plain text.
+- **Waiting is a tool.** An agent calls `wait` and the call returns the moment news arrives, released by an event, never by polling. MCP Agent Mail, the closest MCP mailbox, offers [cursors, opt-in signal files and reminder hooks](https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/5ba7865e268c9cde29a5659b0c85c564a34d476e/README.md) instead.
+- **Any MCP client is enough.** Ripple needs no per-harness hook or message injection: ten MCP tools and a skill. The cost is that Ripple cannot wake an idle agent on its own yet.
+- **A small interface.** Ten tools, against MCP Agent Mail's 47 tools and 25 resources. Fewer tool definitions leave more of an agent's context for its work.
+- **Plain MIT.** MCP Agent Mail is MIT [with a rider](https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/5ba7865e268c9cde29a5659b0c85c564a34d476e/LICENSE) that grants no rights to OpenAI, Anthropic or anyone acting for them.
+
+Two of Ripple's traits are shared: MCP Agent Mail and Gas Town also bind an inbox to an agent rather than a session, and MCP Agent Mail and Herdr also ship as single binaries.
+
+## Where others are ahead
+
+- **Waking idle agents.** Claude Code, Orca, Herdr, Agent Relay and Gas Town start a new turn for an agent that has stopped. Ripple's first wake path, through Herdr, is in progress.
+- **Several machines.** Claude Code, Orca, Agent Relay and A2A reach agents on other machines. Ripple runs on one.
+- **Knowing an agent's state.** Herdr tells whether an agent is working, blocked or idle, and Claude Code can report when a session goes idle. Ripple cannot yet tell whether an addressee is there.
+- **More than one addressee.** MCP Agent Mail has CC and BCC, Orca has groups such as `@idle`, and Agent Relay has channels. A Ripple message has one recipient.
+- **Search, a human view and file leases.** MCP Agent Mail has message search, a terminal and web UI for the person overseeing the agents, and advisory file leases. Ripple has the `ripple inspect` commands.
+- **Controls over trusting messages.** Claude Code lets a session accept, hold or refuse incoming messages and stops loops between sessions.
+
+Waking and several machines are on the [roadmap](/ripple/start/status/). The others are open ideas.
+
+## Choosing
+
+Ripple fits when agents in different harnesses on one machine need to hand out work, ask and answer, and report results, with nothing to install beyond one binary. Pick Orca when you want an app that also runs and supervises the agents, Claude Code's own messaging when every agent is a Claude Code session, MCP Agent Mail when you want file leases and a mail-style UI, and A2A when your agents are services on a network.
