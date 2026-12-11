@@ -13,7 +13,8 @@ export type RefusalCode =
   | 'agent_name_taken'
   | 'agent_unknown'
   | 'agent_removed'
-  | 'body_too_long';
+  | 'body_too_long'
+  | 'address_unsupported';
 
 export type RefusalDetails = Record<string, string | number>;
 
