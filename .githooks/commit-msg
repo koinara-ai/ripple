@@ -1,0 +1,3 @@
+#!/bin/sh
+# Every commit message follows Conventional Commits (issue #59); CI checks pull requests the same way.
+exec bun scripts/check-commits.ts --file "$1"
