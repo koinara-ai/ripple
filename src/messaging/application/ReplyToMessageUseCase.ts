@@ -1,0 +1,33 @@
+import type { Clock } from '../../shared/application/ports/Clock';
+import type { Transaction } from '../../shared/application/ports/Transaction';
+import type { MessageRepository } from '../domain/repositories/MessageRepository';
+import { AgentName } from '../domain/value-objects/AgentName';
+import { Body } from '../domain/value-objects/Body';
+import { Kind } from '../domain/value-objects/Kind';
+import { MessageId } from '../domain/value-objects/MessageId';
+import type { MessageLookupService } from './MessageLookupService';
+import { MessageMapper } from './MessageMapper';
+import type { ReceiptDto } from './ReceiptDto';
+import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
+
+export class ReplyToMessageUseCase {
+  constructor(
+    private readonly messageLookup: MessageLookupService,
+    private readonly messageRepository: MessageRepository,
+    private readonly transaction: Transaction,
+    private readonly clock: Clock,
+  ) {}
+
+  async execute(request: ReplyToMessageRequest): Promise<ReceiptDto> {
+    const kind = Kind.create(request.kind);
+    const body = Body.create(request.body);
+    const repliedTo = MessageId.create(request.message, 'message');
+    const replier = AgentName.create(request.replier);
+    return this.transaction.run(async () => {
+      const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
+      const reply = original.reply({ replier, kind, body, sentAt: this.clock.now() });
+      await this.messageRepository.save(reply);
+      return MessageMapper.toReceipt(reply);
+    });
+  }
+}
