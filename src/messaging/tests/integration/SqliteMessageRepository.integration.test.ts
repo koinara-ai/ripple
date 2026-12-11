@@ -27,6 +27,13 @@ const createRepository = async () => {
 const acknowledged = (message: Message) =>
   Message.fromPrimitives({ ...message.toPrimitives(), state: 'acknowledged' });
 
+const read = (message: Message) =>
+  Message.fromPrimitives({
+    ...message.toPrimitives(),
+    state: 'read',
+    readAt: '2026-12-11T09:31:00.000Z',
+  });
+
 const bodiesOf = (messages: Message[]) => messages.map((message) => message.toPrimitives().body);
 
 const noteTo = (recipient: string, body = 'Build the parser.') =>
@@ -260,5 +267,24 @@ describe('The SQLite message repository', () => {
     await expect(find).rejects.toThrow(
       `The stored question state of message ${question.id.value} is incomplete`,
     );
+  });
+
+  it("lists a recipient's oldest unread messages in commit order, at most the given number", async () => {
+    const repository = await createRepository();
+    const messages = [
+      read(noteTo('builder-1', 'already read')),
+      noteTo('builder-1', 'first'),
+      noteTo('builder-2', 'not yours'),
+      acknowledged(noteTo('builder-1', 'handled')),
+      noteTo('builder-1', 'second'),
+      noteTo('builder-1', 'third'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+
+    const unread = await repository.findUnreadMessages(builder, 2);
+
+    expect(bodiesOf(unread)).toEqual(['first', 'second']);
   });
 });
