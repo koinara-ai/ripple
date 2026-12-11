@@ -179,7 +179,26 @@ describe('Replying to a message', () => {
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
     expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
   });
-  it.todo(
-    'refuses a kind, a body or a message id that breaks its rules, before judging the message',
-  );
+  it('refuses a kind, a body or a message id that breaks its rules, before judging the message', async () => {
+    const { messageRepository, replyToMessage } = createUseCases();
+    const unknown = MessageId.generate().toPrimitives();
+    const replies = [
+      { ...fromBuilder, message: unknown, kind: 'task' },
+      { ...fromBuilder, message: unknown, body: 'y'.repeat(20_001) },
+      { ...fromBuilder, message: unknown, body: ' \n' },
+      { ...fromBuilder, message: 'first' },
+    ];
+
+    const refusals = await Promise.all(
+      replies.map((reply) => replyToMessage.execute(reply).catch((error: unknown) => error)),
+    );
+
+    expect(refusals).toMatchObject([
+      { code: 'invalid_argument', details: { argument: 'kind' } },
+      { code: 'body_too_long', details: { limit: 20_000 } },
+      { code: 'invalid_argument', details: { argument: 'body' } },
+      { code: 'invalid_argument', details: { argument: 'message' } },
+    ]);
+    expect(await openCount(messageRepository, 'coordinator')).toBe(0);
+  });
 });
