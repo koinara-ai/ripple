@@ -134,6 +134,28 @@ describe('Listing conversations', () => {
     expect(nextPage).not.toHaveProperty('next_cursor');
   });
 
+  it('pages from the latest message of the last conversation, skipping none', async () => {
+    const { sendMessage, replyToMessage, listConversations } = createUseCases();
+    const older = await sendMessage.execute(handoverTo('builder-1'));
+    const kept = await sendMessage.execute(handoverTo('builder-1'));
+    const reply = await replyToMessage.execute({
+      replier: 'builder-1',
+      message: older.id,
+      kind: 'note',
+      body: 'On it.',
+    });
+    for (let count = 0; count < 49; count += 1) {
+      await sendMessage.execute(handoverTo('builder-1'));
+    }
+
+    const firstPage = await listConversations.execute('builder-1');
+    const nextPage = await listConversations.execute('builder-1', firstPage.next_cursor);
+
+    expect(conversationsOf(firstPage).at(-1)).toBe(older.id);
+    expect(firstPage.next_cursor).toBe(reply.id);
+    expect(conversationsOf(nextPage)).toEqual([kept.id]);
+  });
+
   it('gives no cursor when the only page is exactly full', async () => {
     const { sendMessage, listConversations } = createUseCases();
     for (let count = 0; count < 50; count += 1) {
