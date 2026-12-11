@@ -11,6 +11,8 @@ import { MessageMapper } from './MessageMapper';
 import type { ReceiptDto } from './ReceiptDto';
 import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
 
+// A reply goes to the sender of the message it replies to, joins its conversation and acknowledges
+// it, all in one transaction (ADRs 0004 and 0006). Every rule is checked before the first save.
 export class ReplyToMessageUseCase {
   constructor(
     private readonly messageLookup: MessageLookupService,
