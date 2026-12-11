@@ -51,7 +51,7 @@ const createUseCases = () => {
 };
 
 describe('Reading messages', () => {
-  it("returns the reader's oldest unread messages with their content, now read", async () => {
+  it('gives the reader its oldest unread messages with their content, now read', async () => {
     const { sendMessage, readMessages } = createUseCases();
     const first = await sendMessage.execute(note('coordinator', 'builder-1', 'Build the parser.'));
     const second = await sendMessage.execute(note('builder-2', 'builder-1', 'Lexer done.'));
@@ -85,7 +85,7 @@ describe('Reading messages', () => {
     });
   });
 
-  it('marks the messages it returns read in the store, recording when', async () => {
+  it('marks the messages it gives read in the store, recording when', async () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
     const sent = await sendMessage.execute(note('coordinator', 'builder-1'));
 
@@ -95,7 +95,7 @@ describe('Reading messages', () => {
     expect(stored.getOrThrow().toPrimitives()).toMatchObject({ state: 'read', readAt });
   });
 
-  it('returns at most 10 unread messages, oldest first, counting the rest as unread left', async () => {
+  it('gives at most 10 unread messages, oldest first, counting the rest as unread left', async () => {
     const { sendMessage, readMessages } = createUseCases();
     const sent = [];
     for (let count = 0; count < 12; count += 1) {
@@ -109,7 +109,7 @@ describe('Reading messages', () => {
     expect(result).not.toHaveProperty('not_returned');
   });
 
-  it('stops within 50,000 characters of result, but always returns at least one', async () => {
+  it('stops before the message that would take the result past 50,000 characters', async () => {
     const { sendMessage, readMessages } = createUseCases();
     for (let count = 0; count < 10; count += 1) {
       await sendMessage.execute(note('coordinator', 'builder-1', 'x'.repeat(20_000)));
@@ -135,7 +135,7 @@ describe('Reading messages', () => {
     expect(result.unread_left).toBe(2);
   });
 
-  it('returns no messages when the reader has none unread', async () => {
+  it('finds no messages when the reader has none unread', async () => {
     const { sendMessage, readMessages } = createUseCases();
     await sendMessage.execute(note('builder-1', 'coordinator'));
 
@@ -144,7 +144,7 @@ describe('Reading messages', () => {
     expect(result).toEqual({ messages: [], unread_left: 0 });
   });
 
-  it('returns the messages named, in the order given, whoever of the two sent them', async () => {
+  it('reads the messages named, in the order given, whoever of the two sent them', async () => {
     const { sendMessage, readMessages } = createUseCases();
     const received = await sendMessage.execute(note('coordinator', 'builder-1', 'Build it.'));
     const sent = await sendMessage.execute(note('builder-1', 'coordinator', 'Which parser?'));
