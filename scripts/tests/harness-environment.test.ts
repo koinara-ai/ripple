@@ -30,4 +30,18 @@ describe('harnessEnvironment', () => {
 
     expect(environment).toEqual({ PATH: '/usr/bin', LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' });
   });
+  it('keeps the user, the shell, the terminal, the temporary folder and the time zone', () => {
+    const parent = {
+      USER: 'ada',
+      LOGNAME: 'ada',
+      SHELL: '/bin/zsh',
+      TERM: 'xterm-256color',
+      TMPDIR: '/tmp/ada',
+      TZ: 'Europe/Madrid',
+    };
+
+    const environment = harnessEnvironment(parent);
+
+    expect(environment).toEqual(parent);
+  });
 });

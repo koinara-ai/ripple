@@ -1,4 +1,4 @@
-const allowed = ['PATH', 'HOME', 'LANG'];
+const allowed = ['PATH', 'HOME', 'LANG', 'USER', 'LOGNAME', 'SHELL', 'TERM', 'TMPDIR', 'TZ'];
 
 const isAllowed = (name: string): boolean => allowed.includes(name) || name.startsWith('LC_');
 
