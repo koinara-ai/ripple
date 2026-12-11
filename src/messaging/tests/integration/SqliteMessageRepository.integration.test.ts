@@ -458,4 +458,17 @@ describe('The SQLite message repository', () => {
 
     expect(bodiesOf(untold)).toEqual(['withdrawn from builder', 'coordinator removed']);
   });
+
+  it('keeps an abandonment told once it is saved again, and lists it untold no more', async () => {
+    const repository = await createRepository();
+    const asked = withdrawn(question('coordinator', 'builder-1', 'withdrawn'));
+    await repository.save(asked);
+    asked.tellAbandonmentTo(builder, new Date('2026-12-11T09:32:00.000Z'));
+
+    await repository.save(asked);
+
+    const stored = (await repository.findById(asked.id)).getOrThrow();
+    expect(stored.toPrimitives().abandonmentToldAt).toBe('2026-12-11T09:32:00.000Z');
+    expect(await repository.findUntoldAbandonments(builder)).toEqual([]);
+  });
 });
