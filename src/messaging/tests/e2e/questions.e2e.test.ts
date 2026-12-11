@@ -244,6 +244,23 @@ describe('Questions', () => {
     });
   }
 
+  it('lists the 50 oldest questions owed and counts the rest', async () => {
+    const { asking, answering } = await connectPair('modern', 'many-asking', 'many-asked');
+    const asked = [];
+    for (let count = 0; count < 51; count += 1) {
+      asked.push((await ask(asking, 'many-asked')).id);
+    }
+
+    const questions = successOf(await answering.callTool({ name: 'questions', arguments: {} }));
+
+    expect(Array.from(Object(questions).owed, (summary) => Object(summary).id)).toEqual(
+      asked.slice(0, 50),
+    );
+    expect(questions).toMatchObject({ asked: [], owed_more: 1 });
+    expect(questions).not.toHaveProperty('asked_more');
+    await Promise.all([asking.close(), answering.close()]);
+  });
+
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`advertises questions and withdraw with their arguments and hints, in the ${era} protocol era`, async () => {
       const client = await connectAgent(daemon, await register(`${era}-questions-listed`), era);
@@ -318,6 +335,12 @@ describe('Removing an agent with pending questions', () => {
       await departing.close();
 
       const removed = await ripple('agent', 'remove', leaving);
+      const answer = refusalOf(
+        await remaining.callTool({
+          name: 'reply',
+          arguments: { message: askedByLeaving.id, kind: 'answer', body: 'The fast one.' },
+        }),
+      );
 
       expect(removed).toEqual({
         stdout: `Removed ${leaving} and abandoned 2 pending questions.\n`,
@@ -325,14 +348,7 @@ describe('Removing an agent with pending questions', () => {
         exitCode: 0,
       });
       const abandoned = { state: 'abandoned', cause: 'removed', removed: leaving };
-      expect(
-        refusalOf(
-          await remaining.callTool({
-            name: 'reply',
-            arguments: { message: askedByLeaving.id, kind: 'answer', body: 'The fast one.' },
-          }),
-        ),
-      ).toEqual({
+      expect(answer).toEqual({
         code: 'question_abandoned',
         message: `${askedByLeaving.id} was abandoned: ${leaving} was removed. It needs no answer.`,
         id: askedByLeaving.id,
