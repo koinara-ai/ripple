@@ -305,6 +305,18 @@ describe('Waiting for news', () => {
     expect(await waiting).toMatchObject({ messages: [{ id: sent.id }] });
   });
 
+  it('waits the default 50 seconds when no timeout is given', async () => {
+    const almostOver = new FixedClock(new Date(now.getTime() + 49_990));
+    const { tokens, waitForNews } = await createUseCases(almostOver);
+
+    const news = await waitForNews.execute(
+      { waiter: 'builder-1', token: tokens.builder },
+      stillOpen(),
+    );
+
+    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+  });
+
   it('answers no news when its timeout passes first', async () => {
     const almostOver = new FixedClock(new Date(now.getTime() + 49_990));
     const { tokens, waitForNews } = await createUseCases(almostOver);

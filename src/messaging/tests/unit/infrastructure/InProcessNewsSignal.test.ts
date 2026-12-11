@@ -92,4 +92,17 @@ describe('The in-process news signal', () => {
     expect(await Promise.all([...live, later])).toEqual(['deadline', 'deadline', 'deadline']);
     expect([signal.isWaiting(builder), signal.isWaiting(coordinator)]).toEqual([false, false]);
   });
+
+  it('keeps no raise for later: a subscription after it waits on to its deadline', async () => {
+    const signal = createSignal();
+    signal.raise([builder]);
+
+    const end = await signal.next(
+      builder,
+      new Date(now.getTime() + 20),
+      new AbortController().signal,
+    );
+
+    expect(end).toBe('deadline');
+  });
 });
