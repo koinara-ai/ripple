@@ -1,0 +1,359 @@
+/*
+ * Ripple theme for Starlight.
+ * One accent hue (cyan-teal, "water") on neutral ink grays.
+ * Starlight inverts the gray scale in light mode: --sl-color-white is the text color.
+ */
+
+:root {
+	--sl-font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+		sans-serif;
+	--sl-font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+	--sl-color-accent-low: #0a3640;
+	--sl-color-accent: #19b4c4;
+	--sl-color-accent-high: #a8eef6;
+	--sl-color-white: #ffffff;
+	--sl-color-gray-1: #e7edf3;
+	--sl-color-gray-2: #c3ccd7;
+	--sl-color-gray-3: #8c99aa;
+	--sl-color-gray-4: #566275;
+	--sl-color-gray-5: #333d4c;
+	--sl-color-gray-6: #1b2330;
+	--sl-color-black: #0e131a;
+
+	--ripple-glow: rgb(25 180 196 / 0.18);
+	--ripple-ring: rgb(25 180 196 / 0.55);
+	--ripple-node: #19b4c4;
+	--ripple-node-alt: #8fb4ff;
+	--ripple-panel: rgb(255 255 255 / 0.03);
+	--ripple-panel-border: rgb(255 255 255 / 0.08);
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #d2f4f8;
+	--sl-color-accent: #0b7285;
+	--sl-color-accent-high: #0c4553;
+	--sl-color-white: #0e131a;
+	--sl-color-gray-1: #1b2330;
+	--sl-color-gray-2: #333d4c;
+	--sl-color-gray-3: #566275;
+	--sl-color-gray-4: #8c99aa;
+	--sl-color-gray-5: #c3ccd7;
+	--sl-color-gray-6: #edf1f5;
+	--sl-color-gray-7: #f6f8fa;
+	--sl-color-black: #ffffff;
+
+	--ripple-glow: rgb(11 114 133 / 0.12);
+	--ripple-ring: rgb(11 114 133 / 0.45);
+	--ripple-node: #0b7285;
+	--ripple-node-alt: #3b5bdb;
+	--ripple-panel: rgb(14 19 26 / 0.02);
+	--ripple-panel-border: rgb(14 19 26 / 0.1);
+}
+
+/* ---------- Landing: hero ---------- */
+
+[data-has-hero] .hero {
+	position: relative;
+	isolation: isolate;
+}
+
+[data-has-hero] .hero::before {
+	content: '';
+	position: absolute;
+	inset: -25% 0 auto auto;
+	width: min(48rem, 100%);
+	aspect-ratio: 1;
+	background: radial-gradient(closest-side, var(--ripple-glow), transparent);
+	z-index: -1;
+	pointer-events: none;
+}
+
+[data-has-hero] .hero h1 {
+	letter-spacing: -0.02em;
+	text-wrap: balance;
+}
+
+[data-has-hero] .hero .tagline {
+	display: grid;
+	gap: 1rem;
+	justify-items: start;
+	text-wrap: pretty;
+}
+
+[data-has-hero] .hero .tagline p {
+	margin: 0;
+}
+
+@media (max-width: 50rem) {
+	[data-has-hero] .hero .tagline {
+		justify-items: center;
+	}
+}
+
+[data-has-hero] .card {
+	--sl-card-border: var(--ripple-panel-border);
+	--sl-card-bg: var(--sl-color-accent-low);
+	border-radius: 0.75rem;
+	background: var(--ripple-panel);
+}
+
+[data-has-hero] .card .icon {
+	color: var(--sl-color-accent-high);
+}
+
+.ripple-art {
+	width: 100%;
+	height: auto;
+	overflow: visible;
+}
+
+.ripple-art .ring {
+	fill: none;
+	stroke: var(--ripple-ring);
+	stroke-width: 2;
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: ripple-out 6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+	opacity: 0;
+}
+
+.ripple-art .ring:nth-of-type(2) {
+	animation-delay: 2s;
+}
+
+.ripple-art .ring:nth-of-type(3) {
+	animation-delay: 4s;
+}
+
+.ripple-art .orbit {
+	fill: none;
+	stroke: var(--ripple-panel-border);
+	stroke-width: 1;
+	stroke-dasharray: 3 6;
+}
+
+.ripple-art .link {
+	fill: none;
+	stroke: var(--ripple-ring);
+	stroke-width: 1.25;
+	stroke-dasharray: 2 5;
+	opacity: 0.7;
+}
+
+.ripple-art .core {
+	fill: var(--ripple-node);
+}
+
+.ripple-art .agent {
+	fill: var(--sl-color-black);
+	stroke: var(--ripple-node);
+	stroke-width: 2;
+}
+
+.ripple-art .agent.alt {
+	stroke: var(--ripple-node-alt);
+}
+
+.ripple-art .label {
+	fill: var(--sl-color-gray-3);
+	font: 500 11px var(--sl-font-mono);
+}
+
+.ripple-art .packet {
+	fill: var(--ripple-node);
+	offset-rotate: 0deg;
+	animation: ripple-travel 4.5s ease-in-out infinite;
+}
+
+.ripple-art .packet.back {
+	fill: var(--ripple-node-alt);
+	animation-delay: 2.25s;
+}
+
+@keyframes ripple-out {
+	0% {
+		transform: scale(0.15);
+		opacity: 0.9;
+	}
+	100% {
+		transform: scale(1);
+		opacity: 0;
+	}
+}
+
+@keyframes ripple-travel {
+	0%,
+	10% {
+		offset-distance: 0%;
+		opacity: 0;
+	}
+	20% {
+		opacity: 1;
+	}
+	80% {
+		opacity: 1;
+	}
+	90%,
+	100% {
+		offset-distance: 100%;
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ripple-art .ring,
+	.ripple-art .packet {
+		animation: none;
+	}
+	.ripple-art .ring {
+		opacity: 0.35;
+	}
+	.ripple-art .ring:nth-of-type(1) {
+		transform: scale(0.45);
+	}
+	.ripple-art .ring:nth-of-type(2) {
+		transform: scale(0.7);
+	}
+	.ripple-art .ring:nth-of-type(3) {
+		transform: scale(0.95);
+	}
+	.ripple-art .packet {
+		display: none;
+	}
+}
+
+/* ---------- Landing: sections ---------- */
+
+.landing-section {
+	margin-block: 4rem 0;
+}
+
+.landing-section > h2 {
+	font-size: var(--sl-text-2xl);
+	margin-bottom: 0.5rem;
+}
+
+.landing-lead {
+	color: var(--sl-color-gray-2);
+	max-width: 60ch;
+}
+
+.conversation {
+	display: grid;
+	gap: 0.75rem;
+	margin-top: 1.5rem;
+	padding: 1.25rem;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 0.75rem;
+	background: var(--ripple-panel);
+	font-size: var(--sl-text-sm);
+}
+
+.conversation .msg {
+	display: grid;
+	gap: 0.25rem;
+	max-width: 34rem;
+	padding: 0.75rem 1rem;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 0.75rem;
+	background: var(--sl-color-black);
+}
+
+.conversation .msg.from-builder {
+	justify-self: end;
+	border-color: color-mix(in srgb, var(--ripple-node-alt) 35%, transparent);
+}
+
+.conversation .msg.from-coordinator {
+	border-color: color-mix(in srgb, var(--ripple-node) 35%, transparent);
+}
+
+.conversation .meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	align-items: baseline;
+	color: var(--sl-color-gray-3);
+	font-family: var(--sl-font-mono);
+	font-size: var(--sl-text-xs);
+}
+
+.conversation .kind {
+	padding: 0 0.4rem;
+	border-radius: 999px;
+	background: var(--sl-color-accent-low);
+	color: var(--sl-color-accent-high);
+}
+
+.conversation p {
+	margin: 0;
+	color: var(--sl-color-gray-1);
+}
+
+.steps {
+	display: grid;
+	gap: 1rem;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	margin-top: 1.5rem;
+	padding: 0;
+	list-style: none;
+	counter-reset: step;
+}
+
+.steps li {
+	margin: 0;
+	counter-increment: step;
+	padding: 1.25rem;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 0.75rem;
+	background: var(--ripple-panel);
+}
+
+.steps li::before {
+	content: counter(step, decimal-leading-zero);
+	display: block;
+	margin-bottom: 0.5rem;
+	color: var(--sl-color-accent);
+	font: 600 var(--sl-text-sm) var(--sl-font-mono);
+}
+
+.steps strong {
+	display: block;
+	color: var(--sl-color-white);
+}
+
+.status-pill {
+	display: inline-flex;
+	gap: 0.5rem;
+	align-items: center;
+	padding: 0.2rem 0.75rem;
+	border: 1px solid var(--ripple-panel-border);
+	border-radius: 999px;
+	color: var(--sl-color-gray-2);
+	font-size: var(--sl-text-sm);
+}
+
+.status-pill::before {
+	content: '';
+	width: 0.5rem;
+	height: 0.5rem;
+	border-radius: 50%;
+	background: #f59f00;
+}
+
+/* ---------- Pre-release banner ---------- */
+
+.prerelease-banner {
+	padding: 0.5rem var(--sl-nav-pad-x);
+	background: var(--sl-color-accent-low);
+	color: var(--sl-color-accent-high);
+	font-size: var(--sl-text-sm);
+	text-align: center;
+	text-wrap: balance;
+}
+
+.prerelease-banner a {
+	color: inherit;
+	font-weight: 600;
+}

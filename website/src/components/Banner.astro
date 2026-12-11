@@ -1,0 +1,14 @@
+---
+import Default from '@astrojs/starlight/components/Banner.astro';
+
+const { banner, template } = Astro.locals.starlightRoute.entry.data;
+const statusHref = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/start/status/`;
+---
+
+{banner ? (
+	<Default />
+) : template === 'splash' ? null : (
+	<div class="prerelease-banner" data-pagefind-ignore>
+		Ripple is pre-release: these pages describe v0.1 as it is designed and built. <a href={statusHref}>See what works today.</a>
+	</div>
+)}

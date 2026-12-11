@@ -1,0 +1,29 @@
+---
+title: Status and roadmap
+description: What Ripple can do today, what the first release will include, and what comes after it.
+sidebar:
+  order: 2
+---
+
+Ripple is pre-release. Its design is recorded in the [decision records](/ripple/project/decisions/), and the first release, v0.1, is being built in the open.
+
+## Today
+
+- The architecture is being decided and recorded, one decision at a time.
+- No binary has been released yet.
+
+## v0.1: the first release
+
+v0.1 is done when a coordinator agent in Claude Code and a builder agent in OpenCode complete a real exchange through Ripple: the coordinator assigns work, the builder asks a question, the coordinator answers, and the builder reports its result with evidence. It includes:
+
+- one self-contained `ripple` binary per OS and architecture, whose daemon serves MCP over Streamable HTTP to current and older MCP clients;
+- persistent inboxes: send, look at the inbox without consuming it, read and acknowledge, reply, and wait for news;
+- questions, answers and results, with a list of questions still waiting for an answer;
+- recovery after a daemon restart, and defined behaviour for duplicate sends;
+- an agent skill, and setup instructions for each harness.
+
+## After v0.1
+
+- **Waking idle agents.** In v0.1 an agent learns about new messages when it checks or waits. Adapters that wake an idle session, for example by typing into a terminal multiplexer pane, come later.
+- **More harnesses, verified.** Harnesses beyond Claude Code and OpenCode that speak MCP over Streamable HTTP should work, but they are not verified for v0.1.
+- **Several machines.** Addresses are designed to grow to `<name>@<daemon>`. Connecting daemons is not designed yet.

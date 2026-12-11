@@ -1,0 +1,20 @@
+{
+  "name": "@ripple/website",
+  "type": "module",
+  "scripts": {
+    "sync": "bun scripts/sync-content.ts",
+    "dev": "bun run sync && astro dev",
+    "build": "bun run sync && astro build",
+    "preview": "astro preview",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.3.6",
+    "sharp": "^0.35.3"
+  },
+  "devDependencies": {
+    "starlight-links-validator": "0.27.2"
+  },
+  "private": true
+}
