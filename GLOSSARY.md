@@ -118,6 +118,20 @@ _Avoid_: retired, cancelled, expired, closed
 What the **Sender** of a **Pending question** does when it no longer needs the **Answer**.
 _Avoid_: retire, cancel, close
 
+### Waiting
+
+**News**:
+What an **Agent** has not been told yet: each **Message** addressed to it that is not **Read**, and each **Abandoned question** it asked or was asked whose abandonment it did not cause.
+_Avoid_: events, updates, activity
+
+**Wait**:
+A request in which an **Agent** asks for its **News** and, when there is none, is held until some arrives or its time runs out. A wait never **Acknowledges** anything.
+_Avoid_: poll, listen, subscribe, sleep
+
+**Wake**:
+To make an idle **Session** start working again from outside it, so that its **Agent** can act on its **News**. A **Wait** that ends wakes no one, because its **Session** was never idle.
+_Avoid_: nudge, ping, poke
+
 **Notification**:
-A hint that an **Agent**'s **Inbox** has changed. It is never the **Message** itself, and a **Message** arrives without one.
+A hint that an **Agent** has **News**, sent to **Wake** one of its **Sessions**. It is never the **Message** itself, and a **Message** arrives without one.
 _Avoid_: delivery, push, alert
