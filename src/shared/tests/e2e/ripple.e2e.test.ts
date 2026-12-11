@@ -103,7 +103,12 @@ describe('ripple', () => {
   });
 
   it('names the usage of inspect inbox when its agent is missing or another subcommand is given', async () => {
-    const malformed = [['inspect'], ['inspect', 'inbox'], ['inspect', 'outbox', 'a']];
+    const malformed = [
+      ['inspect'],
+      ['inspect', 'inbox'],
+      ['inspect', 'outbox', 'a'],
+      ['inspect', 'inbox', 'a', 'b'],
+    ];
 
     const results = await Promise.all(malformed.map((args) => runRipple(args)));
 

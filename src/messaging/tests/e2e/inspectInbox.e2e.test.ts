@@ -28,7 +28,15 @@ describe('The operator inspecting an inbox', () => {
   beforeAll(async () => {
     daemon = await startDaemon();
     const token = (await ripple('agent', 'add', 'coordinator')).stdout.trim();
-    for (const name of ['builder-1', 'builder-2', 'builder-3', 'listed', 'idle', 'busy']) {
+    for (const name of [
+      'builder-1',
+      'builder-2',
+      'builder-3',
+      'listed',
+      'idle',
+      'busy',
+      'leaving',
+    ]) {
       await ripple('agent', 'add', name);
     }
     coordinator = await connectAgent(daemon, token, 'modern');
@@ -112,6 +120,16 @@ describe('The operator inspecting an inbox', () => {
       stderr: '',
       exitCode: 0,
     });
+  });
+
+  it('prints the inbox of a removed agent, whose messages removal keeps', async () => {
+    const kept = await send('leaving', 'note');
+    await ripple('agent', 'remove', 'leaving');
+
+    const inspected = await ripple('inspect', 'inbox', 'leaving');
+
+    expect(inspected.exitCode).toBe(0);
+    expect(inspected.stdout.split('\n')[1]?.startsWith(kept.id)).toBe(true);
   });
 
   it('says when an agent has no open messages, printing nothing on stdout', async () => {
