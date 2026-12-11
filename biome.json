@@ -7,7 +7,14 @@
     "defaultBranch": "main"
   },
   "files": {
-    "includes": ["**", "!**/*.md", "!!website", "!!**/dist", "!!docs/assets"]
+    "includes": [
+      "**",
+      "!**/*.md",
+      "!!website",
+      "!!**/dist",
+      "!!docs/assets",
+      "!!.release-please-manifest.json"
+    ]
   },
   "formatter": {
     "enabled": true,
