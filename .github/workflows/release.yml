@@ -5,6 +5,9 @@ name: Release
 # Starting it by hand on any branch is a dry run: build and smoke test, no release (ADR 0011).
 # If a release run fails after tagging, use "Re-run failed jobs", or start the workflow by hand
 # with the tag: re-running all jobs re-runs release-please, which then finds no new release.
+# release-please opens its PR with GITHUB_TOKEN, which starts no workflow, so CI never runs on
+# it. Whenever release-please creates or updates that PR, the release-pr job validates its head
+# and reports a "validate (release PR)" status on it (issue #69).
 
 on:
   push:
@@ -34,9 +37,49 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
+      prs_created: ${{ steps.release.outputs.prs_created }}
+      pr: ${{ steps.release.outputs.pr }}
     steps:
       - id: release
         uses: googleapis/release-please-action@v5
+
+  release-pr:
+    needs: release-please
+    if: needs.release-please.outputs.prs_created == 'true' && needs.release-please.outputs.pr != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CONTEXT: validate (release PR)
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+      - id: head
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Mark the release PR as being validated
+        run: >-
+          gh api "repos/${{ github.repository }}/statuses/${{ steps.head.outputs.sha }}"
+          -f state=pending -f context="$CONTEXT" -f target_url="$RUN_URL"
+          -f description="bun run validate on the release PR"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - id: validate
+        run: bun run validate
+      - name: Report the result on the release PR
+        if: always() && steps.head.outputs.sha != ''
+        env:
+          OUTCOME: ${{ steps.validate.outcome }}
+        run: |
+          if [ "$OUTCOME" = "success" ]; then state=success; else state=failure; fi
+          gh api "repos/${{ github.repository }}/statuses/${{ steps.head.outputs.sha }}" \
+            -f state="$state" -f context="$CONTEXT" -f target_url="$RUN_URL" \
+            -f description="bun run validate: $OUTCOME"
 
   build:
     needs: release-please
