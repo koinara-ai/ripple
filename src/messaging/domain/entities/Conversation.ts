@@ -2,6 +2,8 @@ import type { AgentName } from '../value-objects/AgentName';
 import type { MessageId } from '../value-objects/MessageId';
 import type { Message } from './Message';
 
+// A first message and every reply that descends from it, in commit order (ADR 0006). It is named
+// after its first message.
 export class Conversation {
   private constructor(
     private readonly firstMessage: Message,
@@ -39,5 +41,11 @@ export class Conversation {
 
   openFor(agent: AgentName): number {
     return this.messages.filter((message) => message.isOpenFor(agent)).length;
+  }
+
+  // Ripple tracks no assignments: a result in the conversation is how an agent tells that the work
+  // it handed out was reported on (ADR 0014).
+  hasResult(): boolean {
+    return this.messages.some((message) => message.isResult());
   }
 }

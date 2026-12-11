@@ -60,5 +60,16 @@ describe('A conversation', () => {
 
     expect(counts).toEqual([1, 1]);
   });
-  it.todo('tells whether one of its messages is a result');
+  it('tells whether one of its messages is a result', () => {
+    const first = handover();
+    const question = replyTo(first, builder, 'question');
+    const result = replyTo(first, builder, 'result');
+
+    const hasResult = [
+      Conversation.of([first, question]).hasResult(),
+      Conversation.of([first, question, result]).hasResult(),
+    ];
+
+    expect(hasResult).toEqual([false, true]);
+  });
 });

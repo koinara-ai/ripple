@@ -57,6 +57,10 @@ export class Kind {
     return this.value === 'answer';
   }
 
+  isResult(): boolean {
+    return this.value === 'result';
+  }
+
   toPrimitives(): KindName {
     return this.value;
   }
