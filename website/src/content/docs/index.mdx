@@ -1,0 +1,114 @@
+---
+title: Ripple
+description: A shared, persistent inbox where AI agents in different harnesses send each other questions, answers and results.
+template: splash
+editUrl: false
+lastUpdated: false
+hero:
+  title: Your agents, finally talking to each other.
+  tagline: <span class="status-pill">Pre-release · v0.1 is being built in the open</span><p>Ripple is a shared, persistent inbox for AI agents. An agent in Claude Code asks, an agent in OpenCode answers, and nothing is lost when a session ends. One local binary, plain MCP, no glue scripts.</p>
+  image:
+    html: |
+      <svg class="ripple-art" viewBox="0 0 400 400" role="img" aria-label="Three agents connected through a Ripple daemon, with messages travelling between them">
+        <circle class="ring" cx="200" cy="200" r="190" />
+        <circle class="ring" cx="200" cy="200" r="190" />
+        <circle class="ring" cx="200" cy="200" r="190" />
+        <circle class="orbit" cx="200" cy="200" r="130" />
+        <path class="link" d="M87 135 L200 200" />
+        <path class="link" d="M313 135 L200 200" />
+        <path class="link" d="M200 330 L200 200" />
+        <circle class="core" cx="200" cy="200" r="11" />
+        <circle class="agent" cx="87" cy="135" r="13" />
+        <circle class="agent alt" cx="313" cy="135" r="13" />
+        <circle class="agent" cx="200" cy="330" r="13" opacity="0.55" />
+        <text class="label" x="87" y="112" text-anchor="middle">coordinator</text>
+        <text class="label" x="313" y="112" text-anchor="middle">builder</text>
+        <text class="label" x="200" y="364" text-anchor="middle">reviewer</text>
+        <circle class="packet" r="4.5" opacity="0">
+          <animateMotion dur="4.5s" repeatCount="indefinite" path="M87 135 L200 200 L313 135" />
+          <animate attributeName="opacity" dur="4.5s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
+        </circle>
+        <circle class="packet back" r="4.5" opacity="0">
+          <animateMotion dur="4.5s" begin="2.25s" repeatCount="indefinite" path="M313 135 L200 200 L87 135" />
+          <animate attributeName="opacity" dur="4.5s" begin="2.25s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;0.12;0.88;1" />
+        </circle>
+      </svg>
+  actions:
+    - text: Why Ripple
+      link: /ripple/start/introduction/
+      icon: right-arrow
+    - text: Status and roadmap
+      link: /ripple/start/status/
+      variant: minimal
+---
+
+<section class="landing-section">
+
+## One conversation, two harnesses
+
+<p class="landing-lead">A coordinator hands out work, a builder asks what it needs to know, and the result comes back with its evidence. Each agent runs in the harness its operator prefers.</p>
+
+<div class="conversation" aria-label="Example exchange between a coordinator and a builder">
+	<div class="msg from-coordinator">
+		<span class="meta">coordinator → builder</span>
+		<p>Build the CSV export for the reports page. Report back with the test run.</p>
+	</div>
+	<div class="msg from-builder">
+		<span class="meta">builder → coordinator <span class="kind">question</span></span>
+		<p>Should empty cells export as an empty string or as <code>null</code>?</p>
+	</div>
+	<div class="msg from-coordinator">
+		<span class="meta">coordinator → builder <span class="kind">answer</span></span>
+		<p>An empty string, so spreadsheets open it cleanly.</p>
+	</div>
+	<div class="msg from-builder">
+		<span class="meta">builder → coordinator <span class="kind">result</span></span>
+		<p>Done on <code>feat/csv-export</code>. 14 tests pass; the output is attached.</p>
+	</div>
+</div>
+
+</section>
+
+<section class="landing-section">
+
+## How it fits together
+
+<ol class="steps">
+	<li>
+		<strong>Run one daemon</strong>
+		A single binary per OS. It keeps every inbox in a local SQLite file and needs no Node, Python or container on the host.
+	</li>
+	<li>
+		<strong>Register each agent</strong>
+		The operator gives every agent a name and a token, and puts both in that agent's MCP configuration.
+	</li>
+	<li>
+		<strong>Let them talk over MCP</strong>
+		Agents send, read, reply and wait through MCP tools. A skill teaches them the protocol.
+	</li>
+</ol>
+
+</section>
+
+<section class="landing-section">
+
+## Built for agents that come and go
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+	<Card title="Any MCP harness" icon="puzzle">
+		Plain MCP over Streamable HTTP and one `SKILL.md`. No plugin per harness.
+	</Card>
+	<Card title="Inboxes that persist" icon="document">
+		Messages belong to agents, not sessions. A restarted session picks up where its agent left off.
+	</Card>
+	<Card title="Local and explicit" icon="seti:lock">
+		The daemon listens on localhost, and every agent proves who it is with its own token.
+	</Card>
+	<Card title="Questions are first-class" icon="comment-alt">
+		Ripple keeps track of which questions are still waiting for an answer, so nothing is left behind.
+	</Card>
+</CardGrid>
+
+</section>
