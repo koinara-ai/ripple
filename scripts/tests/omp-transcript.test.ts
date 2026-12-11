@@ -66,4 +66,24 @@ describe('The curated OMP transcript', () => {
 
     expect(transcript).toBe('→ shell `bun test`\n\n```text\n 5 pass\n 0 fail\n```');
   });
+  it('shows reading a skill as loading it, without its contents', () => {
+    const raw = lines(
+      {
+        type: 'tool_execution_start',
+        toolCallId: 't1',
+        toolName: 'read',
+        args: { path: 'skill://ripple' },
+      },
+      {
+        type: 'tool_execution_end',
+        toolCallId: 't1',
+        toolName: 'read',
+        result: { content: [{ type: 'text', text: '---\nname: ripple\n---\nThe whole skill' }] },
+      },
+    );
+
+    const transcript = renderOmpTranscript(raw, 'coordinator');
+
+    expect(transcript).toBe('→ loads the skill `ripple`');
+  });
 });

@@ -138,6 +138,14 @@ const renderOmpEvent = (event: Event, agent: string): string[] => {
     const text = textOf(message.content).trim();
     return message.role === 'assistant' && text !== '' ? [`**${agent}:** ${text}`] : [];
   }
+  const path = String(asRecord(event.args).path ?? '');
+  if (
+    event.type === 'tool_execution_start' &&
+    event.toolName === 'read' &&
+    path.startsWith('skill://')
+  ) {
+    return [`→ loads the skill \`${path.slice('skill://'.length)}\``];
+  }
   if (event.type === 'tool_execution_start' && event.toolName === 'bash') {
     return [`→ shell \`${String(asRecord(event.args).command ?? '')}\``];
   }
