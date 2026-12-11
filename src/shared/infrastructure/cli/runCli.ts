@@ -16,6 +16,7 @@ Commands:
   serve [--port <n>] [--data-dir <path>]   run the daemon in the foreground
   agent add <name>                         register an agent and print its token
   agent rotate <name>                      print a new token; the old one stops working
+  agent remove <name>                      revoke an agent's token, keeping its messages
   agent list                               list the agents with their status
   --version                                print the version
   --help                                   print this help
@@ -71,6 +72,7 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
 const agentUsage = new Map([
   ['add', 'agent add <name>'],
   ['rotate', 'agent rotate <name>'],
+  ['remove', 'agent remove <name>'],
   ['list', 'agent list'],
 ]);
 
@@ -93,6 +95,9 @@ const agent = (args: string[]): Promise<CommandOutput> => {
   }
   if (subcommand === 'rotate' && operands.length === 1 && name !== undefined) {
     return agentCommands().rotate(name);
+  }
+  if (subcommand === 'remove' && operands.length === 1 && name !== undefined) {
+    return agentCommands().remove(name);
   }
   if (subcommand === 'list' && operands.length === 0) {
     return agentCommands().list();

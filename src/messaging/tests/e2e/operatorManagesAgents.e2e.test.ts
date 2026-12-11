@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import {
   connectAgent,
   operatorEnvironment,
+  type ProtocolEra,
   type RunningDaemon,
   removeDataDirectory,
   runRipple,
@@ -51,9 +52,34 @@ describe('The operator managing agents', () => {
     await client.close();
   });
 
-  it.todo(
-    'removes an agent: its token is refused, agents shows it removed, its name is not reissued',
-  );
+  it('removes an agent: revokes its token, shows it removed, and never reissues its name', async () => {
+    const leavingToken = (await ripple('agent', 'add', 'leaving')).stdout.trim();
+    const watcherToken = (await ripple('agent', 'add', 'watcher')).stdout.trim();
+
+    const removed = await ripple('agent', 'remove', 'leaving');
+
+    expect(removed).toEqual({ stdout: 'Removed leaving.\n', stderr: '', exitCode: 0 });
+    expect(await mcpAnswerTo(daemon, leavingToken)).toMatchObject({
+      status: 401,
+      body: { error: { data: { code: 'token_invalid' } } },
+    });
+    for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+      const client = await connectAgent(daemon, watcherToken, era);
+      const result = await client.callTool({ name: 'agents', arguments: {} });
+      expect(result.structuredContent).toMatchObject({
+        agents: expect.arrayContaining([{ name: 'leaving', status: 'removed' }]),
+      });
+      await client.close();
+    }
+    expect((await ripple('agent', 'list')).stdout).toMatch(/^leaving +removed$/m);
+    expect(await ripple('agent', 'add', 'leaving')).toEqual({
+      stdout: '',
+      stderr:
+        'The name "leaving" is taken. Names are never reissued, even after removal: choose another.\n',
+      exitCode: 1,
+    });
+  });
+
   it.todo('says an agent was already removed, and refuses it a new token');
   it.todo('refuses an agent that does not exist, with exit 1');
 });

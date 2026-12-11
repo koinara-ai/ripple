@@ -24,6 +24,11 @@ export class AgentCommandHandler {
     };
   }
 
+  async remove(name: string): Promise<CommandOutput> {
+    const { body } = await this.daemonClient.send('POST', this.agentPath(name, 'remove'));
+    return { stdout: `${this.describeRemoval(name, body)}\n`, stderr: '' };
+  }
+
   async list(): Promise<CommandOutput> {
     const { body } = await this.daemonClient.send('GET', '/operator/agents');
     const rows = this.daemonClient
@@ -36,6 +41,17 @@ export class AgentCommandHandler {
       return { stdout: '', stderr: 'No agents yet. Register one with ripple agent add <name>.\n' };
     }
     return { stdout: formatTable(['NAME', 'STATUS'], rows), stderr: '' };
+  }
+
+  private describeRemoval(name: string, body: Record<string, unknown>): string {
+    if (this.daemonClient.readBoolean(body, 'already_removed')) {
+      return `${name} was already removed.`;
+    }
+    const abandoned = this.daemonClient.readNumber(body, 'abandoned');
+    if (abandoned === 0) {
+      return `Removed ${name}.`;
+    }
+    return `Removed ${name} and abandoned ${abandoned} pending ${abandoned === 1 ? 'question' : 'questions'}.`;
   }
 
   private agentPath(name: string, action: string): string {

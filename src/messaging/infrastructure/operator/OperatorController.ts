@@ -7,6 +7,7 @@ import {
 } from '../../../shared/infrastructure/daemon/requestRefusals';
 import type { AddAgentUseCase } from '../../application/AddAgentUseCase';
 import type { ListAgentsUseCase } from '../../application/ListAgentsUseCase';
+import type { RemoveAgentUseCase } from '../../application/RemoveAgentUseCase';
 import type { RotateAgentTokenUseCase } from '../../application/RotateAgentTokenUseCase';
 
 // The operator API under /operator/ (ADR 0013): token, then version, then route (ADR 0019).
@@ -16,6 +17,7 @@ export type OperatorUseCases = {
   addAgent: AddAgentUseCase;
   listAgents: ListAgentsUseCase;
   rotateAgentToken: RotateAgentTokenUseCase;
+  removeAgent: RemoveAgentUseCase;
 };
 
 type Route = {
@@ -56,6 +58,12 @@ export class OperatorController {
       method: 'POST',
       path: /^\/operator\/agents\/([^/]+)\/rotate$/,
       answer: (_request, [name = '']) => this.rotateAgentToken(name),
+    },
+    {
+      method: 'POST',
+      path: /^\/operator\/agents\/([^/]+)\/remove$/,
+      answer: async (_request, [name = '']) =>
+        Response.json(await this.useCases.removeAgent.execute(name)),
     },
   ];
 
