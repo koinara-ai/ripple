@@ -162,13 +162,10 @@
 
 .ripple-art .packet {
 	fill: var(--ripple-node);
-	offset-rotate: 0deg;
-	animation: ripple-travel 4.5s ease-in-out infinite;
 }
 
 .ripple-art .packet.back {
 	fill: var(--ripple-node-alt);
-	animation-delay: 2.25s;
 }
 
 @keyframes ripple-out {
@@ -182,28 +179,8 @@
 	}
 }
 
-@keyframes ripple-travel {
-	0%,
-	10% {
-		offset-distance: 0%;
-		opacity: 0;
-	}
-	20% {
-		opacity: 1;
-	}
-	80% {
-		opacity: 1;
-	}
-	90%,
-	100% {
-		offset-distance: 100%;
-		opacity: 0;
-	}
-}
-
 @media (prefers-reduced-motion: reduce) {
-	.ripple-art .ring,
-	.ripple-art .packet {
+	.ripple-art .ring {
 		animation: none;
 	}
 	.ripple-art .ring {
@@ -479,6 +456,10 @@ a.status-pill:hover {
 	flex: none;
 	border-radius: 0.2em;
 	background: currentColor;
+}
+
+/* The letters get their own font size, so the badge keeps the em of the name it sits beside. */
+.harness-monogram > span {
 	font-size: 0.5em;
 	font-weight: 800;
 	line-height: 1;
@@ -536,9 +517,12 @@ a.status-pill:hover {
 }
 
 .harness-chip .harness-monogram {
-	width: 1.1em;
-	height: 1.1em;
-	font-size: 0.7em;
+	width: 1.05em;
+	height: 1.05em;
+}
+
+.harness-chip .harness-monogram > span {
+	font-size: 0.6em;
 }
 
 .harness-chip .harness-icon {
