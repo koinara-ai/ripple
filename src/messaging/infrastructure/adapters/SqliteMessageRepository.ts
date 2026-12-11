@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { Maybe } from '../../../shared/domain/Maybe';
-import type { Conversation } from '../../domain/entities/Conversation';
+import { Conversation } from '../../domain/entities/Conversation';
 import {
   Message,
   type MessagePrimitives,
@@ -135,12 +135,29 @@ export class SqliteMessageRepository implements MessageRepository {
       .map((row) => this.toMessage(row));
   }
 
+  // A page of conversations by their latest message, newest first, then every message of each.
   async findConversations(
-    _agent: AgentName,
-    _before: Maybe<MessageId>,
-    _limit: number,
+    agent: AgentName,
+    before: Maybe<MessageId>,
+    limit: number,
   ): Promise<Conversation[]> {
-    return [];
+    const rows = this.database
+      .query<MessageRow, { agent: string; before: string | null; limit: number }>(
+        `with page (page_conversation, latest) as (
+           select conversation, max(sequence) from messages
+           where sender = $agent or recipient = $agent
+           group by conversation
+           having $before is null
+             or max(sequence) < (select sequence from messages where id = $before)
+           order by max(sequence) desc limit $limit
+         )
+         select ${columns} from messages join page on conversation = page_conversation
+         order by latest desc, sequence`,
+      )
+      .all({ agent: agent.value, before: this.idOrNull(before), limit });
+    return [...Map.groupBy(rows, (row) => row.conversation).values()].map((conversationRows) =>
+      Conversation.of(conversationRows.map((row) => this.toMessage(row))),
+    );
   }
 
   private idOrNull(id: Maybe<MessageId>): string | null {
