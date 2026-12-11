@@ -69,6 +69,8 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      # The pre-push scan's tests run the real gitleaks.
+      - uses: ./.github/actions/install-gitleaks
       - id: validate
         run: bun run validate
       - name: Report the result on the release PR
@@ -97,6 +99,8 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
+      # The pre-push scan's tests run the real gitleaks.
+      - uses: ./.github/actions/install-gitleaks
       # Release PRs are opened with GITHUB_TOKEN, so CI never ran on them: validate here.
       - run: bun run validate
       # A release must print its tag's version; a dry run prints package.json's.
