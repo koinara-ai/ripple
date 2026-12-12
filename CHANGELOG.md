@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/ivanzamarro/ripple/compare/v0.6.0...v0.6.1) (2026-12-12)
+
+
+### 🐛 Bug fixes
+
+* **cli:** send the operator token only to its daemon ([#367](https://github.com/ivanzamarro/ripple/issues/367)) ([bcd05c2](https://github.com/ivanzamarro/ripple/commit/bcd05c20cf40663dad2c88f02c3a74cc27082040))
+* write the skill one safe way in install and apply ([#359](https://github.com/ivanzamarro/ripple/issues/359)) ([1e2d1c7](https://github.com/ivanzamarro/ripple/commit/1e2d1c7204c38881e1cfc5a55b6ccb273b7e6a8f))
+
 ## [0.6.0](https://github.com/ivanzamarro/ripple/compare/v0.5.0...v0.6.0) (2026-12-12)
 
 
