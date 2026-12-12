@@ -566,6 +566,80 @@ describe('The SQLite message repository', () => {
     expect(conversations.map(outlineOf)).toEqual([['newer', 'newer', 1]]);
   });
 
+  it('lists no conversation again whose latest message came after the given message', async () => {
+    const repository = await createRepository();
+    const older = noteTo('builder-1', 'older');
+    const middle = noteTo('builder-1', 'middle');
+    const newer = noteTo('builder-1', 'newer');
+    for (const message of [older, middle, newer, replyFrom(older, 'builder-1', 'reply')]) {
+      await repository.save(message);
+    }
+
+    const conversations = await repository.findConversations(builder, Maybe.some(newer.id), 10);
+
+    expect(conversations.map(outlineOf)).toEqual([['middle', 'middle', 1]]);
+  });
+
+  it("counts a conversation's open messages for each of its agents, and tells of a result", async () => {
+    const repository = await createRepository();
+    const handover = noteTo('builder-1', 'handover');
+    const result = handover.reply({
+      replier: builder,
+      kind: Kind.create('result'),
+      body: Body.create('Done.'),
+      sentAt: new Date('2026-12-11T09:31:00.000Z'),
+      idempotencyKey: Maybe.none(),
+    });
+    const thanks = replyFrom(result, 'coordinator', 'thanks');
+    const messages = [noteTo('builder-1', 'no result'), handover, result, thanks];
+    for (const message of [...messages, replyFrom(result, 'coordinator', 'more')]) {
+      await repository.save(message);
+    }
+    await repository.save(acknowledged(thanks));
+
+    const conversations = await repository.findConversations(builder, Maybe.none(), 10);
+
+    expect(
+      conversations.map((conversation) => [
+        conversation.count(),
+        conversation.countOpenFor(builder),
+        conversation.countOpenFor(AgentName.create('coordinator')),
+        conversation.hasResult(),
+      ]),
+    ).toEqual([
+      [4, 2, 1, true],
+      [1, 1, 0, false],
+    ]);
+  });
+
+  it('lists no conversation before a message never stored', async () => {
+    const repository = await createRepository();
+    await repository.save(noteTo('builder-1'));
+
+    const conversations = await repository.findConversations(
+      builder,
+      Maybe.some(noteTo('builder-1').id),
+      10,
+    );
+
+    expect(conversations).toEqual([]);
+  });
+
+  it("lists conversations without scanning the agent's whole history or sorting it", async () => {
+    const repository = await createRepository();
+    const older = noteTo('builder-1', 'older');
+    const latest = noteTo('builder-1', 'latest');
+    for (const message of [older, latest, replyFrom(older, 'builder-1', 'reply')]) {
+      await repository.save(message);
+    }
+
+    const plans = await plansOf(() =>
+      repository.findConversations(builder, Maybe.some(latest.id), 10),
+    );
+
+    expect(plans.flat().filter((step) => /^SCAN messages$|TEMP B-TREE/.test(step))).toEqual([]);
+  });
+
   it('lists the pending questions an agent asked or was asked, in commit order', async () => {
     const repository = await createRepository();
     const answered = question('coordinator', 'builder-1', 'answered');

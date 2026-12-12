@@ -81,6 +81,28 @@ describe('A conversation', () => {
     expect(hasResult).toEqual([false, true]);
   });
 
+  it('answers from a summary of its messages as from the messages themselves', () => {
+    const first = handover();
+    const result = replyTo(first, builder, 'result');
+
+    const conversation = Conversation.summarize({
+      first,
+      latest: result,
+      count: 3,
+      openForFirstRecipient: 1,
+      openForFirstSender: 2,
+      hasResult: true,
+    });
+
+    expect([
+      conversation.latest().id.toPrimitives(),
+      conversation.count(),
+      conversation.countOpenFor(builder),
+      conversation.countOpenFor(coordinator),
+      conversation.hasResult(),
+    ]).toEqual([result.id.toPrimitives(), 3, 1, 2, true]);
+  });
+
   it('cannot exist without its first message', () => {
     const create = () => Conversation.create([]);
 

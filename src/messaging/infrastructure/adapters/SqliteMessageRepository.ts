@@ -188,36 +188,106 @@ export class SqliteMessageRepository implements MessageRepository {
       .map((row) => this.toMessage(row));
   }
 
-  // A page of conversations by their latest message, newest first, then every message of each.
+  // A page of conversations by their latest message, newest first. It walks the agent's messages
+  // newest first through its two indexes, as findMatchingMessages does, and stops at a page, so no
+  // query sorts or reads the agent's whole history; each conversation is counted in SQL, loading
+  // only its first and latest messages. A conversation met below the cursor whose latest message is
+  // not below it was listed on an earlier page. A cursor no stored message has lists nothing.
+  // shortcut: the walk passes every message of the conversations it lists, so a page behind one
+  // long, busy conversation is slower; a table of each conversation's latest message would not be.
   async findConversations(
     agent: AgentName,
     before: Maybe<MessageId>,
     limit: number,
   ): Promise<Conversation[]> {
-    const rows = this.database
-      .query<MessageRow, { agent: string; before: string | null; limit: number }>(
-        `with page (page_conversation, latest) as (
-           select conversation, max(sequence) from messages
-           where sender = $agent or recipient = $agent
-           group by conversation
-           having $before is null
-             or max(sequence) < (select sequence from messages where id = $before)
-           order by max(sequence) desc limit $limit
-         )
-         select ${columns} from messages join page on conversation = page_conversation
-         order by latest desc, sequence`,
-      )
-      .all({
-        agent: agent.value,
-        before: before.fold(
-          () => null,
-          (id) => id.value,
-        ),
-        limit,
-      });
-    return [...Map.groupBy(rows, (row) => row.conversation).values()].map((conversationRows) =>
-      Conversation.create(conversationRows.map((row) => this.toMessage(row))),
+    const cursor = before.fold(
+      () => Number.MAX_SAFE_INTEGER,
+      (id) =>
+        this.database
+          .query<{ sequence: number }, { id: string }>(
+            'select sequence from messages where id = $id',
+          )
+          .get({ id: id.value })?.sequence ?? 0,
     );
+    const selectBy = (column: 'sender' | 'recipient') =>
+      `select sequence, conversation from messages where ${column} = $agent and sequence < $cursor`;
+    const walk = this.database
+      .query<{ conversation: string }, { agent: string; cursor: number }>(
+        `${selectBy('sender')} union all ${selectBy('recipient')} order by sequence desc`,
+      )
+      .iterate({ agent: agent.value, cursor });
+    const seen = new Set<string>();
+    const page: Conversation[] = [];
+    for (const { conversation } of walk) {
+      if (!seen.has(conversation)) {
+        seen.add(conversation);
+        const latest = this.latestIn(conversation);
+        if (latest.sequence < cursor) {
+          page.push(this.summaryOf(latest));
+        }
+      }
+      if (page.length === limit) {
+        break;
+      }
+    }
+    return page;
+  }
+
+  private latestIn(conversation: string): MessageRow & { sequence: number } {
+    const latest = this.database
+      .query<MessageRow & { sequence: number }, { conversation: string }>(
+        `select sequence, ${columns} from messages where conversation = $conversation
+         order by sequence desc limit 1`,
+      )
+      .get({ conversation });
+    // Stryker disable next-line ConditionalExpression,BlockStatement: unreachable, the walk read a message of it
+    if (latest === null) {
+      // Stryker disable next-line all: unreachable, as above
+      throw new Error(`Conversation ${conversation} has no message`);
+    }
+    return latest;
+  }
+
+  // The counts come from one pass over the conversation's own index, in a subquery whose aggregate
+  // always gives one row. They restate Message.isOpenFor and isResult, as countOpenMessages does.
+  private summaryOf(latest: MessageRow): Conversation {
+    const first = this.database
+      .query<
+        MessageRow & {
+          count: number;
+          recipient_open: number;
+          sender_open: number;
+          results: number;
+        },
+        { id: string }
+      >(
+        `select ${columns}, count, recipient_open, sender_open, results
+         from messages, (
+           select count(*) as count,
+             count(*) filter (where state != 'acknowledged' and recipient = first_recipient)
+               as recipient_open,
+             count(*) filter (where state != 'acknowledged' and recipient != first_recipient)
+               as sender_open,
+             count(*) filter (where kind = 'result') as results
+           from messages, (select recipient as first_recipient from messages where id = $id)
+           where conversation = $id
+         )
+         where id = $id`,
+      )
+      .get({ id: latest.conversation });
+    // Stryker disable next-line ConditionalExpression,BlockStatement: unreachable, a conversation is named after its stored first message
+    if (first === null) {
+      // Stryker disable next-line all: unreachable, as above
+      throw new Error(`Conversation ${latest.conversation} has no first message`);
+    }
+    return Conversation.summarize({
+      first: this.toMessage(first),
+      latest: this.toMessage(latest),
+      count: first.count,
+      openForFirstRecipient: first.recipient_open,
+      openForFirstSender: first.sender_open,
+      hasResult: first.results > 0,
+    });
   }
 
   // SQL narrows by agent, sender, kind and cursor; the search's own rule then judges each body, as
