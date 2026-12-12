@@ -171,9 +171,9 @@ export const readOnceSettled = async <Reading>(
   isSettled: (reading: Reading) => boolean,
   deadlineMs: number,
 ): Promise<Reading> => {
-  const deadline = Date.now() + deadlineMs;
+  const deadline = performance.now() + deadlineMs;
   let reading = await read();
-  while (!isSettled(reading) && Date.now() < deadline) {
+  while (!isSettled(reading) && performance.now() < deadline) {
     await Bun.sleep(50);
     reading = await read();
   }
