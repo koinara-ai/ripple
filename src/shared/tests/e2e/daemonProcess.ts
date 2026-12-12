@@ -201,6 +201,7 @@ export const callOperatorApi = async (
   daemon: RunningDaemon,
   method: 'GET' | 'POST',
   path: string,
+  body?: object,
 ) => {
   const { token: operatorToken } = OperatorToken.parseFile(
     await readFile(join(daemon.dataDirectory, 'operator.token'), 'utf8'),
@@ -208,6 +209,7 @@ export const callOperatorApi = async (
   const response = await fetchDirectly(daemon.mcpUrl.replace('/mcp', path), {
     method,
     headers: { authorization: `Bearer ${operatorToken}`, 'ripple-version': version },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   return { status: response.status, body: await response.json() };
 };

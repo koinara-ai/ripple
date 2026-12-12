@@ -6,6 +6,7 @@ import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { version } from '../../../../package.json' with { type: 'json' };
 import {
+  callOperatorApi,
   connectAgent,
   createDataDirectory,
   logOnceItShows,
@@ -219,16 +220,17 @@ describe('Starting and stopping the daemon', () => {
 
   it('exits 0 on SIGTERM and deletes the operator token, keeping the agents', async () => {
     const directory = await createDataDirectory();
+    // Two process starts, not four: under load each start takes a large part of the test's 5 s (#361).
     const first = await startDaemon(directory);
-    await runRipple(['agent', 'add', 'kept'], operatorEnvironment(first));
+    await callOperatorApi(first, 'POST', '/operator/agents', { name: 'kept' });
 
     const exitCode = await first.stop();
 
     expect(exitCode).toBe(0);
     expect(await Bun.file(operatorTokenPath(directory)).exists()).toBe(false);
     const second = await startDaemon(directory);
-    const again = await runRipple(['agent', 'add', 'kept'], operatorEnvironment(second));
-    expect(again.stderr).toContain('The name "kept" is taken.');
+    const agents = await callOperatorApi(second, 'GET', '/operator/agents');
+    expect(agents.body).toEqual({ agents: [{ name: 'kept', status: 'active', waiting: false }] });
     await second.stop();
     await removeDataDirectory(directory);
   });
