@@ -729,8 +729,8 @@ describe('Configuration as code', () => {
   it('says it cannot reach the daemon and writes no file', async () => {
     const dataDirectory = join(folder, 'data');
     await mkdir(dataDirectory);
-    await writeFile(join(dataDirectory, 'operator.token'), 'a-daemon-that-stopped\n');
     const port = freePort();
+    await writeFile(join(dataDirectory, 'operator.token'), `a-daemon-that-stopped\n${port}\n`);
     const path = join(folder, 'ripple.toml');
     await writeFile(path, team);
 
@@ -744,6 +744,41 @@ describe('Configuration as code', () => {
       stderr: `Cannot reach the Ripple daemon at http://127.0.0.1:${port}. Start it with ripple serve.\n`,
       exitCode: 3,
     });
+    expect(await exists(join(folder, '.ripple'))).toBe(false);
+    expect(await exists(join(folder, 'app'))).toBe(false);
+    expect(await exists(join(folder, 'skills'))).toBe(false);
+  });
+
+  it('sends nothing to a port its file names when the daemon on its data directory recorded another', async () => {
+    const daemon = await startDaemon();
+    let requests = 0;
+    const standIn = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => {
+        requests += 1;
+        return Response.json({});
+      },
+    });
+    const aimed = standIn.port ?? 0;
+    const path = join(folder, 'ripple.toml');
+    const daemonTable = `[daemon]\nport = ${aimed}\ndata_dir = "${daemon.dataDirectory}"\n`;
+    await writeFile(path, `${team}\n${daemonTable}`);
+
+    const applied = await ripple(['apply', '--config', path], {
+      RIPPLE_PORT: '',
+      RIPPLE_DATA_DIR: '',
+    });
+    await standIn.stop(true);
+    await daemon.stop();
+    await removeDataDirectory(daemon.dataDirectory);
+
+    expect(applied).toEqual({
+      stdout: '',
+      stderr: `The Ripple daemon on ${daemon.dataDirectory} started on port ${daemon.port}, not ${aimed}: nothing was sent. Set RIPPLE_PORT=${daemon.port}, or restart the daemon on port ${aimed}.\n`,
+      exitCode: 1,
+    });
+    expect(requests).toBe(0);
     expect(await exists(join(folder, '.ripple'))).toBe(false);
     expect(await exists(join(folder, 'app'))).toBe(false);
     expect(await exists(join(folder, 'skills'))).toBe(false);

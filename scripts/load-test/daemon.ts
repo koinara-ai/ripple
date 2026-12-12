@@ -1,6 +1,7 @@
 import { chmod, mkdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Subprocess } from 'bun';
+import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { version } from '../../package.json' with { type: 'json' };
 import { endGroup } from '../headless-harnesses';
 import { daemonGraceMilliseconds, track } from './children';
@@ -79,7 +80,8 @@ export const startDaemon = async (settings: {
 };
 
 const operatorToken = async (daemon: Daemon) =>
-  (await readFile(join(daemon.dataDirectory, 'operator.token'), 'utf8')).trim();
+  OperatorToken.parseFile(await readFile(join(daemon.dataDirectory, 'operator.token'), 'utf8'))
+    .token;
 
 export const callOperator = async (
   daemon: Daemon,
@@ -88,6 +90,9 @@ export const callOperator = async (
   body?: object,
 ): Promise<{ status: number; body: Record<string, unknown> }> => {
   const response = await fetch(daemon.mcpUrl.replace('/mcp', path), {
+    proxy: false,
+    keepalive: false,
+    verbose: false,
     method,
     headers: {
       authorization: `Bearer ${await operatorToken(daemon)}`,

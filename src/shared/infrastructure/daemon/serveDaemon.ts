@@ -77,7 +77,8 @@ export const serveDaemon = async (settings: ServeSettings): Promise<void> => {
   const handler = settings.createRequestHandler(store, operatorToken);
   const server = listenOrRelease(handler, port, store);
   try {
-    await operatorToken.writeTo(dataDirectory);
+    // Bun leaves the port undefined only on a unix socket; this TCP listener always has one.
+    await operatorToken.writeTo(dataDirectory, server.port ?? port);
   } catch (error) {
     await server.stop(true);
     store.close();

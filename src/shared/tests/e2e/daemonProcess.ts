@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { version } from '../../../../package.json' with { type: 'json' };
 
 // End-to-end support: the real binary entry point as child processes, and real MCP SDK clients.
@@ -200,9 +201,9 @@ export const callOperatorApi = async (
   method: 'GET' | 'POST',
   path: string,
 ) => {
-  const operatorToken = (
-    await readFile(join(daemon.dataDirectory, 'operator.token'), 'utf8')
-  ).trim();
+  const { token: operatorToken } = OperatorToken.parseFile(
+    await readFile(join(daemon.dataDirectory, 'operator.token'), 'utf8'),
+  );
   const response = await fetch(daemon.mcpUrl.replace('/mcp', path), {
     method,
     headers: { authorization: `Bearer ${operatorToken}`, 'ripple-version': version },

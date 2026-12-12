@@ -105,7 +105,7 @@ describe('The watch command', () => {
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), 'ripple-watch-'));
-    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n`);
+    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n${server.port}\n`);
   });
 
   // A test that fails mid-watch must not leave it polling into the next one.

@@ -85,7 +85,7 @@ Two sessions configured with the same token act as the same agent, and Ripple ca
 
 Registering agents and reading any agent's inbox are the operator's powers. Other users of the machine reach the same port, and agents hold tokens too, so the daemon needs proof that a command speaks for the operator.
 
-The **Operator token** is that proof. The daemon makes a new one each time it starts and writes it to `operator.token` in its data directory, a file only the user who started it can read. Every `ripple` command that talks to the daemon reads that file, so the operator never handles the token. The daemon deletes the file when it stops. An agent token never serves as an operator token, and the operator token never opens the agent tools.
+The **Operator token** is that proof. The daemon makes a new one each time it starts and writes it to `operator.token` in its data directory, a file only the user who started it can read. Every `ripple` command that talks to the daemon reads that file, so the operator never handles the token. The daemon deletes the file when it stops. Since 0.6.1, the file also names the port the daemon listens on, and a command sends the token to no other port: it [refuses](/ripple/reference/cli/#refusals) instead. An agent token never serves as an operator token, and the operator token never opens the agent tools.
 
 The operator token keeps other OS users out, not the operator's own processes. An agent session that can run shell commands as the operator's user can read `operator.token`, or run any `ripple` command, and act as the operator. Ripple keeps agents from operator work only by giving them no operator tool and teaching none in the [skill](#skill).
 

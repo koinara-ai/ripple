@@ -36,7 +36,7 @@ describe('Reading every page of a list', () => {
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), 'ripple-pages-'));
-    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n`);
+    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n${server.port}\n`);
   });
 
   beforeEach(() => {

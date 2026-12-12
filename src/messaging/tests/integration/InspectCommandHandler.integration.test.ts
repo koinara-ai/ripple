@@ -84,7 +84,7 @@ describe('The inspect commands', () => {
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), 'ripple-inspect-'));
-    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n`);
+    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n${server.port}\n`);
   });
 
   afterAll(async () => {

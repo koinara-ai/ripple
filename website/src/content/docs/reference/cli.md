@@ -29,9 +29,18 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 
 An empty `RIPPLE_DATA_DIR`, `RIPPLE_PORT`, `XDG_DATA_HOME` or `LOCALAPPDATA` counts as unset. `ripple config check`, `ripple skill`, `ripple --version` and `ripple --help` read none of them.
 
+Since 0.6.1. `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set.
+
 ## Refusals
 
 A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
+
+Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
+
+- the file names another port: `The Ripple daemon on <data dir> started on port <recorded>, not <port>: nothing was sent. Set RIPPLE_PORT=<recorded>, or restart the daemon on port <port>.` When `<port>` is `0`, the line ends after `Set RIPPLE_PORT=<recorded>.`, since no restart keeps port `0`.
+- the file names no port, as a daemon of an earlier release writes it: `The Ripple daemon on <data dir> did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.`
+
+A `ripple` of an earlier release cannot use the file of a daemon of this release, and says `Cannot reach the Ripple daemon at http://127.0.0.1:<port>. Start it with ripple serve.` with exit `3`. Run the operator commands with the binary that runs the daemon.
 
 ## `ripple serve`
 
@@ -48,7 +57,7 @@ ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local
 - It listens on `127.0.0.1` only.
 - It creates the data directory with mode `700`. On Linux and macOS it refuses to start, with exit `1`, when the directory is open to other users.
 - It holds the store `ripple.db` exclusively, so a second daemon on the same data directory exits `1`.
-- While it runs, `operator.token` in the data directory, the [operator token](/ripple/learn/agents-and-addresses/#operator-token), lets operator commands reach it. The file is deleted when the daemon stops.
+- While it runs, `operator.token` in the data directory, the [operator token](/ripple/learn/agents-and-addresses/#operator-token), lets operator commands reach it. Since 0.6.1, the file also names the port the daemon listens on, the free port it took when started with `--port 0`. Operator commands [send nothing to another port](#refusals). The file is deleted when the daemon stops.
 - With `--wake herdr`, it [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
 - Since 0.5.0. With `--wake claude-code`, it wakes an idle agent that runs in Claude Code by posting a pointer to its news to the session's inbox socket. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
 - Any other `--wake` value is a usage error, exit `2`.

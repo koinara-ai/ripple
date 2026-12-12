@@ -5,6 +5,7 @@
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
+import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import {
   carryOut,
   finishSession,
@@ -260,6 +261,9 @@ type OperatorRead = { port: number; operatorToken: string; rippleVersion: string
 
 const showMessage = async (read: OperatorRead, id: string): Promise<StoredMessage> => {
   const response = await fetch(`http://127.0.0.1:${read.port}/operator/messages/${id}`, {
+    proxy: false,
+    keepalive: false,
+    verbose: false,
     headers: {
       authorization: `Bearer ${read.operatorToken}`,
       'ripple-version': read.rippleVersion,
@@ -276,9 +280,9 @@ const showMessage = async (read: OperatorRead, id: string): Promise<StoredMessag
 // stored message. The operator API then shows each one with its body and state, changing nothing.
 const collectMessages = async (stage: Stage, clients: Client[]) => {
   const ids = [...new Set((await Promise.all(clients.map(messageIdsOf))).flat())];
-  const operatorToken = (
-    await readFile(join(stage.daemon.dataDirectory, 'operator.token'), 'utf8')
-  ).trim();
+  const { token: operatorToken } = OperatorToken.parseFile(
+    await readFile(join(stage.daemon.dataDirectory, 'operator.token'), 'utf8'),
+  );
   const read = {
     port: stage.daemon.port,
     operatorToken,

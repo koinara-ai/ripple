@@ -53,7 +53,7 @@ Optional. The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s settings. `
 | Data directory | `--data-dir`, `RIPPLE_DATA_DIR`, `data_dir`, then the default | `RIPPLE_DATA_DIR`, `data_dir`, then the default |
 | Waking | `--wake`, then `wake` | `wake` |
 
-Other commands, such as `ripple agent list`, read no file: when the file sets a port or a data directory, set `RIPPLE_PORT` and `RIPPLE_DATA_DIR` to match before you run them.
+Other commands, such as `ripple agent list`, read no configuration file: when the file sets a port or a data directory, set `RIPPLE_PORT` and `RIPPLE_DATA_DIR` to match before you run them. Since 0.6.1, one aimed at another port than the daemon's sends nothing and names the port to set: see [Refusals](/ripple/reference/cli/#refusals).
 
 ### `port`
 

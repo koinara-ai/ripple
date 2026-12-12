@@ -30,7 +30,7 @@ describe("The daemon's agents through the operator API", () => {
 
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), 'ripple-registry-'));
-    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n`);
+    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n${server.port}\n`);
   });
 
   beforeEach(() => {

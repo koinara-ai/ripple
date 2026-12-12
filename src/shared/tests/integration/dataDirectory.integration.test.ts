@@ -67,13 +67,13 @@ describe('The operator token', () => {
     expect(text).toMatch(/^rpo_[A-Za-z0-9_-]{43}$/);
   });
 
-  it('is written alone on one line to operator.token with mode 600', async () => {
+  it('is written to operator.token with the port on the next line, with mode 600', async () => {
     const token = OperatorToken.generate();
 
-    await token.writeTo(directory);
+    await token.writeTo(directory, 51234);
 
     const path = join(directory, 'operator.token');
-    expect(await readFile(path, 'utf8')).toBe(`${token.toPrimitives()}\n`);
+    expect(await readFile(path, 'utf8')).toBe(`${token.toPrimitives()}\n51234\n`);
     expect(await modeOf(path)).toBe(0o600);
   });
 

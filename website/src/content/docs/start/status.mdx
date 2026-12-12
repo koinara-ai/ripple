@@ -15,7 +15,7 @@ The [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs
 
 Merged into `main` and not released:
 
-None.
+- **Operator commands check the daemon's port.** `operator.token` names the port the daemon listens on, and `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` send nothing to another port: they exit `1` and say how to reach the daemon. They connect to it directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`), open a new connection for each request, and print no request. [After upgrading](/ripple/guides/keep-the-daemon-running/#upgrading), restart `ripple serve` with the new binary, and run the operator commands with that same binary. See [Refusals](/ripple/reference/cli/#refusals).
 
 ## Verified harnesses
 

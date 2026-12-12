@@ -24,7 +24,7 @@ export class DaemonClient {
     path: string,
     options: RequestOptions = {},
   ): Promise<DaemonAnswer> {
-    const operatorToken = await this.readOperatorToken();
+    const operatorToken = await this.readTokenIfRecordedForThisPort();
     const response = await this.request(method, path, operatorToken, options);
     const answer: unknown = await response.json().catch((error: unknown) => {
       if (options.signal?.aborted) {
@@ -53,10 +53,31 @@ export class DaemonClient {
     );
   }
 
-  private async readOperatorToken(): Promise<string> {
+  // ADR 0016: the token goes only to the port its daemon recorded beside it, read with it at once.
+  private async readTokenIfRecordedForThisPort(): Promise<string> {
+    const { token, port: recorded } = OperatorToken.parseFile(await this.readOperatorTokenFile());
+    if (recorded.isNone()) {
+      throw new CommandFailure(
+        `The Ripple daemon on ${this.dataDirectory} did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.`,
+        1,
+      );
+    }
+    const port = recorded.getOrThrow();
+    if (port !== this.port) {
+      // A daemon cannot be restarted on port 0 and keep it, so that advice is left out.
+      const restart = this.port === 0 ? '' : `, or restart the daemon on port ${this.port}`;
+      throw new CommandFailure(
+        `The Ripple daemon on ${this.dataDirectory} started on port ${port}, not ${this.port}: nothing was sent. Set RIPPLE_PORT=${port}${restart}.`,
+        1,
+      );
+    }
+    return token;
+  }
+
+  private async readOperatorTokenFile(): Promise<string> {
     const path = OperatorToken.pathIn(this.dataDirectory);
     try {
-      return (await readFile(path, 'utf8')).trim();
+      return await readFile(path, 'utf8');
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         throw new CommandFailure(
@@ -84,6 +105,13 @@ export class DaemonClient {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         signal: signal ?? null,
+        // Bun's fetch honours any proxy environment variable even for 127.0.0.1: the daemon is reached directly.
+        proxy: false,
+        // A new connection each time: a reused one stays with whoever accepted it, whatever the file says.
+        keepalive: false,
+        // Never printed, whatever BUN_CONFIG_VERBOSE_FETCH says: the request carries the operator token.
+        // Stryker disable next-line BooleanLiteral: Bun prints natively, which a spy on process.stderr cannot see (measured); the daemon e2e "prints no request" kills it by hand mutant
+        verbose: false,
       });
     } catch (error) {
       if (signal?.aborted) {

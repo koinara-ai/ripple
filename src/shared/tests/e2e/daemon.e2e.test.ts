@@ -1,8 +1,11 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 import { chmod, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Maybe } from '@/shared/domain/Maybe';
+import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { version } from '../../../../package.json' with { type: 'json' };
 import {
+  connectAgent,
   createDataDirectory,
   logOnceItShows,
   operatorEnvironment,
@@ -13,6 +16,9 @@ import {
 } from './daemonProcess';
 
 const operatorTokenPath = (directory: string) => join(directory, 'operator.token');
+
+const readOperatorTokenFile = async (directory: string) =>
+  OperatorToken.parseFile(await readFile(operatorTokenPath(directory), 'utf8'));
 
 const operatorUrl = (daemon: RunningDaemon, path: string) => daemon.mcpUrl.replace('/mcp', path);
 
@@ -26,7 +32,7 @@ describe('The daemon', () => {
     agentToken = (
       await runRipple(['agent', 'add', 'builder-1'], operatorEnvironment(daemon))
     ).stdout.trim();
-    operatorToken = (await readFile(operatorTokenPath(daemon.dataDirectory), 'utf8')).trim();
+    operatorToken = (await readOperatorTokenFile(daemon.dataDirectory)).token;
   });
 
   afterAll(async () => {
@@ -51,6 +57,13 @@ describe('The daemon', () => {
 
     expect(modes).toEqual([0o600, 0o600, 0o600]);
     expect(operatorToken).toMatch(/^rpo_[A-Za-z0-9_-]{43}$/);
+  });
+
+  it('records beside its operator token the port it listens on, not the port 0 it was asked for', async () => {
+    const recorded = await readOperatorTokenFile(daemon.dataDirectory);
+
+    expect(recorded).toEqual({ token: operatorToken, port: Maybe.some(daemon.port) });
+    expect(daemon.port).toBeGreaterThan(0);
   });
 
   it('refuses a host that is not loopback and any request with an origin, and logs each refusal', async () => {
@@ -161,9 +174,10 @@ describe('The daemon', () => {
     expect(second.stderr).toContain(
       'database is locked. Another ripple serve is using this data directory.',
     );
-    expect((await readFile(operatorTokenPath(daemon.dataDirectory), 'utf8')).trim()).toBe(
-      operatorToken,
-    );
+    expect(await readOperatorTokenFile(daemon.dataDirectory)).toEqual({
+      token: operatorToken,
+      port: Maybe.some(daemon.port),
+    });
   });
 
   it('refuses to listen on a port that is already taken, with exit 1 and no operator token', async () => {
@@ -231,7 +245,7 @@ describe('An operator command without a daemon', () => {
 
   it('exits 3 when the daemon left a token behind but nothing answers at the port', async () => {
     const directory = await createDataDirectory();
-    await Bun.write(operatorTokenPath(directory), `rpo_${'A'.repeat(43)}\n`);
+    await Bun.write(operatorTokenPath(directory), `rpo_${'A'.repeat(43)}\n1\n`);
 
     const added = await runRipple(['agent', 'add', 'builder-1'], {
       RIPPLE_DATA_DIR: directory,
@@ -243,5 +257,196 @@ describe('An operator command without a daemon', () => {
       'Cannot reach the Ripple daemon at http://127.0.0.1:1. Start it with ripple serve.\n',
     );
     await removeDataDirectory(directory);
+  });
+});
+
+// A listener in the test that counts the requests it receives: the port an operator command is
+// aimed at when it is not the one its daemon recorded. Given a daemon, it relays each request to it.
+const startStandIn = (relayTo?: RunningDaemon) => {
+  const counted = { requests: 0 };
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: (request) => {
+      counted.requests += 1;
+      if (relayTo === undefined) {
+        return Response.json({});
+      }
+      const { pathname, search } = new URL(request.url);
+      return fetch(`http://127.0.0.1:${relayTo.port}${pathname}${search}`, {
+        method: request.method,
+        headers: request.headers,
+        body: request.body,
+      });
+    },
+  });
+  return { port: server.port ?? 0, counted, stop: () => server.stop(true) };
+};
+
+const wrongPortRefusal = (directory: string, recorded: number, aimed: number) =>
+  `The Ripple daemon on ${directory} started on port ${recorded}, not ${aimed}: nothing was sent. Set RIPPLE_PORT=${recorded}, or restart the daemon on port ${aimed}.\n`;
+
+const noPortRefusal = (directory: string) =>
+  `The Ripple daemon on ${directory} did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.\n`;
+
+describe('An operator command aimed at another port than its daemon recorded', () => {
+  let daemon: RunningDaemon;
+  let agentToken: string;
+  const standIn = startStandIn();
+
+  beforeAll(async () => {
+    daemon = await startDaemon();
+    agentToken = (
+      await runRipple(['agent', 'add', 'builder-1'], operatorEnvironment(daemon))
+    ).stdout.trim();
+  });
+
+  beforeEach(() => {
+    standIn.counted.requests = 0;
+  });
+
+  afterAll(async () => {
+    await daemon.stop();
+    await removeDataDirectory(daemon.dataDirectory);
+    await standIn.stop();
+  });
+
+  const aimedAtStandIn = () => ({
+    RIPPLE_DATA_DIR: daemon.dataDirectory,
+    RIPPLE_PORT: String(standIn.port),
+  });
+
+  it.each([
+    ['agent rotate', ['agent', 'rotate', 'builder-1']],
+    ['inspect inbox', ['inspect', 'inbox', 'builder-1']],
+    ['watch', ['watch']],
+  ])('ripple %s exits 1, names the recorded port and sends nothing', async (_command, args) => {
+    const run = await runRipple(args, aimedAtStandIn());
+
+    expect(run).toEqual({
+      stdout: '',
+      stderr: wrongPortRefusal(daemon.dataDirectory, daemon.port, standIn.port),
+      exitCode: 1,
+    });
+    expect(standIn.counted.requests).toBe(0);
+  });
+
+  it('rotates nothing through a listener that would relay it: the agent token still opens /mcp', async () => {
+    const relay = startStandIn(daemon);
+
+    const run = await runRipple(['agent', 'rotate', 'builder-1'], {
+      RIPPLE_DATA_DIR: daemon.dataDirectory,
+      RIPPLE_PORT: String(relay.port),
+    });
+    await relay.stop();
+
+    const client = await connectAgent(daemon, agentToken, 'modern');
+    const result = await client.callTool({ name: 'agents', arguments: {} });
+    await client.close();
+    expect(run.exitCode).toBe(1);
+    expect(relay.counted.requests).toBe(0);
+    expect(result.structuredContent).toMatchObject({ you: 'builder-1' });
+  });
+});
+
+describe('An operator command where a proxy variable is set', () => {
+  it.each(['HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy'])(
+    'reaches the daemon directly, ignoring %s',
+    async (variable) => {
+      const daemon = await startDaemon();
+      const proxy = startStandIn();
+
+      const run = await runRipple(['agent', 'list'], {
+        ...operatorEnvironment(daemon),
+        NO_PROXY: '',
+        no_proxy: '',
+        [variable]: `http://127.0.0.1:${proxy.port}`,
+      });
+      await proxy.stop();
+      await daemon.stop();
+      await removeDataDirectory(daemon.dataDirectory);
+
+      expect(run.exitCode).toBe(0);
+      expect(proxy.counted.requests).toBe(0);
+    },
+  );
+});
+
+describe('An operator command where Bun is asked to log every fetch', () => {
+  it('prints no request, and so never the operator token', async () => {
+    const daemon = await startDaemon();
+    const { token } = await readOperatorTokenFile(daemon.dataDirectory);
+
+    const run = await runRipple(['agent', 'list'], {
+      ...operatorEnvironment(daemon),
+      BUN_CONFIG_VERBOSE_FETCH: 'curl',
+    });
+    await daemon.stop();
+    await removeDataDirectory(daemon.dataDirectory);
+
+    expect(run.exitCode).toBe(0);
+    // Booleans, so that a failure never prints the token.
+    expect(run.stderr.includes(token)).toBe(false);
+    expect(run.stderr.includes('/operator/agents')).toBe(false);
+  });
+});
+
+describe('The recovery an operator command prints when it sends nothing', () => {
+  it('reaches the daemon both ways it names: RIPPLE_PORT set to the recorded port, and a restart on the aimed port', async () => {
+    const directory = await createDataDirectory();
+    const first = await startDaemon(directory);
+    const standIn = startStandIn();
+    const aimed = standIn.port;
+
+    const refused = await runRipple(['agent', 'list'], {
+      RIPPLE_DATA_DIR: directory,
+      RIPPLE_PORT: String(aimed),
+    });
+    await standIn.stop();
+    const withRecordedPort = await runRipple(['agent', 'list'], {
+      RIPPLE_DATA_DIR: directory,
+      RIPPLE_PORT: String(first.port),
+    });
+    await first.stop();
+    const restarted = await startDaemon(undefined, {
+      bare: true,
+      args: ['--port', String(aimed), '--data-dir', directory],
+    });
+    const again = await runRipple(['agent', 'list'], {
+      RIPPLE_DATA_DIR: directory,
+      RIPPLE_PORT: String(aimed),
+    });
+    await restarted.stop();
+    await removeDataDirectory(directory);
+
+    expect(refused).toEqual({
+      stdout: '',
+      stderr: wrongPortRefusal(directory, first.port, aimed),
+      exitCode: 1,
+    });
+    expect(standIn.counted.requests).toBe(0);
+    expect([withRecordedPort.exitCode, again.exitCode]).toEqual([0, 0]);
+  });
+
+  it('reaches the daemon once it is restarted, after a file from an older daemon', async () => {
+    const directory = await createDataDirectory();
+    await Bun.write(operatorTokenPath(directory), `rpo_${'A'.repeat(43)}\n`);
+    const standIn = startStandIn();
+
+    const environment = { RIPPLE_DATA_DIR: directory, RIPPLE_PORT: String(standIn.port) };
+
+    const refused = await runRipple(['agent', 'list'], environment);
+    await standIn.stop();
+    const daemon = await startDaemon(undefined, {
+      bare: true,
+      args: ['--port', String(standIn.port), '--data-dir', directory],
+    });
+    const again = await runRipple(['agent', 'list'], environment);
+    await daemon.stop();
+    await removeDataDirectory(directory);
+
+    expect(refused).toEqual({ stdout: '', stderr: noPortRefusal(directory), exitCode: 1 });
+    expect(standIn.counted.requests).toBe(0);
+    expect(again.exitCode).toBe(0);
   });
 });
