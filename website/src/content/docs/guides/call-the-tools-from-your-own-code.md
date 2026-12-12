@@ -79,7 +79,7 @@ while (!answered) {
 await client.close();
 ```
 
-Run it with the agent's token in `RIPPLE_TOKEN`, a variable only this script reads, where `<agent token>` is the token `ripple agent add builder` printed:
+Run it with the agent's token in the environment variable `RIPPLE_TOKEN`, where `<agent token>` is the token `ripple agent add builder` printed:
 
 ```sh
 RIPPLE_TOKEN=<agent token> bun ask.ts
