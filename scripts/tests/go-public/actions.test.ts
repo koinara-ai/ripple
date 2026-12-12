@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'bun:test';
-import { actionsArchives, actionsItem, archiveFile, gone, listed } from '../../go-public/actions';
+import {
+  actionsArchives,
+  actionsItem,
+  archiveFile,
+  gone,
+  listed,
+  stepSummaryProblems,
+} from '../../go-public/actions';
 
 const repository = 'owner/ripple';
 
@@ -48,6 +55,7 @@ describe('actionsArchives', () => {
     id,
     status,
     run_attempt: runAttempt,
+    head_sha: `sha-${id}`,
     html_url: `https://github.com/${repository}/actions/runs/${id}`,
   });
 
@@ -112,6 +120,36 @@ describe('actionsArchives', () => {
   });
 });
 
+describe('stepSummaryProblems', () => {
+  const run = (id: number) => ({
+    id,
+    status: 'completed',
+    run_attempt: 1,
+    head_sha: `sha-${id}`,
+    html_url: `https://github.com/${repository}/actions/runs/${id}`,
+  });
+
+  it('reports a run whose workflows write a step summary, which no GitHub API serves', () => {
+    const problems = stepSummaryProblems([run(7)], new Map([['sha-7', true]]));
+
+    expect(problems).toEqual([
+      `https://github.com/${repository}/actions/runs/7 may show a step summary, which no GitHub API serves for the audit to read: delete the run`,
+    ]);
+  });
+
+  it('reports a run whose workflows the audit could not read', () => {
+    const problems = stepSummaryProblems([run(7)], new Map());
+
+    expect(problems).toEqual([
+      `https://github.com/${repository}/actions/runs/7: the audit cannot read the workflows of commit sha-7, so not whether they write a step summary: delete the run`,
+    ]);
+  });
+
+  it('passes a run whose workflows write no step summary', () => {
+    expect(stepSummaryProblems([run(7)], new Map([['sha-7', false]]))).toEqual([]);
+  });
+});
+
 describe('archiveFile', () => {
   it('names the downloaded zip a finding inside it is in', () => {
     const file = archiveFile('/tmp/audit/actions/run-7-1.zip!1_build/3_Test.txt');
@@ -138,7 +176,7 @@ describe('actionsItem', () => {
     const item = actionsItem({ scanned: [logs], gone: [artifact], leaks: [], unread: [] });
 
     expect(item).toEqual({
-      title: 'Workflow run logs and artifacts hold no secret or personal data',
+      title: 'Workflow run logs and artifacts hold no secret, personal data or private reference',
       status: 'PASS',
       details: ['1 archives scanned, 1 listed that GitHub no longer serves'],
     });
@@ -162,6 +200,19 @@ describe('actionsItem', () => {
       'run 8 has not finished',
       '2 archives scanned, 0 listed that GitHub no longer serves',
     ]);
+  });
+
+  it('names the archive that names a private repository, and what removes it', () => {
+    const item = actionsItem({
+      scanned: [logs, artifact],
+      gone: [],
+      leaks: [],
+      named: ['run-7.zip'],
+      unread: [],
+    });
+
+    expect(item.status).toBe('FAIL');
+    expect(item.details[0]).toBe('names a private repository in the logs of run 7: delete the run');
   });
 
   it('reports a finding in a file no archive matches', () => {

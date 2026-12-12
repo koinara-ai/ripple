@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import {
   titleDocuments,
 } from '../go-public/shown-text';
 import { withoutGitVariables } from '../go-public/tools';
-import { scanArchives, scanHistory, scanTexts } from '../go-public-audit';
+import { namesPrivateRepositoryIn, scanArchives, scanHistory, scanTexts } from '../go-public-audit';
 
 // Built at run time, so this file never holds a token itself.
 const agentToken = ['rpl', 'A'.repeat(43)].join('_');
@@ -279,6 +280,35 @@ describe('The go-public scan of workflow logs and artifacts', () => {
     const found = await scan();
 
     expect(found).toEqual([]);
+  });
+
+  // A fictional private repository, held by its hash as the audit holds the real one.
+  const privateHash = createHash('sha256').update('acme-vault').digest('hex');
+  const namesPrivate = (file: string) =>
+    namesPrivateRepositoryIn(join(root, 'texts', file), privateHash);
+
+  it('finds a private repository named in the logs of a run', async () => {
+    await archive('run-42.zip', 'Cloning https://github.com/acme/acme-vault\n');
+
+    expect(await namesPrivate('run-42.zip')).toBe(true);
+  });
+
+  it('finds a private repository named in a page of the site artifact', async () => {
+    await siteArtifact({ 'page.html': '<a href="acme/acme-vault#3">plans</a>\n' });
+
+    expect(await namesPrivate('artifact-9-github-pages.zip')).toBe(true);
+  });
+
+  it('stops on a download unzip cannot read, rather than pass it', async () => {
+    await writeFile(join(root, 'texts', 'run-43.zip'), 'not a zip');
+
+    await expect(namesPrivate('run-43.zip')).rejects.toThrow('unzip of run-43.zip failed');
+  });
+
+  it('finds no private repository in logs that name only public ones', async () => {
+    await archive('run-42.zip', 'uses actions/checkout and oven-sh/setup-bun\n');
+
+    expect(await namesPrivate('run-42.zip')).toBe(false);
   });
 });
 

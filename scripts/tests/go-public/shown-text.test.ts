@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { createHash } from 'node:crypto';
 import {
   commitMessageDocuments,
   crossRepositoryReferences,
@@ -226,6 +227,9 @@ describe('movedOutReferences', () => {
   });
 });
 
+// A fictional private repository, held by its hash as the audit holds the real one.
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+
 describe('textFindings', () => {
   it('reports a leak in a file no shown text matches, by its file name', () => {
     const scan = {
@@ -288,6 +292,15 @@ describe('textFindings', () => {
     expect(findings).toEqual([
       { problem: 'names acme/plans, which the public cannot see (private)', document: current },
     ]);
+  });
+
+  it('reports a text that names a private repository, never the name itself', () => {
+    const named = { ...current, text: 'Tracked in acme-vault#4.' };
+    const scan = { ...nothing, documents: [named], privateHash: sha256('acme-vault') };
+
+    const findings = textFindings(scan);
+
+    expect(findings).toEqual([{ problem: 'names a private repository', document: named }]);
   });
 
   it('names a moved-out number a text cites', () => {

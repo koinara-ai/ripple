@@ -15,6 +15,7 @@ import {
   gone,
   type Listing,
   listed,
+  stepSummaryProblems,
   type WorkflowRun,
 } from './go-public/actions';
 import { type Answer, graphqlCall, pagedRestCall, restAnswer, restCall } from './go-public/github';
@@ -74,6 +75,7 @@ import {
   titleDocumentsOf,
 } from './go-public/shown-text';
 import { gitleaksFindingsTrusted, withoutGitVariables } from './go-public/tools';
+import { namesPrivateRepository } from './pull-request-body';
 
 const root = join(import.meta.dir, '..');
 
@@ -455,8 +457,44 @@ export const scanArchives = async (
     )
   ).map(({ File, RuleID }) => ({ file: archiveFile(File), rule: RuleID }));
 
+// Logs name many public action repositories, so the private name is matched by hash, never by a
+// lookup of every repository a log names. unzip exits 1 on a warning, such as an empty zip.
+export const namesPrivateRepositoryIn = async (
+  zip: string,
+  privateHash?: string,
+): Promise<boolean> => {
+  const result = await run(['unzip', '-p', zip]);
+  if (result.exitCode > 1) {
+    throw new Error(`unzip of ${basename(zip)} failed: ${result.stderr.trim()}`);
+  }
+  return namesPrivateRepository(result.stdout, privateHash);
+};
+
+// Whether each commit's .github/ writes a step summary; a commit the mirror lacks is left out.
+const summaryWriters = async (mirror: string, commits: string[]): Promise<Map<string, boolean>> => {
+  const writes = new Map<string, boolean>();
+  for (const commit of new Set(commits)) {
+    const { exitCode } = await run([
+      'git',
+      '-C',
+      mirror,
+      'grep',
+      '--quiet',
+      'GITHUB_STEP_SUMMARY',
+      commit,
+      '--',
+      '.github',
+    ]);
+    if (exitCode <= 1) {
+      writes.set(commit, exitCode === 0);
+    }
+  }
+  return writes;
+};
+
 const actionsLogsAndArtifacts = async (
   repository: string,
+  mirror: string,
   auditDirectory: string,
 ): Promise<Item> => {
   const runs = listed(
@@ -478,11 +516,27 @@ const actionsLogsAndArtifacts = async (
   for (const archive of archives) {
     ((await download(archive.path, join(directory, archive.file))) ? scanned : gone).push(archive);
   }
+  const named: string[] = [];
+  for (const { file } of scanned) {
+    if (await namesPrivateRepositoryIn(join(directory, file))) {
+      named.push(file);
+    }
+  }
+  const writes = await summaryWriters(
+    mirror,
+    runs.items.map(({ head_sha }) => head_sha),
+  );
   return actionsItem({
     scanned,
     gone,
     leaks: await scanArchives(directory, join(auditDirectory, 'actions.json')),
-    unread: [...runs.unread, ...artifacts.unread, ...unread],
+    named,
+    unread: [
+      ...runs.unread,
+      ...artifacts.unread,
+      ...unread,
+      ...stepSummaryProblems(runs.items, writes),
+    ],
   });
 };
 
@@ -585,7 +639,7 @@ const audit = async (auditDirectory: string): Promise<number> => {
     }),
     await commitIdentities(mirror, reach, operator),
     await shownTextItem({ repository, mirror, auditDirectory, shown }),
-    await actionsLogsAndArtifacts(repository, auditDirectory),
+    await actionsLogsAndArtifacts(repository, mirror, auditDirectory),
     ...settingsItems(repositoryAnswer),
   ];
   const after = repositoryAnswer.private

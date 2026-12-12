@@ -33,15 +33,19 @@ const words = (text: string): string[] =>
   text
     .toLowerCase()
     .split(/[^a-z0-9._-]+/)
-    .map((word) => word.replace(/\.+$/, ''));
+    .map((word) => word.replace(/\.+$/, '').replace(/\.git$/, ''));
+
+// Shared with the go-public audit, which runs it over every text GitHub shows and serves.
+export const namesPrivateRepository = (
+  text: string,
+  privateHash: string = privateRepositoryHash,
+): boolean => [...new Set(words(text))].some((word) => sha256(word) === privateHash);
 
 export const pullRequestBodyProblems = (
   body: string,
   privateHash: string = privateRepositoryHash,
 ): string[] => [
-  ...(words(body).some((word) => sha256(word) === privateHash)
-    ? ['the body names a private repository']
-    : []),
+  ...(namesPrivateRepository(body, privateHash) ? ['the body names a private repository'] : []),
   ...(holdsHomePath(body)
     ? ['the body holds a home path (the personal-home-path rule of .gitleaks.toml)']
     : []),

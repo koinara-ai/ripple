@@ -20,6 +20,11 @@ describe('pullRequestBodyProblems', () => {
       'the body names a private repository',
     ]);
   });
+  it("refuses the private repository's clone address, which ends in .git", () => {
+    expect(problemsOf('git clone https://github.com/owner/acme-vault.git')).toEqual([
+      'the body names a private repository',
+    ]);
+  });
   // Built from its root, so this file holds no home path for the pre-commit scan to refuse.
   it.each(['/Users/', '/home/', 'C:\\Users\\'])(
     'refuses a body that holds a home path under %s',

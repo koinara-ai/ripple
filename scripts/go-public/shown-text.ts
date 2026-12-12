@@ -1,5 +1,6 @@
 // The text GitHub shows (item 3 of the go-public audit): bodies, revisions, titles and messages,
 // written as files to scan, and the findings in them with what removes each.
+import { namesPrivateRepository } from '../pull-request-body';
 import type { Answer } from './github';
 import { type Item, judged, unreadLists } from './report';
 import { servedAction } from './served-history';
@@ -256,15 +257,18 @@ export type TextScan = {
   hidden: Map<string, string>;
   held: Set<number>;
   repository: string;
+  // The private repository's hash, for a test; the audit uses the real one.
+  privateHash?: string;
 };
 
-// The three checks of the text GitHub shows, each finding tied to the text that shows it.
+// The four checks of the text GitHub shows, each finding tied to the text that shows it.
 export const textFindings = ({
   documents,
   leaks,
   hidden,
   held,
   repository,
+  privateHash,
 }: TextScan): TextFinding[] => {
   const byFile = new Map(documents.map((document) => [document.file, document]));
   return [
@@ -285,6 +289,11 @@ export const textFindings = ({
           ? [{ problem: `names ${name}, which the public cannot see (${why})`, document }]
           : [];
       }),
+    ),
+    ...documents.flatMap((document) =>
+      namesPrivateRepository(document.text, privateHash)
+        ? [{ problem: 'names a private repository', document }]
+        : [],
     ),
     ...documents.flatMap((document) =>
       movedOutReferences(document.text, repository, held).map((number) => ({

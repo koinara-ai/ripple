@@ -25,7 +25,13 @@ export const listed = <K extends string, T extends { id: number }>(
   };
 };
 
-export type WorkflowRun = { id: number; status: string; run_attempt: number; html_url: string };
+export type WorkflowRun = {
+  id: number;
+  status: string;
+  run_attempt: number;
+  head_sha: string;
+  html_url: string;
+};
 
 export type Artifact = { id: number; name: string; expired: boolean };
 
@@ -67,6 +73,25 @@ export const actionsArchives = (
     ),
 });
 
+// A step summary shows on its run's page, but no GitHub API serves it, and the logs do not hold it:
+// a run whose commit's workflows or local actions write one fails, since the audit cannot read it.
+// `writes` maps each commit to whether its .github/ names GITHUB_STEP_SUMMARY.
+// shortcut: a third-party action's own summary is not seen; read it once GitHub serves summaries.
+export const stepSummaryProblems = (runs: WorkflowRun[], writes: Map<string, boolean>): string[] =>
+  runs.flatMap(({ head_sha, html_url }) => {
+    const written = writes.get(head_sha);
+    if (written === undefined) {
+      return [
+        `${html_url}: the audit cannot read the workflows of commit ${head_sha}, so not whether they write a step summary: delete the run`,
+      ];
+    }
+    return written
+      ? [
+          `${html_url} may show a step summary, which no GitHub API serves for the audit to read: delete the run`,
+        ]
+      : [];
+  });
+
 // gitleaks names a file inside an archive `<path to the zip>!<path inside it>`.
 export const archiveFile = (file: string): string =>
   (file.split('!')[0] ?? file).split('/').pop() ?? file;
@@ -75,17 +100,24 @@ export const actionsItem = ({
   scanned,
   gone,
   leaks,
+  named = [],
   unread,
 }: {
   scanned: Archive[];
   gone: Archive[];
   leaks: { file: string; rule: string }[];
+  // The archives whose text names a private repository.
+  named?: string[];
   unread: string[];
 }): Item => {
   const byFile = new Map(scanned.map((archive) => [archive.file, archive]));
   return judged(
-    'Workflow run logs and artifacts hold no secret or personal data',
+    'Workflow run logs and artifacts hold no secret, personal data or private reference',
     [
+      ...named.map((file) => {
+        const archive = byFile.get(file);
+        return `names a private repository in ${archive ? `${archive.label}: ${archive.action}` : file}`;
+      }),
       ...leaks.map(({ file, rule }) => {
         const archive = byFile.get(file);
         return archive
