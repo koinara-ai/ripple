@@ -30,6 +30,16 @@ describe('gitleaksFindingsTrusted', () => {
     expect(verdict).toBe(false);
   });
 
+  it('distrusts a scan that skipped an archive nested deeper than it opens, though gitleaks exits 0', () => {
+    const verdict = gitleaksFindingsTrusted({
+      exitCode: 0,
+      stderr:
+        '\x1b[33mWRN\x1b[0m \x1b[1mskipping archive: exceeds max archive depth\x1b[0m max_archive_depth=3 path=a.zip!b.zip!c.zip!d.zip',
+    });
+
+    expect(verdict).toBe(false);
+  });
+
   it('distrusts a scan gitleaks could not start', () => {
     const verdict = gitleaksFindingsTrusted({
       exitCode: 0,

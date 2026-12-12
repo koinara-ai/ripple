@@ -18,21 +18,37 @@ import {
 } from '../../go-public/settings';
 
 describe('settingsItems', () => {
+  const item = (title: string, settings: Parameters<typeof settingsItems>[0]) =>
+    settingsItems(settings).find((each) => each.title === title);
+
   const settings = {
     has_discussions: false,
+    has_wiki: false,
     allow_squash_merge: true,
     allow_merge_commit: false,
     allow_rebase_merge: false,
   };
 
   it('passes while Discussions are off', () => {
-    const [discussions] = settingsItems(settings);
+    const discussions = item('Discussions stay off', settings);
 
     expect(discussions).toEqual({ title: 'Discussions stay off', status: 'PASS', details: [] });
   });
 
+  it('passes while the wiki is off', () => {
+    const wiki = item('The wiki stays off', settings);
+
+    expect(wiki).toEqual({ title: 'The wiki stays off', status: 'PASS', details: [] });
+  });
+
+  it('fails while the wiki is on', () => {
+    const wiki = item('The wiki stays off', { ...settings, has_wiki: true });
+
+    expect(wiki?.details).toEqual(['has_wiki is true: turn it off in Settings > General']);
+  });
+
   it('fails while Discussions are on', () => {
-    const [discussions] = settingsItems({ ...settings, has_discussions: true });
+    const discussions = item('Discussions stay off', { ...settings, has_discussions: true });
 
     expect(discussions?.details).toEqual([
       'has_discussions is true: turn it off in Settings > General',
@@ -40,13 +56,13 @@ describe('settingsItems', () => {
   });
 
   it('passes squash-only merges', () => {
-    const [, merges] = settingsItems(settings);
+    const merges = item('Merges are squash only', settings);
 
     expect(merges).toEqual({ title: 'Merges are squash only', status: 'PASS', details: [] });
   });
 
   it('asks to turn squash merging on when it is off', () => {
-    const [, merges] = settingsItems({ ...settings, allow_squash_merge: false });
+    const merges = item('Merges are squash only', { ...settings, allow_squash_merge: false });
 
     expect(merges?.details).toEqual([
       'allow_squash_merge is false: turn it on in Settings > General',
@@ -54,7 +70,7 @@ describe('settingsItems', () => {
   });
 
   it('asks to turn merge commits off when they are on', () => {
-    const [, merges] = settingsItems({ ...settings, allow_merge_commit: true });
+    const merges = item('Merges are squash only', { ...settings, allow_merge_commit: true });
 
     expect(merges?.details).toEqual([
       'allow_merge_commit is true: turn it off in Settings > General',
@@ -62,7 +78,7 @@ describe('settingsItems', () => {
   });
 
   it('asks to turn rebase merging off when it is on', () => {
-    const [, merges] = settingsItems({ ...settings, allow_rebase_merge: true });
+    const merges = item('Merges are squash only', { ...settings, allow_rebase_merge: true });
 
     expect(merges).toEqual({
       title: 'Merges are squash only',

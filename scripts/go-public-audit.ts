@@ -1,4 +1,4 @@
-// The go-public audit (issue #72): checks everything GitHub serves before the repository is made
+// The go-public audit (issues #72 and #251): checks everything GitHub serves before the repository is made
 // public, and what only a public repository can prove after. Read-only: GET calls and GraphQL
 // queries only, and every clone and fetch goes to a temporary directory removed at the end.
 // Rules in ./go-public/. Exits 0 when nothing fails, 1 when an item fails, 2 on an error.
@@ -6,6 +6,17 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import {
+  type Archive,
+  type Artifact,
+  actionsArchives,
+  actionsItem,
+  archiveFile,
+  gone,
+  type Listing,
+  listed,
+  type WorkflowRun,
+} from './go-public/actions';
 import { type Answer, graphqlCall, pagedRestCall, restAnswer, restCall } from './go-public/github';
 import { exitCode, type Item, renderReport, unreadLists } from './go-public/report';
 import {
@@ -397,6 +408,84 @@ const shownTextItem = async ({
   return textItem([...findings, ...unread.map((problem) => ({ problem }))], documents);
 };
 
+// --- 4. Workflow run logs and artifacts -----------------------------------------------------
+
+// The pages of a listing that answers an object, such as GET /actions/runs.
+const pagesOf = async <K extends string, T>(path: string): Promise<Listing<K, T>[]> =>
+  JSON.parse(await succeeded(pagedRestCall(path))) as Listing<K, T>[];
+
+// The zip GitHub serves at `path`, written to `file`: false when GitHub no longer serves it.
+const download = async (path: string, file: string): Promise<boolean> => {
+  const child = Bun.spawn(restCall(path), {
+    cwd: root,
+    env: environment,
+    stdout: Bun.file(file),
+    stderr: 'pipe',
+  });
+  const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  if (exitCode === 0) {
+    return true;
+  }
+  const answer = await Bun.file(file).text();
+  await rm(file);
+  if (gone(answer)) {
+    return false;
+  }
+  // gh's own reason, never the body: a storage redirect's error can echo its signed address.
+  throw new Error(`GET ${path} failed: ${stderr.trim()}`);
+};
+
+// A run's logs are a zip of text files, and an artifact may hold a tarball (github-pages) in its
+// zip: gitleaks opens archives three levels deep.
+export const scanArchives = async (
+  directory: string,
+  report: string,
+): Promise<{ file: string; rule: string }[]> =>
+  (
+    await gitleaks(
+      [
+        'dir',
+        '--config',
+        join(root, 'scripts', 'go-public.gitleaks.toml'),
+        '--max-archive-depth',
+        '3',
+        directory,
+      ],
+      report,
+    )
+  ).map(({ File, RuleID }) => ({ file: archiveFile(File), rule: RuleID }));
+
+const actionsLogsAndArtifacts = async (
+  repository: string,
+  auditDirectory: string,
+): Promise<Item> => {
+  const runs = listed(
+    'the workflow runs',
+    'workflow_runs',
+    await pagesOf<'workflow_runs', WorkflowRun>(`repos/${repository}/actions/runs?per_page=100`),
+  );
+  const artifacts = listed(
+    'the artifacts',
+    'artifacts',
+    await pagesOf<'artifacts', Artifact>(`repos/${repository}/actions/artifacts?per_page=100`),
+  );
+  const { archives, unread } = actionsArchives(repository, runs.items, artifacts.items);
+  const directory = join(auditDirectory, 'actions');
+  await mkdir(directory);
+  // One at a time, like the reviews: hundreds of downloads at once can hit the rate limit.
+  const scanned: Archive[] = [];
+  const gone: Archive[] = [];
+  for (const archive of archives) {
+    ((await download(archive.path, join(directory, archive.file))) ? scanned : gone).push(archive);
+  }
+  return actionsItem({
+    scanned,
+    gone,
+    leaks: await scanArchives(directory, join(auditDirectory, 'actions.json')),
+    unread: [...runs.unread, ...artifacts.unread, ...unread],
+  });
+};
+
 // --- After the switch ---------------------------------------------------------------------
 
 const answers = async (url: string): Promise<number> =>
@@ -496,6 +585,7 @@ const audit = async (auditDirectory: string): Promise<number> => {
     }),
     await commitIdentities(mirror, reach, operator),
     await shownTextItem({ repository, mirror, auditDirectory, shown }),
+    await actionsLogsAndArtifacts(repository, auditDirectory),
     ...settingsItems(repositoryAnswer),
   ];
   const after = repositoryAnswer.private

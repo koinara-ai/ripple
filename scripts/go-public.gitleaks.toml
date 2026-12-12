@@ -1,10 +1,20 @@
-# The go-public audit's text scan (issue #72): the repository's rules, plus the one reviewed
-# false positive found in the text GitHub shows. Kept apart, so .gitleaks.toml stays unchanged.
+# The go-public audit's scans of texts, run logs and artifacts (issues #72 and #251): the
+# repository's rules, plus the reviewed false positives found in what GitHub serves. Kept apart,
+# so .gitleaks.toml stays unchanged.
 title = "ripple go-public text scan"
 
 [extend]
 # Relative to the working directory: the audit runs gitleaks from the repository root.
 path = ".gitleaks.toml"
+
+# [extend] inherits the repository's rules and their own allowlists, never its top-level
+# allowlists: each is repeated here.
+[[allowlists]]
+description = "Idempotency keys are labels agents choose (ADR 0005), never secrets"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''idempotency_key''']
+targetRules = ["generic-api-key"]
 
 [[allowlists]]
 description = "Comment 7614562035 on PR #63 describes the harness-session-metadata rule by naming its own patterns: it explains the rule, it holds no transcript"
@@ -17,3 +27,15 @@ description = "PR #181's body reports that the pre-commit hook blocked a fixture
 condition = "AND"
 paths = ['''(?:^|/)pull-181(?:\.rev-\d+)?\.md$''']
 targetRules = ["harness-session-metadata"]
+
+[[allowlists]]
+description = "The mutation-report artifact holds Stryker's report, whose killed mutants keep their tests' output: tokens minted on the CI runner by the token code under mutation, in a throwaway test store, never issued by a daemon (issue #251)"
+condition = "AND"
+paths = ['''(?:^|/)artifact-\d+-mutation-report\.zip!mutation\.(?:json|html)$''']
+targetRules = ["ripple-agent-token", "ripple-operator-token"]
+
+[[allowlists]]
+description = "The github-pages artifact bundles pagefind's search UI and Astro's UI core, which credit their translators and authors by the addresses their npm packages publish (issue #251)"
+condition = "AND"
+paths = ['''(?:^|/)artifact-\d+-github-pages\.zip!artifact\.tar!(?:pagefind/[^!/]+|_astro/ui-core\.[^!/]+)\.js$''']
+targetRules = ["personal-email"]

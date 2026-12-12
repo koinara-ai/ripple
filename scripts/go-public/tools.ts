@@ -9,11 +9,16 @@ export const withoutGitVariables = (
   Object.fromEntries(Object.entries(env).filter(([variable]) => !variable.startsWith('GIT_')));
 
 // gitleaks exits 0 with an empty report when its own `git log -p` fails, and only logs ERR: a scan
-// of nothing would pass. Its log levels are coloured, so they are matched as plain text.
+// of nothing would pass. It also only warns when it skips an archive nested past its depth. Its log
+// levels are coloured, so they are matched as plain text.
 export const gitleaksFindingsTrusted = ({
   exitCode,
   stderr,
 }: {
   exitCode: number;
   stderr: string;
-}): boolean => exitCode <= 1 && !stderr.includes('ERR') && !stderr.includes('FTL');
+}): boolean =>
+  exitCode <= 1 &&
+  !stderr.includes('ERR') &&
+  !stderr.includes('FTL') &&
+  !stderr.includes('skipping archive');

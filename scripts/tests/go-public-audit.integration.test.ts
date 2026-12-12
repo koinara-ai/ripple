@@ -9,7 +9,7 @@ import {
   titleDocuments,
 } from '../go-public/shown-text';
 import { withoutGitVariables } from '../go-public/tools';
-import { scanHistory, scanTexts } from '../go-public-audit';
+import { scanArchives, scanHistory, scanTexts } from '../go-public-audit';
 
 // Built at run time, so this file never holds a token itself.
 const agentToken = ['rpl', 'A'.repeat(43)].join('_');
@@ -69,6 +69,16 @@ describe('The go-public text scan', () => {
     expect(found).toEqual([]);
   });
 
+  it("lets an idempotency key through, as the repository's own allowlist does", async () => {
+    // Built at run time: a high-entropy label generic-api-key would take for a key.
+    const label = ['q8Zr2Lm5', 'Xk7Tv1Pw', '9Hn3Bc6Jd4'].join('');
+    await shown('issue', '2', `"idempotency_key": "${label}"\n`);
+
+    const found = await scan();
+
+    expect(found).toEqual([]);
+  });
+
   it('still reports the transcript rule in any other text', async () => {
     const [file = ''] = await shown('issuecomment', '1', `The rule matches ${ruleDescription}.\n`);
 
@@ -116,6 +126,159 @@ describe('The go-public text scan', () => {
     const found = await scan();
 
     expect(found).toEqual([{ file, rule: 'harness-session-metadata' }]);
+  });
+});
+
+describe('The go-public scan of workflow logs and artifacts', () => {
+  // Built at run time, so this file never holds a home path itself.
+  const homePath = ['', 'Users', 'someone', 'work'].join('/');
+
+  // Built at run time too: a token as a mutant's test output shows it, and a translator's address.
+  const operatorToken = ['rpo', 'B'.repeat(43)].join('_');
+  const address = ['translator', 'mail.example.net'].join('@');
+
+  // A zip of the files given, by their paths inside it, as GitHub serves an artifact.
+  const archiveOf = async (name: string, files: Record<string, string>): Promise<void> => {
+    const staging = join(root, 'staging', name);
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(join(staging, path, '..'), { recursive: true });
+      await writeFile(join(staging, path), text);
+    }
+    const zipped = Bun.spawnSync(['zip', '-q', '-r', join(root, 'texts', name), '.'], {
+      cwd: staging,
+    });
+    expect(zipped.exitCode).toBe(0);
+  };
+
+  const archive = (name: string, text: string) => archiveOf(name, { 'step.txt': text });
+
+  // The github-pages artifact: the site as a tarball, inside the zip.
+  const siteArtifact = async (files: Record<string, string>): Promise<void> => {
+    const site = join(root, 'site');
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(join(site, path, '..'), { recursive: true });
+      await writeFile(join(site, path), text);
+    }
+    const tarred = Bun.spawnSync(['tar', '-cf', join(root, 'artifact.tar'), '-C', site, '.']);
+    expect(tarred.exitCode).toBe(0);
+    const zipped = Bun.spawnSync([
+      'zip',
+      '-q',
+      '-j',
+      join(root, 'texts', 'artifact-9-github-pages.zip'),
+      join(root, 'artifact.tar'),
+    ]);
+    expect(zipped.exitCode).toBe(0);
+  };
+
+  const scan = () => scanArchives(join(root, 'texts'), join(root, 'report.json'));
+
+  it('reports a home path inside a downloaded zip, by the zip', async () => {
+    await archive('run-42.zip', `cd ${homePath}\n`);
+
+    const found = await scan();
+
+    expect(found).toEqual([{ file: 'run-42.zip', rule: 'personal-home-path' }]);
+  });
+
+  it('reports a home path in a tarball inside an artifact zip, as github-pages serves it', async () => {
+    await siteArtifact({ 'page.html': `<p>${homePath}</p>\n` });
+
+    const found = await scan();
+
+    expect(found).toEqual([{ file: 'artifact-9-github-pages.zip', rule: 'personal-home-path' }]);
+  });
+
+  it("lets a token in a mutation report's test output through", async () => {
+    await archiveOf('artifact-10-mutation-report.zip', {
+      'mutation.json': `{"statusReason":"Received: ${operatorToken}"}\n`,
+      'mutation.html': `<script>"${operatorToken}"</script>\n`,
+    });
+
+    const found = await scan();
+
+    expect(found).toEqual([]);
+  });
+
+  it('still reports a token in a file named like a mutation report in the logs of a run', async () => {
+    await archiveOf('run-42-1.zip', { 'mutation.json': `${operatorToken}\n` });
+
+    const found = await scan();
+
+    expect(found).toEqual([{ file: 'run-42-1.zip', rule: 'ripple-operator-token' }]);
+  });
+
+  it('still reports a home path in a mutation report, since the allowlist covers tokens only', async () => {
+    await archiveOf('artifact-10-mutation-report.zip', { 'mutation.json': `${homePath}\n` });
+
+    const found = await scan();
+
+    expect(found).toEqual([
+      { file: 'artifact-10-mutation-report.zip', rule: 'personal-home-path' },
+    ]);
+  });
+
+  it('still reports a token in a mutation report of another artifact', async () => {
+    await archiveOf('artifact-11-other.zip', { 'mutation.json': `${operatorToken}\n` });
+
+    const found = await scan();
+
+    expect(found).toEqual([{ file: 'artifact-11-other.zip', rule: 'ripple-operator-token' }]);
+  });
+
+  it('still reports a token in a mutation report below the root of the artifact', async () => {
+    await archiveOf('artifact-10-mutation-report.zip', {
+      'nested/mutation.json': `${operatorToken}\n`,
+    });
+
+    const found = await scan();
+
+    expect(found).toEqual([
+      { file: 'artifact-10-mutation-report.zip', rule: 'ripple-operator-token' },
+    ]);
+  });
+
+  it("lets the translators' addresses bundled in the site's search and UI scripts through", async () => {
+    await siteArtifact({
+      'pagefind/pagefind-ui.js': `credits("${address}")\n`,
+      '_astro/ui-core.BP8bysHk.js': `credits("${address}")\n`,
+    });
+
+    const found = await scan();
+
+    expect(found).toEqual([]);
+  });
+
+  it('still reports an address in a page of the site', async () => {
+    await siteArtifact({ 'index.html': `<a>${address}</a>\n` });
+
+    const found = await scan();
+
+    expect(found).toEqual([{ file: 'artifact-9-github-pages.zip', rule: 'personal-email' }]);
+  });
+
+  it("still reports an address in another of the site's scripts", async () => {
+    await siteArtifact({ '_astro/page.Ab12.js': `"${address}"\n` });
+
+    const found = await scan();
+
+    expect(found).toEqual([{ file: 'artifact-9-github-pages.zip', rule: 'personal-email' }]);
+  });
+
+  it("still reports a token in the site's search script, since the allowlist covers addresses only", async () => {
+    await siteArtifact({ 'pagefind/pagefind-ui.js': `"${operatorToken}"\n` });
+
+    const found = await scan();
+
+    expect(found).toEqual([{ file: 'artifact-9-github-pages.zip', rule: 'ripple-operator-token' }]);
+  });
+
+  it('finds nothing in a zip of clean logs', async () => {
+    await archive('artifact-9.zip', 'bun test\n');
+
+    const found = await scan();
+
+    expect(found).toEqual([]);
   });
 });
 

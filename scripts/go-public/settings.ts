@@ -1,11 +1,12 @@
-// The repository's settings (items 4 and 5 of the go-public audit), and what only a public
-// repository can prove (items 6 to 11).
+// The repository's settings (items 5 to 7 of the go-public audit), and what only a public
+// repository can prove (items 8 to 13).
 import type { Answer } from './github';
 import { type Item, judged } from './report';
 
 // The repository's settings as GET /repos/{owner}/{repo} answers them.
 export type RepositorySettings = {
   has_discussions: boolean;
+  has_wiki: boolean;
   allow_squash_merge: boolean;
   allow_merge_commit: boolean;
   allow_rebase_merge: boolean;
@@ -20,9 +21,11 @@ const expectedSetting = (
     ? []
     : [`${name} is ${settings[name]}: turn it ${expected ? 'on' : 'off'} in Settings > General`];
 
-// Discussions stay off (issue #58: ideas go through the Idea form), and merges are squash only.
+// Discussions stay off (issue #58: ideas go through the Idea form), the wiki stays off (the docs
+// live on the site, and a wiki would go public unscanned), and merges are squash only.
 export const settingsItems = (settings: RepositorySettings): Item[] => [
   judged('Discussions stay off', expectedSetting(settings, 'has_discussions', false)),
+  judged('The wiki stays off', expectedSetting(settings, 'has_wiki', false)),
   judged('Merges are squash only', [
     ...expectedSetting(settings, 'allow_squash_merge', true),
     ...expectedSetting(settings, 'allow_merge_commit', false),
