@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { InspectCommandHandler } from '@/messaging/infrastructure/cli/InspectCommandHandler';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
+import { serveStandInDaemon } from '@/shared/tests/integration/standInDaemon';
 
 // A stand-in daemon answers question states that later slices produce; the client is real.
 describe('The inspect commands', () => {
@@ -41,45 +42,41 @@ describe('The inspect commands', () => {
     state: 'acknowledged',
     body: 'Build the parser.\n\nThe fast one.',
   };
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: (request) => {
-      const { pathname, searchParams } = new URL(request.url);
-      if (pathname === '/operator/conversations/msg_0000000000000000000d') {
-        return Response.json(
-          searchParams.get('cursor') === 'msg_0000000000000000000a'
-            ? { conversation: 'msg_0000000000000000000a', messages: [inspectedReply.message] }
-            : {
-                conversation: 'msg_0000000000000000000a',
-                messages: [firstMessage],
-                next_cursor: 'msg_0000000000000000000a',
-              },
-        );
-      }
-      // The search finds the first message by its words only.
-      if (pathname === '/operator/agents/coordinator/search') {
-        return Response.json({
-          messages: searchParams.get('text') === 'parser' ? [firstMessage] : [],
-        });
-      }
-      if (pathname.startsWith('/operator/messages/')) {
-        return pathname === '/operator/messages/msg_0000000000000000000d'
-          ? Response.json(inspectedReply)
-          : new Response(null, { status: 404 });
-      }
+  const server = serveStandInDaemon((request) => {
+    const { pathname, searchParams } = new URL(request.url);
+    if (pathname === '/operator/conversations/msg_0000000000000000000d') {
+      return Response.json(
+        searchParams.get('cursor') === 'msg_0000000000000000000a'
+          ? { conversation: 'msg_0000000000000000000a', messages: [inspectedReply.message] }
+          : {
+              conversation: 'msg_0000000000000000000a',
+              messages: [firstMessage],
+              next_cursor: 'msg_0000000000000000000a',
+            },
+      );
+    }
+    // The search finds the first message by its words only.
+    if (pathname === '/operator/agents/coordinator/search') {
       return Response.json({
-        agent: 'coordinator',
-        messages: [
-          summary('msg_0000000000000000000a', {
-            state: 'answered',
-            answer: 'msg_0000000000000000000b',
-          }),
-          summary('msg_0000000000000000000c', { state: 'abandoned', cause: 'withdrawn' }),
-        ],
-        open: 2,
+        messages: searchParams.get('text') === 'parser' ? [firstMessage] : [],
       });
-    },
+    }
+    if (pathname.startsWith('/operator/messages/')) {
+      return pathname === '/operator/messages/msg_0000000000000000000d'
+        ? Response.json(inspectedReply)
+        : new Response(null, { status: 404 });
+    }
+    return Response.json({
+      agent: 'coordinator',
+      messages: [
+        summary('msg_0000000000000000000a', {
+          state: 'answered',
+          answer: 'msg_0000000000000000000b',
+        }),
+        summary('msg_0000000000000000000c', { state: 'abandoned', cause: 'withdrawn' }),
+      ],
+      open: 2,
+    });
   });
 
   beforeAll(async () => {

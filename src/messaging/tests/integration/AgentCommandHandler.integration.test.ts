@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
+import { serveStandInDaemon } from '@/shared/tests/integration/standInDaemon';
 
 // A stand-in daemon answers what a later version of the daemon can answer, one fixed answer per
 // route; the client is real.
@@ -33,18 +34,14 @@ const answers: Record<string, Record<string, unknown>> = {
 
 describe('The agent commands', () => {
   let directory: string;
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: async (request) => {
-      const route = `${request.method} ${new URL(request.url).pathname}`;
-      // Registering answers with a token for the name it was sent.
-      if (route === 'POST /operator/agents') {
-        const name = String(Object(await request.json()).name);
-        return Response.json({ name, token: `token-of-${name}` }, { status: 201 });
-      }
-      return Response.json(answers[route] ?? {});
-    },
+  const server = serveStandInDaemon(async (request) => {
+    const route = `${request.method} ${new URL(request.url).pathname}`;
+    // Registering answers with a token for the name it was sent.
+    if (route === 'POST /operator/agents') {
+      const name = String(Object(await request.json()).name);
+      return Response.json({ name, token: `token-of-${name}` }, { status: 201 });
+    }
+    return Response.json(answers[route] ?? {});
   });
   const createCommands = () =>
     new AgentCommandHandler(new DaemonClient(directory, server.port ?? 0, '1.2.3'));

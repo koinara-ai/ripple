@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { WatchCommandHandler } from '@/messaging/infrastructure/cli/WatchCommandHandler';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 import { stopForWriteError } from '@/shared/infrastructure/cli/stopForWriteError';
+import { serveStandInDaemon } from '@/shared/tests/integration/standInDaemon';
 
 // A stand-in daemon holds the messages and answers in pages of two, so that the watch follows
 // next_cursor; the client is real, and the watch polls every few milliseconds. Each poll, a request
@@ -38,38 +39,34 @@ describe('The watch command', () => {
       const { id, from, to, sent_at } = message(index);
       return `${sent_at}  ${id}  note  ${from} -> ${to}  conversation ${id}\n    Message ${index}.\n\n`;
     }).join('');
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: (request) => {
-      const { pathname, search, searchParams } = new URL(request.url);
-      asked.push(`${pathname}${search}`);
-      const last = searchParams.get('last');
-      if (last !== null) {
-        if (!answersLastTen) {
-          return new Promise<Response>(() => {});
-        }
-        return Response.json({ messages: held.slice(-Number(last)) });
-      }
-      polls += 1;
-      onPoll(polls);
-      if (!answersPolls) {
+  const server = serveStandInDaemon((request) => {
+    const { pathname, search, searchParams } = new URL(request.url);
+    asked.push(`${pathname}${search}`);
+    const last = searchParams.get('last');
+    if (last !== null) {
+      if (!answersLastTen) {
         return new Promise<Response>(() => {});
       }
-      if (refusesPolls) {
-        return Response.json(
-          { error: { code: 'invalid_argument', message: 'The daemon refused the poll.' } },
-          { status: 400 },
-        );
-      }
-      const cursor = searchParams.get('cursor');
-      const after = held.slice(held.findIndex((candidate) => candidate.id === cursor) + 1);
-      const page = after.slice(0, 2);
-      return Response.json({
-        messages: page,
-        ...(after.length > 2 ? { next_cursor: page.at(-1)?.id } : {}),
-      });
-    },
+      return Response.json({ messages: held.slice(-Number(last)) });
+    }
+    polls += 1;
+    onPoll(polls);
+    if (!answersPolls) {
+      return new Promise<Response>(() => {});
+    }
+    if (refusesPolls) {
+      return Response.json(
+        { error: { code: 'invalid_argument', message: 'The daemon refused the poll.' } },
+        { status: 400 },
+      );
+    }
+    const cursor = searchParams.get('cursor');
+    const after = held.slice(held.findIndex((candidate) => candidate.id === cursor) + 1);
+    const page = after.slice(0, 2);
+    return Response.json({
+      messages: page,
+      ...(after.length > 2 ? { next_cursor: page.at(-1)?.id } : {}),
+    });
   });
   const startWatch = (pollIntervalMilliseconds = 5) => {
     const stop = new AbortController();

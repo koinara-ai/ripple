@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { readEveryPage } from '@/messaging/infrastructure/cli/readEveryPage';
 import { Maybe } from '@/shared/domain/Maybe';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
+import { serveStandInDaemon } from '@/shared/tests/integration/standInDaemon';
 
 // A stand-in daemon pages five messages two at a time; the client is real.
 describe('Reading every page of a list', () => {
@@ -13,22 +14,18 @@ describe('Reading every page of a list', () => {
   // The page after this cursor is never answered.
   let hangsAfter: string | null = null;
   const ids = ['a', 'b', 'c', 'd', 'e'].map((letter) => `msg_000000000000000000${letter}0`);
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: (request) => {
-      const { pathname, search, searchParams } = new URL(request.url);
-      asked.push(`${pathname}${search}`);
-      if (hangsAfter !== null && searchParams.get('cursor') === hangsAfter) {
-        return new Promise<Response>(() => {});
-      }
-      const after = ids.slice(ids.indexOf(searchParams.get('cursor') ?? '') + 1);
-      const page = after.slice(0, 2);
-      return Response.json({
-        messages: page.map((id) => ({ id })),
-        ...(after.length > 2 ? { next_cursor: page.at(-1) } : {}),
-      });
-    },
+  const server = serveStandInDaemon((request) => {
+    const { pathname, search, searchParams } = new URL(request.url);
+    asked.push(`${pathname}${search}`);
+    if (hangsAfter !== null && searchParams.get('cursor') === hangsAfter) {
+      return new Promise<Response>(() => {});
+    }
+    const after = ids.slice(ids.indexOf(searchParams.get('cursor') ?? '') + 1);
+    const page = after.slice(0, 2);
+    return Response.json({
+      messages: page.map((id) => ({ id })),
+      ...(after.length > 2 ? { next_cursor: page.at(-1) } : {}),
+    });
   });
   const client = () => new DaemonClient(directory, server.port ?? 0, '1.2.3');
   const idsOf = (messages: { readText: (field: string) => string }[]) =>
