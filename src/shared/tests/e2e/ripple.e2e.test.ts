@@ -95,6 +95,23 @@ describe('ripple', () => {
     expect(existsSync(neverCreated)).toBe(false);
   });
 
+  it('exits with a usage error for a config check or apply given an extra operand', async () => {
+    const results = await Promise.all([
+      runRipple(['config', 'check', 'extra']),
+      runRipple(['apply', 'extra']),
+    ]);
+
+    expect(results).toEqual([
+      { stdout: '', stderr: 'usage: ripple config check [--config <path>]\n', exitCode: 2 },
+      {
+        stdout: '',
+        stderr:
+          'usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n',
+        exitCode: 2,
+      },
+    ]);
+  });
+
   it('names the usage of the agent subcommand given, or of all of them for an unknown one', async () => {
     const malformed = [
       ['agent', 'rotate'],

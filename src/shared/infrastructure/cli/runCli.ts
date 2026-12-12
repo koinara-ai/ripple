@@ -235,7 +235,7 @@ const config = (args: string[]): Promise<CommandOutput> => {
       throw usageFailure(configUsage);
     }
   })();
-  if (subcommand !== 'check' || parsed.positionals.length > 0) {
+  if (subcommand !== 'check') {
     throw usageFailure(configUsage);
   }
   return Factory.createConfigCommandHandler(homedir()).check(
@@ -262,9 +262,6 @@ const apply = async (args: string[]): Promise<CommandOutput> => {
       throw usageFailure(applyUsage);
     }
   })();
-  if (parsed.positionals.length > 0) {
-    throw usageFailure(applyUsage);
-  }
   const configurationPath = parsed.values.config ?? defaultConfigurationFile;
   const configuration = await Factory.readConfiguration(configurationPath, homedir());
   const handler = Factory.createApplyCommandHandler({
