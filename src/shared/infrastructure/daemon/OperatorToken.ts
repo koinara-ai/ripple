@@ -1,7 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
-import { rename, rm, writeFile } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Maybe } from '@/shared/domain/Maybe';
+import { replaceFile } from '@/shared/infrastructure/temporaryPath';
 
 // ADR 0016: a new operator token at every start, kept in memory and in a 0600 file that only the
 // daemon's OS user can read. The CLI reads the file; agent tokens never open /operator/.
@@ -37,10 +38,9 @@ export class OperatorToken {
 
   // One rename writes the token and its port together, so a reader never pairs one with another.
   async writeTo(directory: string, port: number): Promise<void> {
-    const path = OperatorToken.pathIn(directory);
-    const temporary = `${path}.${process.pid}.tmp`;
-    await writeFile(temporary, `${this.value}\n${port}\n`, { mode: 0o600 });
-    await rename(temporary, path);
+    await replaceFile(OperatorToken.pathIn(directory), `${this.value}\n${port}\n`, {
+      mode: 0o600,
+    });
   }
 
   async removeFrom(directory: string): Promise<void> {

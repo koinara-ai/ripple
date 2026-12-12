@@ -1,8 +1,8 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import type { SkillCopies } from '@/configuration/application/ports/SkillCopies';
 import {
-  removeOwnTemporaryFile,
+  replaceFile,
   type TemporaryPathOf,
   temporaryPathFor,
 } from '@/shared/infrastructure/temporaryPath';
@@ -37,14 +37,7 @@ export class FileSkillCopies implements SkillCopies {
 
   async install(folder: string): Promise<void> {
     const path = FileSkillCopies.pathOf(folder);
-    const temporaryPath = this.temporaryPathOf(path);
-    try {
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(temporaryPath, this.skillText, { flag: 'wx' });
-      await rename(temporaryPath, path);
-    } catch (error) {
-      await removeOwnTemporaryFile(temporaryPath, error);
-      throw error;
-    }
+    await mkdir(dirname(path), { recursive: true });
+    await replaceFile(path, this.skillText, { temporaryPathOf: this.temporaryPathOf });
   }
 }

@@ -1,15 +1,5 @@
 import { constants } from 'node:fs';
-import {
-  access,
-  lstat,
-  mkdir,
-  readFile,
-  readlink,
-  realpath,
-  rename,
-  stat,
-  writeFile,
-} from 'node:fs/promises';
+import { access, lstat, mkdir, readFile, readlink, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 import type { HarnessConfigurations } from '@/configuration/application/ports/HarnessConfigurations';
 import type { DeclaredAgent } from '@/configuration/domain/value-objects/DeclaredAgent';
@@ -19,7 +9,7 @@ import { collapseSeparators } from '@/configuration/infrastructure/collapseSepar
 import { Maybe } from '@/shared/domain/Maybe';
 import type { Wake } from '@/shared/infrastructure/daemon/daemonSettings';
 import {
-  removeOwnTemporaryFile,
+  replaceFile,
   type TemporaryPathOf,
   temporaryPathFor,
 } from '@/shared/infrastructure/temporaryPath';
@@ -148,18 +138,11 @@ const writePrivately = async (
   content: Table,
   temporaryPathOf: TemporaryPathOf,
 ): Promise<void> => {
-  const temporaryPath = temporaryPathOf(path);
-  try {
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-    await writeFile(temporaryPath, `${JSON.stringify(content, null, 2)}\n`, {
-      mode: 0o600,
-      flag: 'wx',
-    });
-    await rename(temporaryPath, path);
-  } catch (error) {
-    await removeOwnTemporaryFile(temporaryPath, error);
-    throw error;
-  }
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  await replaceFile(path, `${JSON.stringify(content, null, 2)}\n`, {
+    mode: 0o600,
+    temporaryPathOf,
+  });
 };
 
 // A folder that is a link to nothing cannot be created through: a write would fail after the
