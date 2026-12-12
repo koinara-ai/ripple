@@ -177,3 +177,22 @@ jobs:
       - run: |
           gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+      # The plugin's catalog installs from the branch `release` (ADR 0030), so that branch decides
+      # where every agent's token goes. It moves only here, to a published tag, and only fast-forward,
+      # and only while a ruleset keeps everyone else from updating it: without one it stays put.
+      - name: Move the plugin's release branch to the tag
+        run: |
+          rules="$(gh api "repos/$GITHUB_REPOSITORY/rules/branches/release" --jq '[.[].type] | join(" ")' 2> /dev/null)" || rules=""
+          case " $rules " in
+            *" update "*) ;;
+            *)
+              echo "::warning::No ruleset restricts updates to the branch release, so the plugin's release branch was not moved."
+              exit 0
+              ;;
+          esac
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/release" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/release" -f sha="$sha" -F force=false
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref=refs/heads/release -f sha="$sha"
+          fi

@@ -13,7 +13,7 @@ The end result: every harness on this machine finds the `ripple` [skill](/ripple
 ripple skill install
 ```
 
-It writes the skill embedded in your binary to two folders, and prints each path with the version it wrote:
+It writes the skill embedded in your binary to two folders, and prints each path with the version it wrote. Since 0.7.0, skip it for Claude Code and OMP when they run the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp), as the next section says.
 
 | Folder | Read by |
 | --- | --- |
@@ -22,17 +22,26 @@ It writes the skill embedded in your binary to two folders, and prints each path
 
 It needs no daemon and no token, and it touches no other file.
 
+## Skip the copy where the plugin runs
+
+Since 0.7.0. Claude Code and OMP get the skill from the Ripple plugin. A copy in a folder they read is a second copy of it: OMP lists `~/.agents/skills/ripple/` as `agents/ripple`, beside the plugin's `ripple`.
+
+- On a machine where only Claude Code and OMP run, with the plugin, run no `ripple skill install`. Delete `~/.claude/skills/ripple/`, `~/.agents/skills/ripple/` and any project's `.agents/skills/ripple/` if an earlier install wrote them.
+- If OpenCode or another harness from the table above also runs there, keep `~/.agents/skills/ripple/`: it serves them, and OMP then lists that copy as well.
+
 ## Install it for one project
 
 ```sh
 ripple skill install --dir .claude/skills --dir .agents/skills
 ```
 
-[`--dir`](/ripple/reference/cli/#--dir) replaces the two default folders, and you can repeat it. A project copy overrides the user copy and goes stale after an upgrade, so prefer the user folders unless a project needs its own.
+[`--dir`](/ripple/reference/cli/#--dir) replaces the two default folders, and you can repeat it. `ripple skill install --dir ~/.agents/skills` writes that one folder and leaves `~/.claude/skills/` alone. A project copy overrides the user copy and goes stale after an upgrade, so prefer the user folders unless a project needs its own.
 
 ## After every upgrade
 
 Run [`ripple skill install`](/ripple/reference/cli/#ripple-skill-install) again. The skill states the version it was written for, and an agent compares it with the daemon's version at the start of each session: when they differ, the agent asks you to reinstall.
+
+Since 0.7.0. A harness with the plugin takes its skill from the plugin instead: update the plugin as [Connect a harness](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) says.
 
 Since 0.3.0. With a `ripple.toml`, list the folders in its [`[skill]`](/ripple/reference/configuration-file/#skill) table instead: [`ripple apply`](/ripple/reference/cli/#ripple-apply) installs the skill wherever its copy differs from your binary's, so applying after an upgrade reinstalls it. See [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
 

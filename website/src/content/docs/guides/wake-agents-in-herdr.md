@@ -29,7 +29,9 @@ The daemon reaches Herdr through the socket each agent's session reports, set up
 
 Herdr gives every pane it starts the variables `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`. Add two headers to the agent's [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration), next to its `Authorization` header, so that its [session](/ripple/learn/agents-and-addresses/#session) reports them to Ripple. An empty header, which a session outside Herdr sends, is ignored. `<agent token>` is the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for this agent.
 
-Claude Code (`.mcp.json` or the file given to `--mcp-config`), and OMP (`.omp/mcp.json`):
+Since 0.7.0. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) for Claude Code and OMP sends both headers already, so a plugin session needs no edit.
+
+Otherwise, in Claude Code (`.mcp.json` or the file given to `--mcp-config`), and OMP (`.omp/mcp.json`):
 
 ```json
 "headers": {

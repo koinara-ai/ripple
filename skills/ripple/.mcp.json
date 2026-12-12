@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "ripple": {
+      "type": "http",
+      "url": "http://127.0.0.1:${RIPPLE_PORT:-7475}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${RIPPLE_TOKEN}",
+        "Ripple-Herdr-Pane": "${HERDR_PANE_ID:-}",
+        "Ripple-Herdr-Socket": "${HERDR_SOCKET_PATH:-}",
+        "Ripple-Claude-Code-Socket": "${CLAUDE_CODE_MESSAGING_SOCKET:-}"
+      }
+    }
+  }
+}

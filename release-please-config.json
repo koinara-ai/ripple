@@ -18,6 +18,11 @@
         {
           "type": "generic",
           "path": "README.md"
+        },
+        {
+          "type": "json",
+          "path": "skills/ripple/.claude-plugin/plugin.json",
+          "jsonpath": "$.version"
         }
       ],
       "exclude-paths": ["website"],

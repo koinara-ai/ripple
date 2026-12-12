@@ -1,0 +1,19 @@
+{
+  "name": "ripple",
+  "owner": { "name": "Ivan Zamarro" },
+  "metadata": {
+    "description": "Ripple's plugin for Claude Code and OMP, from its published releases."
+  },
+  "plugins": [
+    {
+      "name": "ripple",
+      "description": "Ripple's agent skill and its MCP server, from the latest published release.",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/ivanzamarro/ripple.git",
+        "path": "skills/ripple",
+        "ref": "release"
+      }
+    }
+  ]
+}

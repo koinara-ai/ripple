@@ -1,0 +1,8 @@
+{
+  "name": "ripple",
+  "version": "0.6.1",
+  "description": "Ripple's agent skill and its MCP server: a shared inbox where agents in different harnesses send each other notes, questions, answers and results.",
+  "author": { "name": "Ivan Zamarro" },
+  "license": "MIT",
+  "repository": "https://github.com/ivanzamarro/ripple"
+}

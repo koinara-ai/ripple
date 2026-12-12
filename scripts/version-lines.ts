@@ -51,18 +51,68 @@ export const versionLineProblems = (path: string, content: string): string[] =>
     );
 
 // release-please takes an extra file as a path, or as an object that names its updater and path.
-type ExtraFile = string | { path: string };
+type ExtraFile = string | { path: string; jsonpath?: string };
 type ReleaseSettings = { 'extra-files'?: ExtraFile[] };
 export type ReleasePleaseConfig = ReleaseSettings & { packages: Record<string, ReleaseSettings> };
+export type ExtraFileEntry = { path: string; jsonpath?: string };
 
-export const extraFilePaths = (config: ReleasePleaseConfig): string[] =>
+export const extraFiles = (config: ReleasePleaseConfig): ExtraFileEntry[] =>
   Object.entries(config.packages).flatMap(([packagePath, settings]) =>
-    (settings['extra-files'] ?? config['extra-files'] ?? []).map((file) =>
-      join(packagePath, typeof file === 'string' ? file : file.path),
-    ),
+    (settings['extra-files'] ?? config['extra-files'] ?? []).map((file) => {
+      if (typeof file === 'string') {
+        return { path: join(packagePath, file) };
+      }
+      const path = join(packagePath, file.path);
+      return file.jsonpath === undefined ? { path } : { path, jsonpath: file.jsonpath };
+    }),
   );
 
-export type VersionFile = { path: string; content: string };
+// A `json` extra file names the value release-please rewrites by a JSONPath.
+export type VersionFile = { path: string; content: string; jsonpath?: string };
+
+// shortcut: reads only dotted paths such as $.version, which is all release-please-config.json uses.
+const valueAt = (document: unknown, jsonpath: string): unknown =>
+  jsonpath
+    .replace(/^\$\.?/, '')
+    .split('.')
+    .reduce<unknown>(
+      (value, key) => (value as Record<string, unknown> | undefined)?.[key],
+      document,
+    );
+
+const parsed = (content: string): { document: unknown } | undefined => {
+  try {
+    return { document: JSON.parse(content) };
+  } catch {
+    return undefined;
+  }
+};
+
+const jsonVersionProblems = ({ path, content, jsonpath }: Required<VersionFile>): string[] => {
+  const json = parsed(content);
+  if (json === undefined) {
+    return [
+      `${path}: is not valid JSON, so release-please cannot rewrite ${jsonpath}: fix the file`,
+    ];
+  }
+  const value = valueAt(json.document, jsonpath);
+  if (value === undefined) {
+    return [
+      `${path}: holds no value at ${jsonpath}, so release-please has nothing to rewrite: add the version`,
+    ];
+  }
+  if (typeof value !== 'string' || !new RegExp(`^${version.source}$`).test(value)) {
+    return [
+      `${path}: holds ${JSON.stringify(value)} at ${jsonpath}, which is not one plain x.y.z version: write the version alone`,
+    ];
+  }
+  return [];
+};
+
+const fileProblems = ({ path, content, jsonpath }: VersionFile): string[] =>
+  jsonpath === undefined
+    ? versionLineProblems(path, content)
+    : jsonVersionProblems({ path, content, jsonpath });
 
 export const extraFileProblems = (files: VersionFile[]): string[] => {
   if (files.length === 0) {
@@ -70,5 +120,5 @@ export const extraFileProblems = (files: VersionFile[]): string[] => {
       'release-please-config.json lists no extra-files, so no version line is checked: list the files release-please rewrites',
     ];
   }
-  return files.flatMap(({ path, content }) => versionLineProblems(path, content));
+  return files.flatMap(fileProblems);
 };

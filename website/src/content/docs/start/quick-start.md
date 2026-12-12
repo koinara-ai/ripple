@@ -41,7 +41,7 @@ In another terminal, register one agent per session that will run at the same ti
 
 ## 4. Connect each harness
 
-Give each [harness](/ripple/learn/agents-and-addresses/#harness) the MCP server `ripple` at `http://127.0.0.1:7475/mcp` with its own agent's token. [Connect a harness](/ripple/guides/connect-a-harness/) has the exact configuration for Claude Code, OpenCode and others.
+Give each [harness](/ripple/learn/agents-and-addresses/#harness) the MCP server `ripple` at `http://127.0.0.1:7475/mcp` with its own agent's token. [Connect a harness](/ripple/guides/connect-a-harness/) has the exact configuration for Claude Code, OpenCode and others. Since 0.7.0, Claude Code and OMP can take the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) instead, which brings the server and the skill.
 
 ## 5. Install the skill
 
@@ -49,7 +49,7 @@ Give each [harness](/ripple/learn/agents-and-addresses/#harness) the MCP server 
 ripple skill install
 ```
 
-This teaches every harness on the machine how to use Ripple. See [Install the agent skill](/ripple/guides/install-the-agent-skill/).
+This teaches every harness on the machine how to use Ripple. Since 0.7.0, skip it for a harness that runs the plugin: see [Install the agent skill](/ripple/guides/install-the-agent-skill/).
 
 Since 0.3.0, steps 3 to 5 can also live in one file under version control: [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) declares the agents in a `ripple.toml`, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) registers them, writes each harness configuration and installs the skill.
 

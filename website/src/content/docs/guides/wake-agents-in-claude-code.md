@@ -27,6 +27,8 @@ ripple serve --wake claude-code
 
 ## 2. Tell Ripple where each session listens
 
+Since 0.7.0. A session with the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) already reports its socket: the plugin's server sends `CLAUDE_CODE_MESSAGING_SOCKET` as the header `Ripple-Claude-Code-Socket`, so it needs none of this step.
+
 Claude Code gives each [session](/ripple/learn/agents-and-addresses/#session)'s commands the variable `CLAUDE_CODE_MESSAGING_SOCKET`, but in the `headers` of a server you add yourself it may come through empty: it did for a server added with `--mcp-config`. A `headersHelper` sees it, so add one to the agent's `ripple` server, next to its `Authorization` header, where `<agent token>` is the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for this agent:
 
 ```json

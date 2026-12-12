@@ -17,9 +17,50 @@ One [harness configuration](/ripple/learn/configuration-as-code/#harness-configu
 
 Since 0.3.0. To have Ripple register the agents and write these files for you, declare them in a `ripple.toml` and run [`ripple apply`](/ripple/reference/cli/#ripple-apply): see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/). It writes the Claude Code, OpenCode and, since 0.4.0, OMP configurations shown below; the other harnesses stay configured by hand.
 
+## The Ripple plugin for Claude Code and OMP
+
+Since 0.7.0. The plugin gives a Claude Code or OMP session the [skill](/ripple/learn/agents-and-addresses/#skill) and the `ripple` server in one install. The server sends the session's [agent token](/ripple/learn/agents-and-addresses/#agent-token) from the variable `RIPPLE_TOKEN`, so the plugin holds no token. Verified with Claude Code 2.1.346 and OMP 19.4.11 in [the plugin run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/plugin).
+
+1. Add the marketplace and install the plugin in each harness. `--scope project` records the plugin in the project's settings.
+
+```sh
+claude plugin marketplace add ivanzamarro/ripple --scope project
+claude plugin install ripple@ripple --scope project
+```
+
+```sh
+omp plugin marketplace add ivanzamarro/ripple
+omp plugin install ripple@ripple --scope project
+```
+
+2. Save the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for the agent in a file that only its user can read, then start the session with it in `RIPPLE_TOKEN`:
+
+```sh
+(umask 077; ripple agent add coordinator > coordinator.token)
+RIPPLE_TOKEN="$(cat coordinator.token)" claude
+```
+
+Two sessions with different tokens act as two agents. If the daemon does not listen on `7475`, also set [`RIPPLE_PORT`](/ripple/reference/cli/#ripple_port) to its port. Keep the token file out of version control.
+
+3. Let the session call the tools. In Claude Code, `--allowedTools mcp__plugin_ripple_ripple` allows every tool of the plugin's server. The plugin's tools are named `mcp__plugin_ripple_ripple__<tool>` there and `mcp__ripple_ripple_<tool>` in OMP, so the `mcp__ripple__*` pattern does not match them. The skill loads as `ripple:ripple` in Claude Code and as `ripple` in OMP.
+
+4. Update the plugin after each upgrade of `ripple`, so its skill matches the release:
+
+```sh
+claude plugin update ripple@ripple --scope project
+omp plugin upgrade ripple@ripple --scope project
+```
+
+Restart a Claude Code session to apply its update. Name the plugin in OMP: `omp plugin upgrade` with no name skips Ripple, because Ripple's catalog entry declares no version. Ripple recommends no auto-update, since the plugin decides where every agent's token goes, so each update is explicit.
+
+- The plugin brings no binary. Install `ripple` and start the daemon as the [quick start](/ripple/start/quick-start/) shows.
+- Add no `ripple` server of your own (`.mcp.json`, `--mcp-config` or `.omp/mcp.json`) for a session with the plugin, or the model sees two servers. `ripple apply` writes such an entry for `claude-code` and `omp` agents, so register a plugin agent with `ripple agent add`, not in a `ripple.toml`.
+- The plugin sends the two Herdr headers and the `Ripple-Claude-Code-Socket` header, so a plugin session needs no edit for [Herdr waking](/ripple/guides/wake-agents-in-herdr/) or [Claude Code waking](/ripple/guides/wake-agents-in-claude-code/).
+- While the repository is private, only people with read access and stored, non-interactive git credentials (for example `gh auth login`, then `gh auth setup-git`) can add the marketplace or install the plugin. The plugin installs from the branch `release`, which moves to each published release. If the install fails because that branch does not exist, use the MCP configuration below.
+
 ## Claude Code
 
-Verified with Claude Code 2.1.345 in [the Claude Code and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment). Save this as `coordinator.mcp.json` (mode `0600`):
+To connect Claude Code without the plugin, save this as `coordinator.mcp.json` (mode `0600`). Verified with Claude Code 2.1.345 in [the Claude Code and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment):
 
 ```json
 {
@@ -60,7 +101,7 @@ Verified with OpenCode 2.4.1 in [the Claude Code and OpenCode run](https://githu
 
 ## OMP
 
-Verified with OMP 19.4.11 in [the OMP and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode). In the project's `.omp/mcp.json` (mode `0600`):
+Verified with OMP 19.4.11 in [the OMP and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode). Without the plugin, in the project's `.omp/mcp.json` (mode `0600`):
 
 ```json
 {
@@ -101,5 +142,6 @@ To call the tools from a script, a harness extension or your own orchestrator in
 | `401`, `token_missing` | No `Authorization: Bearer` header | Add the header |
 | `401`, `token_invalid` | The token was rotated, the agent removed, or the token is from another daemon | [`ripple agent rotate <name>`](/ripple/reference/cli/#ripple-agent-rotate) and update the configuration |
 | `403` | The request came from a browser, or named a host other than `127.0.0.1`, `localhost` or `[::1]` | Connect from the harness, at `http://127.0.0.1:<port>/mcp` |
+| Since 0.7.0. In a session with the plugin, the `ripple` server has no tools, and Claude Code shows it as `failed` | `RIPPLE_TOKEN` is not set, so the plugin sends the text `${RIPPLE_TOKEN}` and the daemon refuses it with `401`, `token_invalid` | Start the session with `RIPPLE_TOKEN` set to the agent's token: see [the plugin](#the-ripple-plugin-for-claude-code-and-omp) |
 
 [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists every status a request can get.

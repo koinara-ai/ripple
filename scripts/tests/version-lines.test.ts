@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
-  extraFilePaths,
   extraFileProblems,
+  extraFiles,
   type VersionFile,
   versionLineProblems,
 } from '../version-lines';
@@ -134,36 +134,47 @@ describe('versionLineProblems', () => {
   });
 });
 
-describe('extraFilePaths', () => {
+describe('extraFiles', () => {
   it('lists the extra files of the root package', () => {
     const config = {
       packages: { '.': { 'extra-files': [{ type: 'generic', path: 'README.md' }] } },
     };
 
-    const paths = extraFilePaths(config);
+    const files = extraFiles(config);
 
-    expect(paths).toEqual(['README.md']);
+    expect(files).toEqual([{ path: 'README.md' }]);
   });
   it('reads an extra file given as a plain path', () => {
     const config = { packages: { '.': { 'extra-files': ['VERSION.md'] } } };
 
-    const paths = extraFilePaths(config);
+    const files = extraFiles(config);
 
-    expect(paths).toEqual(['VERSION.md']);
+    expect(files).toEqual([{ path: 'VERSION.md' }]);
   });
   it("places a package's extra files under its path", () => {
     const config = { packages: { 'packages/cli': { 'extra-files': ['VERSION.md'] } } };
 
-    const paths = extraFilePaths(config);
+    const files = extraFiles(config);
 
-    expect(paths).toEqual(['packages/cli/VERSION.md']);
+    expect(files).toEqual([{ path: 'packages/cli/VERSION.md' }]);
   });
   it('applies the top-level extra files to a package without its own', () => {
     const config = { 'extra-files': ['VERSION.md'], packages: { '.': {}, 'packages/cli': {} } };
 
-    const paths = extraFilePaths(config);
+    const files = extraFiles(config);
 
-    expect(paths).toEqual(['VERSION.md', 'packages/cli/VERSION.md']);
+    expect(files).toEqual([{ path: 'VERSION.md' }, { path: 'packages/cli/VERSION.md' }]);
+  });
+  it('keeps the JSONPath of a json extra file', () => {
+    const config = {
+      packages: {
+        '.': { 'extra-files': [{ type: 'json', path: 'plugin.json', jsonpath: '$.version' }] },
+      },
+    };
+
+    const files = extraFiles(config);
+
+    expect(files).toEqual([{ path: 'plugin.json', jsonpath: '$.version' }]);
   });
   it("prefers a package's own extra files to the top-level ones", () => {
     const config = {
@@ -171,9 +182,9 @@ describe('extraFilePaths', () => {
       packages: { '.': { 'extra-files': ['README.md'] } },
     };
 
-    const paths = extraFilePaths(config);
+    const files = extraFiles(config);
 
-    expect(paths).toEqual(['README.md']);
+    expect(files).toEqual([{ path: 'README.md' }]);
   });
 });
 
@@ -202,6 +213,47 @@ describe('extraFileProblems', () => {
     expect(problems).toEqual([
       'SKILL.md:1: holds 2 versions, and release-please rewrites only the first: keep one',
       'VERSION.md:1: has "-" after 0.2.0, which release-please reads as a pre-release: end the version with another character',
+    ]);
+  });
+});
+
+describe('extraFileProblems for a json entry', () => {
+  const pluginFile = (content: string): VersionFile => ({
+    path: 'plugin.json',
+    content,
+    jsonpath: '$.version',
+  });
+
+  it('accepts one plain version at the path', () => {
+    const problems = extraFileProblems([pluginFile('{"name":"ripple","version":"0.6.1"}')]);
+
+    expect(problems).toEqual([]);
+  });
+
+  it('refuses a file with no value at the path', () => {
+    const problems = extraFileProblems([pluginFile('{"name":"ripple"}')]);
+
+    expect(problems).toEqual([
+      'plugin.json: holds no value at $.version, so release-please has nothing to rewrite: add the version',
+    ]);
+  });
+
+  it.each(['"0.6"', '"0.6.1-rc.1"', '"v0.6.1"', '6'])(
+    'refuses %s, which is not one plain version',
+    (value) => {
+      const problems = extraFileProblems([pluginFile(`{"version":${value}}`)]);
+
+      expect(problems).toEqual([
+        `plugin.json: holds ${value} at $.version, which is not one plain x.y.z version: write the version alone`,
+      ]);
+    },
+  );
+
+  it('refuses a file that is not JSON', () => {
+    const problems = extraFileProblems([pluginFile('{"version": "0.6.1",}')]);
+
+    expect(problems).toEqual([
+      'plugin.json: is not valid JSON, so release-please cannot rewrite $.version: fix the file',
     ]);
   });
 });

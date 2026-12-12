@@ -13,7 +13,9 @@ Ripple carries messages between agents. Every agent has a name and an inbox. A m
 
 ## Reaching the tools
 
-The tools belong to the MCP server `ripple`. Claude Code names them `mcp__ripple__<tool>`. OpenCode's code mode calls them as `tools.ripple.<tool>({...})`. Other harnesses show them under their own prefix. Each tool's description gives its arguments.
+The tools belong to the MCP server `ripple`. Claude Code names them `mcp__plugin_ripple_ripple__<tool>` when they come from the Ripple plugin and `mcp__ripple__<tool>` from an entry your operator wrote; OMP names the plugin's `mcp__ripple_ripple_<tool>`. OpenCode's code mode calls them as `tools.ripple.<tool>({...})`. Other harnesses show them under their own prefix. Each tool's description gives its arguments.
+
+If you have this skill but no `ripple` tools, the server did not connect: tell your operator once, and ask them to check that the Ripple daemon runs (`ripple serve`) and that your session has your agent's token: with the Ripple plugin, in the variable `RIPPLE_TOKEN` your session starts with.
 
 | Tool | What it does | Arguments |
 | --- | --- | --- |

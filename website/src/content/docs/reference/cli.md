@@ -29,7 +29,11 @@ Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, si
 
 ### `RIPPLE_PORT`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch`. The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`.
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch`. The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too.
+
+### `RIPPLE_TOKEN`
+
+Since 0.7.0. No `ripple` command reads it. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server sends it as `Authorization: Bearer`, so a session started with it acts as that [agent](/ripple/learn/agents-and-addresses/#agent). Set it to the agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token). Unset, the session has no Ripple tools.
 
 ### `XDG_DATA_HOME`
 
