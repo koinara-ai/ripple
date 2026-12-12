@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import { Maybe } from '@/shared/domain/Maybe';
+import type { InspectedMessage } from '@/shared/infrastructure/cli/DaemonClient';
 import {
   describeEnd,
   type Expectation,
@@ -563,19 +565,25 @@ describe('The exit code of a run', () => {
 });
 
 describe('A stored message', () => {
+  const inspected = (fields: Partial<InspectedMessage>): InspectedMessage => ({
+    id: 'msg_2',
+    kind: 'note',
+    from: 'coordinator',
+    to: 'builder',
+    conversation: 'msg_1',
+    replyTo: Maybe.none(),
+    sentAt: '2026-12-11T12:00:00.000Z',
+    state: 'read',
+    question: Maybe.none(),
+    body: 'Frozen until Monday.',
+    readAt: Maybe.none(),
+    acknowledgedAt: Maybe.none(),
+    idempotencyKey: Maybe.none(),
+    ...fields,
+  });
+
   it('is read from the operator API, keeping what it replies to', () => {
-    const shown = {
-      id: 'msg_2',
-      kind: 'answer',
-      from: 'coordinator',
-      to: 'builder',
-      conversation: 'msg_1',
-      reply_to: 'msg_1',
-      sent_at: '2026-12-11T12:00:00.000Z',
-      state: 'read',
-      question: { state: 'pending' },
-      body: 'MIT.',
-    };
+    const shown = inspected({ replyTo: Maybe.some('msg_1'), kind: 'answer', body: 'MIT.' });
 
     const stored = storedMessageOf(shown);
 
@@ -590,14 +598,7 @@ describe('A stored message', () => {
     });
   });
   it('has nothing it replies to when it starts a conversation', () => {
-    const shown = {
-      id: 'msg_1',
-      kind: 'note',
-      from: 'coordinator',
-      to: 'builder',
-      state: 'unread',
-      body: 'Frozen until Monday.',
-    };
+    const shown = inspected({ replyTo: Maybe.none() });
 
     const stored = storedMessageOf(shown);
 

@@ -29,7 +29,8 @@ const openHeldStore = (path: string): Database => {
   }
 };
 
-const listen = (handler: DaemonRequestHandler, port: number) => {
+// Exported so that the in-process test daemon serves with exactly these options.
+export const listen = (handler: Pick<DaemonRequestHandler, 'handle'>, port: number) => {
   try {
     return Bun.serve({
       hostname: '127.0.0.1',

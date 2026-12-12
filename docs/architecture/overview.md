@@ -79,7 +79,7 @@ src/
     │   ├── temporaryPath.ts   # the random, exclusive temporary file of a write
     │   ├── sqlite/            # opening the store, migrations.ts, SqliteTransaction
     │   ├── daemon/            # ripple serve: the listener, its Host and Origin checks, its routes, the operator token, startup and stop
-    │   └── cli/               # argument parsing, DaemonClient (reads operator.token), exit codes
+    │   └── cli/               # argument parsing, DaemonClient (reads operator.token, holds the operator API's routes), exit codes
     └── tests/
 ```
 
@@ -88,7 +88,7 @@ src/
 - **`configuration`** holds the declared setup and the plan that brings the daemon in line with it. Its use cases run in the CLI process: they reach the daemon only through the operator API, as `ripple agent` does, and the harness files and skill copies through their own ports. The composition root hands it `skill`'s `FileSkillCopies` as its `SkillCopies` adapter, with the copy's path and the default skill folders, so it imports nothing from `skill`.
 - **`shared`** holds the scaffolding every module uses and the infrastructure of the process: the composition root, the store, the daemon and the command-line plumbing.
 - **Layers** sit directly under each module, where the Biome overrides check the direction of imports ([ADR 0010](../adr/0010-bun-is-the-whole-toolchain.md)). The domain and application layers import no package and no Bun API ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
-- **The composition root** is `src/shared/infrastructure/factory.ts`. `src/main.ts` stays thin: it picks the command and asks the factory for what that command needs. The daemon's object graph (SQLite repositories, `SqliteTransaction`, `SystemClock`, `InProcessNewsSignal`, and `SilentNotifier`, or the notifier of the chosen wake path) is built only by `ripple serve`. An operator command builds a `DaemonClient`, and `ripple agent` and `ripple inspect` build nothing else. `ripple config check` builds only the reader of the configuration file. `ripple apply` also builds the `configuration` module: its three adapters (`OperatorAgentRegistry` over the `DaemonClient`, `FileHarnessConfigurations`, `FileSkillCopies`), `ConfigurationPlanningService` and its two use cases.
+- **The composition root** is `src/shared/infrastructure/factory.ts`. `src/main.ts` stays thin: it picks the command and asks the factory for what that command needs. The daemon's object graph (SQLite repositories, `SqliteTransaction`, `SystemClock`, `InProcessNewsSignal`, and `SilentNotifier`, or the notifier of the chosen wake path) is built only by `ripple serve`. An operator command builds a `DaemonClient`, the one client of the operator API in the `ripple` binary: it holds every route and answer field, and returns typed values. `ripple agent` and `ripple inspect` build nothing else. `ripple config check` builds only the reader of the configuration file. `ripple apply` also builds the `configuration` module: its three adapters (`OperatorAgentRegistry` over the `DaemonClient`, `FileHarnessConfigurations`, `FileSkillCopies`), `ConfigurationPlanningService` and its two use cases.
 
 ## Use cases and ports
 

@@ -1,170 +1,189 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import type { Client } from '@modelcontextprotocol/client';
 import { InspectCommandHandler } from '@/messaging/infrastructure/cli/InspectCommandHandler';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
-import { serveStandInDaemon } from '@/shared/tests/integration/standInDaemon';
+import {
+  connectInProcess,
+  type InProcessDaemon,
+  startInProcessDaemon,
+  version,
+} from '@/shared/tests/integration/inProcessDaemon';
 
-// A stand-in daemon answers question states that later slices produce; the client is real.
+type Receipt = { id: string; sent_at: string };
+
+// The commands against the daemon's real request handler, served in this process. The daemon is
+// shared by the whole file, so each test owns the agents and words it inspects; the coordinator
+// asks and the builder answers.
 describe('The inspect commands', () => {
-  let directory: string;
-  const summary = (id: string, question: Record<string, string>) => ({
-    id,
-    kind: 'question',
-    from: 'builder-1',
-    to: 'coordinator',
-    conversation: id,
-    sent_at: '2026-12-11T09:30:12.345Z',
-    state: 'read',
-    question,
-  });
-  const inspectedReply = {
-    message: {
-      ...summary('msg_0000000000000000000d', {
-        state: 'answered',
-        answer: 'msg_0000000000000000000e',
-      }),
-      conversation: 'msg_0000000000000000000a',
-      reply_to: 'msg_0000000000000000000a',
-      state: 'acknowledged',
-      body: 'Which one?',
-    },
-    acknowledged_at: '2026-12-11T09:40:00.000Z',
+  let daemon: InProcessDaemon;
+  let coordinator: Client;
+  let builder: Client;
+  const client = () => new DaemonClient(daemon.dataDirectory, daemon.port, version);
+  const commands = () => new InspectCommandHandler(client());
+  const call = async (from: Client, name: string, args: Record<string, unknown>) => {
+    const result = await from.callTool({ name, arguments: args });
+    return Object(result.structuredContent) as Receipt;
   };
-  const firstMessage = {
-    id: 'msg_0000000000000000000a',
-    kind: 'note',
-    from: 'coordinator',
-    to: 'builder-1',
-    conversation: 'msg_0000000000000000000a',
-    sent_at: '2026-12-11T09:30:00.000Z',
-    state: 'acknowledged',
-    body: 'Build the parser.\n\nThe fast one.',
-  };
-  const server = serveStandInDaemon((request) => {
-    const { pathname, searchParams } = new URL(request.url);
-    if (pathname === '/operator/conversations/msg_0000000000000000000d') {
-      return Response.json(
-        searchParams.get('cursor') === 'msg_0000000000000000000a'
-          ? { conversation: 'msg_0000000000000000000a', messages: [inspectedReply.message] }
-          : {
-              conversation: 'msg_0000000000000000000a',
-              messages: [firstMessage],
-              next_cursor: 'msg_0000000000000000000a',
-            },
-      );
-    }
-    // The search finds the first message by its words only.
-    if (pathname === '/operator/agents/coordinator/search') {
-      return Response.json({
-        messages: searchParams.get('text') === 'parser' ? [firstMessage] : [],
-      });
-    }
-    if (pathname.startsWith('/operator/messages/')) {
-      return pathname === '/operator/messages/msg_0000000000000000000d'
-        ? Response.json(inspectedReply)
-        : new Response(null, { status: 404 });
-    }
-    return Response.json({
-      agent: 'coordinator',
-      messages: [
-        summary('msg_0000000000000000000a', {
-          state: 'answered',
-          answer: 'msg_0000000000000000000b',
-        }),
-        summary('msg_0000000000000000000c', { state: 'abandoned', cause: 'withdrawn' }),
-      ],
-      open: 2,
+  const answeredQuestion = async (body: string, key: string) => {
+    const question = await call(coordinator, 'send', {
+      to: 'builder',
+      kind: 'question',
+      body,
+      idempotency_key: key,
     });
-  });
+    await call(builder, 'read', { ids: [question.id] });
+    const answer = await call(builder, 'reply', {
+      message: question.id,
+      kind: 'answer',
+      body: 'The fast one.',
+    });
+    return { question, answer };
+  };
 
   beforeAll(async () => {
-    directory = await mkdtemp(join(tmpdir(), 'ripple-inspect-'));
-    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n${server.port}\n`);
+    daemon = await startInProcessDaemon();
+    coordinator = await connectInProcess(daemon, await daemon.addAgent('coordinator'));
+    builder = await connectInProcess(daemon, await daemon.addAgent('builder'));
   });
 
   afterAll(async () => {
-    await server.stop(true);
-    await rm(directory, { recursive: true, force: true });
+    await coordinator.close();
+    await builder.close();
+    await daemon.stop();
   });
 
-  it('show an answered question with its answer, and an abandoned one as abandoned', async () => {
-    const commands = new InspectCommandHandler(
-      new DaemonClient(directory, server.port ?? 0, '1.2.3'),
-    );
+  it('say an inbox has no open messages', async () => {
+    await daemon.addAgent('quiet');
 
-    const output = await commands.inspectInbox('coordinator');
+    const output = await commands().inspectInbox('quiet');
 
-    expect(output.stdout.split('\n').map((line) => line.split('  ').at(-1))).toEqual([
-      'QUESTION',
-      'answered by msg_0000000000000000000b',
-      'abandoned',
-      '',
-    ]);
+    expect(output).toEqual({ stdout: '', stderr: 'quiet has no open messages.\n' });
   });
 
-  it('show a reply with the message it replies to, its answer and when it was acknowledged', async () => {
-    const commands = new InspectCommandHandler(
-      new DaemonClient(directory, server.port ?? 0, '1.2.3'),
-    );
+  it('show the open messages of an inbox, each question with its state', async () => {
+    await daemon.addAgent('inboxed');
+    const note = await call(coordinator, 'send', { to: 'inboxed', kind: 'note', body: 'Hi.' });
+    const pending = await call(coordinator, 'send', {
+      to: 'inboxed',
+      kind: 'question',
+      body: 'Which?',
+    });
+    const withdrawn = await call(coordinator, 'send', {
+      to: 'inboxed',
+      kind: 'question',
+      body: 'Still needed?',
+    });
+    await call(coordinator, 'withdraw', { question: withdrawn.id });
 
-    const output = await commands.inspectMessage('msg_0000000000000000000d');
+    const output = await commands().inspectInbox('inboxed');
 
     expect(output).toEqual({
       stdout: [
-        'id               msg_0000000000000000000d',
-        'kind             question',
-        'from             builder-1',
-        'to               coordinator',
-        'conversation     msg_0000000000000000000a',
-        'reply to         msg_0000000000000000000a',
-        'sent at          2026-12-11T09:30:12.345Z',
-        'state            acknowledged',
-        'acknowledged at  2026-12-11T09:40:00.000Z',
-        'question         answered by msg_0000000000000000000e',
-        '',
-        'Which one?',
+        'ID                        SENT AT                   FROM         KIND      STATE   CONVERSATION              QUESTION',
+        `${note.id}  ${note.sent_at}  coordinator  note      unread  ${note.id}`,
+        `${pending.id}  ${pending.sent_at}  coordinator  question  unread  ${pending.id}  pending`,
+        `${withdrawn.id}  ${withdrawn.sent_at}  coordinator  question  unread  ${withdrawn.id}  abandoned`,
         '',
       ].join('\n'),
       stderr: '',
     });
   });
 
-  it('show a whole conversation, page after page, one entry per message with its body indented', async () => {
-    const commands = new InspectCommandHandler(
-      new DaemonClient(directory, server.port ?? 0, '1.2.3'),
-    );
+  it('search with the criteria they are given, an answered question with its answer', async () => {
+    const { question, answer } = await answeredQuestion('Which searchable parser?', 'ask-search');
 
-    const output = await commands.inspectConversation('msg_0000000000000000000d');
+    const output = await commands().inspectSearch('coordinator', [
+      ['text', 'searchable'],
+      ['kind', 'question'],
+    ]);
 
     expect(output).toEqual({
       stdout: [
-        '2026-12-11T09:30:00.000Z  msg_0000000000000000000a  note  coordinator -> builder-1  conversation msg_0000000000000000000a',
-        '    Build the parser.',
+        'ID                        SENT AT                   FROM         TO       KIND      STATE         CONVERSATION              QUESTION',
+        `${question.id}  ${question.sent_at}  coordinator  builder  question  acknowledged  ${question.id}  answered by ${answer.id}`,
         '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  it('say no message matches a search', async () => {
+    const output = await commands().inspectSearch('coordinator', [['text', 'nowhere']]);
+
+    expect(output).toEqual({ stdout: '', stderr: 'No messages of coordinator match.\n' });
+  });
+
+  it('show a question with its answer, when it was read and acknowledged, and its key', async () => {
+    const { question, answer } = await answeredQuestion('Which parser?', 'ask-once');
+
+    const output = await commands().inspectMessage(question.id);
+
+    expect(output.stdout.split('\n')).toEqual([
+      `id               ${question.id}`,
+      'kind             question',
+      'from             coordinator',
+      'to               builder',
+      `conversation     ${question.id}`,
+      `sent at          ${question.sent_at}`,
+      'state            acknowledged',
+      expect.stringMatching(/^read at {10}\d{4}-\d\d-\d\dT[\d:.]+Z$/),
+      expect.stringMatching(/^acknowledged at {2}\d{4}-\d\d-\d\dT[\d:.]+Z$/),
+      `question         answered by ${answer.id}`,
+      'idempotency key  ask-once',
+      '',
+      'Which parser?',
+      '',
+    ]);
+  });
+
+  it('show a reply with the message it replies to, leaving out what it does not have', async () => {
+    const { question, answer } = await answeredQuestion('Which reply?', 'ask-reply');
+
+    const output = await commands().inspectMessage(answer.id);
+
+    expect(output).toEqual({
+      stdout: [
+        `id            ${answer.id}`,
+        'kind          answer',
+        'from          builder',
+        'to            coordinator',
+        `conversation  ${question.id}`,
+        `reply to      ${question.id}`,
+        `sent at       ${answer.sent_at}`,
+        'state         unread',
+        '',
+        'The fast one.',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  it("fail with the daemon's message for a message it does not hold", async () => {
+    const inspecting = commands().inspectMessage('msg_00000000000000000000');
+
+    await expect(inspecting).rejects.toMatchObject({
+      exitCode: 1,
+      message: 'No message has the id msg_00000000000000000000.',
+    });
+  });
+
+  it('show a whole conversation, one entry per message with its body indented', async () => {
+    const { question, answer } = await answeredQuestion('Which conversation?', 'ask-conversation');
+
+    const output = await commands().inspectConversation(question.id);
+
+    expect(output).toEqual({
+      stdout: [
+        `${question.sent_at}  ${question.id}  question  coordinator -> builder  conversation ${question.id}`,
+        '    Which conversation?',
+        '',
+        `${answer.sent_at}  ${answer.id}  answer  builder -> coordinator  conversation ${question.id}`,
         '    The fast one.',
         '',
-        '2026-12-11T09:30:12.345Z  msg_0000000000000000000d  question  builder-1 -> coordinator  conversation msg_0000000000000000000a',
-        '    Which one?',
-        '',
         '',
       ].join('\n'),
       stderr: '',
     });
-  });
-
-  it('search with the criteria they are given', async () => {
-    const commands = new InspectCommandHandler(
-      new DaemonClient(directory, server.port ?? 0, '1.2.3'),
-    );
-
-    const output = await commands.inspectSearch('coordinator', [['text', 'parser']]);
-
-    expect(output.stdout.split('\n').map((line) => line.split('  ')[0])).toEqual([
-      'ID',
-      'msg_0000000000000000000a',
-      '',
-    ]);
   });
 });

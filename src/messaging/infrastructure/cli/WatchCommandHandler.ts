@@ -1,10 +1,8 @@
 import { setTimeout } from 'node:timers/promises';
 import { Maybe } from '@/shared/domain/Maybe';
 import { CommandFailure, type CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
-import type { DaemonAnswer } from '@/shared/infrastructure/cli/DaemonAnswer';
-import type { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
+import type { DaemonClient, MessageEntry } from '@/shared/infrastructure/cli/DaemonClient';
 import { formatMessageEntry } from './formatMessageEntry';
-import { readEveryPage } from './readEveryPage';
 
 type WatchOutput = { stdout: (text: string) => void; stderr: (text: string) => void };
 
@@ -33,10 +31,7 @@ export class WatchCommandHandler {
   }
 
   private async follow(output: WatchOutput, signal: AbortSignal): Promise<never> {
-    const latest = await readEveryPage(this.daemonClient, '/operator/messages', {
-      parameters: [['last', '10']],
-      signal,
-    });
+    const latest = await this.daemonClient.lastMessages(10, signal);
     this.print(latest, output);
     output.stderr(
       `Watching the messages of the Ripple daemon at ${this.daemonClient.baseUrl()}. Stop with Ctrl-C.\n`,
@@ -45,24 +40,21 @@ export class WatchCommandHandler {
     // The wait rejects when the signal aborts, which ends the loop.
     for (;;) {
       await setTimeout(this.pollIntervalMilliseconds, undefined, { signal });
-      const sent = await readEveryPage(this.daemonClient, '/operator/messages', {
-        after: cursor,
-        signal,
-      });
+      const sent = await this.daemonClient.messagesAfter(cursor, signal);
       this.print(sent, output);
       cursor = this.lastIdOf(sent, cursor);
     }
   }
 
   // One write per batch, so that a batch reaches a pipe whole.
-  private print(messages: DaemonAnswer[], output: WatchOutput): void {
+  private print(messages: MessageEntry[], output: WatchOutput): void {
     if (messages.length > 0) {
       output.stdout(messages.map(formatMessageEntry).join(''));
     }
   }
 
-  private lastIdOf(messages: DaemonAnswer[], cursor: Maybe<string>): Maybe<string> {
+  private lastIdOf(messages: MessageEntry[], cursor: Maybe<string>): Maybe<string> {
     const last = messages.at(-1);
-    return last === undefined ? cursor : Maybe.some(last.readText('id'));
+    return last === undefined ? cursor : Maybe.some(last.id);
   }
 }

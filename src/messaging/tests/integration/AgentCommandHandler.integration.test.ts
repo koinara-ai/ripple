@@ -1,65 +1,91 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
-import { serveStandInDaemon } from '@/shared/tests/integration/standInDaemon';
+import { readOnceSettled } from '@/shared/tests/e2e/daemonProcess';
+import {
+  connectInProcess,
+  type InProcessDaemon,
+  startInProcessDaemon,
+  version,
+} from '@/shared/tests/integration/inProcessDaemon';
 
-// A stand-in daemon answers what a later version of the daemon can answer, one fixed answer per
-// route; the client is real.
-const answers: Record<string, Record<string, unknown>> = {
-  'POST /operator/agents/builder-1/remove': {
-    name: 'builder-1',
-    abandoned: 1,
-    already_removed: false,
-  },
-  'POST /operator/agents/builder-3/remove': {
-    name: 'builder-3',
-    abandoned: 3,
-    already_removed: false,
-  },
-  'GET /operator/agents': {
-    agents: [
-      {
-        name: 'builder-1',
-        status: 'active',
-        last_seen_at: '2026-12-11T09:30:12.345Z',
-        waiting: true,
-      },
-      { name: 'coordinator', status: 'removed', waiting: false },
-    ],
-  },
-};
-
+// The commands against the daemon's real request handler, served in this process.
 describe('The agent commands', () => {
-  let directory: string;
-  const server = serveStandInDaemon(async (request) => {
-    const route = `${request.method} ${new URL(request.url).pathname}`;
-    // Registering answers with a token for the name it was sent.
-    if (route === 'POST /operator/agents') {
-      const name = String(Object(await request.json()).name);
-      return Response.json({ name, token: `token-of-${name}` }, { status: 201 });
+  let daemon: InProcessDaemon;
+  const commands = () =>
+    new AgentCommandHandler(new DaemonClient(daemon.dataDirectory, daemon.port, version));
+  const askOf = async (asker: string, to: string, count: number) => {
+    const client = await connectInProcess(daemon, await daemon.addAgent(asker));
+    for (let index = 0; index < count; index += 1) {
+      await client.callTool({
+        name: 'send',
+        arguments: { to, kind: 'question', body: `Question ${index}?` },
+      });
     }
-    return Response.json(answers[route] ?? {});
-  });
-  const createCommands = () =>
-    new AgentCommandHandler(new DaemonClient(directory, server.port ?? 0, '1.2.3'));
+    return client;
+  };
 
-  beforeAll(async () => {
-    directory = await mkdtemp(join(tmpdir(), 'ripple-commands-'));
-    await writeFile(join(directory, 'operator.token'), `rpo_${'A'.repeat(43)}\n${server.port}\n`);
+  beforeEach(async () => {
+    daemon = await startInProcessDaemon();
   });
 
-  afterAll(async () => {
-    await server.stop(true);
-    await rm(directory, { recursive: true, force: true });
+  afterEach(async () => {
+    await daemon.stop();
+  });
+
+  it('add an agent by sending its name, and print its token once', async () => {
+    const added = await commands().add('builder-1');
+
+    expect(added).toEqual({
+      stdout: expect.stringMatching(/^rpl_\S+\n$/),
+      stderr:
+        "Registered builder-1. Its token is shown only this once: put it in the agent's MCP configuration as the header Authorization: Bearer <token>.\n",
+    });
+  });
+
+  it('rotate the token of an agent and print the new one', async () => {
+    const added = await commands().add('builder-1');
+
+    const rotated = await commands().rotate('builder-1');
+
+    expect(rotated).toEqual({
+      stdout: expect.stringMatching(/^rpl_\S+\n$/),
+      stderr:
+        "Rotated the token of builder-1. The old token stopped working: put the new one in the agent's MCP configuration and reconnect it.\n",
+    });
+    expect(rotated.stdout).not.toBe(added.stdout);
+  });
+
+  it('say a removal abandoned nothing, then that the agent was already removed', async () => {
+    await commands().add('builder-1');
+
+    const outputs = [await commands().remove('builder-1'), await commands().remove('builder-1')];
+
+    expect(outputs).toEqual([
+      { stdout: 'Removed builder-1.\n', stderr: '' },
+      { stdout: 'builder-1 was already removed.\n', stderr: '' },
+    ]);
   });
 
   it('say how many pending questions a removal abandoned', async () => {
-    const commands = createCommands();
+    await daemon.addAgent('builder-1');
+    await daemon.addAgent('builder-3');
+    const asker = await askOf('asker', 'builder-1', 1);
+    await asker.callTool({
+      name: 'send',
+      arguments: { to: 'builder-3', kind: 'question', body: 'a?' },
+    });
+    await asker.callTool({
+      name: 'send',
+      arguments: { to: 'builder-3', kind: 'question', body: 'b?' },
+    });
+    await asker.callTool({
+      name: 'send',
+      arguments: { to: 'builder-3', kind: 'question', body: 'c?' },
+    });
+    await asker.close();
 
-    const outputs = [await commands.remove('builder-1'), await commands.remove('builder-3')];
+    const outputs = [await commands().remove('builder-1'), await commands().remove('builder-3')];
 
     expect(outputs.map((output) => output.stdout)).toEqual([
       'Removed builder-1 and abandoned 1 pending question.\n',
@@ -67,26 +93,39 @@ describe('The agent commands', () => {
     ]);
   });
 
-  it('list when each agent was last seen, or never, and whether it is waiting', async () => {
-    const commands = createCommands();
-
-    const listed = await commands.list();
+  it('say there are no agents yet', async () => {
+    const listed = await commands().list();
 
     expect(listed).toEqual({
-      stdout: [
-        'NAME         STATUS   LAST SEEN                 WAITING\n',
-        'builder-1    active   2026-12-11T09:30:12.345Z  yes\n',
-        'coordinator  removed  never                     no\n',
-      ].join(''),
-      stderr: '',
+      stdout: '',
+      stderr: 'No agents yet. Register one with ripple agent add <name>.\n',
     });
   });
 
-  it('add an agent by sending its name, and print its token', async () => {
-    const commands = createCommands();
+  it('list when each agent was last seen, or never, and whether it is waiting', async () => {
+    const waiter = await askOf('waiter', 'idle', 0);
+    await daemon.addAgent('idle');
+    await commands().remove('idle');
+    const waiting = waiter.callTool({ name: 'wait', arguments: { timeout_seconds: 5 } });
 
-    const added = await commands.add('builder-2');
+    const listed = await readOnceSettled(
+      () => commands().list(),
+      (output) => output.stdout.includes('yes'),
+      2_000,
+    );
+    // A note ends the wait at once.
+    const nudger = await askOf('nudger', 'waiter', 0);
+    await nudger.callTool({ name: 'send', arguments: { to: 'waiter', kind: 'note', body: 'Up.' } });
+    await waiting;
+    await waiter.close();
+    await nudger.close();
 
-    expect(added.stdout).toBe('token-of-builder-2\n');
+    expect(listed.stderr).toBe('');
+    expect(listed.stdout.split('\n')).toEqual([
+      'NAME    STATUS   LAST SEEN                 WAITING',
+      'idle    removed  never                     no',
+      expect.stringMatching(/^waiter {2}active {3}\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z {2}yes$/),
+      '',
+    ]);
   });
 });

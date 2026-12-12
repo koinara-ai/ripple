@@ -9,7 +9,51 @@ const notRippleBody = new CommandFailure(
   1,
 );
 
+// Every reader the client uses, and the JSON type each one reads; `missing` leaves the field out.
+const readers: [string, (answer: DaemonAnswer) => unknown, string][] = [
+  ['text', (answer) => answer.readText('field'), 'string'],
+  ['one of', (answer) => answer.readOneOf('field', ['text']), 'string'],
+  ['number', (answer) => answer.readNumber('field'), 'number'],
+  ['boolean', (answer) => answer.readBoolean('field'), 'boolean'],
+  ['objects', (answer) => answer.readObjects('field'), 'array'],
+  ['object', (answer) => answer.readObject('field'), 'object'],
+  ['optional text', (answer) => answer.readOptionalText('field'), 'string'],
+  ['optional object', (answer) => answer.readOptionalObject('field'), 'object'],
+];
+const values: [string, unknown][] = [
+  ['string', 'text'],
+  ['number', 7],
+  ['boolean', true],
+  ['null', null],
+  ['array', [{}]],
+  ['object', {}],
+  ['missing', undefined],
+];
+const isOptional = (reader: string) => reader.startsWith('optional');
+const cases = readers.flatMap(([reader, read, reads]) =>
+  values.map(([type, value]) => ({
+    reader,
+    type,
+    read: () => read(new DaemonAnswer(value === undefined ? {} : { field: value }, origin)),
+    reads: type === reads || (type === 'missing' && isOptional(reader)),
+  })),
+);
+
 describe('An answer of the daemon', () => {
+  it.each(cases.filter((row) => row.reads))(
+    'reads with the $reader reader a field that is $type',
+    ({ read }) => {
+      expect(read).not.toThrow();
+    },
+  );
+
+  it.each(cases.filter((row) => !row.reads))(
+    'refuses with the $reader reader a field that is $type as no Ripple body',
+    ({ read }) => {
+      expect(read).toThrow(notRippleBody);
+    },
+  );
+
   it('reads the text, number, boolean and objects a command needs', () => {
     const answer = new DaemonAnswer(
       {
@@ -33,22 +77,12 @@ describe('An answer of the daemon', () => {
     expect(fields).toEqual(['builder-1', 2, false, ['active'], 'msg_7k2m9x4q8r1t5v3w6y0z']);
   });
 
-  it('refuses a field that is missing or of another type as no Ripple body', () => {
-    const answer = new DaemonAnswer({ name: 'builder-1', agents: [{ name: 'a' }, 1] }, origin);
+  it('refuses a list that holds anything but objects as no Ripple body', () => {
+    const answer = new DaemonAnswer({ agents: [{ name: 'a' }, 1] }, origin);
 
-    const misreads = [
-      () => answer.readText('token'),
-      () => answer.readNumber('name'),
-      () => answer.readBoolean('name'),
-      () => answer.readObjects('name'),
-      () => answer.readObjects('agents'),
-      () => answer.readObject('message'),
-      () => answer.readObject('name'),
-    ];
+    const reading = () => answer.readObjects('agents');
 
-    for (const misread of misreads) {
-      expect(misread).toThrow(notRippleBody);
-    }
+    expect(reading).toThrow(notRippleBody);
   });
 
   it('reads a text that is one of its known values', () => {
@@ -93,18 +127,5 @@ describe('An answer of the daemon', () => {
     ];
 
     expect(fields).toEqual(['msg_7k2m9x4q8r1t5v3w6y0z', 'absent', 'pending', 'absent']);
-  });
-
-  it('refuses an optional field of another type as no Ripple body', () => {
-    const answer = new DaemonAnswer({ next_cursor: 7, question: 'pending' }, origin);
-
-    const misreads = [
-      () => answer.readOptionalText('next_cursor'),
-      () => answer.readOptionalObject('question'),
-    ];
-
-    for (const misread of misreads) {
-      expect(misread).toThrow(notRippleBody);
-    }
   });
 });

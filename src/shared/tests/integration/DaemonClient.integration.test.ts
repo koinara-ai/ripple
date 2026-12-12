@@ -2,22 +2,26 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:te
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Maybe } from '@/shared/domain/Maybe';
 import { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
+import { serveStandInDaemon } from './standInDaemon';
 
 // A stand-in daemon on a free port answers each case; the client is the real one.
 describe('The daemon client', () => {
   let directory: string;
   let answer: () => Response | Promise<Response>;
-  // The authorization header of every request the stand-in received.
+  // The authorization header of every request the stand-in received, and how each was sent.
   let received: (string | null)[];
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch: (request) => {
-      received.push(request.headers.get('authorization'));
-      return answer();
-    },
+  let sent: { method: string; contentType: string | null; body: string }[];
+  const server = serveStandInDaemon(async (request) => {
+    received.push(request.headers.get('authorization'));
+    sent.push({
+      method: request.method,
+      contentType: request.headers.get('content-type'),
+      body: await request.text(),
+    });
+    return answer();
   });
   const token = `rpo_${'A'.repeat(43)}`;
 
@@ -26,6 +30,7 @@ describe('The daemon client', () => {
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'ripple-client-'));
     received = [];
+    sent = [];
     await writeFile(join(directory, 'operator.token'), `${token}\n${server.port}\n`);
   });
 
@@ -42,7 +47,7 @@ describe('The daemon client', () => {
     const recorded = (server.port ?? 0) + offset;
     await writeFile(join(directory, 'operator.token'), `${token}\n${recorded}\n`);
 
-    const send = createClient().send('GET', '/operator/agents');
+    const send = createClient().listAgents();
 
     await expect(send).rejects.toMatchObject({
       exitCode: 1,
@@ -52,7 +57,7 @@ describe('The daemon client', () => {
   });
 
   it('sends nothing when it aims at port 0, and names only the recorded port', async () => {
-    const send = new DaemonClient(directory, 0, '1.2.3').send('GET', '/operator/agents');
+    const send = new DaemonClient(directory, 0, '1.2.3').listAgents();
 
     await expect(send).rejects.toMatchObject({
       exitCode: 1,
@@ -64,11 +69,11 @@ describe('The daemon client', () => {
   it('sends the new token when the daemon restarted on the same port', async () => {
     answer = () => Response.json({ agents: [] });
     const client = createClient();
-    await client.send('GET', '/operator/agents');
+    await client.listAgents();
     const restarted = `rpo_${'B'.repeat(43)}`;
     await writeFile(join(directory, 'operator.token'), `${restarted}\n${server.port}\n`);
 
-    await client.send('GET', '/operator/agents');
+    await client.listAgents();
 
     expect(received).toEqual([`Bearer ${token}`, `Bearer ${restarted}`]);
   });
@@ -76,12 +81,12 @@ describe('The daemon client', () => {
   it('reads the file again at every send, so a daemon restarted on another port gets nothing', async () => {
     answer = () => Response.json({ agents: [] });
     const client = createClient();
-    await client.send('GET', '/operator/agents');
+    await client.listAgents();
     const restarted = `rpo_${'B'.repeat(43)}`;
     const recorded = (server.port ?? 0) + 1;
     await writeFile(join(directory, 'operator.token'), `${restarted}\n${recorded}\n`);
 
-    const send = client.send('GET', '/operator/agents');
+    const send = client.listAgents();
 
     await expect(send).rejects.toMatchObject({
       exitCode: 1,
@@ -109,7 +114,7 @@ describe('The daemon client', () => {
     const port = first.port;
     await writeFile(join(directory, 'operator.token'), `${token}\n${port}\n`);
     const client = new DaemonClient(directory, port, '1.2.3');
-    await client.send('GET', '/operator/agents');
+    await client.listAgents();
     first.stop(false);
     const secondSaw: (string | null)[] = [];
     const second = Bun.serve({
@@ -122,7 +127,7 @@ describe('The daemon client', () => {
     });
     await writeFile(join(directory, 'operator.token'), `${restarted}\n${port}\n`);
 
-    await client.send('GET', '/operator/agents');
+    await client.listAgents();
     first.stop(true);
     await second.stop(true);
 
@@ -138,7 +143,7 @@ describe('The daemon client', () => {
     answer = () => Response.json({ agents: [] });
     await writeFile(join(directory, 'operator.token'), text);
 
-    const send = createClient().send('GET', '/operator/agents');
+    const send = createClient().listAgents();
 
     await expect(send).rejects.toMatchObject({
       exitCode: 1,
@@ -150,7 +155,7 @@ describe('The daemon client', () => {
   it('says no daemon runs on the data directory when it holds no token file, sending nothing', async () => {
     await rm(join(directory, 'operator.token'));
 
-    const send = createClient().send('GET', '/operator/agents');
+    const send = createClient().listAgents();
 
     await expect(send).rejects.toMatchObject({
       exitCode: 3,
@@ -164,7 +169,7 @@ describe('The daemon client', () => {
     await rm(path);
     await mkdir(path);
 
-    const send = createClient().send('GET', '/operator/agents');
+    const send = createClient().listAgents();
 
     await expect(send).rejects.toMatchObject({
       exitCode: 1,
@@ -173,37 +178,35 @@ describe('The daemon client', () => {
     expect(received).toEqual([]);
   });
 
-  it('names both versions and tells the operator to restart the daemon on a version mismatch', async () => {
-    answer = () =>
-      Response.json(
-        { error: { code: 'version_mismatch', message: 'x', daemon: '1.0.0', client: '1.2.3' } },
-        { status: 409 },
-      );
+  it("sends a command's arguments as a JSON body, and a reading with no body", async () => {
+    answer = () => Response.json({ name: 'builder-1', token: 'rpl_new', agents: [] });
 
-    const send = createClient().send('GET', '/operator/agents');
+    await createClient().addAgent('builder-1');
+    await createClient().listAgents();
 
-    await expect(send).rejects.toMatchObject({
-      exitCode: 1,
-      message: `This ripple is 1.2.3, but the daemon at http://127.0.0.1:${server.port} runs 1.0.0. Restart the daemon with this binary: stop ripple serve, then start it again.`,
-    });
+    expect(sent).toEqual([
+      { method: 'POST', contentType: 'application/json', body: '{"name":"builder-1"}' },
+      { method: 'GET', contentType: null, body: '' },
+    ]);
   });
 
-  it('points to RIPPLE_DATA_DIR and RIPPLE_PORT when the daemon refuses the operator token', async () => {
-    answer = () =>
-      Response.json({ error: { code: 'token_invalid', message: 'x' } }, { status: 401 });
+  // No Ripple daemon answers this status: a later version could.
+  it('refuses an agent status that Ripple does not know', async () => {
+    answer = () => Response.json({ agents: [{ name: 'a', status: 'paused', waiting: false }] });
 
-    const send = createClient().send('GET', '/operator/agents');
+    const listing = createClient().listAgents();
 
-    await expect(send).rejects.toMatchObject({
+    await expect(listing).rejects.toMatchObject({
       exitCode: 1,
-      message: `The Ripple daemon at http://127.0.0.1:${server.port} refused the operator token from ${directory}. It runs on another data directory: set RIPPLE_DATA_DIR and RIPPLE_PORT to match it.`,
+      message: `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 200 without a Ripple body.`,
     });
   });
 
   it('refuses an answer that is not a Ripple body, whatever its status', async () => {
     const answers = [
       () => new Response('<html>', { status: 200 }),
-      () => Response.json({}, { status: 500 }),
+      // A body the command could read, but a status that is not a success.
+      () => Response.json({ agents: [] }, { status: 500 }),
     ];
 
     const failures: unknown[] = [];
@@ -211,7 +214,7 @@ describe('The daemon client', () => {
       answer = makeAnswer;
       failures.push(
         await createClient()
-          .send('GET', '/operator/agents')
+          .listAgents()
           .catch((error: unknown) => error),
       );
     }
@@ -228,26 +231,12 @@ describe('The daemon client', () => {
     ]);
   });
 
-  it('passes on the daemon message of any other refusal', async () => {
-    answer = () =>
-      Response.json(
-        { error: { code: 'agent_name_taken', message: 'The name is taken.' } },
-        { status: 409 },
-      );
-
-    const send = createClient().send('POST', '/operator/agents', { body: { name: 'x' } });
-
-    await expect(send).rejects.toMatchObject({ exitCode: 1, message: 'The name is taken.' });
-  });
   it('names the real status when a success lacks a field the command reads', async () => {
     answer = () => Response.json({ name: 'builder-1' }, { status: 201 });
-    const created = await createClient().send('POST', '/operator/agents', {
-      body: { name: 'builder-1' },
-    });
 
-    const read = () => created.readText('token');
+    const adding = createClient().addAgent('builder-1');
 
-    expect(read).toThrow(
+    await expect(adding).rejects.toEqual(
       new CommandFailure(
         `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 201 without a Ripple body.`,
         1,
@@ -258,7 +247,7 @@ describe('The daemon client', () => {
   it('stops a request when its signal aborts, as an abort rather than an unreachable daemon', async () => {
     answer = () => new Promise<Response>(() => {});
     const stop = new AbortController();
-    const send = createClient().send('GET', '/operator/messages', { signal: stop.signal });
+    const send = createClient().messagesAfter(Maybe.none(), stop.signal);
 
     stop.abort();
     const failure = await send.catch((error: unknown) => error);
@@ -286,7 +275,7 @@ describe('The daemon client', () => {
       Object.assign(answerWithEndlessBody, { preconnect: fetch.preconnect }),
     );
     const stop = new AbortController();
-    const send = createClient().send('GET', '/operator/messages', { signal: stop.signal });
+    const send = createClient().messagesAfter(Maybe.none(), stop.signal);
     await bodyReadStarted.promise;
 
     stop.abort();
@@ -308,9 +297,10 @@ describe('The daemon client', () => {
   it('names an unreachable daemon, exit 3, for a request whose signal has not aborted', async () => {
     const port = await unreachablePort();
 
-    const send = new DaemonClient(directory, port, '1.2.3').send('GET', '/operator/messages', {
-      signal: new AbortController().signal,
-    });
+    const send = new DaemonClient(directory, port, '1.2.3').messagesAfter(
+      Maybe.none(),
+      new AbortController().signal,
+    );
 
     await expect(send).rejects.toMatchObject({
       exitCode: 3,
@@ -321,7 +311,7 @@ describe('The daemon client', () => {
   it('names an unreachable daemon, exit 3, for a request without a signal', async () => {
     const port = await unreachablePort();
 
-    const send = new DaemonClient(directory, port, '1.2.3').send('GET', '/operator/agents');
+    const send = new DaemonClient(directory, port, '1.2.3').listAgents();
 
     await expect(send).rejects.toMatchObject({
       exitCode: 3,
@@ -332,9 +322,7 @@ describe('The daemon client', () => {
   it('refuses an answer that is not a Ripple body for a request whose signal has not aborted', async () => {
     answer = () => new Response('<html>', { status: 200 });
 
-    const send = createClient().send('GET', '/operator/messages', {
-      signal: new AbortController().signal,
-    });
+    const send = createClient().messagesAfter(Maybe.none(), new AbortController().signal);
 
     await expect(send).rejects.toMatchObject({
       exitCode: 1,

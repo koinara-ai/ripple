@@ -5,7 +5,7 @@
 import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
-import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
+import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 import {
   carryOut,
   finishSession,
@@ -32,7 +32,6 @@ import {
   type SessionEnd,
   type ShownMessage,
   type StagedRun,
-  type StoredMessage,
   stagedRunOf,
   storedMessageOf,
 } from './skill-grading';
@@ -257,38 +256,17 @@ const messageIdsOf = async (client: Client) => {
   return pages.flat().map(({ id }) => id);
 };
 
-type OperatorRead = { port: number; operatorToken: string; rippleVersion: string };
-
-const showMessage = async (read: OperatorRead, id: string): Promise<StoredMessage> => {
-  const response = await fetch(`http://127.0.0.1:${read.port}/operator/messages/${id}`, {
-    proxy: false,
-    keepalive: false,
-    verbose: false,
-    headers: {
-      authorization: `Bearer ${read.operatorToken}`,
-      'ripple-version': read.rippleVersion,
-    },
-  });
-  if (!response.ok) {
-    throw new Error(`the operator API answered HTTP ${response.status} for the message ${id}`);
-  }
-  const { message } = (await response.json()) as { message: ShownMessage };
-  return storedMessageOf(message);
-};
-
 // Every message is between two agents, so the conversations of all the scenario's agents hold every
 // stored message. The operator API then shows each one with its body and state, changing nothing.
 const collectMessages = async (stage: Stage, clients: Client[]) => {
   const ids = [...new Set((await Promise.all(clients.map(messageIdsOf))).flat())];
-  const { token: operatorToken } = OperatorToken.parseFile(
-    await readFile(join(stage.daemon.dataDirectory, 'operator.token'), 'utf8'),
+  // The stage's daemon is the binary built from this tree, so it serves this client's version.
+  const operator = new DaemonClient(
+    stage.daemon.dataDirectory,
+    stage.daemon.port,
+    stage.setup.rippleVersion,
   );
-  const read = {
-    port: stage.daemon.port,
-    operatorToken,
-    rippleVersion: stage.setup.rippleVersion,
-  };
-  return Promise.all(ids.map((id) => showMessage(read, id)));
+  return Promise.all(ids.map(async (id) => storedMessageOf(await operator.showMessage(id))));
 };
 
 const play = async (

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { Maybe } from '@/shared/domain/Maybe';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { CommandFailure } from './CommandFailure';
 import { DaemonAnswer } from './DaemonAnswer';
@@ -8,6 +9,105 @@ import { DaemonAnswer } from './DaemonAnswer';
 // operator's words; the daemon's refusals keep the daemon's message.
 
 type HttpMethod = 'GET' | 'POST';
+
+const agentStatuses = ['active', 'removed'] as const;
+
+// An agent as the operator lists it: its presence is what the daemon saw (ADR 0023).
+export type AgentEntry = {
+  name: string;
+  status: (typeof agentStatuses)[number];
+  lastSeenAt: Maybe<string>;
+  waiting: boolean;
+};
+
+// What removing an agent did: the pending questions it abandoned.
+export type AgentRemoval = { abandoned: number; alreadyRemoved: boolean };
+
+// A question's state, and its answer once it has one.
+export type QuestionState = { state: string; answer: Maybe<string> };
+
+// A message without its body, as an inbox lists it.
+export type MessageSummary = {
+  id: string;
+  sentAt: string;
+  from: string;
+  kind: string;
+  state: string;
+  conversation: string;
+  question: Maybe<QuestionState>;
+};
+
+// A message an agent's search found: a summary with its recipient.
+export type SearchMatch = MessageSummary & { to: string };
+
+// A message with its body, as a conversation or the list of every message holds it.
+export type MessageEntry = {
+  id: string;
+  kind: string;
+  from: string;
+  to: string;
+  conversation: string;
+  sentAt: string;
+  body: string;
+};
+
+// One message as the operator inspects it: the message, and beside it what the daemon recorded.
+export type InspectedMessage = MessageEntry & {
+  replyTo: Maybe<string>;
+  state: string;
+  question: Maybe<QuestionState>;
+  readAt: Maybe<string>;
+  acknowledgedAt: Maybe<string>;
+  idempotencyKey: Maybe<string>;
+};
+
+type PageReading = {
+  parameters?: [string, string][];
+  after?: Maybe<string>;
+  signal?: AbortSignal | undefined;
+};
+
+const questionStateOf = (question: DaemonAnswer): QuestionState => ({
+  state: question.readText('state'),
+  answer: question.readOptionalText('answer'),
+});
+
+const summaryOf = (message: DaemonAnswer): MessageSummary => ({
+  id: message.readText('id'),
+  sentAt: message.readText('sent_at'),
+  from: message.readText('from'),
+  kind: message.readText('kind'),
+  state: message.readText('state'),
+  conversation: message.readText('conversation'),
+  question: message.readOptionalObject('question').map(questionStateOf),
+});
+
+const searchMatchOf = (message: DaemonAnswer): SearchMatch => ({
+  ...summaryOf(message),
+  to: message.readText('to'),
+});
+
+const entryOf = (message: DaemonAnswer): MessageEntry => ({
+  id: message.readText('id'),
+  kind: message.readText('kind'),
+  from: message.readText('from'),
+  to: message.readText('to'),
+  conversation: message.readText('conversation'),
+  sentAt: message.readText('sent_at'),
+  body: message.readText('body'),
+});
+
+const inspectedMessageOf = (answer: DaemonAnswer): InspectedMessage => {
+  const message = answer.readObject('message');
+  return {
+    ...entryOf(message),
+    ...summaryOf(message),
+    replyTo: message.readOptionalText('reply_to'),
+    readAt: answer.readOptionalText('read_at'),
+    acknowledgedAt: answer.readOptionalText('acknowledged_at'),
+    idempotencyKey: answer.readOptionalText('idempotency_key'),
+  };
+};
 
 // A request with a signal stops when it aborts, whether the daemon answers or not.
 type RequestOptions = { body?: Record<string, unknown>; signal?: AbortSignal | undefined };
@@ -19,7 +119,76 @@ export class DaemonClient {
     private readonly version: string,
   ) {}
 
-  async send(
+  async addAgent(name: string): Promise<string> {
+    const answer = await this.send('POST', '/operator/agents', { body: { name } });
+    return answer.readText('token');
+  }
+
+  async rotateAgent(name: string): Promise<string> {
+    const answer = await this.send('POST', this.agentPath(name, 'rotate'));
+    return answer.readText('token');
+  }
+
+  async removeAgent(name: string): Promise<AgentRemoval> {
+    const answer = await this.send('POST', this.agentPath(name, 'remove'));
+    return {
+      abandoned: answer.readNumber('abandoned'),
+      alreadyRemoved: answer.readBoolean('already_removed'),
+    };
+  }
+
+  async listAgents(): Promise<AgentEntry[]> {
+    const path = '/operator/agents';
+    // Stryker disable next-line StringLiteral: tsc rejects it
+    const answer = await this.send('GET', path);
+    return answer.readObjects('agents').map((agent) => ({
+      name: agent.readText('name'),
+      status: agent.readOneOf('status', [...agentStatuses]),
+      lastSeenAt: agent.readOptionalText('last_seen_at'),
+      waiting: agent.readBoolean('waiting'),
+    }));
+  }
+
+  listInbox(agent: string): Promise<MessageSummary[]> {
+    return this.readEveryPage(this.agentPath(agent, 'inbox'), summaryOf);
+  }
+
+  // Every match, newest first; the daemon judges the criteria (ADR 0027).
+  search(agent: string, criteria: [string, string][]): Promise<SearchMatch[]> {
+    return this.readEveryPage(this.agentPath(agent, 'search'), searchMatchOf, {
+      parameters: criteria,
+    });
+  }
+
+  async showMessage(id: string): Promise<InspectedMessage> {
+    const path = `/operator/messages/${encodeURIComponent(id)}`;
+    // Stryker disable next-line StringLiteral: tsc rejects it
+    const answer = await this.send('GET', path);
+    return inspectedMessageOf(answer);
+  }
+
+  // Oldest first, as the daemon pages a conversation.
+  listConversation(id: string): Promise<MessageEntry[]> {
+    return this.readEveryPage(`/operator/conversations/${encodeURIComponent(id)}`, entryOf);
+  }
+
+  lastMessages(count: number, signal: AbortSignal): Promise<MessageEntry[]> {
+    return this.readEveryPage('/operator/messages', entryOf, {
+      parameters: [['last', String(count)]],
+      signal,
+    });
+  }
+
+  // Every message after the one the cursor names, or from the first.
+  messagesAfter(cursor: Maybe<string>, signal: AbortSignal): Promise<MessageEntry[]> {
+    return this.readEveryPage('/operator/messages', entryOf, { after: cursor, signal });
+  }
+
+  baseUrl(): string {
+    return `http://127.0.0.1:${this.port}`;
+  }
+
+  private async send(
     method: HttpMethod,
     path: string,
     options: RequestOptions = {},
@@ -42,8 +211,37 @@ export class DaemonClient {
     return new DaemonAnswer(answer, { baseUrl: this.baseUrl(), status: response.status });
   }
 
-  baseUrl(): string {
-    return `http://127.0.0.1:${this.port}`;
+  // The operator sees the whole of a list: while an answer carries next_cursor, the next page is
+  // asked for at once, with the same parameters. A list starts after the message `after` names, or
+  // from its first message.
+  private async readEveryPage<Item>(
+    path: string,
+    readItem: (message: DaemonAnswer) => Item,
+    { parameters = [], after = Maybe.none(), signal }: PageReading = {},
+  ): Promise<Item[]> {
+    const pageParameters = after.fold(
+      () => parameters,
+      (id): [string, string][] => [...parameters, ['cursor', id]],
+    );
+    const url = `${path}?${new URLSearchParams(pageParameters)}`;
+    // Stryker disable next-line StringLiteral: tsc rejects it
+    const answer = await this.send('GET', url, { signal });
+    const page = answer.readObjects('messages').map(readItem);
+    return answer.readOptionalText('next_cursor').fold(
+      () => Promise.resolve(page),
+      async (next) => [
+        ...page,
+        ...(await this.readEveryPage(path, readItem, {
+          parameters,
+          after: Maybe.some(next),
+          signal,
+        })),
+      ],
+    );
+  }
+
+  private agentPath(name: string, route: 'rotate' | 'remove' | 'inbox' | 'search'): string {
+    return `/operator/agents/${encodeURIComponent(name)}/${route}`;
   }
 
   private notRippleBody(status: number): CommandFailure {

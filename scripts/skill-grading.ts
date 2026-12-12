@@ -1,3 +1,4 @@
+import type { InspectedMessage } from '@/shared/infrastructure/cli/DaemonClient';
 import { holdsSecret, secretOf } from './redaction';
 
 export type StoredMessage = {
@@ -221,7 +222,7 @@ export const renderPassTable = (results: readonly ScenarioResult[]): string => {
 export const exitCodeOf = (results: readonly ScenarioResult[]): number =>
   results.every((result) => result.verdict.status === 'passed') ? 0 : 1;
 
-// A message as the operator API shows it (GET /operator/messages/:id), in the wire's names.
+// A message as an MCP tool shows it, in the wire's names.
 export type ShownMessage = {
   id: string;
   kind: string;
@@ -232,12 +233,16 @@ export type ShownMessage = {
   body: string;
 };
 
-export const storedMessageOf = (shown: ShownMessage): StoredMessage => ({
+// A message as the operator client shows it, with what it replies to when it replies.
+export const storedMessageOf = (shown: InspectedMessage): StoredMessage => ({
   id: shown.id,
   kind: shown.kind,
   from: shown.from,
   to: shown.to,
-  ...(shown.reply_to === undefined ? {} : { replyTo: shown.reply_to }),
+  ...shown.replyTo.fold(
+    () => ({}),
+    (replyTo) => ({ replyTo }),
+  ),
   state: shown.state,
   body: shown.body,
 });

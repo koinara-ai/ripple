@@ -1,22 +1,16 @@
 import { describe, expect, it } from 'bun:test';
 import { formatMessageEntry } from '@/messaging/infrastructure/cli/formatMessageEntry';
-import { DaemonAnswer } from '@/shared/infrastructure/cli/DaemonAnswer';
+import type { MessageEntry } from '@/shared/infrastructure/cli/DaemonClient';
 
-const messageWith = (body: string) =>
-  new DaemonAnswer(
-    {
-      id: 'msg_7k2m9x4q8r1t5v3w6y0z',
-      kind: 'question',
-      from: 'builder-1',
-      to: 'coordinator',
-      conversation: 'msg_3h8j2k5m7n9p1q4r6s8t',
-      reply_to: 'msg_3h8j2k5m7n9p1q4r6s8t',
-      sent_at: '2026-12-11T09:30:12.345Z',
-      state: 'read',
-      body,
-    },
-    { baseUrl: 'http://127.0.0.1:7475', status: 200 },
-  );
+const messageWith = (body: string): MessageEntry => ({
+  id: 'msg_7k2m9x4q8r1t5v3w6y0z',
+  kind: 'question',
+  from: 'builder-1',
+  to: 'coordinator',
+  conversation: 'msg_3h8j2k5m7n9p1q4r6s8t',
+  sentAt: '2026-12-11T09:30:12.345Z',
+  body,
+});
 
 describe('A message entry for the terminal', () => {
   it('heads the entry with when, which, what kind, who to whom and the conversation, two spaces apart', () => {

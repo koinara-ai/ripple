@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Maybe } from '@/shared/domain/Maybe';
 import { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 import { serveStandInDaemon } from './standInDaemon';
@@ -15,7 +16,7 @@ describe('The stand-in daemon', () => {
   const askUntilRefused = async (): Promise<{ answered: number; refusal: unknown }> => {
     for (let answered = 0; answered < 10; answered += 1) {
       try {
-        await client().send('GET', '/operator/messages');
+        await client().messagesAfter(Maybe.none(), new AbortController().signal);
       } catch (refusal) {
         return { answered, refusal };
       }
