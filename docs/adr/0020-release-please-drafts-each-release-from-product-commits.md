@@ -6,7 +6,7 @@ Each release is drafted continuously, the way a changelog drafter works: release
 - **The changelog is a file in the repository.** release-please writes `CHANGELOG.md` with Features, Bug Fixes, Performance Improvements and Reverts. Other types stay out of it. The GitHub release carries the same entry.
 - **Only the product counts.** `exclude-paths: ["website"]`: a commit whose files are all under `website/` never drafts a release, so a fix to the docs site does not ship a new binary. A commit that also touches the product counts as usual.
 - **One changelog entry per pull request.** Pull requests are squash-merged, and the commit title on `main` is the pull request's title, which the Commits workflow keeps a Conventional Commit. The commits inside a pull request stay in the pull request. The changelog groups entries by type under `changelog-sections` in `release-please-config.json`: ✨ Features, 🐛 Bug fixes, ⚡ Performance, ⏪ Reverts and 📚 Documentation. Refactoring, tests, build, CI and maintenance stay out of it.
-- **A failed release is rebuilt from its tag.** If the build fails after release-please has tagged, the release stays a draft. The workflow, started by hand with `tag=v<version>`, builds, smoke-tests and publishes that tag.
+- **A failed release is rebuilt from its tag.** If the build fails after release-please has tagged, the release stays a draft. The workflow, started by hand with `tag=v<version>`, builds, smoke-tests and publishes that tag. It refuses a tag whose release is no longer a draft, so it never replaces a published release's assets.
 
 ## Considered Options
 

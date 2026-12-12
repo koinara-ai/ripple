@@ -5,6 +5,7 @@ name: Release
 # Starting it by hand on any branch is a dry run: build and smoke test, no release (ADR 0011).
 # If a release run fails after tagging, use "Re-run failed jobs", or start the workflow by hand
 # with the tag: re-running all jobs re-runs release-please, which then finds no new release.
+# publish refuses a tag whose release is no longer a draft.
 # release-please opens its PR with GITHUB_TOKEN, and a pull_request run on such a PR waits for a
 # person to approve it. Whenever release-please creates or updates that PR, the release-pr job
 # dispatches CI and Commits on its branch, so the checks main's ruleset requires (validate,
@@ -154,14 +155,23 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
     steps:
+      # A recovery run by hand must never replace the assets of a published release, nor mark an
+      # older one Latest (#283): only a draft is published.
+      - name: Refuse a release that is not a draft
+        run: |
+          is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft --repo "$GITHUB_REPOSITORY")" || true
+          if [ "$is_draft" != true ]; then
+            echo "::error::$TAG is not a draft release: published already, or missing. Nothing was uploaded."
+            exit 1
+          fi
       - uses: actions/download-artifact@v8
         with:
           name: release
           path: release
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
-        run: |
+      - run: |
           gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
           gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
