@@ -11,7 +11,7 @@ Ripple is not the only way for coding agents to talk to each other. This page co
 
 | | What it is | Reaches | Messages kept | A question takes one answer | Blocking wait for news | Wakes an idle agent | Across machines |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Ripple** | A local daemon and CLI, one binary | Any MCP client | Yes, per agent | Yes, between any two agents | Yes, an MCP tool | Yes, in Herdr panes or Claude Code ([Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/), [in Claude Code](/ripple/guides/wake-agents-in-claude-code/)) | No |
+| **Ripple** | A local daemon and CLI, one binary | Any MCP client | Yes, per agent | Yes, between any two agents | Yes, an MCP tool | Yes, in Herdr panes or, since 0.5.0, Claude Code ([Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/), [in Claude Code](/ripple/guides/wake-agents-in-claude-code/)) | No |
 | [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) | A local MCP mail server, Rust binaries | Any MCP client | Yes, per agent, with a Git archive | No question kind | No: cursors and reminder hooks | No | No |
 | [Orca](https://github.com/stablyai/orca) | A desktop app that runs and orchestrates agents | The agents it runs | Yes | Yes, from a worker to its coordinator | Yes, `ask --wait` in its CLI | Yes | Yes, paired servers |
 | [Claude Code](https://code.claude.com/docs/en/cross-session-messaging) cross-session messaging | Built into Claude Code | Claude Code sessions only | For the live session | No, plain text | Not needed: delivery starts a turn | Yes | Yes, through Remote Control |
@@ -24,7 +24,7 @@ Ripple is not the only way for coding agents to talk to each other. This page co
 
 - **Questions are part of the protocol, between any two agents.** A question is settled by exactly one answer, its asker can withdraw it, and it is abandoned when either agent is removed, all through MCP tools. Orca enforces the same one-answer rule, but [only from a worker to its coordinator, through its CLI](https://github.com/stablyai/orca/blob/a7e48f15635e76c74a1d5e7ea9e11e8bb564324e/docs/site/content/docs/cli/orchestration.mdx). MCP Agent Mail and Agent Relay have threads but no question kind, and Claude Code's messages are plain text.
 - **Waiting is a tool.** An agent calls `wait` and the call returns the moment news arrives, released by an event, never by polling. MCP Agent Mail, the closest MCP mailbox, offers [cursors, opt-in signal files and reminder hooks](https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/5ba7865e268c9cde29a5659b0c85c564a34d476e/README.md) instead.
-- **Any MCP client is enough.** Ripple needs no per-harness hook or message injection: its MCP tools and a skill. The cost is that Ripple wakes an idle agent only in a Herdr pane or in Claude Code; any other agent learns of its news when it next calls `wait` or checks its inbox.
+- **Any MCP client is enough.** Ripple needs no per-harness hook or message injection: its MCP tools and a skill. The cost is that Ripple wakes an idle agent only in a Herdr pane or, since 0.5.0, in Claude Code; any other agent learns of its news when it next calls `wait` or checks its inbox.
 - **A small interface.** Ripple's [tools](/ripple/reference/tools/) fit on one reference page, against MCP Agent Mail's 47 tools and 25 resources. Fewer tool definitions leave more of an agent's context for its work.
 - **Plain MIT.** MCP Agent Mail is MIT [with a rider](https://github.com/Dicklesworthstone/mcp_agent_mail_rust/blob/5ba7865e268c9cde29a5659b0c85c564a34d476e/LICENSE) that grants no rights to OpenAI, Anthropic or anyone acting for them.
 
@@ -32,7 +32,7 @@ Three of Ripple's traits are shared: MCP Agent Mail and Gas Town also bind an in
 
 ## Where others are ahead
 
-- **Waking idle agents.** Claude Code, Orca, Herdr, Agent Relay and Gas Town start a new turn for an agent that has stopped. Ripple wakes an agent in a Herdr pane, through [Herdr waking](/ripple/guides/wake-agents-in-herdr/), or in Claude Code through its inbox socket, through [Claude Code waking](/ripple/guides/wake-agents-in-claude-code/), with one path per daemon.
+- **Waking idle agents.** Claude Code, Orca, Herdr, Agent Relay and Gas Town start a new turn for an agent that has stopped. Ripple wakes an agent in a Herdr pane, through [Herdr waking](/ripple/guides/wake-agents-in-herdr/), or, since 0.5.0, in Claude Code through its inbox socket, through [Claude Code waking](/ripple/guides/wake-agents-in-claude-code/), with one path per daemon.
 - **Several machines.** Claude Code, Orca, Agent Relay and A2A reach agents on other machines. Ripple runs on one.
 - **Knowing an agent's state.** Herdr tells whether an agent is working, blocked or idle, and Claude Code can report when a session goes idle. Since 0.3.0, Ripple shows when an agent was last seen and whether it is waiting, its [presence](/ripple/learn/agents-and-addresses/#presence), but not what its session is doing.
 - **Groups and channels.** MCP Agent Mail has CC and BCC, Orca has groups such as `@idle`, and Agent Relay has channels. Since 0.3.0, a Ripple send can list up to 20 agents, but each gets its own message, and Ripple has no named groups or channels.

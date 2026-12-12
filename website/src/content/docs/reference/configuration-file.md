@@ -80,10 +80,10 @@ The daemon's data directory. The default is `$XDG_DATA_HOME/ripple` (by default 
 wake = "herdr"
 ```
 
-`herdr` or `claude-code`, as `ripple serve --wake` takes them:
+`herdr` or, since 0.5.0, `claude-code`, as `ripple serve --wake` takes them:
 
 - `herdr`: the daemon wakes an idle agent in its Herdr pane, and `ripple apply` adds the two Herdr headers to every harness configuration. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
-- `claude-code`: the daemon wakes an idle Claude Code agent through its session's inbox socket, and `ripple apply` adds the `headersHelper` that reports the socket to every Claude Code configuration. OpenCode and OMP have no such inbox, so their configurations get nothing extra. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/). Leave `wake` unset for native Windows Claude Code sessions, whose inbox needs a token Ripple never sends; WSL 2 works.
+- `claude-code`: since 0.5.0, the daemon wakes an idle Claude Code agent through its session's inbox socket, and `ripple apply` adds the `headersHelper` that reports the socket to every Claude Code configuration. OpenCode and OMP have no such inbox, so their configurations get nothing extra. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/). Leave `wake` unset for native Windows Claude Code sessions, whose inbox needs a token Ripple never sends; WSL 2 works.
 
 `ripple apply` takes waking only from this key: applied with a file that has no `wake`, it rewrites every harness configuration without those additions, even for a daemon started with `ripple serve --wake`.
 
@@ -128,7 +128,7 @@ mcp_config = ".ripple/coordinator.mcp.json"
 
 The harness configuration that `ripple apply` writes for the agent. It holds the agent's token, so keep it out of version control. `ripple apply` changes only the `ripple` entry: every other key and server in the file stays. It rewrites the file when it differs from what `ripple apply` writes, or is open to other users. On Linux and macOS it writes the file at mode `600`, and creates missing folders with mode `700`. It refuses a file that is not valid JSON or not a JSON object, so a file with comments is never overwritten, and a folder its user may not write. A path that names a folder, ending in `/`, `.` or `..`, is refused, and so is one the system itself cannot follow. A path that is a symbolic link keeps its link: `ripple apply` writes the file it leads to. Two agents may not lead to one file, whatever their paths.
 
-The entry is the one [Connect a harness](/ripple/guides/connect-a-harness/) shows for [Claude Code](/ripple/guides/connect-a-harness/#claude-code), [OpenCode](/ripple/guides/connect-a-harness/#opencode) and [OMP](/ripple/guides/connect-a-harness/#omp), with the daemon's URL and the agent's token. With [`wake = "herdr"`](#wake), it also holds the two headers of [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/#2-tell-ripple-which-pane-each-agent-is-in). With [`wake = "claude-code"`](#wake), a Claude Code entry also holds the `headersHelper` of [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/#2-tell-ripple-where-each-session-listens).
+The entry is the one [Connect a harness](/ripple/guides/connect-a-harness/) shows for [Claude Code](/ripple/guides/connect-a-harness/#claude-code), [OpenCode](/ripple/guides/connect-a-harness/#opencode) and [OMP](/ripple/guides/connect-a-harness/#omp), with the daemon's URL and the agent's token. With [`wake = "herdr"`](#wake), it also holds the two headers of [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/#2-tell-ripple-which-pane-each-agent-is-in). Since 0.5.0, with [`wake = "claude-code"`](#wake), a Claude Code entry also holds the `headersHelper` of [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/#2-tell-ripple-where-each-session-listens).
 
 ## `[skill]`
 

@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-The end result: when an agent that runs in Claude Code has finished its turn and a message arrives for it, Ripple posts a one-line pointer to the session's inbox socket, and Claude Code starts a new turn in which the agent calls `wait`. No terminal multiplexer is needed, and nothing is typed into anyone's prompt. Without this, the agent learns about the message only when its operator prompts it again.
+Since 0.5.0. The end result: when an agent that runs in Claude Code has finished its turn and a message arrives for it, Ripple posts a one-line pointer to the session's inbox socket, and Claude Code starts a new turn in which the agent calls `wait`. No terminal multiplexer is needed, and nothing is typed into anyone's prompt. Without this, the agent learns about the message only when its operator prompts it again.
 
 Ripple posts only the pointer, never the message, for example:
 
@@ -21,7 +21,7 @@ It assumes Claude Code 2.1.224 or later, whose sessions each listen on an inbox 
 ripple serve --wake claude-code
 ```
 
-`--wake` takes one value: `herdr` or `claude-code`. With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) in `[daemon]` instead, and `ripple apply` writes the helper of step 2 for you.
+`--wake` takes one value: `herdr` or, since 0.5.0, `claude-code`. With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) in `[daemon]` instead, and `ripple apply` writes the helper of step 2 for you.
 
 ## 2. Tell Ripple where each session listens
 

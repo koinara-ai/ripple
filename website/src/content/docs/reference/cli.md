@@ -42,7 +42,7 @@ ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local
 - It holds the store `ripple.db` exclusively, so a second daemon on the same data directory exits `1`.
 - While it runs, `operator.token` in the data directory lets operator commands reach it. The file is deleted when the daemon stops.
 - With `--wake herdr`, it wakes an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
-- With `--wake claude-code`, it wakes an idle agent that runs in Claude Code by posting a pointer to its news to the session's inbox socket. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
+- Since 0.5.0. With `--wake claude-code`, it wakes an idle agent that runs in Claude Code by posting a pointer to its news to the session's inbox socket. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
 - Any other `--wake` value is a usage error, exit `2`.
 - Since 0.3.0. With `--config <path>`, it takes its port, data directory and waking from the [`[daemon]`](/ripple/reference/configuration-file/#daemon) table of that configuration file. A flag, then an environment variable, still wins over the file. A file with errors stops it with exit `1`, as [`ripple config check`](#ripple-config-check) reports them. Without `--config`, it reads no file.
 - On SIGINT or SIGTERM it stops taking requests, ends every agent's [`wait`](/ripple/reference/tools/#wait) with the no-news result, lets the running requests finish, and exits `0`. With more than about 2,000 waits held it may exit `1` or keep running: see [Limits](/ripple/reference/limits/#stopping-with-thousands-of-waits-held).
