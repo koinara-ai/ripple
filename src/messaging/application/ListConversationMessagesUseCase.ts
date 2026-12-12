@@ -1,4 +1,5 @@
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { pageOf, pageSize } from '@/messaging/domain/services/messagePage';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Transaction } from '@/shared/application/ports/Transaction';
@@ -21,7 +22,6 @@ export class ListConversationMessagesUseCase {
     conversation: string,
     cursor?: string,
   ): Promise<ConversationMessagesDto> {
-    const pageSize = 100;
     const agentName = AgentName.create(agent);
     const named = MessageId.create(conversation, 'conversation');
     const after = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));
@@ -34,15 +34,12 @@ export class ListConversationMessagesUseCase {
         after,
         pageSize + 1,
       );
-      const page = listed.slice(0, pageSize);
-      const last = page.at(-1);
+      const page = pageOf(listed, { cursorOf: (message) => message.id, pageSize });
       return {
         conversation: message.conversation().toPrimitives(),
         with: message.otherAgentThan(agentName).toPrimitives(),
-        messages: page.map(MessageMapper.toSummary),
-        ...(listed.length > pageSize && last !== undefined
-          ? { next_cursor: last.id.toPrimitives() }
-          : {}),
+        messages: page.items.map(MessageMapper.toSummary),
+        ...MessageMapper.toNextCursor(page),
       };
     });
   }

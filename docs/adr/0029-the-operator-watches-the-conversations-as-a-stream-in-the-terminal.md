@@ -1,0 +1,29 @@
+# The operator watches the conversations as a stream in the terminal
+
+An operator who runs several agents wants to see who is saying what to whom while it happens, and to read a whole conversation without opening each message by id. Until now `ripple inspect` gave three views: `inspect inbox <agent>` lists one agent's open messages without content, `inspect search <agent>` finds an agent's messages, and `inspect message <id>` shows one message. Following a conversation meant opening it one message at a time. Other systems for coordinating agents give their operator a view of the traffic. The question was what form Ripple's view takes.
+
+- **A line-based stream in the terminal.** `ripple watch` prints the last ten messages the daemon holds, oldest first. It then prints every message committed after them, between any two agents, removed agents included, until SIGINT or SIGTERM ends it with exit 0. It works in any terminal, multiplexer pane, pipe or log file, needs no dependency, and reads like `tail -f`.
+- **A transcript of one conversation.** `ripple inspect conversation <id>` prints every message of the conversation that the message `<id>` belongs to, oldest first, and exits.
+- **One entry format for both.** Each message is a header line, each non-empty line of its body indented by four spaces, then a blank line. The header fields are separated by two spaces: `sent_at`, `id`, `kind`, `<from> -> <to>` and `conversation <conversation id>`. The arrow is ASCII for Windows consoles. The conversation is printed for every message, a first one included, so `grep <conversation id>` finds every header of it. States are left out: `inspect message` shows them. Bodies are plain text without control characters (ADR 0018), so they cannot carry terminal escape sequences and print as they are.
+- **Polling, once a second.** The watch asks `GET /operator/messages?cursor=<last id printed>` every second, and for the next page at once while an answer carries `next_cursor`. One small read transaction a second on loopback costs nothing measurable. The interval is a constructor argument, so the handler's integration test polls every few milliseconds.
+- **Two operator routes, one per use case (ADR 0013).** `GET /operator/messages`, by `ListMessagesUseCase`, pages every message in commit order, 100 at a time, after an optional `cursor`. With `last=<n>`, from 1 to 100, it answers the last `n` messages, oldest first, and no `next_cursor`. `GET /operator/conversations/{id}`, by `ShowConversationUseCase`, pages the conversation of the message `{id}`. Both return the **Message** shape of `read`, body included. They are operator use cases: they take no agent and check no sender or recipient.
+- **Reading changes nothing.** Neither command marks a message read or acknowledged (ADR 0004). The operator API stays the only way in: no agent gets the stream, as no agent gets an operator command (ADR 0013).
+- **A reader that goes stops it.** When the reader of its output closes it, as `head` does, the watch ends with exit 0 and no message, as on SIGINT. Any other error writing its output, such as a full disk, ends it with exit 1 and one line on stderr.
+- **Failures are those of every operator command.** A request that fails ends the watch with the `DaemonClient`'s message and exit code. A daemon that stops gives exit 3, and a daemon restarted with another version gives exit 1 with the `version_mismatch` words (ADR 0019).
+
+## Considered Options
+
+- **A web page served by the daemon:** it contradicts ADR 0015. The daemon refuses every request with an `Origin` header and serves no page. A page would also need a credential that a browser can hold. The operator token changes at each start and lives in a file that only the user's processes read (ADR 0016), so it would travel in a URL or a cookie. That is a new security design.
+- **A full-screen terminal UI:** it needs raw mode, redraws, resizing and Windows console handling. That means a new dependency or a hand-written renderer, it is hard to test end to end without a pseudo-terminal, and it cannot be piped or logged.
+- **A long poll or server-sent events:** they need a daemon-wide signal beside the per-agent `NewsSignal` port, which is a port change, and the graceful stop would have to end them. The operator API makes no promise across releases (ADR 0019), so one can replace the polling later without changing the command's output.
+- **An operator agent that uses the `conversations` tool:** an agent sees only the conversations it is part of, so it cannot see the traffic between two other agents.
+- **The shell's `watch` around `ripple inspect inbox`:** it shows no content, covers one agent at a time, and loses a message once it is acknowledged.
+- **Filters on the watch, such as `--agent` and `--kind`:** not now. Every header names the time, id, kind, sender, recipient and conversation, so `grep` on the output covers them.
+- **Composing as the operator, as MCP Agent Mail's web form for the person running the agents does:** not now. No case asks the operator to write into a conversation; the watch only reads.
+
+## Consequences
+
+- A later browser view, per ADR 0015, needs its own origin allowed, CORS answers and a credential that a browser can hold. It can be built on the same operator routes.
+- Withdrawals and abandonments change a question's state and send no message, so the watch does not show them. `inspect message` shows a question's state.
+- The watch and the transcript have no search and no filter. `grep` on their output covers a conversation, an agent or a kind, because every header names all of them.
+- `MessageRepository` gains two reads: every message after a cursor, and the latest `n`. Both are in commit order. SQLite orders them by `sequence`, the table's primary key, so no index is needed.

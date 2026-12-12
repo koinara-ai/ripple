@@ -159,6 +159,40 @@ Which parser?
 
 The fields are `id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`, `state`, `read at`, `acknowledged at`, `question` and `idempotency key`. `state` is the recipient's state, and `question` reads as in [`inspect inbox`](#ripple-inspect-inbox). An id no message has gets `No message has the id <id>.`
 
+## `ripple inspect conversation`
+
+```sh
+ripple inspect conversation <id>
+```
+
+Since 0.5.0. Prints every message of the conversation that the message `<id>` belongs to, oldest first, with its content. `<id>` can be any message of the conversation, a reply included. It changes nothing: every message keeps its state. Each message is one entry: a header line, the body with each non-empty line indented by four spaces, then a blank line.
+
+```text
+2026-12-11T09:30:12.345Z  msg_3h8j2k5m7n9p1q4r6s8t  note  coordinator -> builder-1  conversation msg_3h8j2k5m7n9p1q4r6s8t
+    Build the parser in src/parser.ts.
+
+2026-12-11T09:31:40.120Z  msg_7k2m9x4q8r1t5v3w6y0z  question  builder-1 -> coordinator  conversation msg_3h8j2k5m7n9p1q4r6s8t
+    Should the parser keep comments?
+    I need this before I touch the grammar.
+
+```
+
+The header holds `sent_at`, `id`, `kind`, `<from> -> <to>` and `conversation <id of its first message>`, separated by two spaces. Every header names its conversation, so `grep` finds every message of one. States are left out: [`inspect message`](#ripple-inspect-message) shows them. An id no message has gets `No message has the id <id>.`
+
+## `ripple watch`
+
+```sh
+ripple watch
+```
+
+Since 0.5.0. Prints the last ten messages between any agents, oldest first, then each message as it is sent, until you stop it with Ctrl-C. It shows every agent's messages, removed agents included, in the entry format of [`inspect conversation`](#ripple-inspect-conversation), and it changes nothing: a message it prints stays unread for its recipient. It asks the daemon for new messages once a second. Once the first request has succeeded, it writes on stderr:
+
+```text
+Watching the messages of the Ripple daemon at http://127.0.0.1:7475. Stop with Ctrl-C.
+```
+
+Its output works in a pipe or a log file, such as `ripple watch | tee ripple.log`. Ctrl-C or SIGTERM ends it with exit `0`, and so does a reader that stops reading, such as `head`. Any other error writing its output, such as a full disk, ends it with exit `1` and one line on stderr. If the daemon stops, it ends with exit `3`. Withdrawn and abandoned questions are not messages, so it does not show them: `inspect message` shows a question's state.
+
 ## Refusals
 
 A refusal is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`

@@ -3,6 +3,8 @@ import type { CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
 import type { DaemonAnswer } from '@/shared/infrastructure/cli/DaemonAnswer';
 import type { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 import { formatColumns, formatTable } from '@/shared/infrastructure/cli/formatTable';
+import { formatMessageEntry } from './formatMessageEntry';
+import { readEveryPage } from './readEveryPage';
 
 // `ripple inspect ...`: the operator's look into the store through the daemon. It changes nothing
 // (ADRs 0004 and 0013).
@@ -10,10 +12,9 @@ export class InspectCommandHandler {
   constructor(private readonly daemonClient: DaemonClient) {}
 
   async inspectInbox(agent: string): Promise<CommandOutput> {
-    const summaries = await this.readEveryPage(
+    const summaries = await readEveryPage(
+      this.daemonClient,
       `/operator/agents/${encodeURIComponent(agent)}/inbox`,
-      [],
-      Maybe.none(),
     );
     const rows = this.toRows(summaries, ['id', 'sent_at', 'from', 'kind', 'state', 'conversation']);
     if (rows.length === 0) {
@@ -30,10 +31,10 @@ export class InspectCommandHandler {
 
   // Every match, newest first, without content; the daemon judges the criteria (ADR 0027).
   async inspectSearch(agent: string, criteria: [string, string][]): Promise<CommandOutput> {
-    const summaries = await this.readEveryPage(
+    const summaries = await readEveryPage(
+      this.daemonClient,
       `/operator/agents/${encodeURIComponent(agent)}/search`,
-      criteria,
-      Maybe.none(),
+      { parameters: criteria },
     );
     const rows = this.toRows(summaries, [
       'id',
@@ -89,23 +90,13 @@ export class InspectCommandHandler {
     return { stdout: `${formatColumns(lines)}\n${message.readText('body')}\n`, stderr: '' };
   }
 
-  // The operator sees the whole listing, so the command follows next_cursor to the last page.
-  private async readEveryPage(
-    path: string,
-    parameters: [string, string][],
-    cursor: Maybe<string>,
-  ): Promise<DaemonAnswer[]> {
-    const pageParameters = cursor.fold(
-      () => parameters,
-      (id): [string, string][] => [...parameters, ['cursor', id]],
+  // Oldest first, as the daemon pages a conversation.
+  async inspectConversation(id: string): Promise<CommandOutput> {
+    const messages = await readEveryPage(
+      this.daemonClient,
+      `/operator/conversations/${encodeURIComponent(id)}`,
     );
-    const query = new URLSearchParams(pageParameters).toString();
-    const answer = await this.daemonClient.send('GET', query === '' ? path : `${path}?${query}`);
-    const page = answer.readObjects('messages');
-    return answer.readOptionalText('next_cursor').fold(
-      () => Promise.resolve(page),
-      async (next) => [...page, ...(await this.readEveryPage(path, parameters, Maybe.some(next)))],
-    );
+    return { stdout: messages.map(formatMessageEntry).join(''), stderr: '' };
   }
 
   // One row per summary: the given fields, then the question's state, empty for other kinds.

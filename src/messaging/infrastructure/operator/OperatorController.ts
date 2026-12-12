@@ -1,9 +1,11 @@
 import type { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import type { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
 import type { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
+import type { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
 import type { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import type { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
 import type { SearchMessagesUseCase } from '@/messaging/application/SearchMessagesUseCase';
+import type { ShowConversationUseCase } from '@/messaging/application/ShowConversationUseCase';
 import type { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
 import { DomainError, type RefusalCode } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
@@ -25,6 +27,8 @@ export type OperatorUseCases = {
   listInbox: ListInboxUseCase;
   showMessage: ShowMessageUseCase;
   searchMessages: SearchMessagesUseCase;
+  listMessages: ListMessagesUseCase;
+  showConversation: ShowConversationUseCase;
 };
 
 type Route = {
@@ -76,9 +80,19 @@ export class OperatorController {
     },
     {
       method: 'GET',
+      path: /^\/operator\/messages$/,
+      answer: (request) => this.listMessages(request),
+    },
+    {
+      method: 'GET',
       path: /^\/operator\/messages\/([^/]+)$/,
       answer: async (_request, [id = '']) =>
         Response.json(await this.useCases.showMessage.execute(id)),
+    },
+    {
+      method: 'GET',
+      path: /^\/operator\/conversations\/([^/]+)$/,
+      answer: (request, [id = '']) => this.showConversation(request, id),
     },
   ];
 
@@ -181,6 +195,33 @@ export class OperatorController {
       ...read('cursor').fold(absent, (cursor) => ({ cursor })),
     });
     return Response.json({ agent, ...found });
+  }
+
+  private async listMessages(request: Request): Promise<Response> {
+    const query = new URL(request.url).searchParams;
+    const cursor = query.get('cursor');
+    const last = query.get('last');
+    return Response.json(
+      await this.useCases.listMessages.execute(
+        cursor ?? undefined,
+        last === null ? undefined : this.parseLast(last),
+      ),
+    );
+  }
+
+  // A last that is not written in decimal digits reaches the use case as no number, which it
+  // refuses: Number alone would take 1e1, 0x0a and 1.0.
+  private parseLast(text: string): number {
+    return /^[0-9]+$/.test(text) ? Number(text) : Number.NaN;
+  }
+
+  private async showConversation(request: Request, id: string): Promise<Response> {
+    const cursor = new URL(request.url).searchParams.get('cursor');
+    return Response.json(
+      cursor === null
+        ? await this.useCases.showConversation.execute(id)
+        : await this.useCases.showConversation.execute(id, cursor),
+    );
   }
 
   private async readJsonObject(request: Request): Promise<Record<string, unknown>> {

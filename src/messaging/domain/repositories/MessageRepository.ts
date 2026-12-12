@@ -24,6 +24,9 @@ export interface MessageRepository {
   countOpenMessages(recipient: AgentName): Promise<number>;
   findUnreadMessages(recipient: AgentName, limit: number): Promise<Message[]>;
   countUnreadMessages(recipient: AgentName): Promise<number>;
+  // Every message the daemon holds, between any agents, for the operator (ADR 0029).
+  findMessages(after: Maybe<MessageId>, limit: number): Promise<Message[]>;
+  findLatestMessages(limit: number): Promise<Message[]>;
   findConversationMessages(
     conversation: MessageId,
     after: Maybe<MessageId>,
@@ -102,6 +105,19 @@ export class InMemoryMessageRepository implements MessageRepository {
 
   async countUnreadMessages(recipient: AgentName): Promise<number> {
     return this.unreadMessagesOf(recipient).length;
+  }
+
+  async findMessages(after: Maybe<MessageId>, limit: number): Promise<Message[]> {
+    return this.messages
+      .slice(this.positionAfter(after))
+      .slice(0, limit)
+      .map(Message.fromPrimitives);
+  }
+
+  async findLatestMessages(limit: number): Promise<Message[]> {
+    return this.messages
+      .slice(Math.max(0, this.messages.length - limit))
+      .map(Message.fromPrimitives);
   }
 
   async findConversationMessages(

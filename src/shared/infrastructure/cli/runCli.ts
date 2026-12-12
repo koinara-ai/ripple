@@ -11,6 +11,7 @@ import { serveDaemon } from '@/shared/infrastructure/daemon/serveDaemon';
 import { Factory } from '@/shared/infrastructure/factory';
 import { version } from '../../../../package.json' with { type: 'json' };
 import { CommandFailure, type CommandOutput, type ExitCode } from './CommandFailure';
+import { stopForWriteError } from './stopForWriteError';
 
 // Reads the command line and runs one command. Results go to stdout, everything else to stderr,
 // and the exit code follows ADR 0013: 0 done, 1 refused or failed, 2 usage error, 3 daemon unreachable.
@@ -26,6 +27,8 @@ Commands:
   agent list                               list the agents with their status
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
+  inspect conversation <id>                show every message of the conversation of a message
+  watch                                    print every message as it is sent, from the last ten
   inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]
                                            find an agent's messages, without content
   config check [--config <path>]           check ripple.toml, naming the line of every error
@@ -158,6 +161,7 @@ const inspectSearchUsage =
 const inspectUsage = new Map([
   ['inbox', 'inspect inbox <agent>'],
   ['message', 'inspect message <id>'],
+  ['conversation', 'inspect conversation <id>'],
   ['search', inspectSearchUsage],
 ]);
 
@@ -209,7 +213,14 @@ const inspect = (args: string[]): Promise<CommandOutput> => {
     );
   }
   const commands = createInspectCommands();
-  return subcommand === 'inbox' ? commands.inspectInbox(operand) : commands.inspectMessage(operand);
+  switch (subcommand) {
+    case 'inbox':
+      return commands.inspectInbox(operand);
+    case 'message':
+      return commands.inspectMessage(operand);
+    default:
+      return commands.inspectConversation(operand);
+  }
 };
 
 const configUsage = 'config check [--config <path>]';
@@ -271,6 +282,38 @@ const apply = async (args: string[]): Promise<CommandOutput> => {
     : handler.apply(configuration, options);
 };
 
+// The watch writes each batch as it arrives, and runs until SIGINT or SIGTERM: those handlers are
+// installed for it alone. A reader that closes its output, as head does, stops it the same way.
+const watch = async (args: string[]): Promise<CommandOutput> => {
+  if (args.length > 0) {
+    throw usageFailure('watch');
+  }
+  const commands = Factory.createWatchCommandHandler(
+    dataDirectoryFrom(Maybe.none(), Maybe.none()),
+    portFrom(Maybe.none(), Maybe.none()),
+    version,
+  );
+  const stop = new AbortController();
+  const abort = () => stop.abort();
+  process.on('SIGINT', abort);
+  process.on('SIGTERM', abort);
+  const failToWrite = (error: Error) => stopForWriteError(stop, error);
+  process.stdout.on('error', failToWrite);
+  try {
+    return await commands.watch(
+      {
+        stdout: (text) => process.stdout.write(text),
+        stderr: (text) => process.stderr.write(text),
+      },
+      stop.signal,
+    );
+  } finally {
+    process.off('SIGINT', abort);
+    process.off('SIGTERM', abort);
+    process.stdout.off('error', failToWrite);
+  }
+};
+
 const skillUsage = new Map([
   ['install', 'skill install [--dir <path>]...'],
   ['print', 'skill print'],
@@ -324,6 +367,8 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return config(rest);
     case 'apply':
       return apply(rest);
+    case 'watch':
+      return watch(rest);
     case 'skill':
       return runSkillCommand(rest);
     default:

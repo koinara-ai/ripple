@@ -10,7 +10,7 @@ export class AgentCommandHandler {
   constructor(private readonly daemonClient: DaemonClient) {}
 
   async add(name: string): Promise<CommandOutput> {
-    const answer = await this.daemonClient.send('POST', '/operator/agents', { name });
+    const answer = await this.daemonClient.send('POST', '/operator/agents', { body: { name } });
     const token = answer.readText('token');
     return {
       stdout: `${token}\n`,

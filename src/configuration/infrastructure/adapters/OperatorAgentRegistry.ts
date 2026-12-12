@@ -20,7 +20,7 @@ export class OperatorAgentRegistry implements AgentRegistry {
   }
 
   async register(name: string): Promise<string> {
-    const answer = await this.daemonClient.send('POST', '/operator/agents', { name });
+    const answer = await this.daemonClient.send('POST', '/operator/agents', { body: { name } });
     return answer.readText('token');
   }
 

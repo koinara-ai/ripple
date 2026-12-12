@@ -36,8 +36,15 @@ describe('The agent commands', () => {
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    fetch: (request) =>
-      Response.json(answers[`${request.method} ${new URL(request.url).pathname}`] ?? {}),
+    fetch: async (request) => {
+      const route = `${request.method} ${new URL(request.url).pathname}`;
+      // Registering answers with a token for the name it was sent.
+      if (route === 'POST /operator/agents') {
+        const name = String(Object(await request.json()).name);
+        return Response.json({ name, token: `token-of-${name}` }, { status: 201 });
+      }
+      return Response.json(answers[route] ?? {});
+    },
   });
   const createCommands = () =>
     new AgentCommandHandler(new DaemonClient(directory, server.port ?? 0, '1.2.3'));
@@ -76,5 +83,13 @@ describe('The agent commands', () => {
       ].join(''),
       stderr: '',
     });
+  });
+
+  it('add an agent by sending its name, and print its token', async () => {
+    const commands = createCommands();
+
+    const added = await commands.add('builder-2');
+
+    expect(added.stdout).toBe('token-of-builder-2\n');
   });
 });

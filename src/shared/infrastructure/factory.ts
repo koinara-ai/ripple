@@ -20,6 +20,7 @@ import { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
 import { ListConversationMessagesUseCase } from '@/messaging/application/ListConversationMessagesUseCase';
 import { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
 import { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
+import { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
 import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
 import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
@@ -31,6 +32,7 @@ import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUse
 import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
 import { SearchMessagesUseCase } from '@/messaging/application/SearchMessagesUseCase';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { ShowConversationUseCase } from '@/messaging/application/ShowConversationUseCase';
 import { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
 import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
 import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
@@ -47,6 +49,7 @@ import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/Sqlit
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
 import { InspectCommandHandler } from '@/messaging/infrastructure/cli/InspectCommandHandler';
+import { WatchCommandHandler } from '@/messaging/infrastructure/cli/WatchCommandHandler';
 import { AcknowledgeToolHandler } from '@/messaging/infrastructure/mcp/AcknowledgeToolHandler';
 import { AgentsToolHandler } from '@/messaging/infrastructure/mcp/AgentsToolHandler';
 import { ConversationsToolHandler } from '@/messaging/infrastructure/mcp/ConversationsToolHandler';
@@ -216,6 +219,8 @@ export class Factory {
       listInbox,
       showMessage: new ShowMessageUseCase(messageRepository, transaction),
       searchMessages,
+      listMessages: new ListMessagesUseCase(messageRepository, transaction),
+      showConversation: new ShowConversationUseCase(messageRepository, transaction),
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => authenticateAgent.execute(token),
@@ -284,6 +289,15 @@ export class Factory {
 
   static createConfigCommandHandler(homeDirectory: string): ConfigCommandHandler {
     return new ConfigCommandHandler(homeDirectory);
+  }
+
+  // The watch asks the daemon for new messages once a second (ADR 0029).
+  static createWatchCommandHandler(
+    dataDirectory: string,
+    port: number,
+    version: string,
+  ): WatchCommandHandler {
+    return new WatchCommandHandler(new DaemonClient(dataDirectory, port, version), 1_000);
   }
 
   static createSkillCommandHandler(version: string, homeDirectory: string): SkillCommandHandler {

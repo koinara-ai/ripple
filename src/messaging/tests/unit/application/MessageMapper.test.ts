@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { MessageMapper } from '@/messaging/application/MessageMapper';
 import { Message } from '@/messaging/domain/entities/Message';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { Maybe } from '@/shared/domain/Maybe';
 
 describe('The message mapper', () => {
   it('summarises a reply in the wire order, with the message it replies to and no body', () => {
@@ -45,5 +47,15 @@ describe('The message mapper', () => {
     expect(JSON.stringify(message)).toBe(
       '{"id":"msg_3h8j2k5m7n9p1q4r6s8t","kind":"question","from":"coordinator","to":"builder-1","conversation":"msg_3h8j2k5m7n9p1q4r6s8t","sent_at":"2026-12-11T09:30:12.345Z","state":"acknowledged","question":{"state":"pending"},"body":"Which parser?\\nThe fast one?"}',
     );
+  });
+
+  it('names no next cursor on the last page, and the cursor when another page follows', () => {
+    const cursor = MessageId.create('msg_3h8j2k5m7n9p1q4r6s8t', 'cursor');
+
+    const wires = [Maybe.none<MessageId>(), Maybe.some(cursor)].map((nextCursor) =>
+      MessageMapper.toNextCursor({ items: [], nextCursor }),
+    );
+
+    expect(wires).toEqual([{}, { next_cursor: 'msg_3h8j2k5m7n9p1q4r6s8t' }]);
   });
 });

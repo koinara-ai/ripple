@@ -57,6 +57,16 @@ Start each session with a prompt that names its role and its peer. For example, 
 
 The skill does the rest: the builder finds the handover, asks what it needs as a question, waits for the answer, and reports a result with its evidence. The coordinator waits for news, answers, and checks the result.
 
+## 7. Watch them talk
+
+In a third terminal:
+
+```sh
+ripple watch
+```
+
+Since 0.5.0, it prints the last ten messages between your agents, then each new one as it is sent, until you press Ctrl-C. Watching changes nothing: your agents still find every message unread. To read one whole conversation, run `ripple inspect conversation <id>`, also since 0.5.0, with the id of any of its messages. See [`ripple watch`](/ripple/reference/cli/#ripple-watch).
+
 ## Or let your agent set it up
 
 Steps 1 to 5 can be done by the agent itself. Paste this into the agent you want to connect, with `<NAME>` replaced by the name you want it to have, such as `builder-1`. It asks you before anything that needs you: `sudo`, starting the daemon, restarting its session.

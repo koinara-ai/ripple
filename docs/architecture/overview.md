@@ -6,7 +6,7 @@ This page ties Ripple's decision records together for whoever builds it. It cove
 
 ```text
  Harness session (Claude Code, OpenCode, ...)        Operator's shell
-   │  MCP over Streamable HTTP, both protocol eras     │  ripple agent ... / ripple inspect ...
+   │  MCP over Streamable HTTP, both protocol eras     │  ripple agent / inspect / watch
    │  Authorization: Bearer rpl_...                    │  Authorization: Bearer rpo_... (operator token)
    ▼                                                   ▼
  ┌────────────────────────── ripple serve: the daemon ──────────────────────────┐
@@ -42,7 +42,7 @@ src/
 │   ├── domain/
 │   │   ├── entities/          # Agent, Message, Send, Conversation
 │   │   ├── value-objects/     # AgentName, Address, AgentToken, MessageId, Kind, Body, IdempotencyKey, ...
-│   │   ├── services/          # unreadBatch.ts: the batch that read and wait both return
+│   │   ├── services/          # unreadBatch.ts: the batch that read and wait both return; messagePage.ts: a page of a listing and its next cursor
 │   │   └── repositories/      # AgentRepository, MessageRepository, each with its InMemory implementation
 │   ├── application/           # the use cases, NewsAnnouncementService, AgentLookupService, MessageLookupService, MessageMapper, ConversationMapper
 │   │   └── ports/             # NewsSignal, Notifier
@@ -52,7 +52,7 @@ src/
 │   │   │                      # interface (HerdrClient, ClaudeCodeInbox)
 │   │   ├── mcp/               # McpEndpoint, and one handler per tool
 │   │   ├── operator/          # OperatorController: the /operator/ routes, behind the operator token
-│   │   └── cli/               # ripple agent and ripple inspect, as clients of the operator API
+│   │   └── cli/               # ripple agent, ripple inspect and ripple watch, as clients of the operator API
 │   └── tests/                 # unit/, integration/, e2e/
 ├── configuration/             # ripple.toml and ripple apply (ADR 0024)
 │   ├── domain/
@@ -113,6 +113,8 @@ Each use case has one `execute`. The tools call theirs from the MCP endpoint, an
 | `SearchMessagesUseCase` | `search`, `ripple inspect search` |
 | `WaitForNewsUseCase` | `wait` |
 | `ShowMessageUseCase` | `ripple inspect message` |
+| `ShowConversationUseCase` | `ripple inspect conversation` |
+| `ListMessagesUseCase` | `ripple watch` |
 | `PlanConfigurationUseCase` | `ripple apply --dry-run`: reads the daemon's agents, the harness configurations and the skill copies, and plans, through `ConfigurationPlanningService` (ADR 0024) |
 | `ApplyConfigurationUseCase` | `ripple apply`: plans the same way, refuses a plan with a problem before any change, then runs the steps in order and reports each through `ApplyProgress` |
 | `CountNewsUseCase` | the Herdr and Claude Code notifiers: the unread count their pointer announces, read in a transaction of its own ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). |
@@ -124,12 +126,12 @@ Every use case:
 - refuses with a `DomainError` that carries a stable code from the catalogue in [Wire format](#wire-format), with that code's detail fields. The use cases of `configuration` are the exception, since they run in the CLI and nothing they refuse crosses the wire: in a real apply, `ApplyConfigurationUseCase` reports a refused plan with all its `Problem`s, each finished step, and the step a run stopped at (`failed`, `tokenLost`, `tokenGone` or `unreadable`) through the `ApplyProgress` port, which `ApplyCommandHandler` only words. In a dry run, `PlanConfigurationUseCase` returns the plan with its problems, and the handler refuses a dry run that has any, the way a handler translates a `DomainError` (ADR 0024);
 - gives news, if it gives any, only after its commit, through `NewsAnnouncementService.announce(agents)`. The service raises `NewsSignal` for those agents and calls `Notifier.notify` for each one that had no live wait ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Send announces to every recipient, reply to its recipient, withdraw to the question's recipient, and remove to the other agent of each question it abandons. A replay stores nothing and a withdrawal of a question already abandoned changes nothing, so neither is news. Rotating a token or removing an agent also raises the signal for that agent, to end its waits. That is not news, so nobody is notified.
 
-The authorization rules live in the use cases: an agent reads, acknowledges, withdraws and lists only what it may (ADRs [0004](../adr/0004-messages-stay-open-until-acknowledged.md) and [0006](../adr/0006-only-questions-carry-an-obligation.md)). An adapter decides only whose request it is. The MCP endpoint passes the authenticated agent. An operator route passes the agent or message the operator named.
+The authorization rules live in the use cases: an agent reads, acknowledges, withdraws and lists only what it may (ADRs [0004](../adr/0004-messages-stay-open-until-acknowledged.md) and [0006](../adr/0006-only-questions-carry-an-obligation.md)). An adapter decides only whose request it is. The MCP endpoint passes the authenticated agent. An operator route passes the agent or message the operator named, or nothing at all: the operator reads every message and conversation ([Operator API](#operator-api)).
 
 | Port | Where | Contract | Adapters |
 | --- | --- | --- | --- |
 | `AgentRepository` | `messaging/domain/repositories` | Agents by name, by token hash, and all of them. Removed agents stay, so a name is never reissued. | `InMemoryAgentRepository` (reference), `SqliteAgentRepository` |
-| `MessageRepository` | `messaging/domain/repositories` | A message by id, or by sender and idempotency key, and the later messages sent with a first one. Also an agent's open messages, its unread messages, its pending questions, its untold abandonments, its conversations, the messages of one conversation, and the messages a search matches, by the search's own rule ([ADR 0027](../adr/0027-agents-search-their-own-messages-without-content.md)). Every list follows commit order: conversations and search matches newest first, the rest oldest first. | `InMemoryMessageRepository` (reference), `SqliteMessageRepository` |
+| `MessageRepository` | `messaging/domain/repositories` | A message by id, or by sender and idempotency key, and the later messages sent with a first one. Also an agent's open messages, its unread messages, its pending questions, its untold abandonments, its conversations, the messages of one conversation, and the messages a search matches, by the search's own rule ([ADR 0027](../adr/0027-agents-search-their-own-messages-without-content.md)). For the operator, every message after a cursor, and the latest `n` ([ADR 0029](../adr/0029-the-operator-watches-the-conversations-as-a-stream-in-the-terminal.md)). Every list follows commit order: conversations and search matches newest first, the rest oldest first. | `InMemoryMessageRepository` (reference), `SqliteMessageRepository` |
 | `Transaction` | `shared/application/ports` | `run(work)` runs one work at a time, commits when it resolves and rolls back when it rejects. | `SqliteTransaction`; a stub that runs the work in use-case tests |
 | `Clock` | `shared/application/ports` | `now()` | `SystemClock`; a stub in tests |
 | `NewsSignal` | `messaging/application/ports` | `raise(agents)`; `next(agent, deadline, abort)`, which resolves on a raise for that agent, at the deadline, or on the abort; `isWaiting(agent)`. It carries no data ([ADR 0008](../adr/0008-agents-learn-of-news-by-waiting.md)). | `InProcessNewsSignal`, which does no I/O, so the tests of `WaitForNewsUseCase` use it as it is |
@@ -172,7 +174,9 @@ The rules behind these commands are in [ADR 0013](../adr/0013-the-cli-is-a-clien
 | `ripple agent list` | Lists the agents with their status. | the daemon |
 | `ripple inspect inbox <agent>` | Lists an agent's open messages without content. Changes nothing. | the daemon |
 | `ripple inspect message <id>` | Shows one message with its content and states. Changes nothing. | the daemon |
+| `ripple inspect conversation <id>` | Prints every message of the conversation of the message `<id>`, with content, oldest first. Changes nothing. | the daemon |
 | `ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]` | Lists an agent's messages that match, without content. Changes nothing. | the daemon |
+| `ripple watch` | Prints the last ten messages between any agents, then each message as it is sent, until SIGINT, SIGTERM or the reader of its output closes it. Changes nothing ([ADR 0029](../adr/0029-the-operator-watches-the-conversations-as-a-stream-in-the-terminal.md)). | the daemon |
 | `ripple config check [--config <path>]` | Checks `ripple.toml` and names the line of every error ([ADR 0024](../adr/0024-a-ripple-toml-declares-the-setup-and-ripple-apply-converges-to-it.md)). | the file system |
 | `ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...` | Registers the declared agents, writes their harness configurations and installs the skill; prints the plan with `--dry-run`. | the daemon and the file system |
 | `ripple skill install [--dir <path>]...` | Writes the embedded skill ([ADR 0007](../adr/0007-the-agent-skill-ships-inside-the-binary.md)). | the file system |
@@ -284,7 +288,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 | Body | 1 to 20,000 UTF-16 code units, not only whitespace, well-formed Unicode, no control character except tab and line feed | `body_too_long` over 20,000, else `invalid_argument` |
 | Idempotency key | `^[A-Za-z0-9._:-]{1,128}$`, compared exactly | `invalid_argument` |
 | Timestamp | RFC 3339 UTC with milliseconds, `2026-12-11T09:30:12.345Z` | |
-| Cursor | the `next_cursor` of the previous page: a message id | `invalid_argument` if it is not a message the caller sent or received |
+| Cursor | the `next_cursor` of the previous page: a message id | `invalid_argument` if it is not a message the caller sent or received. The operator routes check it as their rows in [Operator API](#operator-api) say. |
 | Version | the `version` of `package.json`, such as `0.3.0` | |
 
 ### Shapes
@@ -399,6 +403,8 @@ The CLI sends `Authorization: Bearer <operator token>` ([ADR 0016](../adr/0016-t
 | `GET /operator/agents/{name}/inbox?cursor=<id>` | `ListInboxUseCase` | none | `200 {"agent","messages","open","next_cursor"}`, as the `inbox` tool | `agent_unknown`, `invalid_argument` |
 | `GET /operator/agents/{name}/search?text=&from=&kind=&cursor=` | `SearchMessagesUseCase` | none | `200 {"agent","messages","next_cursor"}`, as the `search` tool. An absent parameter is no criterion, an empty one is refused, and an unknown one is ignored. | `agent_unknown`, `invalid_argument` |
 | `GET /operator/messages/{id}` | `ShowMessageUseCase` | none | `200 {"message": <message>}`, with `idempotency_key`, `read_at` and `acknowledged_at` beside `message` when they have a value | `invalid_argument`, `message_unknown` |
+| `GET /operator/messages?cursor=<id>` or `?last=<n>` | `ListMessagesUseCase` | none | `200 {"messages":[<message>...]}`, every message between any agents in commit order, with bodies. Without a query, the first 100; with `cursor`, the 100 after it; `next_cursor` when more follow. With `last`, from 1 to 100, the last `n`, oldest first, and never a `next_cursor`. | `invalid_argument` naming `cursor` or `last`: a `cursor` no message has, a bad `last`, or both together |
+| `GET /operator/conversations/{id}?cursor=<id>` | `ShowConversationUseCase` | none | `200 {"conversation":"<first message id>","messages":[<message>...]}`, the conversation of the message `{id}`, oldest first, in pages of 100, with `next_cursor` when more follow | `invalid_argument` (a `cursor` that is not a message of that conversation), `message_unknown` |
 
 | Code | Status | Message |
 | --- | --- | --- |
@@ -426,6 +432,8 @@ Results go to stdout and everything else to stderr. Exit codes stay those of [AD
 | `ripple inspect inbox <agent>` | a header `ID  SENT AT  FROM  KIND  STATE  CONVERSATION  QUESTION` and one line per open message, oldest first. `QUESTION` is `pending`, `answered by <id>` or `abandoned`, and empty for other kinds. The CLI follows `next_cursor` until the last page. | `<agent> has no open messages.` when there are none |
 | `ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]` | a header `ID  SENT AT  FROM  TO  KIND  STATE  CONVERSATION  QUESTION` and one line per match, newest first, with `QUESTION` as in `inspect inbox`. The CLI follows `next_cursor` until the last page. | `No messages of <agent> match.` when there are none |
 | `ripple inspect message <id>` | one `label  value` line for each field that has a value (`id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`, `state`, `read at`, `acknowledged at`, `question`, `idempotency key`), a blank line, then the body as stored | |
+| `ripple inspect conversation <id>` | one entry per message of the conversation, oldest first: a header `<sent_at>  <id>  <kind>  <from> -> <to>  conversation <conversation id>`, the body with each non-empty line indented by four spaces, then a blank line. The CLI follows `next_cursor` until the last page. | |
+| `ripple watch` | the last ten messages, then each batch of new ones as it arrives, in the entry format of `inspect conversation` | `Watching the messages of the Ripple daemon at http://127.0.0.1:<port>. Stop with Ctrl-C.` once the first request succeeded |
 | `ripple config check [--config <path>]` | `<path> is valid.` | one `<path>:<line>: <message>` line per error, in line order, exit 1 |
 | `ripple apply ... --dry-run` | one line per step of the plan, in the present tense, then one line per drifting agent; `Nothing to change.` when there is no step | a refusal, as below |
 | `ripple apply ...` | one line per step done, in the past tense, then one line per drifting agent; `Nothing to change.` when there is no step | a refusal, as below; or, when a step fails, one line per step done, the step it stopped at with the reason, and what to run next |
@@ -502,5 +510,6 @@ Not built: relaying messages between daemons, daemon identities, federated names
 - [0026](../adr/0026-one-send-stores-one-message-per-recipient.md) One send to several agents stores one message for each.
 - [0027](../adr/0027-agents-search-their-own-messages-without-content.md) Agents search their own messages, without content.
 - [0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md) Claude Code wakes an idle agent through its inbox socket.
+- [0029](../adr/0029-the-operator-watches-the-conversations-as-a-stream-in-the-terminal.md) The operator watches the conversations as a stream in the terminal.
 - [0030](../adr/0030-one-claude-format-plugin-for-claude-code-and-omp.md) One plugin in Claude Code's format serves Claude Code and OMP.
 - [0036](../adr/0036-mutation-testing-runs-strykerjs-on-buns-test-runner.md) Mutation testing runs StrykerJS on Bun's test runner.

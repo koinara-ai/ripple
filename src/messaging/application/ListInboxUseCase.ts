@@ -1,4 +1,5 @@
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { pageOf, pageSize } from '@/messaging/domain/services/messagePage';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import { Maybe } from '@/shared/domain/Maybe';
@@ -17,7 +18,6 @@ export class ListInboxUseCase {
   ) {}
 
   async execute(agent: string, cursor?: string): Promise<InboxDto> {
-    const pageSize = 100;
     const after = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));
     return this.transaction.run(async () => {
       const recipient = (await this.agentLookup.findNamed(agent)).name;
@@ -27,14 +27,11 @@ export class ListInboxUseCase {
         this.messageRepository.findOpenMessages(recipient, after, pageSize + 1),
         this.messageRepository.countOpenMessages(recipient),
       ]);
-      const page = listed.slice(0, pageSize);
-      const last = page.at(-1);
+      const page = pageOf(listed, { cursorOf: (message) => message.id, pageSize });
       return {
-        messages: page.map(MessageMapper.toSummary),
+        messages: page.items.map(MessageMapper.toSummary),
         open,
-        ...(listed.length > pageSize && last !== undefined
-          ? { next_cursor: last.id.toPrimitives() }
-          : {}),
+        ...MessageMapper.toNextCursor(page),
       };
     });
   }

@@ -1,5 +1,6 @@
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { pageOf } from '@/messaging/domain/services/messagePage';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
@@ -53,13 +54,10 @@ export class SearchMessagesUseCase {
       await this.messageLookup.checkCursor(agent, before);
       // One more than a page tells whether another page follows.
       const found = await this.messageRepository.findMatchingMessages(search, before, pageSize + 1);
-      const page = found.slice(0, pageSize);
-      const last = page.at(-1);
+      const page = pageOf(found, { cursorOf: (message) => message.id, pageSize });
       return {
-        messages: page.map(MessageMapper.toSummary),
-        ...(found.length > pageSize && last !== undefined
-          ? { next_cursor: last.id.toPrimitives() }
-          : {}),
+        messages: page.items.map(MessageMapper.toSummary),
+        ...MessageMapper.toNextCursor(page),
       };
     });
   }

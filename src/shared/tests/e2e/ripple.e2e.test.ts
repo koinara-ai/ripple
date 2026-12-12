@@ -64,6 +64,10 @@ describe('ripple', () => {
     expect(result.stdout).toContain(
       'inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]',
     );
+    expect(result.stdout).toContain('inspect conversation <id>');
+    expect(result.stdout).toContain(
+      '  watch                                    print every message as it is sent, from the last ten\n',
+    );
   });
 
   it('exits with a usage error for malformed agent and serve commands', async () => {
@@ -130,6 +134,7 @@ describe('ripple', () => {
     const all = [
       'usage: ripple inspect inbox <agent>',
       '       ripple inspect message <id>',
+      '       ripple inspect conversation <id>',
       '       ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]',
       '',
     ].join('\n');

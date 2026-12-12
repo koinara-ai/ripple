@@ -9,6 +9,9 @@ import { DaemonAnswer } from './DaemonAnswer';
 
 type HttpMethod = 'GET' | 'POST';
 
+// A request with a signal stops when it aborts, whether the daemon answers or not.
+type RequestOptions = { body?: Record<string, unknown>; signal?: AbortSignal | undefined };
+
 export class DaemonClient {
   constructor(
     private readonly dataDirectory: string,
@@ -19,11 +22,16 @@ export class DaemonClient {
   async send(
     method: HttpMethod,
     path: string,
-    body?: Record<string, unknown>,
+    options: RequestOptions = {},
   ): Promise<DaemonAnswer> {
     const operatorToken = await this.readOperatorToken();
-    const response = await this.request(method, path, operatorToken, body);
-    const answer: unknown = await response.json().catch(() => undefined);
+    const response = await this.request(method, path, operatorToken, options);
+    const answer: unknown = await response.json().catch((error: unknown) => {
+      if (options.signal?.aborted) {
+        throw error;
+      }
+      return undefined;
+    });
     if (!DaemonAnswer.isObject(answer)) {
       throw this.notRippleBody(response.status);
     }
@@ -34,15 +42,15 @@ export class DaemonClient {
     return new DaemonAnswer(answer, { baseUrl: this.baseUrl(), status: response.status });
   }
 
+  baseUrl(): string {
+    return `http://127.0.0.1:${this.port}`;
+  }
+
   private notRippleBody(status: number): CommandFailure {
     return new CommandFailure(
       `The Ripple daemon at ${this.baseUrl()} answered HTTP ${status} without a Ripple body.`,
       1,
     );
-  }
-
-  private baseUrl(): string {
-    return `http://127.0.0.1:${this.port}`;
   }
 
   private async readOperatorToken(): Promise<string> {
@@ -64,7 +72,7 @@ export class DaemonClient {
     method: HttpMethod,
     path: string,
     operatorToken: string,
-    body: Record<string, unknown> | undefined,
+    { body, signal }: RequestOptions,
   ): Promise<Response> {
     try {
       return await fetch(`${this.baseUrl()}${path}`, {
@@ -75,8 +83,12 @@ export class DaemonClient {
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: signal ?? null,
       });
-    } catch {
+    } catch (error) {
+      if (signal?.aborted) {
+        throw error;
+      }
       throw new CommandFailure(
         `Cannot reach the Ripple daemon at ${this.baseUrl()}. Start it with ripple serve.`,
         3,

@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import type { Conversation } from '@/messaging/domain/entities/Conversation';
 import { Message, type MessagePrimitives } from '@/messaging/domain/entities/Message';
@@ -101,6 +101,23 @@ const searchFor = (text: string) =>
     sender: Maybe.none(),
     kind: Maybe.none(),
   });
+
+// The plan of every query a lookup runs, one list of steps per query. The watch polls once a
+// second, so its reads must seek or walk the table in sequence order, never sort it.
+const plansOf = async (lookup: () => Promise<unknown>) => {
+  const query = spyOn(database, 'query');
+  try {
+    await lookup();
+    return query.mock.calls.map(([sql]) =>
+      database
+        .query<{ detail: string }, []>(`explain query plan ${sql}`)
+        .all()
+        .map(({ detail }) => detail),
+    );
+  } finally {
+    query.mockRestore();
+  }
+};
 
 describe('The SQLite message repository', () => {
   beforeEach(() => {
@@ -423,6 +440,87 @@ describe('The SQLite message repository', () => {
 
     expect(bodiesOf(firstPage)).toEqual(['handover', 'question', 'answer']);
     expect(bodiesOf(nextPage)).toEqual(['answer', 'result']);
+  });
+
+  it('lists the messages of every agent in commit order, at most the given number, from the first or after a given message', async () => {
+    const repository = await createRepository();
+    const handover = noteTo('builder-1', 'handover');
+    const other = noteTo('builder-2', 'to another agent');
+    const asked = question('builder-1', 'builder-2', 'between builders');
+    const reply = replyFrom(handover, 'builder-1', 'reply');
+    for (const message of [handover, other, asked, reply]) {
+      await repository.save(message);
+    }
+    await repository.save(read(handover));
+
+    const [firstPage, nextPage] = await Promise.all([
+      repository.findMessages(Maybe.none(), 3),
+      repository.findMessages(Maybe.some(other.id), 3),
+    ]);
+
+    expect(bodiesOf(firstPage)).toEqual(['handover', 'to another agent', 'between builders']);
+    expect(bodiesOf(nextPage)).toEqual(['between builders', 'reply']);
+  });
+
+  it('lists the latest messages of every agent, at most the given number, oldest first', async () => {
+    const repository = await createRepository();
+    const handover = noteTo('builder-1', 'handover');
+    const messages = [
+      handover,
+      noteTo('builder-2', 'to another agent'),
+      question('builder-1', 'builder-2', 'between builders'),
+      replyFrom(handover, 'builder-1', 'reply'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+    await repository.save(read(handover));
+
+    const [latest, all] = await Promise.all([
+      repository.findLatestMessages(3),
+      repository.findLatestMessages(10),
+    ]);
+
+    expect(bodiesOf(latest)).toEqual(['to another agent', 'between builders', 'reply']);
+    expect(bodiesOf(all)).toEqual(['handover', 'to another agent', 'between builders', 'reply']);
+  });
+
+  it('seeks the messages after a cursor by sequence, without a temporary B-tree', async () => {
+    const repository = await createRepository();
+    const first = noteTo('builder-1', 'first');
+    await repository.save(first);
+
+    const [plan] = await plansOf(() => repository.findMessages(Maybe.some(first.id), 10));
+
+    expect(plan).toContain('SEARCH messages USING INTEGER PRIMARY KEY (rowid>?)');
+    expect(plan?.filter((step) => step.includes('TEMP B-TREE'))).toEqual([]);
+  });
+
+  it('reads the latest messages in sequence order without a temporary B-tree', async () => {
+    const repository = await createRepository();
+
+    const plans = await plansOf(() => repository.findLatestMessages(10));
+
+    expect(plans).toEqual([['SCAN messages']]);
+  });
+
+  it('lists no message after the newest one', async () => {
+    const repository = await createRepository();
+    const newest = noteTo('builder-1', 'newest');
+    await repository.save(noteTo('builder-2', 'older'));
+    await repository.save(newest);
+
+    const after = await repository.findMessages(Maybe.some(newest.id), 10);
+
+    expect(after).toEqual([]);
+  });
+
+  it('lists no latest message from an empty store', async () => {
+    const repository = await createRepository();
+
+    const latest = await repository.findLatestMessages(10);
+
+    expect(latest).toEqual([]);
   });
 
   it("lists an agent's conversations with all their messages, latest activity first, at most the given number", async () => {

@@ -16,8 +16,9 @@ The [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs
 Merged into `main` and not released:
 
 - **Waking idle agents through Claude Code.** With `ripple serve --wake claude-code` and no Herdr, a coordinator and a builder in two interactive Claude Code sessions completed the whole flow with no prompt after the first: Ripple posted a pointer to each session's inbox socket whenever news arrived after it had ended its turn ([the Claude Code wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/claude-code-wake)). See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
+- [`ripple watch`](/ripple/reference/cli/#ripple-watch) prints the messages between any agents as they are sent, and [`ripple inspect conversation`](/ripple/reference/cli/#ripple-inspect-conversation) prints a whole conversation.
 
-The agent skill teaches this, so run `ripple skill install` again after upgrading.
+The agent skill teaches the Claude Code wake, so run `ripple skill install` again after upgrading.
 
 ## Verified harnesses
 

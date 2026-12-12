@@ -305,6 +305,68 @@ describe('The in-memory message repository', () => {
     expect(bodiesOf(nextPage)).toEqual(['answer', 'result']);
   });
 
+  it('lists the messages of every agent in commit order, at most the given number, from the first or after a given message', async () => {
+    const repository = new InMemoryMessageRepository();
+    const handover = noteTo('builder-1', 'handover');
+    const other = noteTo('builder-2', 'to another agent');
+    const asked = question('builder-1', 'builder-2', 'between builders');
+    const reply = replyFrom(handover, 'builder-1', 'reply');
+    for (const message of [handover, other, asked, reply]) {
+      await repository.save(message);
+    }
+    await repository.save(read(handover));
+
+    const [firstPage, nextPage] = await Promise.all([
+      repository.findMessages(Maybe.none(), 3),
+      repository.findMessages(Maybe.some(other.id), 3),
+    ]);
+
+    expect(bodiesOf(firstPage)).toEqual(['handover', 'to another agent', 'between builders']);
+    expect(bodiesOf(nextPage)).toEqual(['between builders', 'reply']);
+  });
+
+  it('lists the latest messages of every agent, at most the given number, oldest first', async () => {
+    const repository = new InMemoryMessageRepository();
+    const handover = noteTo('builder-1', 'handover');
+    const messages = [
+      handover,
+      noteTo('builder-2', 'to another agent'),
+      question('builder-1', 'builder-2', 'between builders'),
+      replyFrom(handover, 'builder-1', 'reply'),
+    ];
+    for (const message of messages) {
+      await repository.save(message);
+    }
+    await repository.save(read(handover));
+
+    const [latest, all] = await Promise.all([
+      repository.findLatestMessages(3),
+      repository.findLatestMessages(10),
+    ]);
+
+    expect(bodiesOf(latest)).toEqual(['to another agent', 'between builders', 'reply']);
+    expect(bodiesOf(all)).toEqual(['handover', 'to another agent', 'between builders', 'reply']);
+  });
+
+  it('lists no message after the newest one', async () => {
+    const repository = new InMemoryMessageRepository();
+    const newest = noteTo('builder-1', 'newest');
+    await repository.save(noteTo('builder-2', 'older'));
+    await repository.save(newest);
+
+    const after = await repository.findMessages(Maybe.some(newest.id), 10);
+
+    expect(after).toEqual([]);
+  });
+
+  it('lists no latest message from an empty store', async () => {
+    const repository = new InMemoryMessageRepository();
+
+    const latest = await repository.findLatestMessages(10);
+
+    expect(latest).toEqual([]);
+  });
+
   it("lists an agent's conversations with all their messages, latest activity first, at most the given number", async () => {
     const repository = new InMemoryMessageRepository();
     const older = noteTo('builder-1', 'older');

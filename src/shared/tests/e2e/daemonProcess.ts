@@ -42,13 +42,73 @@ export const runRipple = async (
   return { stdout, stderr, exitCode };
 };
 
-const collectText = (stream: ReadableStream<Uint8Array>, onText: (text: string) => void) => {
-  const decoder = new TextDecoder();
-  void (async () => {
-    for await (const chunk of stream) {
-      onText(decoder.decode(chunk, { stream: true }));
-    }
-  })();
+// Resolves once the stream has ended, or its reader was cancelled, and all of its text has been
+// handed over.
+const collectText = async (
+  reader: { read: () => Promise<{ done: boolean; value?: Uint8Array | undefined }> },
+  onText: (text: string) => void,
+  decoder = new TextDecoder(),
+): Promise<void> => {
+  const chunk = await reader.read();
+  if (chunk.done) {
+    return;
+  }
+  onText(decoder.decode(chunk.value, { stream: true }));
+  return collectText(reader, onText, decoder);
+};
+
+export type StreamingCommand = {
+  stdout: () => string;
+  stderr: () => string;
+  // Waits until stdout or stderr holds the text, for at most three seconds: less than a test's
+  // timeout, so that its own message shows.
+  waitFor: (text: string) => Promise<void>;
+  kill: (signal: 'SIGINT' | 'SIGTERM') => void;
+  // Stops reading stdout and closes it, as a reader such as head does once it has enough.
+  closeStdout: () => Promise<void>;
+  exited: Promise<number>;
+};
+
+// A command that keeps running, such as `ripple watch`: its output as it arrives, and a signal
+// to stop it.
+export const startRipple = (
+  args: string[],
+  environment: Record<string, string> = {},
+): StreamingCommand => {
+  const child = Bun.spawn([process.execPath, entryPoint, ...args], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+    env: { ...process.env, ...environment },
+  });
+  const output = { stdout: '', stderr: '' };
+  const stdout = child.stdout.getReader();
+  const drained = Promise.all([
+    collectText(stdout, (text) => {
+      output.stdout += text;
+    }),
+    collectText(child.stderr.getReader(), (text) => {
+      output.stderr += text;
+    }),
+  ]);
+  return {
+    stdout: () => output.stdout,
+    stderr: () => output.stderr,
+    waitFor: async (text) => {
+      const deadline = Date.now() + 3_000;
+      while (!`${output.stdout}${output.stderr}`.includes(text)) {
+        if (Date.now() > deadline) {
+          throw new Error(
+            `ripple ${args.join(' ')} never printed ${text}: ${JSON.stringify(output)}`,
+          );
+        }
+        await Bun.sleep(10);
+      }
+    },
+    kill: (signal) => child.kill(signal),
+    closeStdout: () => stdout.cancel(),
+    // Resolves with the exit code once all of the output has arrived.
+    exited: Promise.all([child.exited, drained]).then(([exitCode]) => exitCode),
+  };
 };
 
 // `ripple serve` until its startup line, failing if it exits first. By default it serves on a
@@ -71,7 +131,7 @@ export const startDaemon = async (
   );
   let log = '';
   const ready = Promise.withResolvers<RegExpMatchArray>();
-  collectText(child.stderr, (text) => {
+  void collectText(child.stderr.getReader(), (text) => {
     log += text;
     const match = startupLine.exec(log);
     if (match) {

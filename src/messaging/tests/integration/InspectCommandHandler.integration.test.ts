@@ -31,11 +31,38 @@ describe('The inspect commands', () => {
     },
     acknowledged_at: '2026-12-11T09:40:00.000Z',
   };
+  const firstMessage = {
+    id: 'msg_0000000000000000000a',
+    kind: 'note',
+    from: 'coordinator',
+    to: 'builder-1',
+    conversation: 'msg_0000000000000000000a',
+    sent_at: '2026-12-11T09:30:00.000Z',
+    state: 'acknowledged',
+    body: 'Build the parser.\n\nThe fast one.',
+  };
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     fetch: (request) => {
-      const { pathname } = new URL(request.url);
+      const { pathname, searchParams } = new URL(request.url);
+      if (pathname === '/operator/conversations/msg_0000000000000000000d') {
+        return Response.json(
+          searchParams.get('cursor') === 'msg_0000000000000000000a'
+            ? { conversation: 'msg_0000000000000000000a', messages: [inspectedReply.message] }
+            : {
+                conversation: 'msg_0000000000000000000a',
+                messages: [firstMessage],
+                next_cursor: 'msg_0000000000000000000a',
+              },
+        );
+      }
+      // The search finds the first message by its words only.
+      if (pathname === '/operator/agents/coordinator/search') {
+        return Response.json({
+          messages: searchParams.get('text') === 'parser' ? [firstMessage] : [],
+        });
+      }
       if (pathname.startsWith('/operator/messages/')) {
         return pathname === '/operator/messages/msg_0000000000000000000d'
           ? Response.json(inspectedReply)
@@ -105,5 +132,42 @@ describe('The inspect commands', () => {
       ].join('\n'),
       stderr: '',
     });
+  });
+
+  it('show a whole conversation, page after page, one entry per message with its body indented', async () => {
+    const commands = new InspectCommandHandler(
+      new DaemonClient(directory, server.port ?? 0, '1.2.3'),
+    );
+
+    const output = await commands.inspectConversation('msg_0000000000000000000d');
+
+    expect(output).toEqual({
+      stdout: [
+        '2026-12-11T09:30:00.000Z  msg_0000000000000000000a  note  coordinator -> builder-1  conversation msg_0000000000000000000a',
+        '    Build the parser.',
+        '',
+        '    The fast one.',
+        '',
+        '2026-12-11T09:30:12.345Z  msg_0000000000000000000d  question  builder-1 -> coordinator  conversation msg_0000000000000000000a',
+        '    Which one?',
+        '',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  it('search with the criteria they are given', async () => {
+    const commands = new InspectCommandHandler(
+      new DaemonClient(directory, server.port ?? 0, '1.2.3'),
+    );
+
+    const output = await commands.inspectSearch('coordinator', [['text', 'parser']]);
+
+    expect(output.stdout.split('\n').map((line) => line.split('  ')[0])).toEqual([
+      'ID',
+      'msg_0000000000000000000a',
+      '',
+    ]);
   });
 });

@@ -137,6 +137,34 @@ export class SqliteMessageRepository implements MessageRepository {
     return row?.unread ?? 0;
   }
 
+  async findMessages(after: Maybe<MessageId>, limit: number): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { after: string | null; limit: number }>(
+        `select ${columns} from messages
+         where sequence > coalesce((select sequence from messages where id = $after), 0)
+         order by sequence limit $limit`,
+      )
+      .all({
+        after: after.fold(
+          // Stryker disable next-line ArrowFunction: bun:sqlite binds undefined as NULL, as null
+          () => null,
+          (id) => id.value,
+        ),
+        limit,
+      })
+      .map((row) => this.toMessage(row));
+  }
+
+  async findLatestMessages(limit: number): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { limit: number }>(
+        `select ${columns} from messages order by sequence desc limit $limit`,
+      )
+      .all({ limit })
+      .map((row) => this.toMessage(row))
+      .toReversed();
+  }
+
   async findConversationMessages(
     conversation: MessageId,
     after: Maybe<MessageId>,

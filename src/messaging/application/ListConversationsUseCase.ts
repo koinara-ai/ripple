@@ -1,4 +1,5 @@
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { pageOf } from '@/messaging/domain/services/messagePage';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Transaction } from '@/shared/application/ports/Transaction';
@@ -6,6 +7,7 @@ import { Maybe } from '@/shared/domain/Maybe';
 import type { ConversationListDto } from './ConversationListDto';
 import { ConversationMapper } from './ConversationMapper';
 import type { MessageLookupService } from './MessageLookupService';
+import { MessageMapper } from './MessageMapper';
 
 // Lists an agent's conversations by their latest message, newest first, without changing anything
 // (ADR 0014). A page ends at the latest message of its last conversation, the next page's cursor.
@@ -28,15 +30,15 @@ export class ListConversationsUseCase {
         before,
         pageSize + 1,
       );
-      const page = listed.slice(0, pageSize);
-      const last = page.at(-1);
+      const page = pageOf(listed, {
+        cursorOf: (conversation) => conversation.latest().id,
+        pageSize,
+      });
       return {
-        conversations: page.map((conversation) =>
+        conversations: page.items.map((conversation) =>
           ConversationMapper.toEntry(conversation, agentName),
         ),
-        ...(listed.length > pageSize && last !== undefined
-          ? { next_cursor: last.latest().id.toPrimitives() }
-          : {}),
+        ...MessageMapper.toNextCursor(page),
       };
     });
   }
