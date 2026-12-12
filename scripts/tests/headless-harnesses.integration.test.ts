@@ -86,10 +86,12 @@ describe('A session', () => {
     });
   });
   it('lets a session end on SIGTERM within its grace', async () => {
+    // Short sleeps: a SIGTERM that lands between sh's fork and the sleep's exec is lost in the child,
+    // and sh runs its trap only once that foreground sleep ends (#345).
     const session = start([
       'sh',
       '-c',
-      "trap 'echo terminated; exit 0' TERM; echo ready; sleep 30",
+      "trap 'echo terminated; exit 0' TERM; echo ready; i=0; while [ $i -lt 300 ]; do sleep 0.1; i=$((i + 1)); done",
     ]);
     await printed(session.transcript, 'ready');
 
