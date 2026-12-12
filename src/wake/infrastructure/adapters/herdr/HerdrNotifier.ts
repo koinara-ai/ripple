@@ -22,6 +22,8 @@ export class HerdrNotifier implements WakeRoute {
     private readonly client: HerdrClient,
     private readonly countNews: CountNews,
     private readonly log: (line: string) => void = console.error,
+    // Why a wake typed nothing: silent unless the daemon wires a sink.
+    private readonly debug: (line: string) => void = () => {},
   ) {}
 
   reaches(agent: AgentName): boolean {
@@ -48,6 +50,7 @@ export class HerdrNotifier implements WakeRoute {
       // next news, and is not routed again.
       if (this.hints.hintFor(agent.value).isNone()) {
         this.pending.delete(agent.value);
+        this.explain(agent, 'dropped: it left Herdr');
       }
       // Another report of the same turn may have taken the agent while this one awaited.
       if (this.isInPane(agent, pane) && this.pending.delete(agent.value)) {
@@ -104,6 +107,7 @@ export class HerdrNotifier implements WakeRoute {
   async deliver(agent: AgentName): Promise<void> {
     const found = this.hints.hintFor(agent.value);
     if (found.isNone()) {
+      this.explain(agent, 'skipped: no pane hint');
       return;
     }
     try {
@@ -111,6 +115,12 @@ export class HerdrNotifier implements WakeRoute {
       this.lastFailure.delete(agent.value);
     } catch (error) {
       this.logFailure(agent, error);
+    }
+  }
+
+  private explain(agent: AgentName, reason: string): void {
+    if (!this.closed) {
+      this.debug(`herdr wake for ${agent.value} ${reason}`);
     }
   }
 
@@ -132,12 +142,19 @@ export class HerdrNotifier implements WakeRoute {
       this.watchPane(hint);
     }
     if (status !== 'idle' && status !== 'done') {
+      this.explain(
+        agent,
+        status === 'working'
+          ? `deferred: pane ${hint.pane} is working`
+          : `skipped: pane ${hint.pane} is ${status}`,
+      );
       return;
     }
     // Handled now, so a later turn of the pane has nothing left to type for it (ADR 0022).
     this.pending.delete(agent.value);
     const pointer = NewsPointer.textFor(agent, await this.countNews(agent));
     if (pointer.isNone()) {
+      this.explain(agent, 'skipped: no unread news');
       return;
     }
     await this.client.prompt(hint, pointer.getOrThrow());

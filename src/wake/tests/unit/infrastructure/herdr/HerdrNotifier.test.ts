@@ -148,6 +148,76 @@ describe('The Herdr notifier', () => {
     expect(herdr.prompts).toEqual([]);
     expect(lines).toEqual([]);
   });
+  describe('says at debug level why it typed nothing', () => {
+    const run = async (
+      status: HerdrStatus,
+      unread: number,
+      hints = hintsWithBuilderIn('w1:p2'),
+    ) => {
+      const debug: string[] = [];
+      const { herdr, client } = drivenHerdr(status);
+      const notifier = new HerdrNotifier(
+        hints,
+        client,
+        async () => ({ unread, other: 0 }),
+        () => {},
+        (line) => {
+          debug.push(line);
+        },
+      );
+      await notifier.deliver(builder);
+      return { debug, herdr, notifier };
+    };
+
+    it('when the agent has no pane hint', async () => {
+      const { debug } = await run('idle', 2, new HerdrHints());
+
+      expect(debug).toEqual(['herdr wake for builder skipped: no pane hint']);
+    });
+    it('when the pane is working, until it turns idle', async () => {
+      const { debug } = await run('working', 2);
+
+      expect(debug).toEqual(['herdr wake for builder deferred: pane w1:p2 is working']);
+    });
+    it('when the pane is blocked or unknown', async () => {
+      const blocked = await run('blocked', 2);
+      const unknown = await run('unknown', 2);
+
+      expect([blocked.debug, unknown.debug]).toEqual([
+        ['herdr wake for builder skipped: pane w1:p2 is blocked'],
+        ['herdr wake for builder skipped: pane w1:p2 is unknown'],
+      ]);
+    });
+    it('when nothing is unread', async () => {
+      const { debug, herdr } = await run('idle', 0);
+
+      expect(debug).toEqual(['herdr wake for builder skipped: no unread news']);
+      expect(herdr.prompts).toEqual([]);
+    });
+    it('when the agent left Herdr while its wake was pending', async () => {
+      const hints = hintsWithBuilderIn('w1:p2');
+      const { debug, notifier } = await run('working', 2, hints);
+      hints.record('builder', new Headers());
+
+      await notifier.statusChanged('w1:p2', 'idle');
+
+      expect(debug.at(-1)).toBe('herdr wake for builder dropped: it left Herdr');
+    });
+    it('and says nothing once closed', async () => {
+      const { debug, notifier } = await run('idle', 2, new HerdrHints());
+      debug.length = 0;
+
+      notifier.close();
+      await notifier.deliver(builder);
+
+      expect(debug).toEqual([]);
+    });
+    it('and says nothing when it typed', async () => {
+      const { debug, herdr } = await run('idle', 2);
+
+      expect([debug, herdr.prompts.length]).toEqual([[], 1]);
+    });
+  });
   it('says message in the singular for one', async () => {
     const { herdr, client } = drivenHerdr('idle');
     const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({

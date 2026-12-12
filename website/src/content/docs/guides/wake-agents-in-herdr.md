@@ -70,4 +70,20 @@ Then start each agent's session in its own Herdr pane, for example with `herdr a
 - Since 0.6.0. A stop closes every connection to Herdr, so an agent's `working` pane does not hold the stop: see [`ripple serve`](/ripple/reference/cli/#ripple-serve).
 - A restart of [`ripple serve`](/ripple/reference/cli/#ripple-serve) forgets every agent's pane and any pointer still waiting for its turn to end. An agent that has ended its turn is not woken until its session makes its next request to Ripple. Messages are never affected: the next [`wait`](/ripple/reference/tools/#wait) finds them.
 
+## Find out why a wake typed nothing
+
+Since 0.7.0. To see why, start the daemon with [`RIPPLE_DEBUG`](/ripple/reference/cli/#ripple_debug) set to any non-empty value:
+
+```sh
+RIPPLE_DEBUG=1 ripple serve --wake herdr
+```
+
+Then the daemon writes one line on its stderr for each wake that types nothing, for a reason the [`RIPPLE_DEBUG` entry](/ripple/reference/cli/#ripple_debug) lists. For example, when news reaches `builder` while its pane `w1:p2` is working:
+
+```text
+herdr wake for builder deferred: pane w1:p2 is working
+```
+
+An agent whose [wait](/ripple/reference/tools/#wait) is running when news arrives gets no line, since Ripple does not try to wake it. The failure line, `herdr wake for <agent> failed: <cause>`, is written either way.
+
 Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the Herdr wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).

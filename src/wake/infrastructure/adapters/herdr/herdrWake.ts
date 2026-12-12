@@ -12,6 +12,11 @@ export const defaultHerdrSocket = (
   homeDirectory: string,
 ): string => environment.HERDR_SOCKET_PATH ?? join(homeDirectory, '.config', 'herdr', 'herdr.sock');
 
+// RIPPLE_DEBUG makes the notifier say why a wake typed nothing; off, it stays silent.
+export const debugSinkFor = (
+  environment: Record<string, string | undefined>,
+): ((line: string) => void) | undefined => (environment.RIPPLE_DEBUG ? console.error : undefined);
+
 // Waking through Herdr (ADR 0022): every session reports its pane through two headers that its
 // harness fills from the pane's environment, whatever the harness, and the notifier types a pointer
 // into the pane of an idle agent.
@@ -28,5 +33,7 @@ export const herdrWake: WakeKind = {
       new HerdrHints(),
       new SocketHerdrClient(defaultHerdrSocket(process.env, homedir())),
       countNews,
+      console.error,
+      debugSinkFor(process.env),
     ),
 };

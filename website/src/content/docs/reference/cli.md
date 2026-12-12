@@ -47,6 +47,18 @@ Used by the commands that read `RIPPLE_DATA_DIR`, on Windows. The default data d
 
 Used by `ripple serve --wake herdr`. Herdr's socket, for an agent whose session reports no `Ripple-Herdr-Socket` header. Default `~/.config/herdr/herdr.sock`. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
 
+### `RIPPLE_DEBUG`
+
+Since 0.7.0. Used by `ripple serve --wake herdr`. Any non-empty value makes the daemon write one line on stderr each time a Herdr wake types nothing, naming the reason. Unset or empty, it writes none. In each line, `<agent>` is the agent's name and `<pane>` its Herdr pane. The failure line, `herdr wake for <agent> failed: <cause>`, is written either way. See [Find out why a wake typed nothing](/ripple/guides/wake-agents-in-herdr/#find-out-why-a-wake-typed-nothing). The lines are:
+
+- `herdr wake for <agent> deferred: pane <pane> is working`: the agent has news, and Ripple waits for Herdr to report the turn over, then types if news remains.
+- `herdr wake for <agent> skipped: pane <pane> is blocked`: Ripple never types into a blocked pane.
+- `herdr wake for <agent> skipped: pane <pane> is unknown`: Ripple never types into a pane whose state Herdr does not know.
+- `herdr wake for <agent> skipped: no unread news`: the agent has no news left to type a pointer for.
+- `herdr wake for <agent> dropped: it left Herdr`: the agent's latest request reported no pane, so Ripple stops waiting to type into its pane.
+
+An agent whose [`wait`](/ripple/reference/tools/#wait) is running when news arrives gets no line, since Ripple does not try to wake it. Nor does an agent whose session reports no pane.
+
 ## Flags
 
 Each flag has one entry, whichever commands take it. Each command's section below says what it does with the flags it takes.
@@ -137,7 +149,7 @@ ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local
 - It creates the data directory with mode `700`. On Linux and macOS it refuses to start, with exit `1`, when the directory is open to other users.
 - It holds the store `ripple.db` exclusively, so a second daemon on the same data directory exits `1`.
 - While it runs, `operator.token` in the data directory, the [operator token](/ripple/learn/agents-and-addresses/#operator-token), lets operator commands reach it. Since 0.6.1, the file also names the port the daemon listens on, the free port it took when started with `--port 0`. Operator commands [send nothing to another port](#refusals). The file is deleted when the daemon stops.
-- With `--wake herdr`, it [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
+- With `--wake herdr`, it [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/). Since 0.7.0. With [`RIPPLE_DEBUG`](#ripple_debug) set, it also writes why a wake typed nothing.
 - Since 0.5.0. With `--wake claude-code`, it wakes an idle agent that runs in Claude Code by posting a pointer to its news to the session's inbox socket. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
 - Any other `--wake` value is a usage error, exit `2`, printed with the usage line: `--wake must be "herdr" or "claude-code".` Since 0.7.0. A value given twice is one too: `--wake must not repeat "herdr".`
 - Since 0.7.0. `--wake` repeats: `--wake herdr --wake claude-code` wakes through both, and for each news it wakes the agent through the first of them, in flag order, that reaches it, and through no other. [Wake](/ripple/learn/waiting-and-waking/#wake) says what reaching means. A `--wake` given replaces the whole list of the configuration file, and with none, the file's list applies.
