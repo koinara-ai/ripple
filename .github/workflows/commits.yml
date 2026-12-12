@@ -1,13 +1,14 @@
 name: Commits
 
 # Every commit of a pull request, and its title, follow Conventional Commits (CONTRIBUTING.md),
+# its body names no private repository and no home path (scripts/pull-request-body.ts),
 # and a commit that releases a new binary changes the product: each commit by its own files, the
 # title by the files of the whole pull request, which is squash-merged into one commit under it.
-# Its own workflow, so editing a title re-runs only this cheap check.
+# Its own workflow, so editing a title or a body re-runs only this cheap check.
 # main's ruleset requires its conventional check. The release workflow dispatches it on a release
 # PR's branch, because a pull_request run on a PR that GITHUB_TOKEN opened waits for a person to
 # approve it (ADR 0034). Dispatched, it checks the branch's commits since its merge base with
-# main, and the title of the branch's open PR.
+# main, and the title and body of the branch's open PR.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
@@ -33,7 +34,7 @@ jobs:
           bun-version-file: .bun-version
       # One step with shell variables: a title passed through $GITHUB_OUTPUT could end its value
       # early and add outputs of its own.
-      - name: Every commit and the title of the pull request
+      - name: Every commit, the title and the body of the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
@@ -46,11 +47,17 @@ jobs:
             HEAD="$(git rev-parse HEAD)"
             BASE="$(git merge-base origin/main HEAD)"
             # A fork may open a PR from a branch of the same name: only this repository's PR counts.
-            TITLE="$(gh pr list --head "$BRANCH" --state open --json title,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].title // ""')"
+            PR="$(gh pr list --head "$BRANCH" --state open --json title,body,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0] // {}')"
+            TITLE="$(jq -r '.title // ""' <<<"$PR")"
+            BODY="$(jq -r '.body // ""' <<<"$PR")"
             if [ -z "$TITLE" ]; then
               echo "::error::no open pull request has $BRANCH as its head"
               exit 1
             fi
+          else
+            # From the event file, not env: a step's env is printed in its log, public once the repository is.
+            BODY="$(jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH")"
           fi
           bun scripts/check-commits.ts --range "$BASE..$HEAD"
           bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD"
+          bun scripts/pull-request-body.ts --body "$BODY"
