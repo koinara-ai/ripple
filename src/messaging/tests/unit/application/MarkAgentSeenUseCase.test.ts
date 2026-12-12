@@ -1,23 +1,21 @@
 import { describe, expect, it, spyOn } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 
 const markSeenAt = (
   agentRepository: InMemoryAgentRepository,
   time: string,
   transaction = new ImmediateTransaction(),
 ) =>
-  new MarkAgentSeenUseCase(
-    new AgentLookupService(agentRepository),
+  inMemoryUseCases({
     agentRepository,
     transaction,
-    new FixedClock(new Date(`2026-12-11T${time}Z`)),
-  );
+    clock: new FixedClock(new Date(`2026-12-11T${time}Z`)),
+  }).markAgentSeen;
 
 const lastSeenOf = async (agentRepository: InMemoryAgentRepository) => {
   const agent = await agentRepository.findByName(AgentName.create('builder-1'));

@@ -1,62 +1,23 @@
-import { describe, expect, it, mock } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
-import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
-import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import { describe, expect, it } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
-import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
-import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
-const createUseCases = () => {
-  const agentRepository = new InMemoryAgentRepository(
-    ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), tokenHashOf(name)),
+const createUseCases = () =>
+  inMemoryUseCases({
+    agentRepository: new InMemoryAgentRepository(
+      ['coordinator', 'builder-1', 'builder-2'].map((name) =>
+        Agent.register(AgentName.create(name), tokenHashOf(name)),
+      ),
     ),
-  );
-  const messageRepository = new InMemoryMessageRepository();
-  const transaction = new ImmediateTransaction();
-  const clock = new FixedClock(new Date(sentAt));
-  const news = new NewsService(messageRepository, new QuietNewsSignal(), { notify: mock() }, clock);
-  const messageLookup = new MessageLookupService(messageRepository);
-  return {
-    sendMessage: new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      messageRepository,
-      transaction,
-      clock,
-      news,
-    ),
-    replyToMessage: new ReplyToMessageUseCase(
-      new AgentLookupService(agentRepository),
-      messageLookup,
-      agentRepository,
-      messageRepository,
-      transaction,
-      clock,
-      news,
-    ),
-    withdrawQuestion: new WithdrawQuestionUseCase(
-      new AgentLookupService(agentRepository),
-      messageLookup,
-      messageRepository,
-      transaction,
-      news,
-    ),
-    listQuestions: new ListQuestionsUseCase(messageRepository, transaction),
-  };
-};
+    clock: new FixedClock(new Date(sentAt)),
+  });
 
 const question = (sender: string, to: string, body = 'Which parser?') => ({
   sender,

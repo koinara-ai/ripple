@@ -1,16 +1,10 @@
-import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
-import { NewsService } from '@/messaging/application/NewsService';
-import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
-import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 
 const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
   const transaction = new ImmediateTransaction();
@@ -19,19 +13,7 @@ const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
     agentRepository,
     transaction,
     newsSignal,
-    addAgent: new AddAgentUseCase(agentRepository, transaction),
-    authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
-    rotateAgentToken: new RotateAgentTokenUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      transaction,
-      new NewsService(
-        new InMemoryMessageRepository(),
-        newsSignal,
-        { notify: mock() },
-        new FixedClock(new Date('2026-12-11T09:30:12.345Z')),
-      ),
-    ),
+    ...inMemoryUseCases({ agentRepository, transaction, newsSignal }),
   };
 };
 

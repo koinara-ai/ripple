@@ -1,17 +1,10 @@
-import { describe, expect, it, mock } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { ListConversationMessagesUseCase } from '@/messaging/application/ListConversationMessagesUseCase';
-import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { describe, expect, it } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
-import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
@@ -24,34 +17,13 @@ const createUseCases = () => {
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
-  const messageLookup = new MessageLookupService(messageRepository);
-  const transaction = new ImmediateTransaction();
-  const clock = new FixedClock(new Date(sentAt));
-  const news = new NewsService(messageRepository, new QuietNewsSignal(), { notify: mock() }, clock);
   return {
     messageRepository,
-    sendMessage: new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
+    ...inMemoryUseCases({
       agentRepository,
       messageRepository,
-      transaction,
-      clock,
-      news,
-    ),
-    replyToMessage: new ReplyToMessageUseCase(
-      new AgentLookupService(agentRepository),
-      messageLookup,
-      agentRepository,
-      messageRepository,
-      transaction,
-      clock,
-      news,
-    ),
-    listConversationMessages: new ListConversationMessagesUseCase(
-      messageLookup,
-      messageRepository,
-      transaction,
-    ),
+      clock: new FixedClock(new Date(sentAt)),
+    }),
   };
 };
 

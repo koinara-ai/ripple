@@ -1,11 +1,4 @@
-import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
-import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
-import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
@@ -14,6 +7,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf, tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
@@ -28,44 +22,17 @@ const createUseCases = () => {
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
   const newsSignal = new QuietNewsSignal();
-  const clock = new FixedClock(new Date(sentAt));
-  const news = new NewsService(messageRepository, newsSignal, { notify: mock() }, clock);
-  const messageLookup = new MessageLookupService(messageRepository);
   return {
     messageRepository,
     transaction,
     newsSignal,
-    sendMessage: new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
+    ...inMemoryUseCases({
       agentRepository,
       messageRepository,
       transaction,
-      clock,
-      news,
-    ),
-    replyToMessage: new ReplyToMessageUseCase(
-      new AgentLookupService(agentRepository),
-      messageLookup,
-      agentRepository,
-      messageRepository,
-      transaction,
-      clock,
-      news,
-    ),
-    withdrawQuestion: new WithdrawQuestionUseCase(
-      new AgentLookupService(agentRepository),
-      messageLookup,
-      messageRepository,
-      transaction,
-      news,
-    ),
-    removeAgent: new RemoveAgentUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      messageRepository,
-      transaction,
-      news,
-    ),
+      newsSignal,
+      clock: new FixedClock(new Date(sentAt)),
+    }),
   };
 };
 

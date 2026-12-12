@@ -1,15 +1,10 @@
-import { describe, expect, it, mock } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { describe, expect, it } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
-import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { SendToolHandler } from '@/messaging/infrastructure/mcp/SendToolHandler';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
-import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
@@ -20,21 +15,8 @@ const createHandler = () => {
       Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
-  const messageRepository = new InMemoryMessageRepository();
   return new SendToolHandler(
-    new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      messageRepository,
-      new ImmediateTransaction(),
-      new FixedClock(new Date(sentAt)),
-      new NewsService(
-        messageRepository,
-        new QuietNewsSignal(),
-        { notify: mock() },
-        new FixedClock(new Date(sentAt)),
-      ),
-    ),
+    inMemoryUseCases({ agentRepository, clock: new FixedClock(new Date(sentAt)) }).sendMessage,
   );
 };
 

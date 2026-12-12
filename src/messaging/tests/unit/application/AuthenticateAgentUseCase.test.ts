@@ -1,19 +1,13 @@
 import { describe, expect, it, spyOn } from 'bun:test';
-import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
-import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 
-const createUseCases = (agentRepository = new InMemoryAgentRepository()) => {
-  const transaction = new ImmediateTransaction();
-  return {
-    addAgent: new AddAgentUseCase(agentRepository, transaction),
-    authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
-  };
-};
+const createUseCases = (agentRepository = new InMemoryAgentRepository()) =>
+  inMemoryUseCases({ agentRepository });
 
 describe('Authenticating an agent', () => {
   it('names the active agent that holds the presented token', async () => {
@@ -36,10 +30,7 @@ describe('Authenticating an agent', () => {
   it('refuses a value that is not shaped like an agent token, without a lookup', async () => {
     const transaction = new ImmediateTransaction();
     const run = spyOn(transaction, 'run');
-    const authenticateAgent = new AuthenticateAgentUseCase(
-      new InMemoryAgentRepository(),
-      transaction,
-    );
+    const { authenticateAgent } = inMemoryUseCases({ transaction });
 
     const authenticate = authenticateAgent.execute('rpo_operator-token');
 

@@ -1,7 +1,5 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { NewsService } from '@/messaging/application/NewsService';
-import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { Message } from '@/messaging/domain/entities/Message';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
@@ -12,6 +10,7 @@ import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { Maybe } from '@/shared/domain/Maybe';
 
@@ -28,7 +27,10 @@ const createUseCase = async (signalClock = new FixedClock(now)) => {
   const transaction = new ImmediateTransaction();
   const clock = new FixedClock(now);
   const newsSignal = new InProcessNewsSignal(signalClock);
-  const news = new NewsService(messageRepository, newsSignal, { notify: mock() }, clock);
+  const notifier = { notify: mock() };
+  // The arrangement reports commits to a news service of its own on the same ports, as the
+  // daemon's use cases report theirs to the one they share: the service keeps no state.
+  const news = new NewsService(messageRepository, newsSignal, notifier, clock);
   for (const name of ['coordinator', 'builder-1']) {
     await agentRepository.save(Agent.register(AgentName.create(name), tokenHashOf(name)));
   }
@@ -83,12 +85,14 @@ const createUseCase = async (signalClock = new FixedClock(now)) => {
     deliverAnswer,
     rotateToken: () => revoke((builder) => builder.rotateToken(tokenHashOf('builder-1-rotated'))),
     remove: () => revoke((builder) => builder.remove()),
-    waitForNews: new WaitForNewsUseCase(
-      new AgentLookupService(agentRepository),
-      news,
+    waitForNews: inMemoryUseCases({
+      agentRepository,
+      messageRepository,
       transaction,
       clock,
-    ),
+      newsSignal,
+      notifier,
+    }).waitForNews,
   };
 };
 

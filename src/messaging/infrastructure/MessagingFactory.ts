@@ -1,0 +1,138 @@
+import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
+import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
+import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
+import { CountNewsUseCase } from '@/messaging/application/CountNewsUseCase';
+import { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
+import { ListConversationMessagesUseCase } from '@/messaging/application/ListConversationMessagesUseCase';
+import { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
+import { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
+import { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
+import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
+import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
+import { MessageLookupService } from '@/messaging/application/MessageLookupService';
+import { NewsService } from '@/messaging/application/NewsService';
+import type { NewsSignal } from '@/messaging/application/ports/NewsSignal';
+import type { Notifier } from '@/messaging/application/ports/Notifier';
+import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
+import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
+import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
+import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
+import { SearchMessagesUseCase } from '@/messaging/application/SearchMessagesUseCase';
+import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { ShowConversationUseCase } from '@/messaging/application/ShowConversationUseCase';
+import { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
+import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
+import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import type { Clock } from '@/shared/application/ports/Clock';
+import type { Transaction } from '@/shared/application/ports/Transaction';
+
+// What the messaging use cases run on: SQLite adapters in the daemon, in-memory ones in tests.
+export type MessagingPorts = {
+  agentRepository: AgentRepository;
+  messageRepository: MessageRepository;
+  transaction: Transaction;
+  clock: Clock;
+  newsSignal: NewsSignal;
+  notifier: Notifier;
+};
+
+// The one place each messaging use case is constructed. They share one news service, so every
+// commit's news reaches the same signal and notifier (ADR 0008).
+export class MessagingFactory {
+  static createUseCases({
+    agentRepository,
+    messageRepository,
+    transaction,
+    clock,
+    newsSignal,
+    notifier,
+  }: MessagingPorts) {
+    const agentLookup = new AgentLookupService(agentRepository);
+    const messageLookup = new MessageLookupService(messageRepository);
+    const news = new NewsService(messageRepository, newsSignal, notifier, clock);
+    return {
+      authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
+      markAgentSeen: new MarkAgentSeenUseCase(agentLookup, agentRepository, transaction, clock),
+      countNews: new CountNewsUseCase(news, transaction),
+      listAgents: new ListAgentsUseCase(agentRepository, newsSignal, transaction, clock),
+      addAgent: new AddAgentUseCase(agentRepository, transaction),
+      rotateAgentToken: new RotateAgentTokenUseCase(
+        agentLookup,
+        agentRepository,
+        transaction,
+        news,
+      ),
+      removeAgent: new RemoveAgentUseCase(
+        agentLookup,
+        agentRepository,
+        messageRepository,
+        transaction,
+        news,
+      ),
+      sendMessage: new SendMessageUseCase(
+        agentLookup,
+        agentRepository,
+        messageRepository,
+        transaction,
+        clock,
+        news,
+      ),
+      replyToMessage: new ReplyToMessageUseCase(
+        agentLookup,
+        messageLookup,
+        agentRepository,
+        messageRepository,
+        transaction,
+        clock,
+        news,
+      ),
+      listInbox: new ListInboxUseCase(agentLookup, messageLookup, messageRepository, transaction),
+      readMessages: new ReadMessagesUseCase(
+        agentLookup,
+        messageLookup,
+        messageRepository,
+        transaction,
+        news,
+      ),
+      acknowledgeMessages: new AcknowledgeMessagesUseCase(
+        agentLookup,
+        messageLookup,
+        messageRepository,
+        transaction,
+        clock,
+      ),
+      listQuestions: new ListQuestionsUseCase(messageRepository, transaction),
+      withdrawQuestion: new WithdrawQuestionUseCase(
+        agentLookup,
+        messageLookup,
+        messageRepository,
+        transaction,
+        news,
+      ),
+      listConversations: new ListConversationsUseCase(
+        messageLookup,
+        messageRepository,
+        transaction,
+      ),
+      listConversationMessages: new ListConversationMessagesUseCase(
+        messageLookup,
+        messageRepository,
+        transaction,
+      ),
+      searchMessages: new SearchMessagesUseCase(
+        agentLookup,
+        messageLookup,
+        agentRepository,
+        messageRepository,
+        transaction,
+      ),
+      waitForNews: new WaitForNewsUseCase(agentLookup, news, transaction, clock),
+      showMessage: new ShowMessageUseCase(messageRepository, transaction),
+      listMessages: new ListMessagesUseCase(messageRepository, transaction),
+      showConversation: new ShowConversationUseCase(messageRepository, transaction),
+    };
+  }
+}

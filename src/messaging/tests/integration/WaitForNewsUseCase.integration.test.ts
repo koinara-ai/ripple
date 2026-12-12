@@ -1,8 +1,5 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, it } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { Message } from '@/messaging/domain/entities/Message';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
@@ -11,6 +8,7 @@ import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
+import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
@@ -46,12 +44,14 @@ const createStore = async () => {
         idempotencyKey: Maybe.none(),
       }),
     );
-  const waitForNews = new WaitForNewsUseCase(
-    new AgentLookupService(agentRepository),
-    new NewsService(messageRepository, new QuietNewsSignal(), new SilentNotifier(), clock),
-    new SqliteTransaction(database),
+  const { waitForNews } = MessagingFactory.createUseCases({
+    agentRepository,
+    messageRepository,
+    transaction: new SqliteTransaction(database),
     clock,
-  );
+    newsSignal: new QuietNewsSignal(),
+    notifier: new SilentNotifier(),
+  });
   const wait = () =>
     waitForNews.execute(
       { waiter: 'builder-1', token: tokenOf('builder-1'), timeoutSeconds: 0, acknowledge: true },

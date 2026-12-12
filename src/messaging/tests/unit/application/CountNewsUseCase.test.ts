@@ -1,6 +1,4 @@
-import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { CountNewsUseCase } from '@/messaging/application/CountNewsUseCase';
-import { NewsService } from '@/messaging/application/NewsService';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { Message } from '@/messaging/domain/entities/Message';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
@@ -8,7 +6,7 @@ import { Body } from '@/messaging/domain/value-objects/Body';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const now = new Date('2026-12-11T09:30:12.345Z');
@@ -17,12 +15,6 @@ const coordinator = AgentName.create('coordinator');
 const createUseCase = () => {
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
-  const news = new NewsService(
-    messageRepository,
-    new QuietNewsSignal(),
-    { notify: mock() },
-    new FixedClock(now),
-  );
   // What the store holds for builder-1, as a commit leaves it.
   const store = async () => {
     const message = Message.send({
@@ -35,7 +27,12 @@ const createUseCase = () => {
     });
     await messageRepository.save(message);
   };
-  return { transaction, store, countNews: new CountNewsUseCase(news, transaction) };
+  const { countNews } = inMemoryUseCases({
+    messageRepository,
+    transaction,
+    clock: new FixedClock(now),
+  });
+  return { transaction, store, countNews };
 };
 
 describe('Counting the news a pointer announces', () => {

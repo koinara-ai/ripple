@@ -1,21 +1,10 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, it } from 'bun:test';
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
-import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
-import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
-import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
-import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
-import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
-import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
 import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
+import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { AcknowledgeToolHandler } from '@/messaging/infrastructure/mcp/AcknowledgeToolHandler';
 import { AgentsToolHandler } from '@/messaging/infrastructure/mcp/AgentsToolHandler';
 import { ConversationsToolHandler } from '@/messaging/infrastructure/mcp/ConversationsToolHandler';
@@ -51,67 +40,31 @@ const createStore = async () => {
   const committing = new SqliteTransaction(database);
   const transaction = new FakeInterleavedTransaction(committing);
   const clock = new FixedClock(new Date('2026-12-11T09:30:00.000Z'));
-  const newsSignal = new QuietNewsSignal();
-  const news = new NewsService(messageRepository, newsSignal, new SilentNotifier(), clock);
-  const agentLookup = new AgentLookupService(agentRepository);
-  const messageLookup = new MessageLookupService(messageRepository);
-  const tools: Pick<McpTools, WriteTool> = {
-    send: new SendToolHandler(
-      new SendMessageUseCase(
-        agentLookup,
-        agentRepository,
-        messageRepository,
-        transaction,
-        clock,
-        news,
-      ),
-    ),
-    reply: new ReplyToolHandler(
-      new ReplyToMessageUseCase(
-        agentLookup,
-        messageLookup,
-        agentRepository,
-        messageRepository,
-        transaction,
-        clock,
-        news,
-      ),
-    ),
-    read: new ReadToolHandler(
-      new ReadMessagesUseCase(agentLookup, messageLookup, messageRepository, transaction, news),
-    ),
-    acknowledge: new AcknowledgeToolHandler(
-      new AcknowledgeMessagesUseCase(
-        agentLookup,
-        messageLookup,
-        messageRepository,
-        transaction,
-        clock,
-      ),
-    ),
-    withdraw: new WithdrawToolHandler(
-      new WithdrawQuestionUseCase(agentLookup, messageLookup, messageRepository, transaction, news),
-    ),
-    wait: new WaitToolHandler(new WaitForNewsUseCase(agentLookup, news, transaction, clock)),
+  const ports = {
+    agentRepository,
+    messageRepository,
+    clock,
+    newsSignal: new QuietNewsSignal(),
+    notifier: new SilentNotifier(),
   };
-  const addAgent = new AddAgentUseCase(agentRepository, committing);
+  const useCases = MessagingFactory.createUseCases({ ...ports, transaction });
+  const tools: Pick<McpTools, WriteTool> = {
+    send: new SendToolHandler(useCases.sendMessage),
+    reply: new ReplyToolHandler(useCases.replyToMessage),
+    read: new ReadToolHandler(useCases.readMessages),
+    acknowledge: new AcknowledgeToolHandler(useCases.acknowledgeMessages),
+    withdraw: new WithdrawToolHandler(useCases.withdrawQuestion),
+    wait: new WaitToolHandler(useCases.waitForNews),
+  };
+  // The operator's changes commit at once, outside the interleaving.
+  const { addAgent, removeAgent, rotateAgentToken } = MessagingFactory.createUseCases({
+    ...ports,
+    transaction: committing,
+  });
   const tokens = {
     coordinator: await addAgent.execute('coordinator'),
     'builder-1': await addAgent.execute('builder-1'),
   };
-  const removeAgent = new RemoveAgentUseCase(
-    agentLookup,
-    agentRepository,
-    messageRepository,
-    committing,
-    news,
-  );
-  const rotateAgentToken = new RotateAgentTokenUseCase(
-    agentLookup,
-    agentRepository,
-    committing,
-    news,
-  );
   const changedRows = () =>
     database.query<{ count: number }, []>('select total_changes() as count').get()?.count ?? 0;
   return { tools, tokens, transaction, removeAgent, rotateAgentToken, changedRows };

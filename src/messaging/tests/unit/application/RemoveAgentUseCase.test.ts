@@ -1,22 +1,13 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
-import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
-import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
-import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
-import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
-import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
@@ -27,9 +18,6 @@ const createUseCases = () => {
   const newsSignal = new QuietNewsSignal();
   const notify = mock();
   const notifier: Notifier = { notify };
-  const clock = new FixedClock(new Date('2026-12-11T09:30:12.345Z'));
-  const news = new NewsService(messageRepository, newsSignal, notifier, clock);
-  const messageLookup = new MessageLookupService(messageRepository);
   const register = (name: string) =>
     agentRepository.save(Agent.register(AgentName.create(name), tokenHashOf(name)));
   return {
@@ -39,39 +27,7 @@ const createUseCases = () => {
     transaction,
     newsSignal,
     notify,
-    addAgent: new AddAgentUseCase(agentRepository, transaction),
-    authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
-    sendMessage: new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      messageRepository,
-      transaction,
-      clock,
-      news,
-    ),
-    replyToMessage: new ReplyToMessageUseCase(
-      new AgentLookupService(agentRepository),
-      messageLookup,
-      agentRepository,
-      messageRepository,
-      transaction,
-      clock,
-      news,
-    ),
-    withdrawQuestion: new WithdrawQuestionUseCase(
-      new AgentLookupService(agentRepository),
-      messageLookup,
-      messageRepository,
-      transaction,
-      news,
-    ),
-    removeAgent: new RemoveAgentUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      messageRepository,
-      transaction,
-      news,
-    ),
+    ...inMemoryUseCases({ agentRepository, messageRepository, transaction, newsSignal, notifier }),
   };
 };
 

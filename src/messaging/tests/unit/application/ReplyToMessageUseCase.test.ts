@@ -1,11 +1,4 @@
-import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
-import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
-import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import { describe, expect, it, spyOn } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
@@ -14,6 +7,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf, tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
@@ -29,48 +23,15 @@ const createUseCases = () => {
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
   const newsSignal = new QuietNewsSignal();
-  const news = new NewsService(
-    messageRepository,
-    newsSignal,
-    { notify: mock() },
-    new FixedClock(new Date(sentAt)),
-  );
+  const ports = { agentRepository, messageRepository, transaction, newsSignal };
+  const { replyToMessage } = inMemoryUseCases({
+    ...ports,
+    clock: new FixedClock(new Date(repliedAt)),
+  });
   return {
-    agentRepository,
-    messageRepository,
-    transaction,
-    newsSignal,
-    sendMessage: new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      messageRepository,
-      transaction,
-      new FixedClock(new Date(sentAt)),
-      news,
-    ),
-    replyToMessage: new ReplyToMessageUseCase(
-      new AgentLookupService(agentRepository),
-      new MessageLookupService(messageRepository),
-      agentRepository,
-      messageRepository,
-      transaction,
-      new FixedClock(new Date(repliedAt)),
-      news,
-    ),
-    withdrawQuestion: new WithdrawQuestionUseCase(
-      new AgentLookupService(agentRepository),
-      new MessageLookupService(messageRepository),
-      messageRepository,
-      transaction,
-      news,
-    ),
-    removeAgent: new RemoveAgentUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      messageRepository,
-      transaction,
-      news,
-    ),
+    ...ports,
+    ...inMemoryUseCases({ ...ports, clock: new FixedClock(new Date(sentAt)) }),
+    replyToMessage,
   };
 };
 
@@ -178,20 +139,11 @@ describe('Replying to a message', () => {
     const { agentRepository, messageRepository, sendMessage, replyToMessage } = createUseCases();
     const handover = await sendOne(sendMessage, fromCoordinator);
     await replyToMessage.execute({ ...fromBuilder, message: handover.id });
-    const later = new ReplyToMessageUseCase(
-      new AgentLookupService(agentRepository),
-      new MessageLookupService(messageRepository),
+    const later = inMemoryUseCases({
       agentRepository,
       messageRepository,
-      new ImmediateTransaction(),
-      new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
-      new NewsService(
-        messageRepository,
-        new QuietNewsSignal(),
-        { notify: mock() },
-        new FixedClock(new Date(sentAt)),
-      ),
-    );
+      clock: new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
+    }).replyToMessage;
 
     await later.execute({ ...fromBuilder, message: handover.id });
 

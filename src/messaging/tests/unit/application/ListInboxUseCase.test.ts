@@ -1,9 +1,4 @@
-import { describe, expect, it, mock } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
-import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { describe, expect, it } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { Message } from '@/messaging/domain/entities/Message';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
@@ -11,8 +6,7 @@ import { InMemoryMessageRepository } from '@/messaging/domain/repositories/Messa
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
-import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
@@ -35,30 +29,14 @@ const createUseCases = () => {
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
-  const transaction = new ImmediateTransaction();
-  const news = new NewsService(
-    messageRepository,
-    new QuietNewsSignal(),
-    { notify: mock() },
-    new FixedClock(new Date(sentAt)),
-  );
   return {
     agentRepository,
     messageRepository,
-    sendMessage: new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
+    ...inMemoryUseCases({
       agentRepository,
       messageRepository,
-      transaction,
-      new FixedClock(new Date(sentAt)),
-      news,
-    ),
-    listInbox: new ListInboxUseCase(
-      new AgentLookupService(agentRepository),
-      new MessageLookupService(messageRepository),
-      messageRepository,
-      transaction,
-    ),
+      clock: new FixedClock(new Date(sentAt)),
+    }),
   };
 };
 

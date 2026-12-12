@@ -1,17 +1,12 @@
-import { describe, expect, it, mock } from 'bun:test';
-import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { describe, expect, it } from 'bun:test';
+import type { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
-import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf, tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
@@ -33,31 +28,15 @@ const createUseCases = (now = acknowledgedAt) => {
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
-  const transaction = new ImmediateTransaction();
-  const news = new NewsService(
-    messageRepository,
-    new QuietNewsSignal(),
-    { notify: mock() },
-    new FixedClock(new Date(sentAt)),
-  );
+  const ports = { agentRepository, messageRepository };
+  const { acknowledgeMessages } = inMemoryUseCases({
+    ...ports,
+    clock: new FixedClock(new Date(now)),
+  });
   return {
-    agentRepository,
-    messageRepository,
-    sendMessage: new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      messageRepository,
-      transaction,
-      new FixedClock(new Date(sentAt)),
-      news,
-    ),
-    acknowledgeMessages: new AcknowledgeMessagesUseCase(
-      new AgentLookupService(agentRepository),
-      new MessageLookupService(messageRepository),
-      messageRepository,
-      transaction,
-      new FixedClock(new Date(now)),
-    ),
+    ...ports,
+    ...inMemoryUseCases({ ...ports, clock: new FixedClock(new Date(sentAt)) }),
+    acknowledgeMessages,
   };
 };
 
@@ -95,13 +74,11 @@ describe('Acknowledging messages', () => {
     const first = createUseCases();
     const sent = await sendOne(first.sendMessage, note('coordinator', 'builder-1'));
     await first.acknowledgeMessages.execute('builder-1', tokenOf('builder-1'), [sent.id]);
-    const later = new AcknowledgeMessagesUseCase(
-      new AgentLookupService(first.agentRepository),
-      new MessageLookupService(first.messageRepository),
-      first.messageRepository,
-      new ImmediateTransaction(),
-      new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
-    );
+    const later = inMemoryUseCases({
+      agentRepository: first.agentRepository,
+      messageRepository: first.messageRepository,
+      clock: new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
+    }).acknowledgeMessages;
 
     await later.execute('builder-1', tokenOf('builder-1'), [sent.id]);
 
@@ -189,13 +166,11 @@ describe('Acknowledging messages', () => {
     const handled = await sendOne(first.sendMessage, note('coordinator', 'builder-1'));
     const fresh = await sendOne(first.sendMessage, note('coordinator', 'builder-1'));
     await first.acknowledgeMessages.execute('builder-1', tokenOf('builder-1'), [handled.id]);
-    const later = new AcknowledgeMessagesUseCase(
-      new AgentLookupService(first.agentRepository),
-      new MessageLookupService(first.messageRepository),
-      first.messageRepository,
-      new ImmediateTransaction(),
-      new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
-    );
+    const later = inMemoryUseCases({
+      agentRepository: first.agentRepository,
+      messageRepository: first.messageRepository,
+      clock: new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
+    }).acknowledgeMessages;
 
     await later.execute('builder-1', tokenOf('builder-1'), [handled.id, fresh.id]);
 

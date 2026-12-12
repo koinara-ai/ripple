@@ -1,15 +1,14 @@
 import { describe, expect, it } from 'bun:test';
-import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
-import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 
 const createUseCase = () => {
   const agentRepository = new InMemoryAgentRepository();
   return {
     agentRepository,
-    addAgent: new AddAgentUseCase(agentRepository, new ImmediateTransaction()),
+    ...inMemoryUseCases({ agentRepository }),
   };
 };
 

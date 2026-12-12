@@ -1,63 +1,24 @@
-import { describe, expect, it, mock } from 'bun:test';
-import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
+import { describe, expect, it } from 'bun:test';
 import type { ConversationListDto } from '@/messaging/application/ConversationListDto';
-import { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
-import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
-import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
-import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
-import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
-import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
-const createUseCases = () => {
-  const agentRepository = new InMemoryAgentRepository(
-    ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), tokenHashOf(name)),
+const createUseCases = () =>
+  inMemoryUseCases({
+    agentRepository: new InMemoryAgentRepository(
+      ['coordinator', 'builder-1', 'builder-2'].map((name) =>
+        Agent.register(AgentName.create(name), tokenHashOf(name)),
+      ),
     ),
-  );
-  const messageRepository = new InMemoryMessageRepository();
-  const messageLookup = new MessageLookupService(messageRepository);
-  const transaction = new ImmediateTransaction();
-  const clock = new FixedClock(new Date(sentAt));
-  const news = new NewsService(messageRepository, new QuietNewsSignal(), { notify: mock() }, clock);
-  return {
-    sendMessage: new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
-      agentRepository,
-      messageRepository,
-      transaction,
-      clock,
-      news,
-    ),
-    replyToMessage: new ReplyToMessageUseCase(
-      new AgentLookupService(agentRepository),
-      messageLookup,
-      agentRepository,
-      messageRepository,
-      transaction,
-      clock,
-      news,
-    ),
-    acknowledgeMessages: new AcknowledgeMessagesUseCase(
-      new AgentLookupService(agentRepository),
-      messageLookup,
-      messageRepository,
-      transaction,
-      clock,
-    ),
-    listConversations: new ListConversationsUseCase(messageLookup, messageRepository, transaction),
-  };
-};
+    clock: new FixedClock(new Date(sentAt)),
+  });
 
 const idsOf = (messages: { id: string }[]) => messages.map((message) => message.id);
 

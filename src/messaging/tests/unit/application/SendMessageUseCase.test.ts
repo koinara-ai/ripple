@@ -1,8 +1,5 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { NewsService } from '@/messaging/application/NewsService';
 import type { ReceiptDto } from '@/messaging/application/ReceiptDto';
-import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
@@ -11,6 +8,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf, tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { Maybe } from '@/shared/domain/Maybe';
 
@@ -36,14 +34,14 @@ const createUseCase = () => {
     transaction,
     newsSignal,
     notifier,
-    sendMessage: new SendMessageUseCase(
-      new AgentLookupService(agentRepository),
+    ...inMemoryUseCases({
       agentRepository,
       messageRepository,
       transaction,
-      new FixedClock(new Date(sentAt)),
-      new NewsService(messageRepository, newsSignal, notifier, new FixedClock(new Date(sentAt))),
-    ),
+      newsSignal,
+      notifier,
+      clock: new FixedClock(new Date(sentAt)),
+    }),
   };
 };
 

@@ -1,21 +1,19 @@
 import { describe, expect, it } from 'bun:test';
-import { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
-import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 
 const now = new Date('2026-12-11T09:42:00.000Z');
 
 const createListAgents = (agents: Agent[], newsSignal = new QuietNewsSignal()) =>
-  new ListAgentsUseCase(
-    new InMemoryAgentRepository(agents),
+  inMemoryUseCases({
+    agentRepository: new InMemoryAgentRepository(agents),
     newsSignal,
-    new ImmediateTransaction(),
-    new FixedClock(now),
-  );
+    clock: new FixedClock(now),
+  }).listAgents;
 
 describe('Listing agents', () => {
   it('shows when a seen agent was last seen, and none for one never seen', async () => {

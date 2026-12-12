@@ -1,11 +1,13 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, it } from 'bun:test';
-import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
+import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
+import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 import { SqliteTransaction } from '@/shared/infrastructure/sqlite/SqliteTransaction';
 
@@ -19,12 +21,14 @@ const createStore = async () => {
   const agentRepository = new SqliteAgentRepository(database);
   await agentRepository.save(Agent.register(AgentName.create('builder-1'), 'hash-1'));
   const markSeenAt = (time: string) =>
-    new MarkAgentSeenUseCase(
-      new AgentLookupService(agentRepository),
+    MessagingFactory.createUseCases({
       agentRepository,
-      new SqliteTransaction(database),
-      new FixedClock(new Date(`2026-12-11T${time}Z`)),
-    ).execute('builder-1');
+      messageRepository: new SqliteMessageRepository(database),
+      transaction: new SqliteTransaction(database),
+      clock: new FixedClock(new Date(`2026-12-11T${time}Z`)),
+      newsSignal: new QuietNewsSignal(),
+      notifier: new SilentNotifier(),
+    }).markAgentSeen.execute('builder-1');
   const changedRows = () =>
     database.query<{ count: number }, []>('select total_changes() as count').get()?.count ?? 0;
   return { markSeenAt, changedRows };
