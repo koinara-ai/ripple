@@ -568,11 +568,7 @@ describe('Configuration as code', () => {
 
       expect(refused).toEqual({
         stdout: '',
-        stderr: [
-          `ripple apply cannot use ${join(folder, 'app')}/ for alice: it leads to a folder. Fix the file or move it away.`,
-          'ripple apply changed nothing.',
-          '',
-        ].join('\n'),
+        stderr: `${configurationPath}:5: agent[0].mcp_config names a folder: declare a file in it.\n`,
         exitCode: 1,
       });
       expect(listed).toEqual({

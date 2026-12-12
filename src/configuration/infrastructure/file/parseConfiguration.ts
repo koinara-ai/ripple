@@ -1,4 +1,4 @@
-import { resolve, sep } from 'node:path';
+import { resolve } from 'node:path';
 import type { DeclaredAgent } from '@/configuration/domain/value-objects/DeclaredAgent';
 import type { Harness } from '@/configuration/domain/value-objects/Harness';
 import {
@@ -49,14 +49,25 @@ const resolvePath = (path: string, location: Location): string =>
     ? resolve(location.homeDirectory, path.slice(2).replace(/^\/+/, ''))
     : resolve(location.directory, path);
 
-// A file's path whose last written part is empty, . or .. names a folder. Resolving would turn it
-// into a file's path, where the harness, given the path as written, finds a folder: it keeps a
-// separator at its end instead, which apply refuses.
+// A file's path whose last written part is empty, . or .. names a folder, which apply refuses.
 const namesFolder = (path: string): boolean =>
   ['', '.', '..'].includes(path.split('/').at(-1) ?? '');
 
-const resolveFilePath = (path: string, location: Location): string =>
-  `${resolvePath(path, location)}${namesFolder(path) ? sep : ''}`;
+const foldersDeclaredIn = (file: unknown): SchemaViolation[] => {
+  const agents = (file as { agent?: unknown }).agent;
+  // Stryker disable next-line ArrayDeclaration: a string in place of no agents has no mcp_config either
+  return (Array.isArray(agents) ? agents : []).flatMap((agent: { mcp_config?: unknown }, index) =>
+    // Stryker disable next-line OptionalChaining: TOML has no null, so an agent is never null
+    typeof agent?.mcp_config === 'string' && namesFolder(agent.mcp_config)
+      ? [
+          {
+            path: ['agent', index, 'mcp_config'],
+            message: `agent[${index}].mcp_config names a folder: declare a file in it.`,
+          },
+        ]
+      : [],
+  );
+};
 
 // "user" names the folders that `ripple skill install` writes by default (ADR 0007).
 const skillFoldersOf = (entry: string, location: Location): string[] =>
@@ -73,7 +84,7 @@ const configurationOf = (file: ValidFile, location: Location): Configuration => 
   agents: (file.agent ?? []).map((agent) => ({
     name: agent.name,
     harness: agent.harness,
-    harnessConfiguration: resolveFilePath(agent.mcp_config, location),
+    harnessConfiguration: resolvePath(agent.mcp_config, location),
   })),
   skillFolders: [
     ...new Set((file.skill?.install ?? []).flatMap((entry) => skillFoldersOf(entry, location))),
@@ -114,6 +125,7 @@ export const parseConfiguration = (source: string, location: Location): ParsedCo
   const file = document.value();
   const violations = [
     ...findSchemaViolations(schema, file),
+    ...foldersDeclaredIn(file),
     ...findRepeatedDeclarations(declarationsIn(file, location)),
   ];
   if (violations.length > 0) {

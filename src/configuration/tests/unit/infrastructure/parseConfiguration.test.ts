@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { parseConfiguration } from '@/configuration/infrastructure/file/parseConfiguration';
+import {
+  type ParsedConfiguration,
+  parseConfiguration,
+} from '@/configuration/infrastructure/file/parseConfiguration';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Maybe } from '@/shared/domain/Maybe';
 
@@ -98,25 +101,8 @@ describe('Parsing a configuration file', () => {
     });
   });
 
-  it('keeps the separator that ends a harness configuration, which then names a folder', () => {
-    const source = lines(
-      'version = 1',
-      '[[agent]]',
-      'name = "builder-1"',
-      'harness = "opencode"',
-      'mcp_config = "app/"',
-    );
-
-    const parsed = parseConfiguration(source, location);
-
-    expect(parsed).toMatchObject({
-      kind: 'valid',
-      configuration: { agents: [{ harnessConfiguration: '/work/team/app/' }] },
-    });
-  });
-
-  it('ends a harness configuration whose last part is . or .. with a separator, as a folder', () => {
-    const sources = ['app/.', 'app/..'].map((mcpConfig) =>
+  it('refuses a harness configuration that names a folder, as apply does', () => {
+    const sources = ['app/', 'app/.', 'app/..', '.', '~/', '~/.'].map((mcpConfig) =>
       lines(
         'version = 1',
         '[[agent]]',
@@ -128,10 +114,11 @@ describe('Parsing a configuration file', () => {
 
     const parsed = sources.map((source) => parseConfiguration(source, location));
 
-    expect(parsed).toMatchObject([
-      { kind: 'valid', configuration: { agents: [{ harnessConfiguration: '/work/team/app/' }] } },
-      { kind: 'valid', configuration: { agents: [{ harnessConfiguration: '/work/team/' }] } },
-    ]);
+    const refused: ParsedConfiguration = {
+      kind: 'invalid',
+      errors: [{ line: 5, message: 'agent[0].mcp_config names a folder: declare a file in it.' }],
+    };
+    expect(parsed).toEqual(sources.map(() => refused));
   });
 
   it('reads any run of separators after ~/ as the home directory', () => {
