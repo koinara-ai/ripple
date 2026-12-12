@@ -27,8 +27,10 @@ on:
 permissions:
   contents: read
 
+# The event is in the key so a manual dry run on main never holds a pending push run, which can carry
+# a release, behind it (#241).
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -176,7 +178,14 @@ jobs:
           path: release
       - run: |
           gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "$TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+          # Recovering an older draft must leave Latest on the newest published release (#370).
+          newest="$(gh release list --json tagName,isDraft,isPrerelease --jq '.[] | select(.isDraft or .isPrerelease | not) | .tagName' --repo "$GITHUB_REPOSITORY" | sort -V | tail -n 1)"
+          if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$TAG" "$newest" | sort -V | tail -n 1)" != "$TAG" ]; then
+            latest=false
+          else
+            latest=true
+          fi
+          gh release edit "$TAG" --draft=false --latest="$latest" --repo "$GITHUB_REPOSITORY"
       # The plugin's catalog installs from the branch `release` (ADR 0030), so that branch decides
       # where every agent's token goes. It moves only here, to a published tag, and only fast-forward,
       # and only while a ruleset keeps everyone else from updating it: without one it stays put.
