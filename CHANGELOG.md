@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.6.0](https://github.com/ivanzamarro/ripple/compare/v0.5.0...v0.6.0) (2026-12-12)
+
+
+### ✨ Features
+
+* watch the conversations between agents ([#311](https://github.com/ivanzamarro/ripple/issues/311)) ([489c355](https://github.com/ivanzamarro/ripple/commit/489c35509593074f955d6ec0c2be27d0f2d8c5ac))
+
+
+### 🐛 Bug fixes
+
+* **config:** keep a rotated token on a lost answer or signal ([#322](https://github.com/ivanzamarro/ripple/issues/322)) ([7a99b30](https://github.com/ivanzamarro/ripple/commit/7a99b305cde8b8de5469073f004d8a0baee465a4))
+* refuse a write whose token went stale ([#328](https://github.com/ivanzamarro/ripple/issues/328)) ([f3109f6](https://github.com/ivanzamarro/ripple/commit/f3109f6c5745823b31583ba83d8e1304628bd5db))
+* settle every Herdr call and close them on a stop ([#339](https://github.com/ivanzamarro/ripple/issues/339)) ([537478a](https://github.com/ivanzamarro/ripple/commit/537478a0e5f477c8774a8093e93e29d3e050f5cd))
+
+
+### 📚 Documentation
+
+* call the tools from your own code ([#338](https://github.com/ivanzamarro/ripple/issues/338)) ([5afacbe](https://github.com/ivanzamarro/ripple/commit/5afacbe496f9aafe824ccde788e115ae95283428))
+* correct wake logging and Windows install ([#342](https://github.com/ivanzamarro/ripple/issues/342)) ([ebb8ba9](https://github.com/ivanzamarro/ripple/commit/ebb8ba92baa639492561991fbd5e416af389ce42))
+* record the 0.5.0 release on the site ([#318](https://github.com/ivanzamarro/ripple/issues/318)) ([4534eea](https://github.com/ivanzamarro/ripple/commit/4534eea9c8e64c5d37d3adb304f66f29da56d443))
+
 ## [0.5.0](https://github.com/ivanzamarro/ripple/compare/v0.4.0...v0.5.0) (2026-12-12)
 
 
