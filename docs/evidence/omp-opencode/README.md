@@ -36,7 +36,7 @@ A coordinator in OMP and a builder in OpenCode, both real headless sessions, exc
 ## Files
 
 - `messages.md`: every message, as `ripple inspect message` prints it.
-- `coordinator.transcript.md`: the coordinator's session in Claude Code, curated: what it said, its Ripple calls and its workspace actions.
+- `coordinator.transcript.md`: the coordinator's session in OMP, curated: what it said, its Ripple calls and its workspace actions.
 - `builder.transcript.md`: the builder's session in OpenCode, curated the same way.
 - `daemon.log`: the daemon log on stderr.
 - `workspace-test-run.txt`: `bun test` in the workspace after the run.

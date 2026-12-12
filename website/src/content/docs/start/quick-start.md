@@ -20,6 +20,8 @@ ripple --version
 
 On macOS, a binary downloaded through a browser carries a quarantine attribute; `xattr -d com.apple.quarantine /usr/local/bin/ripple` removes it. Downloads with `curl` are not quarantined.
 
+On Windows, the archives are `.zip` files: check the archive with `Get-FileHash ripple-windows-x64.zip` against its line in `SHA256SUMS`, extract `ripple.exe` with `Expand-Archive`, and put its folder on your `PATH`.
+
 ## 2. Start the daemon
 
 ```sh

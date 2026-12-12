@@ -231,7 +231,7 @@ const composeReadme = (evidence: Evidence) =>
     '## Files',
     '',
     '- `messages.md`: every message, as `ripple inspect message` prints it.',
-    "- `coordinator.transcript.md`: the coordinator's session in Claude Code, curated: what it said, its Ripple calls and its workspace actions.",
+    `- \`coordinator.transcript.md\`: the coordinator's session in ${coordinatorHarness.name}, curated: what it said, its Ripple calls and its workspace actions.`,
     "- `builder.transcript.md`: the builder's session in OpenCode, curated the same way.",
     '- `daemon.log`: the daemon log on stderr.',
     '- `workspace-test-run.txt`: `bun test` in the workspace after the run.',

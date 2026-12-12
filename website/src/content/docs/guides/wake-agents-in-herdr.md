@@ -57,6 +57,6 @@ Then start each agent's session in its own Herdr pane, for example with `herdr a
 - While the agent is `working`, Ripple watches the pane and types once Herdr reports the turn over, if the news is still unread.
 - It never types into a `blocked` pane, which is a person's dialog or approval, or into one whose state Herdr does not know.
 - It types nothing when the news has already been read, for example by a `wait` that started in the meantime.
-- If Herdr cannot be reached, Ripple logs the cause once per agent on the daemon's stderr and carries on. Messages are never affected: the next `wait` finds them.
+- If Herdr cannot be reached, Ripple logs each new cause once per agent on the daemon's stderr and carries on. A cause that returns after a successful wake is logged again. Messages are never affected: the next `wait` finds them.
 
 Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the Herdr wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).
