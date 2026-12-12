@@ -93,6 +93,23 @@ describe('The in-process news signal', () => {
     expect([signal.isWaiting(builder), signal.isWaiting(coordinator)]).toEqual([false, false]);
   });
 
+  // Thousands of waits answered in one burst overflow Bun's stack as their responses complete
+  // (#145): a stop ends them one turn of the event loop apart.
+  it('ends the subscriptions of a stop one turn of the event loop apart', async () => {
+    const signal = createSignal();
+    const abort = new AbortController().signal;
+    const [first, second] = [
+      signal.next(builder, farDeadline, abort),
+      signal.next(coordinator, farDeadline, abort),
+    ];
+
+    signal.stop();
+    const secondWhenFirstEnded = await first.then(() => Bun.peek.status(second));
+
+    expect(secondWhenFirstEnded).toBe('pending');
+    expect(await second).toBe('deadline');
+  });
+
   it('keeps no raise for later: a subscription after it waits on to its deadline', async () => {
     const signal = createSignal();
     signal.raise([builder]);

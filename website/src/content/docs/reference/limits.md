@@ -44,7 +44,7 @@ A `wait` cancelled by a 2025-era client runs on until news or its timeout, as [`
 
 ## Stopping with thousands of waits held
 
-A stop while more than about 2,000 waits are held ends the daemon with exit code 1, or leaves it running, instead of a graceful stop ([#145](https://github.com/ivanzamarro/ripple/issues/145)). Every message sent before the stop is in the store. A few dozen agents hold a few dozen waits, far below where it happens.
+Since 0.6.2. A stop with 5,000 waits held exits `0`, with no `RangeError` in the daemon's log, for both 2026-era and 2025-era clients. Before 0.6.2, a stop with more than about 2,000 waits held could exit `1` or keep running ([#145](https://github.com/ivanzamarro/ripple/issues/145)). Every message sent before the stop is in the store. The [load test report](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/load-test) has the runs and how to repeat them.
 
 ## Operator requests
 

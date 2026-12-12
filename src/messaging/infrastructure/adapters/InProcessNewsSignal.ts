@@ -50,10 +50,13 @@ export class InProcessNewsSignal implements NewsSignal {
 
   // A graceful stop of the daemon brings every deadline forward to now, so each wait ends with
   // the no-news result, and so does any wait that starts while running requests finish (ADR 0013).
+  // Each wait ends in its own turn of the event loop: Bun 1.4.5 nests a native frame for each
+  // response that completes in one microtask drain once its handler yielded before reading the
+  // body, so thousands of waits ended at once overflowed the stack (#145).
   stop(): void {
     this.isStopped = true;
     for (const subscription of this.subscriptions) {
-      subscription.end('deadline');
+      setImmediate(() => subscription.end('deadline'));
     }
   }
 
