@@ -5,9 +5,9 @@ sidebar:
   order: 5
 ---
 
-Since 0.5.0. The end result: when an agent that runs in Claude Code has finished its turn and a message arrives for it, Ripple posts a one-line pointer to the session's inbox socket, and Claude Code starts a new turn in which the agent calls `wait`. No terminal multiplexer is needed, and nothing is typed into anyone's prompt. Without this, the agent learns about the message only when its operator prompts it again.
+Since 0.5.0. The end result: when an agent that runs in Claude Code has finished its turn and a message arrives for it, Ripple [wakes](/ripple/learn/waiting-and-waking/#wake) it: it posts a one-line pointer to the session's inbox socket, and Claude Code starts a new turn in which the agent calls [`wait`](/ripple/reference/tools/#wait). No terminal multiplexer is needed, and nothing is typed into anyone's prompt.
 
-Ripple posts only the pointer, never the message, for example:
+Ripple posts only the pointer, a [notification](/ripple/learn/waiting-and-waking/#notification), never the message, for example:
 
 ```text
 <ripple>2 new messages for builder. Call the ripple wait tool.</ripple>
@@ -25,7 +25,7 @@ ripple serve --wake claude-code
 
 ## 2. Tell Ripple where each session listens
 
-Claude Code gives each session's commands the variable `CLAUDE_CODE_MESSAGING_SOCKET`, but in the `headers` of a server you add yourself it may come through empty: it did for a server added with `--mcp-config`. A `headersHelper` sees it, so add one to the agent's `ripple` server, next to its `Authorization` header, where `<agent token>` is the token that `ripple agent add` printed for this agent:
+Claude Code gives each [session](/ripple/learn/agents-and-addresses/#session)'s commands the variable `CLAUDE_CODE_MESSAGING_SOCKET`, but in the `headers` of a server you add yourself it may come through empty: it did for a server added with `--mcp-config`. A `headersHelper` sees it, so add one to the agent's `ripple` server, next to its `Authorization` header, where `<agent token>` is the token that `ripple agent add` printed for this agent:
 
 ```json
 {

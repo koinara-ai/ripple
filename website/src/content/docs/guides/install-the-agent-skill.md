@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-The end result: every harness on this machine finds the `ripple` skill, matched to your `ripple` binary.
+The end result: every harness on this machine finds the `ripple` [skill](/ripple/learn/agents-and-addresses/#skill), matched to your `ripple` binary.
 
 ## Install it for every harness
 

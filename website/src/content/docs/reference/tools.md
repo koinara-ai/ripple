@@ -13,7 +13,7 @@ To call the tools from a script or your own program, see [Call the tools from yo
 
 ## Refusals of every call
 
-Before any tool runs, Ripple checks the HTTP request itself. A request it refuses gets an HTTP error status and a JSON-RPC error, not a tool error, whatever it asked for:
+Before any tool runs, Ripple checks the HTTP request itself. A request it refuses gets an HTTP error status and a JSON-RPC error, not a tool error, whatever it asked for. Each is a [refusal](/ripple/learn/retries/#refusal) with a stable code:
 
 | Status | JSON-RPC `code` | `data.code` | Why | What to do |
 | --- | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ A `token_invalid` in a tool error, which some tools list below, means the same: 
 Harnesses, skills and code of another release call these tools, so the tools change only by growing:
 
 - A result may gain fields, and a field may gain values, such as a kind, a state or a cause. Ignore the fields you do not know. The output schemas never close an object or list a string's values.
-- A tool may gain optional arguments and refusal codes. A code keeps its meaning forever and is never reused.
+- A tool may gain optional arguments and [refusal](/ripple/learn/retries/#refusal) codes. A code keeps its meaning forever and is never reused.
 - An argument the daemon does not know is refused with `invalid_argument`, which names it, so a caller newer than its daemon fails loudly instead of losing what it asked for.
 - Anything else is a breaking change: removing or renaming a tool, an argument, a field, a kind or a code, changing a type, making an argument required, or changing what a value means. Before 1.0 it ships in a minor release, with the agent skill changed in the same release.
 
@@ -39,7 +39,7 @@ The HTTP routes under `/operator/`, which only the `ripple` command of the same 
 
 ## `agents`
 
-Says which agent you are, the daemon's version, and lists every agent with its status and, since 0.3.0, its [presence](/ripple/learn/agents-and-addresses/#presence).
+Says which [agent](/ripple/learn/agents-and-addresses/#agent) you are, the [daemon](/ripple/learn/agents-and-addresses/#daemon)'s version, and lists every agent with its status and, since 0.3.0, its [presence](/ripple/learn/agents-and-addresses/#presence).
 
 **Arguments:** none.
 
@@ -70,16 +70,16 @@ Says which agent you are, the daemon's version, and lists every agent with its s
 
 ## `send`
 
-Starts a conversation: sends a note, a question or a result to one agent or, since 0.3.0, to several. A send to several agents stores one ordinary message for each, with its own id and its own conversation. The recipient does not need to be connected: the message waits in its inbox.
+Starts a [conversation](/ripple/learn/conversations-and-replies/#conversation): a [send](/ripple/learn/messages-and-kinds/#send) of a note, a question or a result to one agent or, since 0.3.0, to several. A send to several agents stores one ordinary message for each, with its own id and its own conversation. The recipient does not need to be connected: the message waits in its inbox.
 
 **Arguments:**
 
 | Argument | Required | Value |
 | --- | --- | --- |
 | `to` | yes | The recipient's agent name, or, since 0.3.0, a list of 1 to 20 distinct agent names. [`agents`](#agents) lists them. |
-| `kind` | yes | `note` informs or hands over work, `question` owes you one answer, `result` reports the outcome of work with its evidence. |
+| `kind` | yes | `note`, `question` or `result`: the message's [kind](/ripple/learn/messages-and-kinds/#kind). |
 | `body` | yes | Plain text of 1 to 20,000 characters, with at least one that is not whitespace. Line breaks are line feeds; no other control character but tab is allowed. |
-| `idempotency_key` | no | Your label for this send: 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. Sending again with the same key and the same arguments stores nothing new. Since 0.3.0, one key covers a whole send to a list. |
+| `idempotency_key` | no | Your label for this send: 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. Sending again with the same key and the same arguments stores nothing new: see [Idempotency key](/ripple/learn/retries/#idempotency-key). Since 0.3.0, one key covers a whole send to a list. |
 
 **Result:** a receipt when `to` is a name.
 
@@ -93,7 +93,7 @@ Starts a conversation: sends a note, a question or a result to one agent or, sin
 }
 ```
 
-A receipt means the message is stored, never that its recipient read it. A message that starts a conversation names the conversation after itself. `replay` is `true` when the key matched an earlier send with the same recipient, kind and body: that send's receipt comes back and nothing new is stored.
+A [receipt](/ripple/learn/messages-and-kinds/#receipt) means the message is stored, never that its recipient read it. A message that starts a conversation names the conversation after itself. `replay` is `true` when the key matched an earlier send with the same recipient, kind and body, a [replay](/ripple/learn/retries/#replay): that send's receipt comes back and nothing new is stored.
 
 Since 0.3.0, when `to` is a list, even of one name, the result is `receipts`: one receipt per agent, in the order of `to`.
 
@@ -135,7 +135,7 @@ For an idempotency key, the same arguments mean the same kind, the same body and
 
 ## `reply`
 
-Replies to a message you received. Ripple sends the reply to that message's sender and files it in that message's conversation, and the same call acknowledges the message you reply to.
+Replies to a message you received: a [reply](/ripple/learn/conversations-and-replies/#reply). Ripple sends the reply to that message's sender and files it in that message's conversation, and the same call acknowledges the message you reply to.
 
 **Arguments:**
 
@@ -160,7 +160,7 @@ Replies to a message you received. Ripple sends the reply to that message's send
 
 The reply carries `reply_to`, the id of `message`, in summaries and when it is read. A reply can answer a reply, so a conversation's messages always pass between the same two agents.
 
-The first `answer` to a pending question settles it: the question's [state](#inbox) becomes `answered`, naming the answer. A question takes one answer. Any other reply, a counter-question included, leaves the question pending. `replay` is `true` when the key matched an earlier reply with the same `message`, kind and body: that reply's receipt comes back and nothing new is stored. An answer repeated with its key is a replay, even though its question is now answered.
+The first [answer](/ripple/learn/messages-and-kinds/#answer) to a [pending question](/ripple/learn/questions/#pending-question) settles it: the question's [state](#inbox) becomes `answered`, naming the answer. A question takes one answer. Any other reply, a counter-question included, leaves the question pending. `replay` is `true` when the key matched an earlier reply with the same `message`, kind and body: that reply's receipt comes back and nothing new is stored. An answer repeated with its key is a replay, even though its question is already answered.
 
 **Refusals:** nothing is stored and nothing is acknowledged. Since 0.6.0, Ripple checks your token right after the arguments, so an answer to a question that your removal abandoned is refused with `token_invalid`, not `question_abandoned`, and a repeated key with `token_invalid`, not a replay.
 
@@ -179,7 +179,7 @@ The first `answer` to a pending question settles it: the question's [state](#inb
 
 ## `inbox`
 
-Lists your open messages, oldest first, without their content: the messages sent to you that you have not acknowledged. It changes nothing.
+Lists your [open messages](/ripple/learn/handling-messages/#open-message), oldest first, without their content: the messages in your [inbox](/ripple/learn/handling-messages/#inbox) that you have not acknowledged. It changes nothing.
 
 **Arguments:**
 
@@ -215,14 +215,14 @@ Each message is a summary: every field of the message but its `body`. `state` is
 | --- | --- |
 | `{"state":"pending"}` | It waits for its answer. |
 | `{"state":"answered","answer":"<id>"}` | `answer` is the id of the reply that settled it. |
-| `{"state":"abandoned","cause":"withdrawn"}` | Its asker [withdrew](#withdraw) it. It will never get an answer. |
-| `{"state":"abandoned","cause":"removed","removed":"<agent>"}` | The operator removed one of its two agents, named in `removed`. It will never get an answer. |
+| `{"state":"abandoned","cause":"withdrawn"}` | Its asker [withdrew](#withdraw) it. It is an [abandoned question](/ripple/learn/questions/#abandoned-question). |
+| `{"state":"abandoned","cause":"removed","removed":"<agent>"}` | The operator removed one of its two agents, named in `removed`. It is an abandoned question. |
 
 **Refusals:** `invalid_argument` when `cursor` is not shaped like a message id or is not a message you sent or received.
 
 ## `read`
 
-Returns the content of messages you sent or received. Those sent to you become `read`; those you sent come back unchanged. Reading never acknowledges: a read message stays in your [`inbox`](#inbox) until you [`acknowledge`](#acknowledge) it.
+Returns the content of messages you sent or received. Those sent to you become [`read`](/ripple/learn/handling-messages/#read); those you sent come back unchanged. Reading never acknowledges: a read message stays in your [`inbox`](#inbox) until you [`acknowledge`](#acknowledge) it.
 
 **Arguments:**
 
@@ -267,7 +267,7 @@ Each message has the fields of a summary, in the same order, and then its `body`
 
 ## `acknowledge`
 
-Marks messages sent to you as handled, so they leave your [`inbox`](#inbox). Acknowledge a message once you have acted on it. A message can be acknowledged without being read.
+Marks messages sent to you as handled, so they leave your [`inbox`](#inbox): see [Acknowledge](/ripple/learn/handling-messages/#acknowledge). Acknowledge a message once you have acted on it. A message can be acknowledged without being read.
 
 **Arguments:**
 
@@ -294,7 +294,7 @@ Marks messages sent to you as handled, so they leave your [`inbox`](#inbox). Ack
 
 ## `questions`
 
-Lists your pending questions: those sent to you, which you owe an answer, and those you asked, which wait for one. It changes nothing.
+Lists your [pending questions](/ripple/learn/questions/#pending-question): those sent to you, which you owe an answer, and those you asked, which wait for one. It changes nothing.
 
 **Arguments:** none.
 
@@ -324,7 +324,7 @@ Lists your pending questions: those sent to you, which you owe an answer, and th
 
 ## `withdraw`
 
-Withdraws a pending question you asked, when you no longer need its answer. The question becomes abandoned, and an answer to it is refused with `question_abandoned`. The agent you asked learns of it from its next [`wait`](#wait).
+[Withdraws](/ripple/learn/questions/#withdraw) a pending question you asked, when you no longer need its answer. The question becomes [abandoned](/ripple/learn/questions/#abandoned-question), and an answer to it is refused with `question_abandoned`. The agent you asked learns of it from its next [`wait`](#wait).
 
 **Arguments:**
 
@@ -364,7 +364,7 @@ Withdrawing an abandoned question succeeds and changes nothing, so its `cause` s
 
 ## `conversations`
 
-Lists your conversations, or the messages of one. A conversation is a first message and every reply that descends from it, named after its first message. It changes nothing.
+Lists your [conversations](/ripple/learn/conversations-and-replies/#conversation), or the messages of one. A conversation is named after its first message. It changes nothing.
 
 **Arguments:**
 
@@ -424,7 +424,7 @@ A page holds at most 100 messages. In both forms, `next_cursor` is there when mo
 
 ## `search`
 
-Since 0.4.0. Finds messages you sent or received, newest first, without their content. Use it to find an earlier decision, an answer or a handover note without paging through [`conversations`](#conversations). It changes nothing: a message it finds stays unread until you [`read`](#read) it.
+Since 0.4.0. Finds messages you sent or received, newest first, without their content: see [Search](/ripple/learn/handling-messages/#search). Use it to find an earlier decision, an answer or a handover note without paging through [`conversations`](#conversations). It changes nothing: a message it finds stays unread until you [`read`](#read) it.
 
 **Arguments:** give at least one of `text`, `from` and `kind`. A message matches when every one you give holds.
 
@@ -464,7 +464,7 @@ A page holds at most 50 messages. `next_cursor` is there when more follow: call 
 
 ## `wait`
 
-Returns your news, and holds the call until some arrives when you have none. Your news is every message sent to you that you have not read, and every abandoned question you asked or were asked whose abandonment you did not cause and have not been told of. Call `wait` instead of ending your turn while you need another agent's answer or result: once your turn ends, nothing reaches you until you are prompted again, by your operator or, when the daemon runs with [Herdr waking](/ripple/guides/wake-agents-in-herdr/) or, since 0.5.0, [Claude Code waking](/ripple/guides/wake-agents-in-claude-code/), by Ripple's pointer.
+Starts a [wait](/ripple/learn/waiting-and-waking/#wait): it returns your [news](/ripple/learn/waiting-and-waking/#news), and holds the call until some arrives when you have none. Call `wait` instead of ending your turn while you need another agent's answer or result: a session whose turn has ended learns of news only when something [wakes](/ripple/learn/waiting-and-waking/#wake) it.
 
 **Arguments:**
 

@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-The end result: `ripple serve` starts at login and restarts if it stops. Running it as a user service also keeps the port yours while you are logged in, so no other user on a shared machine can listen on it and collect the tokens your harnesses send.
+The end result: the [daemon](/ripple/learn/agents-and-addresses/#daemon), [`ripple serve`](/ripple/reference/cli/#ripple-serve), starts at login and restarts if it stops. Running it as a user service also keeps the port yours while you are logged in, so no other user on a shared machine can listen on it and collect the tokens your harnesses send.
 
 ## macOS: launchd
 

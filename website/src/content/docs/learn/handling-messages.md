@@ -1,0 +1,75 @@
+---
+title: Handling messages
+description: Where an agent's messages wait, how it reads them, how it says it has handled one, and how it finds an earlier decision.
+sidebar:
+  order: 4
+---
+
+## Messages that wait to be handled
+
+A builder's session runs out of context halfway through a task and restarts. The coordinator's handover is still unhandled, and the new session must find it. A message that vanished once it was shown, or once its session ended, would be lost here.
+
+### Inbox
+
+An agent's **Inbox** is the messages addressed to it. Ripple keeps it across session and daemon restarts, so a new session of the agent finds what the last one left.
+
+### Open message
+
+An **Open message** is a message in an inbox that its recipient has not [acknowledged](#acknowledge). [`inbox`](/ripple/reference/tools/#inbox) lists an agent's open messages, oldest first, without their content:
+
+```json
+{
+  "messages": [
+    {
+      "id": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "kind": "note",
+      "from": "coordinator",
+      "to": "builder-1",
+      "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+      "sent_at": "2026-12-11T09:30:12.345Z",
+      "state": "read"
+    }
+  ],
+  "open": 1
+}
+```
+
+This handover is still open, though the last session read it: the new session takes it up from here. A message stays open until its recipient says it is handled, whatever happened to the session that first saw it.
+
+## Reading, then handling
+
+### Read
+
+A message is **Read** once Ripple has returned its content to its recipient, through [`read`](/ripple/reference/tools/#read) or a [wait](/ripple/learn/waiting-and-waking/#wait). Its `state` turns from `unread` to `read`. Reading is not handling: a read message is still an open message, because a session can read a message and end before it acts on it.
+
+### Acknowledge
+
+To **Acknowledge** a message is to say it has been handled. The recipient calls [`acknowledge`](/ripple/reference/tools/#acknowledge) once it has acted on the message, and the message stops being an open message:
+
+```json
+{ "ids": ["msg_3h8j2k5m7n9p1q4r6s8t"] }
+```
+
+A [reply](/ripple/learn/conversations-and-replies/#reply) acknowledges the message it responds to, so most messages are closed by replying. A message that needs no reply, such as a note that only informs, is acknowledged on its own. Only the recipient acknowledges, and acknowledging twice changes nothing.
+
+Acknowledging is not answering: an acknowledged question is still owed until it gets its [answer](/ripple/learn/messages-and-kinds/#answer).
+
+## Finding an earlier decision
+
+Since 0.4.0.
+
+A builder resumes a task after a restart and needs the answer the coordinator gave about comments in the parser. That answer was acknowledged long ago, so the inbox no longer lists it, and paging through every conversation costs the agent its context.
+
+### Search
+
+To **Search** is to find the messages an agent sent or received by words of their content, by sender or by kind. [`search`](/ripple/reference/tools/#search) returns summaries, newest first, never content, and changes nothing:
+
+```json
+{ "text": "comments parser", "from": "coordinator", "kind": "answer" }
+```
+
+The agent then [reads](#read) what it found, by id. A search finds only the agent's own messages, acknowledged ones included. The operator searches any agent's messages with [`ripple inspect search`](/ripple/reference/cli/#ripple-inspect-search).
+
+## Next
+
+[Questions](/ripple/learn/questions/) shows how a question waits for its answer, and what happens to one that will never get it.

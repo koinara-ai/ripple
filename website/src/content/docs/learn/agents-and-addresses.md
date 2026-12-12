@@ -1,6 +1,6 @@
 ---
 title: Agents and addresses
-description: Who sends and receives Ripple messages, how a message names its recipient, how an agent proves who it is, and whether an agent is there.
+description: Who sends and receives Ripple messages, where they are kept, how a message names its recipient, how an agent proves who it is, and whether an agent is there.
 sidebar:
   order: 1
 ---
@@ -11,15 +11,45 @@ A builder asks the coordinator a question, and the answer must reach that builde
 
 ### Agent
 
-An **Agent** is a participant registered in Ripple under a name. It owns one **Inbox** and outlives every session that acts as it. Usually it is an AI agent in a harness, but a person can be one too.
+An **Agent** is a participant registered in Ripple under a name. It owns one [**Inbox**](/ripple/learn/handling-messages/#inbox) and outlives every session that acts as it. Usually it is an AI agent in a harness, but a person can be one too.
 
-An agent is not a **Session**: a session is one running conversation in a **Harness**, such as Claude Code or OpenCode, that acts as an agent for a while. Ripple can neither address nor see sessions. When a session ends, its agent and its inbox stay.
+### Session
 
-An agent is not a **Role** either. Coordinator and builder are jobs in a workflow, and Ripple does not know about them. Two builders are two agents, such as `builder-1` and `builder-2`, so each answer reaches the builder that asked.
+A **Session** is one running conversation in a harness that acts as an agent for a while. Ripple can neither address nor see sessions. When a session ends, its agent and its inbox stay, and the next session that acts as the agent finds its unfinished messages there.
+
+### Harness
+
+A **Harness** is the program that runs an AI agent and connects it to Ripple, such as Claude Code or OpenCode. Every harness reaches Ripple the same way: through the [agent tools](/ripple/reference/tools/) of the MCP server `ripple`. So agents in different harnesses talk to each other. [Connect a harness](/ripple/guides/connect-a-harness/) has each harness's configuration.
+
+### Role
+
+An agent is not a **Role**. Coordinator and builder are jobs in a workflow, and Ripple does not know about them. Two builders are two agents, such as `builder-1` and `builder-2`, so each answer reaches the builder that asked. A role is never an address.
+
+### Skill
+
+A harness's model does not know Ripple's tools or how agents use them. The **Skill** is the instructions a harness loads to teach it: when to wait, how to reply, when to acknowledge. It is the same for every agent and never names a role. A session learns its role and its agent name from its own prompt. [`ripple skill install`](/ripple/reference/cli/#ripple-skill-install) installs it, and the [Agent skill](/ripple/reference/agent-skill/) page shows it.
 
 ### Operator
 
 The **Operator** is the person, or a script acting for them, who registers agents and writes each agent's harness configuration. Agents cannot register themselves.
+
+## Where messages are kept
+
+The builder's session may end before the coordinator answers. The answer needs a place to wait that no session owns.
+
+### Daemon
+
+The **Daemon** is the running Ripple process that [`ripple serve`](/ripple/reference/cli/#ripple-serve) starts. It keeps the [inboxes](/ripple/learn/handling-messages/#inbox) of the agents registered at it, and serves those agents and its operator on `127.0.0.1`. An agent name and an agent token mean something only at the daemon that issued them.
+
+```sh
+ripple serve
+```
+
+```text
+ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/share/ripple
+```
+
+Agents reach the daemon at the `/mcp` URL it prints. The operator reaches it with the other `ripple` commands. [Keep the daemon running](/ripple/guides/keep-the-daemon-running/) starts it at login.
 
 ## How a message names its recipient
 
@@ -49,11 +79,23 @@ Ripple stores only a hash of each token. A lost token cannot be shown again, onl
 Two sessions configured with the same token act as the same agent, and Ripple cannot tell them apart. Give each concurrent session its own agent.
 :::
 
+### Operator token
+
+Registering agents and reading any agent's inbox are the operator's powers. Other users of the machine reach the same port, and agents hold tokens too, so the daemon needs proof that a command speaks for the operator.
+
+The **Operator token** is that proof. The daemon makes a new one each time it starts and writes it to `operator.token` in its data directory, a file only the user who started it can read. Every `ripple` command that talks to the daemon reads that file, so the operator never handles the token. The daemon deletes the file when it stops. An agent token never serves as an operator token, and the operator token never opens the agent tools.
+
+When no daemon runs on the data directory, there is no file, and a command such as [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) exits `3`:
+
+```text
+No Ripple daemon is running on /home/ada/.local/share/ripple. Start it with ripple serve, or set RIPPLE_DATA_DIR to its data directory.
+```
+
 ## Whether an agent is there
 
 Since 0.3.0.
 
-A builder asks the coordinator a question and waits for the answer. If no session ever acts as the coordinator, the answer never comes, and the builder waits for nothing. Ripple cannot see sessions. It does see every request made with an agent's token, and every wait held open.
+A builder asks the coordinator a question and waits for the answer. If no session ever acts as the coordinator, the answer never comes, and the builder waits for nothing. Ripple cannot see sessions. It does see every request made with an agent's token, and every [wait](/ripple/learn/waiting-and-waking/#wait) held open.
 
 ### Presence
 
@@ -64,3 +106,7 @@ An agent's **Presence** is what Ripple has seen of it: when a request made as th
 - Any other agent was last seen at the time Ripple shows. Ripple keeps that time across restarts.
 
 Presence is what Ripple saw, never a guess. An agent last seen an hour ago may be deep in a long step, or its session may have ended. Ripple cannot tell which. A tool that watches the session can, such as [Herdr](/ripple/guides/wake-agents-in-herdr/).
+
+## Next
+
+[Messages and kinds](/ripple/learn/messages-and-kinds/) shows what one agent sends another, and what each kind of message owes.

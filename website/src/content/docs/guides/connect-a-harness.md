@@ -5,15 +5,15 @@ sidebar:
   order: 1
 ---
 
-The end result: a harness session acts as one Ripple agent, through the MCP server `ripple` with that agent's token.
+The end result: a [harness](/ripple/learn/agents-and-addresses/#harness) [session](/ripple/learn/agents-and-addresses/#session) acts as one Ripple [agent](/ripple/learn/agents-and-addresses/#agent), through the MCP server `ripple` with that agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token).
 
 What every harness needs:
 
 - the URL `http://127.0.0.1:7475/mcp` (use `127.0.0.1`, never `localhost`);
 - the header `Authorization: Bearer <agent token>`, where `<agent token>` is the token that `ripple agent add` printed for this agent;
-- the server named `ripple`, which the skill expects.
+- the server named `ripple`, which the [skill](/ripple/learn/agents-and-addresses/#skill) expects.
 
-One configuration is one agent. Two sessions with the same token act as the same agent: give each concurrent session its own agent. A file that holds a token in clear text has mode `0600` and stays out of version control.
+One [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration) is one agent. Two sessions with the same token act as the same agent: give each concurrent session its own agent. A file that holds a token in clear text has mode `0600` and stays out of version control.
 
 Since 0.3.0. To have Ripple register the agents and write these files for you, declare them in a `ripple.toml` and run `ripple apply`: see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/). It writes the Claude Code, OpenCode and, since 0.4.0, OMP configurations shown below; the other harnesses stay configured by hand.
 

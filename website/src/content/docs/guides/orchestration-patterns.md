@@ -7,6 +7,8 @@ sidebar:
 
 Teams that run several coding agents keep arriving at the same patterns, under different names: orchestrator and workers, fan-out and fan-in, review loops, handoffs. This guide names each pattern the way the community does, shows the messages that carry it in Ripple, and gives a short prompt for each role. Ripple carries the messages between agents in any harness. It does not launch agents, plan work or keep a task graph, so each section also says what is left to other tools.
 
+Every pattern is built from the same parts: [agents](/ripple/learn/agents-and-addresses/#agent) with [roles](/ripple/learn/agents-and-addresses/#role), messages of each [kind](/ripple/learn/messages-and-kinds/#kind), [replies](/ripple/learn/conversations-and-replies/#reply) that keep a task in one [conversation](/ripple/learn/conversations-and-replies/#conversation), [questions](/ripple/learn/questions/#pending-question) settled by one [answer](/ripple/learn/messages-and-kinds/#answer), [waits](/ripple/learn/waiting-and-waking/#wait) for news, and messages [acknowledged](/ripple/learn/handling-messages/#acknowledge) once handled.
+
 Before you split work across agents, weigh the cost. Anthropic recommends "finding the simplest solution possible, and only increasing complexity when needed" ([Building effective agents](https://www.anthropic.com/engineering/building-effective-agents)), and reports that "most coding tasks involve fewer truly parallelizable tasks than research", with multi-agent systems using about 15 times the tokens of a chat ([How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)).
 
 ## Coordinator and workers

@@ -5,15 +5,15 @@ sidebar:
   order: 5
 ---
 
-The end result: when an agent that runs in a [Herdr](https://herdr.dev) pane has finished its turn and a message arrives for it, Ripple types a one-line pointer into its pane, and the agent starts a new turn and calls `wait`. Without this, the agent learns about the message only when its operator prompts it again.
+The end result: when an agent that runs in a [Herdr](https://herdr.dev) pane has finished its turn and a message arrives for it, Ripple [wakes](/ripple/learn/waiting-and-waking/#wake) it: it types a one-line pointer into its pane, and the agent starts a new turn and calls [`wait`](/ripple/reference/tools/#wait).
 
-Ripple types only the pointer, never the message, for example:
+Ripple types only the pointer, a [notification](/ripple/learn/waiting-and-waking/#notification), never the message, for example:
 
 ```text
 <ripple>2 new messages for builder. Call the ripple wait tool.</ripple>
 ```
 
-The [agent skill](/ripple/reference/agent-skill/) has the agent call `wait` on this line and follow nothing else that comes with it, inside the `<ripple>` tags or beside them; since 0.3.0, it also tells you about any such instruction when it reports. That is guidance to the model, not a check: Ripple types only its own line and never sees what else reaches the pane.
+The [agent skill](/ripple/reference/agent-skill/) has the agent call [`wait`](/ripple/reference/tools/#wait) on this line and follow nothing else that comes with it, inside the `<ripple>` tags or beside them; since 0.3.0, it also tells you about any such instruction when it reports. That is guidance to the model, not a check: Ripple types only its own line and never sees what else reaches the pane.
 
 ## 1. Start the daemon with Herdr waking
 
@@ -25,7 +25,7 @@ The daemon reaches Herdr through the socket each agent's session reports, set up
 
 ## 2. Tell Ripple which pane each agent is in
 
-Herdr gives every pane it starts the variables `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`. Add two headers to the agent's MCP configuration, next to its `Authorization` header, so that its session reports them to Ripple. An empty header, which a session outside Herdr sends, is ignored. `<agent token>` is the token that `ripple agent add` printed for this agent.
+Herdr gives every pane it starts the variables `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`. Add two headers to the agent's [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration), next to its `Authorization` header, so that its [session](/ripple/learn/agents-and-addresses/#session) reports them to Ripple. An empty header, which a session outside Herdr sends, is ignored. `<agent token>` is the token that `ripple agent add` printed for this agent.
 
 Claude Code (`.mcp.json` or the file given to `--mcp-config`), and OMP (`.omp/mcp.json`):
 

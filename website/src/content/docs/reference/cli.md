@@ -12,7 +12,7 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 | Code | Meaning |
 | --- | --- |
 | `0` | Done. |
-| `1` | Refused or failed. The reason is on stderr. |
+| `1` | [Refused](/ripple/learn/retries/#refusal) or failed. The reason is on stderr. |
 | `2` | Usage error. |
 | `3` | No daemon could be reached. |
 | `130`, `143` | Since 0.6.0, on Linux and macOS. SIGINT (`130`) or SIGTERM (`143`) [interrupted `ripple apply`](#ripple-apply): 128 plus the signal's number. |
@@ -21,7 +21,7 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 
 | Variable | Used by | Meaning |
 | --- | --- | --- |
-| `RIPPLE_DATA_DIR` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch` | The daemon's data directory, when `--data-dir` is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon). |
+| `RIPPLE_DATA_DIR` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch` | The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, when `--data-dir` is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon). |
 | `RIPPLE_PORT` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch` | The daemon's port, when `--port` is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. |
 | `XDG_DATA_HOME` | the commands that read `RIPPLE_DATA_DIR`, on Linux and macOS | The default data directory is `$XDG_DATA_HOME/ripple`. A value that is not an absolute path is ignored. Default `~/.local/share`. |
 | `LOCALAPPDATA` | the commands that read `RIPPLE_DATA_DIR`, on Windows | The default data directory is `%LOCALAPPDATA%\ripple`. Default `AppData\Local` in your home folder. |
@@ -31,7 +31,7 @@ An empty `RIPPLE_DATA_DIR`, `RIPPLE_PORT`, `XDG_DATA_HOME` or `LOCALAPPDATA` cou
 
 ## Refusals
 
-A refusal is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
+A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
 
 ## `ripple serve`
 
@@ -39,7 +39,7 @@ A refusal is one line on stderr, with exit `1`. A command that names an agent no
 ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]
 ```
 
-Runs the daemon in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints one line on stderr, where `<version>` is this binary's version, as [`ripple --version`](#ripple---version) prints it:
+Runs the [daemon](/ripple/learn/agents-and-addresses/#daemon) in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints one line on stderr, where `<version>` is this binary's version, as [`ripple --version`](#ripple---version) prints it:
 
 ```text
 ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/share/ripple
@@ -48,8 +48,8 @@ ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local
 - It listens on `127.0.0.1` only.
 - It creates the data directory with mode `700`. On Linux and macOS it refuses to start, with exit `1`, when the directory is open to other users.
 - It holds the store `ripple.db` exclusively, so a second daemon on the same data directory exits `1`.
-- While it runs, `operator.token` in the data directory lets operator commands reach it. The file is deleted when the daemon stops.
-- With `--wake herdr`, it wakes an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
+- While it runs, `operator.token` in the data directory, the [operator token](/ripple/learn/agents-and-addresses/#operator-token), lets operator commands reach it. The file is deleted when the daemon stops.
+- With `--wake herdr`, it [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
 - Since 0.5.0. With `--wake claude-code`, it wakes an idle agent that runs in Claude Code by posting a pointer to its news to the session's inbox socket. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
 - Any other `--wake` value is a usage error, exit `2`.
 - Since 0.3.0. With `--config <path>`, it takes its port, data directory and waking from the [`[daemon]`](/ripple/reference/configuration-file/#daemon) table of that configuration file. A flag, then an environment variable, still wins over the file. A file with errors stops it with exit `1`, as [`ripple config check`](#ripple-config-check) reports them. Without `--config`, it reads no file.
@@ -62,13 +62,13 @@ ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local
 ripple agent add <name>
 ```
 
-Registers an agent and prints its token on stdout, once. Ripple keeps only a hash of it, so save it now:
+Registers an [agent](/ripple/learn/agents-and-addresses/#agent) and prints its [agent token](/ripple/learn/agents-and-addresses/#agent-token) on stdout, once. Ripple keeps only a hash of it, so save it now:
 
 ```sh
 (umask 077; ripple agent add builder-1 > builder-1.token)
 ```
 
-Put the token in that agent's MCP configuration as the header `Authorization: Bearer <agent token>`, where `<agent token>` is the token this command printed. A name is 1 to 32 lowercase letters, digits and `-`, starting with a letter and not ending with `-`. A name is never reissued, even after its agent is removed. See [Agents and addresses](/ripple/learn/agents-and-addresses/).
+Put the token in that agent's MCP configuration as the header `Authorization: Bearer <agent token>`, where `<agent token>` is the token this command printed. A name is 1 to 32 lowercase letters, digits and `-`, starting with a letter and not ending with `-`. A name is never reissued, even after its agent is removed. See [Agent name and Address](/ripple/learn/agents-and-addresses/#agent-name-and-address).
 
 ## `ripple agent rotate`
 
@@ -76,7 +76,7 @@ Put the token in that agent's MCP configuration as the header `Authorization: Be
 ripple agent rotate <name>
 ```
 
-Prints a new token for the agent on stdout, once, as `agent add` does. The old token stops working at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running with it ends with `token_invalid`. Since 0.6.0, so does a call to [`send`](/ripple/reference/tools/#send), [`reply`](/ripple/reference/tools/#reply), [`read`](/ripple/reference/tools/#read), [`acknowledge`](/ripple/reference/tools/#acknowledge) or [`withdraw`](/ripple/reference/tools/#withdraw) that has not finished. Put the new token in the agent's MCP configuration and reconnect its harness. A removed agent cannot get a new token, and the command exits `1`.
+Prints a new [agent token](/ripple/learn/agents-and-addresses/#agent-token) for the agent on stdout, once, as `agent add` does. The old token stops working at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running with it ends with `token_invalid`. Since 0.6.0, so does a call to [`send`](/ripple/reference/tools/#send), [`reply`](/ripple/reference/tools/#reply), [`read`](/ripple/reference/tools/#read), [`acknowledge`](/ripple/reference/tools/#acknowledge) or [`withdraw`](/ripple/reference/tools/#withdraw) that has not finished. Put the new token in the agent's MCP configuration and reconnect its harness. A removed agent cannot get a new token, and the command exits `1`.
 
 ## `ripple agent remove`
 
@@ -84,7 +84,7 @@ Prints a new token for the agent on stdout, once, as `agent add` does. The old t
 ripple agent remove <name>
 ```
 
-Revokes the agent's token at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running ends with `token_invalid`. Since 0.6.0, so does a call to [`send`](/ripple/reference/tools/#send), [`reply`](/ripple/reference/tools/#reply), [`read`](/ripple/reference/tools/#read), [`acknowledge`](/ripple/reference/tools/#acknowledge) or [`withdraw`](/ripple/reference/tools/#withdraw) that has not finished. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. In the same change, every pending question the agent asked or was asked becomes abandoned, naming the agent removed, so an answer to it is refused. The other agent of each such question learns of it from its next `wait`. It prints what it did:
+Revokes the agent's token at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running ends with `token_invalid`. Since 0.6.0, so does a call to [`send`](/ripple/reference/tools/#send), [`reply`](/ripple/reference/tools/#reply), [`read`](/ripple/reference/tools/#read), [`acknowledge`](/ripple/reference/tools/#acknowledge) or [`withdraw`](/ripple/reference/tools/#withdraw) that has not finished. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. In the same change, every pending question the agent asked or was asked becomes [abandoned](/ripple/learn/questions/#abandoned-question), naming the agent removed, so an answer to it is refused. The other agent of each such question learns of it from its next `wait`. It prints what it did:
 
 ```text
 Removed builder-1 and abandoned 2 pending questions.
@@ -117,7 +117,7 @@ Before any agent is registered, it prints nothing on stdout and says so on stder
 ripple inspect inbox <agent>
 ```
 
-Lists an agent's open messages, oldest first, without their content, as the agent's [`inbox`](/ripple/reference/tools/#inbox) tool does. It changes nothing, and it shows every page:
+Lists an agent's [open messages](/ripple/learn/handling-messages/#open-message), oldest first, without their content, as the agent's [`inbox`](/ripple/reference/tools/#inbox) tool does. It changes nothing, and it shows every page:
 
 ```text
 ID                        SENT AT                   FROM         KIND      STATE   CONVERSATION              QUESTION
@@ -133,7 +133,7 @@ msg_7k2m9x4q8r1t5v3w6y0z  2026-12-11T09:31:02.118Z  coordinator  question  unrea
 ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]
 ```
 
-Since 0.4.0. Lists an agent's messages, sent or received, that match, newest first and without their content, as the agent's [`search`](/ripple/reference/tools/#search) tool does. Give at least one option: `--text` holds the words the body must contain, ignoring case, `--from` the sender and `--kind` the kind. It changes nothing, and it shows every page:
+Since 0.4.0. [Searches](/ripple/learn/handling-messages/#search) an agent's messages: it lists those it sent or received that match, newest first and without their content, as the agent's [`search`](/ripple/reference/tools/#search) tool does. Give at least one option: `--text` holds the words the body must contain, ignoring case, `--from` the sender and `--kind` the kind. It changes nothing, and it shows every page:
 
 ```text
 ID                        SENT AT                   FROM         TO           KIND      STATE         CONVERSATION              QUESTION
@@ -149,7 +149,7 @@ msg_3h8j2k5m7n9p1q4r6s8t  2026-12-11T09:30:12.345Z  coordinator  builder-1    no
 ripple inspect message <id>
 ```
 
-Shows one message with its content and states. It changes nothing: inspecting an unread message leaves it unread. It prints one line for each field that has a value, a blank line, then the body as it was sent:
+Shows one [message](/ripple/learn/messages-and-kinds/#message) with its content and states. It changes nothing: inspecting an unread message leaves it unread, since only its recipient [reads](/ripple/learn/handling-messages/#read) it. It prints one line for each field that has a value, a blank line, then the body as it was sent:
 
 ```text
 id               msg_3h8j2k5m7n9p1q4r6s8t
@@ -174,7 +174,7 @@ The fields are `id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`
 ripple inspect conversation <id>
 ```
 
-Since 0.6.0. Prints every message of the conversation that the message `<id>` belongs to, oldest first, with its content. `<id>` can be any message of the conversation, a reply included. It changes nothing: every message keeps its state. Each message is one entry: a header line, the body with each non-empty line indented by four spaces, then a blank line.
+Since 0.6.0. Prints every message of the [conversation](/ripple/learn/conversations-and-replies/#conversation) that the message `<id>` belongs to, oldest first, with its content. `<id>` can be any message of the conversation, a reply included. It changes nothing: every message keeps its state. Each message is one entry: a header line, the body with each non-empty line indented by four spaces, then a blank line.
 
 ```text
 2026-12-11T09:30:12.345Z  msg_3h8j2k5m7n9p1q4r6s8t  note  coordinator -> builder-1  conversation msg_3h8j2k5m7n9p1q4r6s8t
@@ -194,7 +194,7 @@ The header holds `sent_at`, `id`, `kind`, `<from> -> <to>` and `conversation <id
 ripple watch
 ```
 
-Since 0.6.0. Prints the last ten messages between any agents, oldest first, then each message as it is sent, until you stop it with Ctrl-C. It shows every agent's messages, removed agents included, in the entry format of [`inspect conversation`](#ripple-inspect-conversation), and it changes nothing: a message it prints stays unread for its recipient. It asks the daemon for new messages once a second. Once the first request has succeeded, it writes on stderr:
+Since 0.6.0. Prints the last ten messages between any agents, oldest first, then each message as it is sent, until you stop it with Ctrl-C. It shows every agent's messages, removed agents included, in the entry format of [`inspect conversation`](#ripple-inspect-conversation), and it changes nothing: a message it prints stays unread for its recipient, since only the recipient [reads](/ripple/learn/handling-messages/#read) it. It asks the daemon for new messages once a second. Once the first request has succeeded, it writes on stderr:
 
 ```text
 Watching the messages of the Ripple daemon at http://127.0.0.1:7475. Stop with Ctrl-C.
@@ -208,7 +208,7 @@ Its output works in a pipe or a log file, such as `ripple watch | tee ripple.log
 ripple config check [--config <path>]
 ```
 
-Since 0.3.0. Checks a [configuration file](/ripple/reference/configuration-file/), `ripple.toml` in the current folder by default, against its schema and rules. It needs no daemon, and neither `RIPPLE_PORT` nor `RIPPLE_DATA_DIR` changes it. A valid file prints `ripple.toml is valid.` on stdout. A file with errors prints every schema or rule error on stderr, one per line, as `<path>:<line>: <message>`, and exits `1`:
+Since 0.3.0. Checks a [configuration file](/ripple/learn/configuration-as-code/#configuration-file), `ripple.toml` in the current folder by default, against its schema and rules. It needs no daemon, and neither `RIPPLE_PORT` nor `RIPPLE_DATA_DIR` changes it. A valid file prints `ripple.toml is valid.` on stdout. A file with errors prints every schema or rule error on stderr, one per line, as `<path>:<line>: <message>`, and exits `1`:
 
 ```text
 ripple.toml:3: Missing key agent[0].mcp_config.
@@ -223,7 +223,7 @@ A TOML syntax error is reported alone, since the file cannot be read past it, at
 ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...
 ```
 
-Since 0.3.0. Brings the daemon's agents, their harness configurations and the installed skill in line with a [configuration file](/ripple/reference/configuration-file/), `ripple.toml` in the current folder by default. It checks the file first, as `ripple config check` does, and stops with its errors and exit `1` when it has any. It reaches the daemon at `RIPPLE_PORT` and `RIPPLE_DATA_DIR`, then at the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) values, then at the defaults. Then it plans:
+Since 0.3.0. [Applies](/ripple/learn/configuration-as-code/#apply) a [configuration file](/ripple/reference/configuration-file/): it brings the daemon's agents, their harness configurations and the installed skill in line with it, `ripple.toml` in the current folder by default. It checks the file first, as `ripple config check` does, and stops with its errors and exit `1` when it has any. It reaches the daemon at `RIPPLE_PORT` and `RIPPLE_DATA_DIR`, then at the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) values, then at the defaults. Then it makes its [plan](/ripple/learn/configuration-as-code/#plan):
 
 1. for each declared agent, in the file's order, at most one step: register it when the daemon does not know it, and write its [harness configuration](/ripple/reference/configuration-file/#mcp_config) with its new token; otherwise, when `--rotate` names it, give it a new token and write it there; otherwise, when its harness configuration differs from what `ripple apply` writes or is open to other users, rewrite it with the token it holds;
 2. then each skill folder of [`install`](/ripple/reference/configuration-file/#install) whose copy differs from the binary's skill, in the order of `install`: install it;
@@ -243,7 +243,7 @@ Removed builder-old.
 
 - **`--dry-run`** prints the plan, one line per step in the present tense, such as `register coordinator and write its configuration to <path>`, and changes nothing.
 - **Nothing to do.** When the daemon and the files already match, it prints `Nothing to change.` and writes nothing.
-- **Drift.** Without `--prune`, it changes no undeclared agent and prints one line for each: `builder-old is active on the daemon but not declared in ripple.toml: ripple apply --prune removes it.` Removed agents are never drift.
+- **[Drift](/ripple/learn/configuration-as-code/#drift).** Without `--prune`, it changes no undeclared agent and prints one line for each: `builder-old is active on the daemon but not declared in ripple.toml: ripple apply --prune removes it.` Removed agents are never drift.
 - **Tokens.** Only registration and `--rotate` make a token, and it goes only into the agent's harness configuration. `ripple apply` never prints one.
 - **Refusals.** Before any change, it refuses the whole plan, with one line per reason on stderr, then the line `ripple apply changed nothing.` and exit `1`. The reasons:
   - a declared agent was removed, and its name is never reissued: `builder-1 was removed, and a name is never reissued: declare another name in ripple.toml.`;
@@ -270,11 +270,11 @@ See [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/).
 ripple skill install [--dir <path>]...
 ```
 
-Writes the agent skill embedded in this binary to `~/.agents/skills/ripple/SKILL.md` and `~/.claude/skills/ripple/SKILL.md`, or to `<path>/ripple/SKILL.md` for each `--dir`. It needs no daemon. See [Install the agent skill](/ripple/guides/install-the-agent-skill/).
+Writes the agent [skill](/ripple/learn/agents-and-addresses/#skill) embedded in this binary to `~/.agents/skills/ripple/SKILL.md` and `~/.claude/skills/ripple/SKILL.md`, or to `<path>/ripple/SKILL.md` for each `--dir`. It needs no daemon. See [Install the agent skill](/ripple/guides/install-the-agent-skill/).
 
 ## `ripple skill print`
 
-Writes the agent skill embedded in this binary to stdout.
+Writes the agent [skill](/ripple/learn/agents-and-addresses/#skill) embedded in this binary to stdout.
 
 ## `ripple --version`
 

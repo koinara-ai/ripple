@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Since 0.3.0. The end result: one `ripple.toml` in version control that declares a coordinator in Claude Code and a builder in OpenCode, and one command, `ripple apply`, that registers both agents, writes each one's harness configuration with its own token, and installs the skill. Running it again changes nothing, so the same file sets up another machine the same way.
+Since 0.3.0. The end result: one `ripple.toml`, a [configuration file](/ripple/learn/configuration-as-code/#configuration-file), in version control that declares a coordinator in Claude Code and a builder in OpenCode, and one command, `ripple apply`, that registers both agents, writes each one's [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration) with its own token, and installs the skill. [Applying](/ripple/learn/configuration-as-code/#apply) again changes nothing, so the same file sets up another machine the same way.
 
 It assumes you know [agents and addresses](/ripple/learn/agents-and-addresses/). Every key is in the [configuration file reference](/ripple/reference/configuration-file/).
 
@@ -66,7 +66,7 @@ Start the daemon in its own terminal:
 ripple serve
 ```
 
-Then ask for the plan. A dry run reads the daemon's agents and the files, and changes nothing:
+Then ask for the [plan](/ripple/learn/configuration-as-code/#plan). A dry run reads the daemon's agents and the files, and changes nothing:
 
 ```sh
 ripple apply --dry-run
@@ -109,7 +109,7 @@ Edit `ripple.toml`, run `ripple apply --dry-run` to see what will change, then `
 
 - **Add an agent.** Add an `[[agent]]` table. `ripple apply` registers it and writes its configuration.
 - **Replace a token** that may have leaked: `ripple apply --rotate builder-1`. The old token stops working at once, and the new one goes into the agent's configuration. Restart that agent's session. `ripple apply` replaces a token only when `--rotate` names its agent.
-- **Remove an agent.** Delete its table. `ripple apply` then reports it, `builder-1 is active on the daemon but not declared in ripple.toml: ripple apply --prune removes it.`, and `ripple apply --prune` removes it. Its name is never reissued, so declare a new agent under another name.
+- **Remove an agent.** Delete its table. `ripple apply` then reports it as [drift](/ripple/learn/configuration-as-code/#drift), `builder-1 is active on the daemon but not declared in ripple.toml: ripple apply --prune removes it.`, and `ripple apply --prune` removes it. Its name is never reissued, so declare a new agent under another name.
 - **Move the daemon to another port.** Set it in [`[daemon]`](/ripple/reference/configuration-file/#daemon), restart the daemon with `ripple serve --config ripple.toml`, and run `ripple apply`, which writes the new URL into every configuration and keeps each token. Then restart each agent's session.
 - **Wake idle agents in Herdr.** Set [`wake = "herdr"`](/ripple/reference/configuration-file/#wake) in `[daemon]`, restart the daemon with `ripple serve --config ripple.toml`, and run `ripple apply`, which adds the Herdr headers to every configuration. Then restart each agent's session. `ripple apply` [takes waking only from the file](/ripple/reference/configuration-file/#wake).
 - **Wake idle agents in Claude Code.** Since 0.5.0. Set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) instead, restart the daemon the same way, and run `ripple apply`, which adds the inbox socket's `headersHelper` to every Claude Code configuration. OpenCode and OMP configurations get nothing extra. Then restart each Claude Code session.

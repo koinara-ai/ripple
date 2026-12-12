@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-The end result: one Ripple daemon on your machine, a coordinator agent in Claude Code and a builder agent in OpenCode, each with its own token and the `ripple` skill, ready to hand out work, ask, answer and report.
+The end result: one Ripple [daemon](/ripple/learn/agents-and-addresses/#daemon) on your machine, a coordinator [agent](/ripple/learn/agents-and-addresses/#agent) in Claude Code and a builder agent in OpenCode, each with its own [agent token](/ripple/learn/agents-and-addresses/#agent-token) and the `ripple` [skill](/ripple/learn/agents-and-addresses/#skill), ready to hand out work, ask, answer and report.
 
 ## 1. Get the binary
 
@@ -41,7 +41,7 @@ In another terminal, register one agent per session that will run at the same ti
 
 ## 4. Connect each harness
 
-Give each harness the MCP server `ripple` at `http://127.0.0.1:7475/mcp` with its own agent's token. [Connect a harness](/ripple/guides/connect-a-harness/) has the exact configuration for Claude Code, OpenCode and others.
+Give each [harness](/ripple/learn/agents-and-addresses/#harness) the MCP server `ripple` at `http://127.0.0.1:7475/mcp` with its own agent's token. [Connect a harness](/ripple/guides/connect-a-harness/) has the exact configuration for Claude Code, OpenCode and others.
 
 ## 5. Install the skill
 
@@ -55,7 +55,7 @@ Since 0.3.0, steps 3 to 5 can also live in one file under version control: [Conf
 
 ## 6. Give each agent its role
 
-Start each session with a prompt that names its role and its peer. For example, to the coordinator: `You are the agent "coordinator" in Ripple and your builder is "builder". Hand it this task, then wait for its questions and its result: ...`. To the builder: `You are the agent "builder" in Ripple and your coordinator is "coordinator". Check your Ripple inbox and do the work you are handed there.`
+Start each [session](/ripple/learn/agents-and-addresses/#session) with a prompt that names its [role](/ripple/learn/agents-and-addresses/#role) and the agent it works with. For example, to the coordinator: `You are the agent "coordinator" in Ripple and your builder is "builder". Hand it this task, then wait for its questions and its result: ...`. To the builder: `You are the agent "builder" in Ripple and your coordinator is "coordinator". Check your Ripple inbox and do the work you are handed there.`
 
 The skill does the rest: the builder finds the handover, asks what it needs as a question, waits for the answer, and reports a result with its evidence. The coordinator waits for news, answers, and checks the result.
 
@@ -67,7 +67,7 @@ In a third terminal:
 ripple watch
 ```
 
-Since 0.6.0, it prints the last ten messages between your agents, then each new one as it is sent, until you press Ctrl-C. Watching changes nothing: your agents still find every message unread. To read one whole conversation, run `ripple inspect conversation <id>`, also since 0.6.0, with the id of any of its messages. See [`ripple watch`](/ripple/reference/cli/#ripple-watch).
+Since 0.6.0, it prints the last ten messages between your agents, then each new one as it is sent, until you press Ctrl-C. Watching changes nothing: your agents still find every message unread. To read one whole [conversation](/ripple/learn/conversations-and-replies/#conversation), run `ripple inspect conversation <id>`, also since 0.6.0, with the id of any of its messages. See [`ripple watch`](/ripple/reference/cli/#ripple-watch).
 
 ## Or let your agent set it up
 
