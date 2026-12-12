@@ -14,6 +14,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf, tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
@@ -22,7 +23,7 @@ const repliedAt = '2026-12-11T09:35:00.000Z';
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
@@ -35,6 +36,7 @@ const createUseCases = () => {
     transaction,
     newsSignal,
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -42,6 +44,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     replyToMessage: new ReplyToMessageUseCase(
+      new AgentLookupService(agentRepository),
       new MessageLookupService(messageRepository),
       agentRepository,
       messageRepository,
@@ -50,6 +53,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
+      new AgentLookupService(agentRepository),
       new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
@@ -74,12 +78,18 @@ const openCount = (messageRepository: InMemoryMessageRepository, agent: string) 
 
 const fromCoordinator = {
   sender: 'coordinator',
+  token: tokenOf('coordinator'),
   to: 'builder-1',
   kind: 'note',
   body: 'Build the parser.',
 };
 
-const fromBuilder = { replier: 'builder-1', kind: 'note', body: 'On it.' };
+const fromBuilder = {
+  replier: 'builder-1',
+  token: tokenOf('builder-1'),
+  kind: 'note',
+  body: 'On it.',
+};
 
 describe('Replying to a message', () => {
   it("stores the reply in its sender's inbox, in its conversation, and gives a receipt", async () => {
@@ -88,6 +98,7 @@ describe('Replying to a message', () => {
 
     const receipt = await replyToMessage.execute({
       replier: 'builder-1',
+      token: tokenOf('builder-1'),
       message: handover.id,
       kind: 'question',
       body: 'Which parser?',
@@ -133,6 +144,7 @@ describe('Replying to a message', () => {
 
     const counterReply = await replyToMessage.execute({
       replier: 'coordinator',
+      token: tokenOf('coordinator'),
       message: reply.id,
       kind: 'note',
       body: 'Keep it small.',
@@ -163,6 +175,7 @@ describe('Replying to a message', () => {
     const handover = await sendOne(sendMessage, fromCoordinator);
     await replyToMessage.execute({ ...fromBuilder, message: handover.id });
     const later = new ReplyToMessageUseCase(
+      new AgentLookupService(agentRepository),
       new MessageLookupService(messageRepository),
       agentRepository,
       messageRepository,
@@ -204,6 +217,7 @@ describe('Replying to a message', () => {
     const reply = replyToMessage.execute({
       ...fromBuilder,
       replier: 'coordinator',
+      token: tokenOf('coordinator'),
       message: handover.id,
     });
 
@@ -334,7 +348,7 @@ describe('Replying to a message', () => {
   it('refuses an answer to a withdrawn question, storing nothing and acknowledging nothing', async () => {
     const { messageRepository, sendMessage, replyToMessage, withdrawQuestion } = createUseCases();
     const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
-    await withdrawQuestion.execute('coordinator', question.id);
+    await withdrawQuestion.execute('coordinator', tokenOf('coordinator'), question.id);
 
     const answer = replyToMessage.execute({ ...fromBuilder, kind: 'answer', message: question.id });
 
@@ -451,6 +465,7 @@ describe('Replying again with an idempotency key', () => {
     const sent = await sendOne(sendMessage, {
       ...fromCoordinator,
       sender: 'builder-1',
+      token: tokenOf('builder-1'),
       to: 'coordinator',
       idempotencyKey: 'sent-1',
     });
@@ -509,6 +524,7 @@ describe('Replying again with an idempotency key', () => {
     const [first] = await sendMessage.execute({
       ...fromCoordinator,
       sender: 'builder-1',
+      token: tokenOf('builder-1'),
       to: ['coordinator', 'builder-2'],
       idempotencyKey: 'tell-all',
     });
@@ -569,6 +585,7 @@ describe('Replying again with an idempotency key', () => {
       await replyToMessage.execute({
         ...fromBuilder,
         replier: 'builder-2',
+        token: tokenOf('builder-2'),
         message: toOther.id,
         idempotencyKey: 'k',
       }),
@@ -592,5 +609,22 @@ describe('Replying again with an idempotency key', () => {
       details: { argument: 'idempotency_key' },
     });
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
+  });
+});
+
+describe('Replying for an agent whose token is not the one the call came with', () => {
+  it('refuses with token_invalid, storing no reply and acknowledging nothing', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const handover = await sendOne(sendMessage, fromCoordinator);
+
+    const reply = replyToMessage.execute({
+      ...fromBuilder,
+      token: tokenOf('builder-2'),
+      message: handover.id,
+    });
+
+    await expect(reply).rejects.toMatchObject(tokenRefusal);
+    expect(await openCount(messageRepository, 'coordinator')).toBe(0);
+    expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
   });
 });

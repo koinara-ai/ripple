@@ -13,12 +13,14 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
 const note = (sender: string, to: string, body = 'Build the parser.') => ({
   sender,
+  token: tokenOf(sender),
   to,
   kind: 'note',
   body,
@@ -29,7 +31,7 @@ const idsOf = (messages: { id: string }[]) => messages.map((message) => message.
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
@@ -39,6 +41,7 @@ const createUseCases = () => {
     agentRepository,
     messageRepository,
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -59,12 +62,14 @@ describe('Listing an inbox', () => {
     const { sendMessage, listInbox } = createUseCases();
     const note = await sendOne(sendMessage, {
       sender: 'coordinator',
+      token: tokenOf('coordinator'),
       to: 'builder-1',
       kind: 'note',
       body: 'Build the parser.',
     });
     const question = await sendOne(sendMessage, {
       sender: 'builder-2',
+      token: tokenOf('builder-2'),
       to: 'builder-1',
       kind: 'question',
       body: 'Which parser?',

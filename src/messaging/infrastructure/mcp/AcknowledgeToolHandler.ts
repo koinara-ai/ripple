@@ -4,6 +4,7 @@ import {
   acknowledgementLimit,
 } from '@/messaging/application/AcknowledgeMessagesUseCase';
 import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
+import type { ToolCall } from './ToolCall';
 import { readTextList, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
 
@@ -44,11 +45,15 @@ export class AcknowledgeToolHandler {
 
   constructor(private readonly acknowledgeMessages: AcknowledgeMessagesUseCase) {}
 
-  async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  async handle(
+    caller: string,
+    args: Record<string, unknown>,
+    call: ToolCall,
+  ): Promise<CallToolResult> {
     try {
       refuseUnknownArguments(args, ['ids']);
       const ids = readTextList(args, 'ids');
-      await this.acknowledgeMessages.execute(caller, ids);
+      await this.acknowledgeMessages.execute(caller, call.token, ids);
       return toolSuccess({ acknowledged: ids });
     } catch (error) {
       return toolRefusal(error);

@@ -92,12 +92,13 @@ Since 0.3.0, when `to` is a list, even of one name, the result is `receipts`: on
 
 For an idempotency key, the same arguments mean the same kind, the same body and the same agents in the same order. Since 0.3.0, a name and a list of that one name are the same. A repeated send answers its receipts in the form that this call's `to` asks for, all with `replay: true`.
 
-**Refusals:** the whole send is refused and nothing is stored. Since 0.3.0, that holds even when only one name of a list fails. Ripple checks the arguments, then the idempotency key, then every name of `to` for `@`, then looks up every agent in the order of `to`, and only then checks for your own name. So a list that holds your own name and an unknown name is refused with `recipient_unknown`.
+**Refusals:** the whole send is refused and nothing is stored. Since 0.3.0, that holds even when only one name of a list fails. Ripple checks the arguments, then, since 0.6.0, your token, then the idempotency key, then every name of `to` for `@`, then looks up every agent in the order of `to`, and only then checks for your own name. So a list that holds your own name and an unknown name is refused with `recipient_unknown`, and a repeat of an earlier key after your token was rotated or your agent removed is refused with `token_invalid`, not answered with `replay: true`.
 
 | Code | When |
 | --- | --- |
 | `invalid_argument` | An argument is missing, of the wrong type or unknown; since 0.3.0, `to` is an empty list, holds more than 20 names or names an agent twice; the `kind` is `answer` (an answer is only ever a reply), or the body or the key breaks its rules. `argument` names it. |
 | `body_too_long` | The body has more than 20,000 characters. `limit` gives the limit. |
+| `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
 | `address_unsupported` | A name in `to` contains `@`, which is kept for later address forms. |
 | `recipient_unknown` | No agent has exactly that name. The message names it. |
 | `recipient_removed` | The agent was removed and will never read a message. |
@@ -133,12 +134,13 @@ The reply carries `reply_to`, the id of `message`, in summaries and when it is r
 
 The first `answer` to a pending question settles it: the question's [state](#inbox) becomes `answered`, naming the answer. A question takes one answer. Any other reply, a counter-question included, leaves the question pending. `replay` is `true` when the key matched an earlier reply with the same `message`, kind and body: that reply's receipt comes back and nothing new is stored. An answer repeated with its key is a replay, even though its question is now answered.
 
-**Refusals:** nothing is stored and nothing is acknowledged.
+**Refusals:** nothing is stored and nothing is acknowledged. Since 0.6.0, Ripple checks your token right after the arguments, so an answer to a question that your removal abandoned is refused with `token_invalid`, not `question_abandoned`, and a repeated key with `token_invalid`, not a replay.
 
 | Code | When |
 | --- | --- |
 | `invalid_argument` | An argument is missing, of the wrong type or unknown, `kind` is none of the four, `message` is not a message id, or the body breaks its rules. `argument` names it. |
 | `body_too_long` | The body has more than 20,000 characters. `limit` gives the limit. |
+| `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
 | `message_unknown` | `message` is not a message you sent or received. `id` names it. |
 | `not_recipient` | You sent `message`: only its recipient replies to it. Send a new message instead. `id` names it. |
 | `not_a_question` | `kind` is `answer` and `message` is not a question. `id` names it. |
@@ -232,6 +234,7 @@ Each message has the fields of a summary, in the same order, and then its `body`
 | Code | When |
 | --- | --- |
 | `invalid_argument` | `ids` is empty, holds more than 10 ids, names one twice, or holds a value that is not a message id, or an argument is unknown. `argument` names it. |
+| `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Nothing is read. Tell your operator. |
 | `message_unknown` | One id is not a message you sent or received. `id` names it. Nothing is read. |
 
 ## `acknowledge`
@@ -252,11 +255,12 @@ Marks messages sent to you as handled, so they leave your [`inbox`](#inbox). Ack
 
 `acknowledged` lists the ids given, all now acknowledged. Acknowledging a message again succeeds and changes nothing.
 
-**Refusals:** both refuse the whole call, and nothing is acknowledged.
+**Refusals:** each refuses the whole call, and nothing is acknowledged.
 
 | Code | When |
 | --- | --- |
 | `invalid_argument` | `ids` is missing or empty, holds more than 100 ids, names one twice, or holds a value that is not a message id, or an argument is unknown. `argument` names it. |
+| `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
 | `message_unknown` | One id is not a message you sent or received. `id` names it. |
 | `not_recipient` | You sent one of the messages: only its recipient acknowledges it. `id` names it. |
 
@@ -324,6 +328,7 @@ Withdrawing an abandoned question succeeds and changes nothing, so its `cause` s
 | Code | When |
 | --- | --- |
 | `invalid_argument` | `question` is missing or is not a message id, or an argument is unknown. `argument` names it. |
+| `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
 | `message_unknown` | `question` is not a message you sent or received. `id` names it. |
 | `not_a_question` | The message is not a question. `id` names it. |
 | `not_sender` | You were asked the question: only its asker withdraws it. Answer it instead. `id` names it. |
@@ -482,4 +487,4 @@ Most harnesses cut a tool call after a time limit: Claude Code after 60 seconds.
 | Code | When |
 | --- | --- |
 | `invalid_argument` | `timeout_seconds` is not an integer from 0 to 600, or an argument is unknown. `argument` names it. Nothing is read. |
-| `token_invalid` | Your token was rotated or your agent removed while you waited. Tell your operator. |
+| `token_invalid` | Your token was rotated or your agent removed after your call reached Ripple, or while you waited. Tell your operator. |

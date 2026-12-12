@@ -157,6 +157,7 @@ export class Factory {
       agents: new AgentsToolHandler(listAgents, version),
       send: new SendToolHandler(
         new SendMessageUseCase(
+          agentLookup,
           agentRepository,
           messageRepository,
           transaction,
@@ -166,6 +167,7 @@ export class Factory {
       ),
       reply: new ReplyToolHandler(
         new ReplyToMessageUseCase(
+          agentLookup,
           messageLookup,
           agentRepository,
           messageRepository,
@@ -176,14 +178,21 @@ export class Factory {
       ),
       inbox: new InboxToolHandler(listInbox),
       read: new ReadToolHandler(
-        new ReadMessagesUseCase(messageLookup, messageRepository, transaction, clock),
+        new ReadMessagesUseCase(agentLookup, messageLookup, messageRepository, transaction, clock),
       ),
       acknowledge: new AcknowledgeToolHandler(
-        new AcknowledgeMessagesUseCase(messageLookup, messageRepository, transaction, clock),
+        new AcknowledgeMessagesUseCase(
+          agentLookup,
+          messageLookup,
+          messageRepository,
+          transaction,
+          clock,
+        ),
       ),
       questions: new QuestionsToolHandler(new ListQuestionsUseCase(messageRepository, transaction)),
       withdraw: new WithdrawToolHandler(
         new WithdrawQuestionUseCase(
+          agentLookup,
           messageLookup,
           messageRepository,
           transaction,
@@ -196,7 +205,7 @@ export class Factory {
       ),
       search: new SearchToolHandler(searchMessages),
       wait: new WaitToolHandler(
-        new WaitForNewsUseCase(agentRepository, messageRepository, newsSignal, transaction, clock),
+        new WaitForNewsUseCase(agentLookup, messageRepository, newsSignal, transaction, clock),
       ),
     });
     const operatorController = new OperatorController(operatorToken, version, {

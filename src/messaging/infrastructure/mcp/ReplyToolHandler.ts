@@ -5,6 +5,7 @@ import { idempotencyKeyFormat } from '@/messaging/domain/value-objects/Idempoten
 import { kindNames } from '@/messaging/domain/value-objects/Kind';
 import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import { receiptSchema } from './messageSchemas';
+import type { ToolCall } from './ToolCall';
 import { readOptionalText, readText, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
 
@@ -51,11 +52,16 @@ export class ReplyToolHandler {
 
   constructor(private readonly replyToMessage: ReplyToMessageUseCase) {}
 
-  async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  async handle(
+    caller: string,
+    args: Record<string, unknown>,
+    call: ToolCall,
+  ): Promise<CallToolResult> {
     try {
       refuseUnknownArguments(args, ['message', 'kind', 'body', 'idempotency_key']);
       const request = {
         replier: caller,
+        token: call.token,
         message: readText(args, 'message'),
         kind: readText(args, 'kind'),
         body: readText(args, 'body'),

@@ -3,6 +3,7 @@ import type { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUs
 import { batchLimit } from '@/messaging/domain/services/unreadBatch';
 import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import { messageSchema } from './messageSchemas';
+import type { ToolCall } from './ToolCall';
 import { readOptionalTextList, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
 
@@ -41,12 +42,16 @@ export class ReadToolHandler {
 
   constructor(private readonly readMessages: ReadMessagesUseCase) {}
 
-  async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  async handle(
+    caller: string,
+    args: Record<string, unknown>,
+    call: ToolCall,
+  ): Promise<CallToolResult> {
     try {
       refuseUnknownArguments(args, ['ids']);
       const result = await readOptionalTextList(args, 'ids').fold(
-        () => this.readMessages.execute(caller),
-        (ids) => this.readMessages.execute(caller, ids),
+        () => this.readMessages.execute(caller, call.token),
+        (ids) => this.readMessages.execute(caller, call.token, ids),
       );
       return toolSuccess(result);
     } catch (error) {

@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
 import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
@@ -11,6 +12,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf, tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
@@ -23,6 +25,7 @@ const findStored = async (messageRepository: InMemoryMessageRepository, id: stri
 
 const note = (sender: string, to: string, body = 'Build the parser.') => ({
   sender,
+  token: tokenOf(sender),
   to,
   kind: 'note',
   body,
@@ -31,7 +34,7 @@ const note = (sender: string, to: string, body = 'Build the parser.') => ({
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
@@ -40,6 +43,7 @@ const createUseCases = () => {
   return {
     messageRepository,
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -47,6 +51,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     readMessages: new ReadMessagesUseCase(
+      new AgentLookupService(agentRepository),
       new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
@@ -61,7 +66,7 @@ describe('Reading messages', () => {
     const first = await sendOne(sendMessage, note('coordinator', 'builder-1', 'Build the parser.'));
     const second = await sendOne(sendMessage, note('builder-2', 'builder-1', 'Lexer done.'));
 
-    const result = await readMessages.execute('builder-1');
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'));
 
     expect(result).toEqual({
       messages: [
@@ -94,7 +99,7 @@ describe('Reading messages', () => {
     const { messageRepository, sendMessage, readMessages } = createUseCases();
     const sent = await sendOne(sendMessage, note('coordinator', 'builder-1'));
 
-    await readMessages.execute('builder-1');
+    await readMessages.execute('builder-1', tokenOf('builder-1'));
 
     const stored = await messageRepository.findById(MessageId.create(sent.id, 'id'));
     expect(stored.getOrThrow().toPrimitives()).toMatchObject({ state: 'read', readAt });
@@ -107,7 +112,7 @@ describe('Reading messages', () => {
       sent.push(await sendOne(sendMessage, note('coordinator', 'builder-1', `Step ${count + 1}.`)));
     }
 
-    const result = await readMessages.execute('builder-1');
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'));
 
     expect(idsOf(result.messages)).toEqual(idsOf(sent.slice(0, 10)));
     expect(result.unread_left).toBe(2);
@@ -120,7 +125,7 @@ describe('Reading messages', () => {
       await sendOne(sendMessage, note('coordinator', 'builder-1', 'x'.repeat(20_000)));
     }
 
-    const result = await readMessages.execute('builder-1');
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'));
 
     expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
     expect(result.messages).toHaveLength(2);
@@ -133,7 +138,7 @@ describe('Reading messages', () => {
       await sendOne(sendMessage, note('coordinator', 'builder-1', '"'.repeat(15_000)));
     }
 
-    const result = await readMessages.execute('builder-1');
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'));
 
     expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
     expect(result.messages).toHaveLength(1);
@@ -144,7 +149,7 @@ describe('Reading messages', () => {
     const { sendMessage, readMessages } = createUseCases();
     await sendOne(sendMessage, note('builder-1', 'coordinator'));
 
-    const result = await readMessages.execute('builder-1');
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'));
 
     expect(result).toEqual({ messages: [], unread_left: 0 });
   });
@@ -154,7 +159,10 @@ describe('Reading messages', () => {
     const received = await sendOne(sendMessage, note('coordinator', 'builder-1', 'Build it.'));
     const sent = await sendOne(sendMessage, note('builder-1', 'coordinator', 'Which parser?'));
 
-    const result = await readMessages.execute('builder-1', [sent.id, received.id]);
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'), [
+      sent.id,
+      received.id,
+    ]);
 
     expect(result).toEqual({
       messages: [
@@ -179,7 +187,11 @@ describe('Reading messages', () => {
       ),
     );
 
-    const result = await readMessages.execute('builder-1', [sent.id, handled.id, unread.id]);
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'), [
+      sent.id,
+      handled.id,
+      unread.id,
+    ]);
 
     expect(result.messages.map((message) => message.state)).toEqual([
       'unread',
@@ -202,7 +214,7 @@ describe('Reading messages', () => {
     }
     const named = idsOf(sent).reverse();
 
-    const result = await readMessages.execute('builder-1', named);
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'), named);
 
     expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
     expect(idsOf(result.messages)).toEqual(named.slice(0, 2));
@@ -222,7 +234,9 @@ describe('Reading messages', () => {
 
     const refusals = await Promise.all(
       [others.id, unknown].map((id) =>
-        readMessages.execute('builder-1', [mine.id, id]).catch((error: unknown) => error),
+        readMessages
+          .execute('builder-1', tokenOf('builder-1'), [mine.id, id])
+          .catch((error: unknown) => error),
       ),
     );
 
@@ -245,13 +259,37 @@ describe('Reading messages', () => {
     const lists = [[], Array.from({ length: 11 }, () => mine.id), [mine.id, mine.id], ['first']];
 
     const refusals = await Promise.all(
-      lists.map((ids) => readMessages.execute('builder-1', ids).catch((error: unknown) => error)),
+      lists.map((ids) =>
+        readMessages
+          .execute('builder-1', tokenOf('builder-1'), ids)
+          .catch((error: unknown) => error),
+      ),
     );
 
     expect(refusals).toMatchObject(
       lists.map(() => ({ code: 'invalid_argument', details: { argument: 'ids' } })),
     );
     expect((await findStored(messageRepository, mine.id)).toPrimitives()).toMatchObject({
+      state: 'unread',
+    });
+  });
+});
+
+describe('Reading for an agent whose token is not the one the call came with', () => {
+  it('refuses with token_invalid, with or without ids, and marks nothing read', async () => {
+    const { messageRepository, sendMessage, readMessages } = createUseCases();
+    const sent = await sendOne(sendMessage, note('coordinator', 'builder-1'));
+    const staleToken = tokenOf('builder-2');
+
+    const reads = await Promise.all(
+      [
+        readMessages.execute('builder-1', staleToken),
+        readMessages.execute('builder-1', staleToken, [sent.id]),
+      ].map((read) => read.catch((error: unknown) => error)),
+    );
+
+    expect(reads).toMatchObject([tokenRefusal, tokenRefusal]);
+    expect((await findStored(messageRepository, sent.id)).toPrimitives()).toMatchObject({
       state: 'unread',
     });
   });

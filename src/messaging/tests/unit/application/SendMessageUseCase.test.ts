@@ -1,4 +1,5 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
 import type { ReceiptDto } from '@/messaging/application/ReceiptDto';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
@@ -10,18 +11,19 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf, tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
 const createUseCase = () => {
-  const removed = Agent.register(AgentName.create('retired'), 'hash-r');
+  const removed = Agent.register(AgentName.create('retired'), tokenHashOf('retired'));
   removed.remove();
   const agentRepository = new InMemoryAgentRepository([
-    Agent.register(AgentName.create('coordinator'), 'hash-c'),
-    Agent.register(AgentName.create('builder-1'), 'hash-b'),
-    Agent.register(AgentName.create('builder-2'), 'hash-b2'),
-    Agent.register(AgentName.create('builder-3'), 'hash-b3'),
+    Agent.register(AgentName.create('coordinator'), tokenHashOf('coordinator')),
+    Agent.register(AgentName.create('builder-1'), tokenHashOf('builder-1')),
+    Agent.register(AgentName.create('builder-2'), tokenHashOf('builder-2')),
+    Agent.register(AgentName.create('builder-3'), tokenHashOf('builder-3')),
     removed,
   ]);
   const messageRepository = new InMemoryMessageRepository();
@@ -35,6 +37,7 @@ const createUseCase = () => {
     newsSignal,
     notifier,
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -57,6 +60,7 @@ const storedCount = async (messageRepository: InMemoryMessageRepository) => {
 
 const fromCoordinator = {
   sender: 'coordinator',
+  token: tokenOf('coordinator'),
   to: ['builder-1'],
   kind: 'note',
   body: 'Build it.',
@@ -264,6 +268,7 @@ describe('Sending a message', () => {
 
     const [second] = await sendMessage.execute({
       sender: 'builder-1',
+      token: tokenOf('builder-1'),
       to: ['coordinator'],
       kind: 'result',
       body: 'Done.',
@@ -319,7 +324,12 @@ describe('Sending a message', () => {
         replay: false,
       });
       expect(await storedFor(messageRepository, receipt.to)).toMatchObject([
-        { id: receipt.id, sender: 'coordinator', state: 'unread', body: 'Build it.' },
+        {
+          id: receipt.id,
+          sender: 'coordinator',
+          state: 'unread',
+          body: 'Build it.',
+        },
       ]);
     }
     expect(new Set(receipts.map((receipt) => receipt.id)).size).toBe(3);
@@ -473,5 +483,16 @@ describe('Sending a message', () => {
     await sendMessage.execute(toEveryBuilder);
 
     expect(events).toEqual(['commit', 'raise builder-2, builder-1, builder-3']);
+  });
+});
+
+describe('Sending for an agent whose token is not the one the call came with', () => {
+  it('refuses with token_invalid and stores nothing', async () => {
+    const { messageRepository, sendMessage } = createUseCase();
+
+    const send = sendMessage.execute({ ...fromCoordinator, token: tokenOf('builder-1') });
+
+    await expect(send).rejects.toMatchObject(tokenRefusal);
+    expect(await storedCount(messageRepository)).toBe(0);
   });
 });

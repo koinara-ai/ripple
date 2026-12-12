@@ -78,8 +78,6 @@ export class Agent {
     }
   }
 
-  // A wait holds its call longer than any other, so it checks again that the token it came with
-  // is still current: a rotation or a removal ends it (ADR 0008).
   checkToken(tokenHash: string): void {
     const isCurrent = this.tokenHash.fold(
       // Stryker disable next-line ArrowFunction: undefined is as false, and only !isCurrent reads it

@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import type { ConversationListDto } from '@/messaging/application/ConversationListDto';
 import { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
@@ -13,6 +14,7 @@ import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
@@ -20,7 +22,7 @@ const sentAt = '2026-12-11T09:30:12.345Z';
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
@@ -30,6 +32,7 @@ const createUseCases = () => {
   const clock = new FixedClock(new Date(sentAt));
   return {
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -37,6 +40,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     replyToMessage: new ReplyToMessageUseCase(
+      new AgentLookupService(agentRepository),
       messageLookup,
       agentRepository,
       messageRepository,
@@ -45,6 +49,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     acknowledgeMessages: new AcknowledgeMessagesUseCase(
+      new AgentLookupService(agentRepository),
       messageLookup,
       messageRepository,
       transaction,
@@ -61,6 +66,7 @@ const conversationsOf = (listed: ConversationListDto) =>
 
 const handoverTo = (to: string, body = 'Build the parser.') => ({
   sender: 'coordinator',
+  token: tokenOf('coordinator'),
   to,
   kind: 'note',
   body,
@@ -73,12 +79,14 @@ describe('Listing conversations', () => {
     const other = await sendOne(sendMessage, handoverTo('builder-2'));
     const question = await replyToMessage.execute({
       replier: 'builder-1',
+      token: tokenOf('builder-1'),
       message: handover.id,
       kind: 'question',
       body: 'Which parser?',
     });
     const result = await replyToMessage.execute({
       replier: 'builder-2',
+      token: tokenOf('builder-2'),
       message: other.id,
       kind: 'result',
       body: 'Done.',
@@ -114,10 +122,16 @@ describe('Listing conversations', () => {
     const { sendMessage, replyToMessage, acknowledgeMessages, listConversations } =
       createUseCases();
     const handover = await sendOne(sendMessage, handoverTo('builder-1'));
-    const reply = { replier: 'builder-1', message: handover.id, kind: 'note', body: 'On it.' };
+    const reply = {
+      replier: 'builder-1',
+      token: tokenOf('builder-1'),
+      message: handover.id,
+      kind: 'note',
+      body: 'On it.',
+    };
     const handled = await replyToMessage.execute(reply);
     await replyToMessage.execute(reply);
-    await acknowledgeMessages.execute('coordinator', [handled.id]);
+    await acknowledgeMessages.execute('coordinator', tokenOf('coordinator'), [handled.id]);
 
     const [coordinator, builder] = [
       await listConversations.execute('coordinator'),
@@ -151,6 +165,7 @@ describe('Listing conversations', () => {
     const kept = await sendOne(sendMessage, handoverTo('builder-1'));
     const reply = await replyToMessage.execute({
       replier: 'builder-1',
+      token: tokenOf('builder-1'),
       message: older.id,
       kind: 'note',
       body: 'On it.',

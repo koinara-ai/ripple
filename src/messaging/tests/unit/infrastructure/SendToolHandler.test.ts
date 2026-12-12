@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
@@ -9,17 +10,19 @@ import { SendToolHandler } from '@/messaging/infrastructure/mcp/SendToolHandler'
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
 const createHandler = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   return new SendToolHandler(
     new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       new InMemoryMessageRepository(),
       new ImmediateTransaction(),
@@ -31,6 +34,8 @@ const createHandler = () => {
 
 const note = { kind: 'note', body: 'Build the parser.' };
 
+const coordinatorCall = { token: tokenOf('coordinator'), abort: new AbortController().signal };
+
 const refusalOf = (result: Awaited<ReturnType<SendToolHandler['handle']>>) => {
   const [block] = result.content;
   return block?.type === 'text' ? JSON.parse(block.text).error : 'no text';
@@ -41,8 +46,8 @@ describe('The send tool', () => {
     const handler = createHandler();
 
     const [single, listed] = await Promise.all([
-      handler.handle('coordinator', { ...note, to: 'builder-1' }),
-      handler.handle('coordinator', { ...note, to: ['builder-2', 'builder-1'] }),
+      handler.handle('coordinator', { ...note, to: 'builder-1' }, coordinatorCall),
+      handler.handle('coordinator', { ...note, to: ['builder-2', 'builder-1'] }, coordinatorCall),
     ]);
 
     expect(single.structuredContent).toEqual({
@@ -63,9 +68,9 @@ describe('The send tool', () => {
   it('answers a retried list send with the same receipts, marked as replays', async () => {
     const handler = createHandler();
     const keyed = { ...note, to: ['builder-1', 'builder-2'], idempotency_key: 'build-all' };
-    const first = await handler.handle('coordinator', keyed);
+    const first = await handler.handle('coordinator', keyed, coordinatorCall);
 
-    const again = await handler.handle('coordinator', keyed);
+    const again = await handler.handle('coordinator', keyed, coordinatorCall);
 
     const { receipts } = first.structuredContent as { receipts: Record<string, unknown>[] };
     expect(again.structuredContent).toEqual({
@@ -75,20 +80,36 @@ describe('The send tool', () => {
 
   it('replays a send to one name as a list of that name, and the reverse, in the form asked', async () => {
     const handler = createHandler();
-    const single = await handler.handle('coordinator', {
-      ...note,
-      to: 'builder-1',
-      idempotency_key: 'one',
-    });
-    const listed = await handler.handle('coordinator', {
-      ...note,
-      to: ['builder-2'],
-      idempotency_key: 'two',
-    });
+    const single = await handler.handle(
+      'coordinator',
+      {
+        ...note,
+        to: 'builder-1',
+        idempotency_key: 'one',
+      },
+      coordinatorCall,
+    );
+    const listed = await handler.handle(
+      'coordinator',
+      {
+        ...note,
+        to: ['builder-2'],
+        idempotency_key: 'two',
+      },
+      coordinatorCall,
+    );
 
     const [asList, asName] = await Promise.all([
-      handler.handle('coordinator', { ...note, to: ['builder-1'], idempotency_key: 'one' }),
-      handler.handle('coordinator', { ...note, to: 'builder-2', idempotency_key: 'two' }),
+      handler.handle(
+        'coordinator',
+        { ...note, to: ['builder-1'], idempotency_key: 'one' },
+        coordinatorCall,
+      ),
+      handler.handle(
+        'coordinator',
+        { ...note, to: 'builder-2', idempotency_key: 'two' },
+        coordinatorCall,
+      ),
     ]);
 
     const { receipts } = listed.structuredContent as { receipts: Record<string, unknown>[] };
@@ -109,7 +130,7 @@ describe('The send tool', () => {
     ];
 
     const results = await Promise.all(
-      tos.map((to) => handler.handle('coordinator', { ...note, to })),
+      tos.map((to) => handler.handle('coordinator', { ...note, to }, coordinatorCall)),
     );
 
     expect(results.map((result) => result.isError)).toEqual([true, true, true, true, true]);

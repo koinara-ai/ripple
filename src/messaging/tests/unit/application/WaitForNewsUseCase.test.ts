@@ -1,5 +1,4 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
-import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
@@ -8,6 +7,7 @@ import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentToke
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
 import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
@@ -15,6 +15,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const now = new Date('2026-12-11T09:30:12.345Z');
@@ -29,11 +30,13 @@ const createUseCases = async (signalClock = new FixedClock(now)) => {
   const clock = new FixedClock(now);
   const newsSignal = new InProcessNewsSignal(signalClock);
   const newsAnnouncement = new NewsAnnouncementService(newsSignal, { notify: mock() });
-  const addAgent = new AddAgentUseCase(agentRepository, transaction);
+  for (const name of ['coordinator', 'builder-1', 'builder-2']) {
+    await agentRepository.save(Agent.register(AgentName.create(name), tokenHashOf(name)));
+  }
   const tokens = {
-    coordinator: await addAgent.execute('coordinator'),
-    builder: await addAgent.execute('builder-1'),
-    otherBuilder: await addAgent.execute('builder-2'),
+    coordinator: tokenOf('coordinator'),
+    builder: tokenOf('builder-1'),
+    otherBuilder: tokenOf('builder-2'),
   };
   const agentLookup = new AgentLookupService(agentRepository);
   return {
@@ -42,6 +45,7 @@ const createUseCases = async (signalClock = new FixedClock(now)) => {
     newsSignal,
     tokens,
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -49,6 +53,7 @@ const createUseCases = async (signalClock = new FixedClock(now)) => {
       newsAnnouncement,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
+      new AgentLookupService(agentRepository),
       new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
@@ -69,7 +74,7 @@ const createUseCases = async (signalClock = new FixedClock(now)) => {
       newsAnnouncement,
     ),
     waitForNews: new WaitForNewsUseCase(
-      agentRepository,
+      agentLookup,
       messageRepository,
       newsSignal,
       transaction,
@@ -78,7 +83,13 @@ const createUseCases = async (signalClock = new FixedClock(now)) => {
   };
 };
 
-const note = (body: string) => ({ sender: 'coordinator', to: 'builder-1', kind: 'note', body });
+const note = (body: string) => ({
+  sender: 'coordinator',
+  token: tokenOf('coordinator'),
+  to: 'builder-1',
+  kind: 'note',
+  body,
+});
 
 const stillOpen = () => new AbortController().signal;
 
@@ -144,7 +155,7 @@ describe('Waiting for news', () => {
       await createUseCases();
     const question = await sendOne(sendMessage, { ...note('Which parser?'), kind: 'question' });
     await waitForNews.execute(checkOf(tokens.builder), stillOpen());
-    await withdrawQuestion.execute('coordinator', question.id);
+    await withdrawQuestion.execute('coordinator', tokenOf('coordinator'), question.id);
 
     const [news, again] = [
       await waitForNews.execute(checkOf(tokens.builder), stillOpen()),
@@ -204,6 +215,7 @@ describe('Waiting for news', () => {
     const { tokens, sendMessage, removeAgent, waitForNews } = await createUseCases();
     await sendOne(sendMessage, {
       sender: 'builder-1',
+      token: tokenOf('builder-1'),
       to: 'builder-2',
       kind: 'question',
       body: 'Which lexer?',
@@ -225,7 +237,7 @@ describe('Waiting for news', () => {
     const { messageRepository, tokens, sendMessage, withdrawQuestion, waitForNews } =
       await createUseCases();
     const question = await sendOne(sendMessage, { ...note('Which parser?'), kind: 'question' });
-    await withdrawQuestion.execute('coordinator', question.id);
+    await withdrawQuestion.execute('coordinator', tokenOf('coordinator'), question.id);
 
     const news = await waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
@@ -243,6 +255,7 @@ describe('Waiting for news', () => {
     for (const count of Array.from({ length: 210 }, (_, position) => position)) {
       await sendOne(sendMessage, {
         sender: 'builder-1',
+        token: tokenOf('builder-1'),
         to: 'builder-2',
         kind: 'question',
         body: `Question ${count}?`,

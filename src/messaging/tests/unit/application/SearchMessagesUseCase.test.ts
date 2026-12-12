@@ -12,13 +12,14 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
@@ -28,6 +29,7 @@ const createUseCases = () => {
     agentRepository,
     messageRepository,
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -49,18 +51,21 @@ describe('Searching messages', () => {
     const { sendMessage, searchMessages } = createUseCases();
     const [note] = await sendMessage.execute({
       sender: 'coordinator',
+      token: tokenOf('coordinator'),
       to: ['builder-1'],
       kind: 'note',
       body: 'Build the parser.',
     });
     await sendMessage.execute({
       sender: 'coordinator',
+      token: tokenOf('coordinator'),
       to: ['builder-2'],
       kind: 'note',
       body: 'Build the parser too.',
     });
     const [question] = await sendMessage.execute({
       sender: 'builder-1',
+      token: tokenOf('builder-1'),
       to: ['coordinator'],
       kind: 'question',
       body: 'Which PARSER?',
@@ -139,12 +144,14 @@ describe('Searching messages', () => {
     const { agentRepository, sendMessage, searchMessages } = createUseCases();
     const [question] = await sendMessage.execute({
       sender: 'builder-2',
+      token: tokenOf('builder-2'),
       to: ['builder-1'],
       kind: 'question',
       body: 'Which parser?',
     });
     await sendMessage.execute({
       sender: 'builder-2',
+      token: tokenOf('builder-2'),
       to: ['builder-1'],
       kind: 'note',
       body: 'The parser is slow.',
@@ -168,6 +175,7 @@ describe('Searching messages', () => {
     for (let place = 1; place <= 51; place += 1) {
       const [receipt] = await sendMessage.execute({
         sender: 'coordinator',
+        token: tokenOf('coordinator'),
         to: ['builder-1'],
         kind: 'note',
         body: `Parser step ${place}.`,
@@ -194,6 +202,7 @@ describe('Searching messages', () => {
     const { sendMessage, searchMessages } = createUseCases();
     const receipts = await sendMessage.execute({
       sender: 'coordinator',
+      token: tokenOf('coordinator'),
       to: ['builder-1', 'builder-2'],
       kind: 'note',
       body: 'Build the parser.',
@@ -211,6 +220,7 @@ describe('Searching messages', () => {
     for (let place = 1; place <= 50; place += 1) {
       await sendMessage.execute({
         sender: 'coordinator',
+        token: tokenOf('coordinator'),
         to: ['builder-1'],
         kind: 'note',
         body: `Parser step ${place}.`,
@@ -227,6 +237,7 @@ describe('Searching messages', () => {
     const { sendMessage, searchMessages } = createUseCases();
     const [others] = await sendMessage.execute({
       sender: 'coordinator',
+      token: tokenOf('coordinator'),
       to: ['builder-2'],
       kind: 'note',
       body: 'Build the parser.',
@@ -248,6 +259,7 @@ describe('Searching messages', () => {
     const { sendMessage, searchMessages, messageRepository } = createUseCases();
     const [note] = await sendMessage.execute({
       sender: 'coordinator',
+      token: tokenOf('coordinator'),
       to: ['builder-1'],
       kind: 'note',
       body: 'Build the parser.',

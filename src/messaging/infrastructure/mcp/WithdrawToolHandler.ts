@@ -2,6 +2,7 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
 import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import { messageSummarySchema } from './messageSchemas';
+import type { ToolCall } from './ToolCall';
 import { readText, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
 
@@ -39,10 +40,18 @@ export class WithdrawToolHandler {
 
   constructor(private readonly withdrawQuestion: WithdrawQuestionUseCase) {}
 
-  async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  async handle(
+    caller: string,
+    args: Record<string, unknown>,
+    call: ToolCall,
+  ): Promise<CallToolResult> {
     try {
       refuseUnknownArguments(args, ['question']);
-      const question = await this.withdrawQuestion.execute(caller, readText(args, 'question'));
+      const question = await this.withdrawQuestion.execute(
+        caller,
+        call.token,
+        readText(args, 'question'),
+      );
       return toolSuccess({ question });
     } catch (error) {
       return toolRefusal(error);

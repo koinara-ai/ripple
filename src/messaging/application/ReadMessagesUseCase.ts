@@ -2,10 +2,12 @@ import type { Message } from '@/messaging/domain/entities/Message';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { batchLimit, resultLimit, takeBatch } from '@/messaging/domain/services/unreadBatch';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { MessageIds } from '@/messaging/domain/value-objects/MessageIds';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import { Maybe } from '@/shared/domain/Maybe';
+import type { AgentLookupService } from './AgentLookupService';
 import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
 import type { ReadResultDto } from './ReadResultDto';
@@ -27,21 +29,24 @@ const sizeInResult = (message: Message): number =>
 
 export class ReadMessagesUseCase {
   constructor(
+    private readonly agentLookup: AgentLookupService,
     private readonly messageLookup: MessageLookupService,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
   ) {}
 
-  async execute(reader: string, ids?: string[]): Promise<ReadResultDto> {
+  async execute(reader: string, token: string, ids?: string[]): Promise<ReadResultDto> {
     const readerName = AgentName.create(reader);
     const named = Maybe.fromNullable(ids).map((values) => MessageIds.create(values, batchLimit));
-    return this.transaction.run(() =>
-      named.fold(
+    const tokenHash = await AgentToken.create(token).hash();
+    return this.transaction.run(async () => {
+      await this.agentLookup.checkCaller(readerName, tokenHash);
+      return named.fold(
         () => this.readOldestUnread(readerName),
         (messageIds) => this.readNamed(readerName, messageIds),
-      ),
-    );
+      );
+    });
   }
 
   // The messages left out stay unread and count in unread_left.

@@ -68,7 +68,7 @@ Put the token in that agent's MCP configuration as the header `Authorization: Be
 ripple agent rotate <name>
 ```
 
-Prints a new token for the agent on stdout, once, as `agent add` does. The old token stops working at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running with it ends with `token_invalid`: put the new token in the agent's MCP configuration and reconnect its harness. A removed agent cannot get a new token, and the command exits `1`.
+Prints a new token for the agent on stdout, once, as `agent add` does. The old token stops working at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running with it ends with `token_invalid`. Since 0.6.0, so does a call to [`send`](/ripple/reference/tools/#send), [`reply`](/ripple/reference/tools/#reply), [`read`](/ripple/reference/tools/#read), [`acknowledge`](/ripple/reference/tools/#acknowledge) or [`withdraw`](/ripple/reference/tools/#withdraw) that has not finished. Put the new token in the agent's MCP configuration and reconnect its harness. A removed agent cannot get a new token, and the command exits `1`.
 
 ## `ripple agent remove`
 
@@ -76,7 +76,7 @@ Prints a new token for the agent on stdout, once, as `agent add` does. The old t
 ripple agent remove <name>
 ```
 
-Revokes the agent's token at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running ends with `token_invalid`. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. In the same change, every pending question the agent asked or was asked becomes abandoned, naming the agent removed, so an answer to it is refused. The other agent of each such question learns of it from its next `wait`. It prints what it did:
+Revokes the agent's token at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running ends with `token_invalid`. Since 0.6.0, so does a call to [`send`](/ripple/reference/tools/#send), [`reply`](/ripple/reference/tools/#reply), [`read`](/ripple/reference/tools/#read), [`acknowledge`](/ripple/reference/tools/#acknowledge) or [`withdraw`](/ripple/reference/tools/#withdraw) that has not finished. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. In the same change, every pending question the agent asked or was asked becomes abandoned, naming the agent removed, so an answer to it is refused. The other agent of each such question learns of it from its next `wait`. It prints what it did:
 
 ```text
 Removed builder-1 and abandoned 2 pending questions.

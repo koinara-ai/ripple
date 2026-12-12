@@ -15,7 +15,7 @@ The daemon serves one OS user on one machine. It trusts that user and every proc
   | No `Authorization` header, or one that is not `Bearer <token>` | `Bearer realm="ripple"` | `token_missing` | `Ripple needs this agent's token in the header Authorization: Bearer <token>.` |
   | Any other token: unknown, malformed, rotated, of a removed agent, of another daemon, or the operator token | `Bearer realm="ripple", error="invalid_token", error_description="<message>"` | `token_invalid` | `Ripple refused this agent token: it was rotated or revoked, or belongs to another daemon.` |
 
-  The daemon keeps only each agent's current hash (ADR 0016), so it cannot tell a rotated token from one it never issued, and does not try. A wait whose agent's token is rotated, or whose agent is removed, while it waits ends with `token_invalid` too (ADR 0008).
+  The daemon keeps only each agent's current hash (ADR 0016), so it cannot tell a rotated token from one it never issued, and does not try. A wait whose agent's token is rotated, or whose agent is removed, while it waits ends with `token_invalid` too (ADR 0008). (Amended: so does every tool that writes, when the rotation or removal commits after its request was authenticated; see ADR 0017's amendment.)
 - **What a caller without a token learns:** that a Ripple daemon listens on the port, from the realm, and that `/mcp` and `/operator/` exist. Nothing else: no tool, no server name, version or instructions, no agent name, no operator route.
 - **Logs.** The daemon logs each refusal on stderr with its status, path and code. It never logs a token, a hash or a request body.
 - **No rate limit.** A token holds 256 random bits, so guessing one is hopeless.

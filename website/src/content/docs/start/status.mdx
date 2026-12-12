@@ -17,6 +17,7 @@ Merged into `main` and not released:
 
 - **An interrupted `ripple apply`, and a failed token request.** On Linux and macOS, SIGINT or SIGTERM lets the step under way finish, then stops the run with exit `130` or `143`, and SIGHUP lets it finish every step. A registration or rotation whose request to the daemon failed asks for `ripple apply --rotate <name>`, where `<name>` is the agent of that step, as a failed write does. See [`ripple apply`](/ripple/reference/cli/#ripple-apply).
 - [`ripple watch`](/ripple/reference/cli/#ripple-watch) prints the messages between any agents as they are sent, and [`ripple inspect conversation`](/ripple/reference/cli/#ripple-inspect-conversation) prints a whole conversation.
+- **Tools that change messages check the agent's token again.** [`send`](/ripple/reference/tools/#send), [`reply`](/ripple/reference/tools/#reply), [`read`](/ripple/reference/tools/#read), [`acknowledge`](/ripple/reference/tools/#acknowledge) and [`withdraw`](/ripple/reference/tools/#withdraw) refuse with `token_invalid`, and change nothing, when the operator rotated the agent's token or removed the agent after the call reached Ripple, as [`wait`](/ripple/reference/tools/#wait) did already.
 
 ## Verified harnesses
 

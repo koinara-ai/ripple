@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
@@ -13,13 +14,14 @@ import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { invalidArgumentForm } from '@/messaging/tests/unit/domain/invalidArgumentForm';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
 
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
@@ -29,6 +31,7 @@ const createUseCases = () => {
   return {
     messageRepository,
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -36,6 +39,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     replyToMessage: new ReplyToMessageUseCase(
+      new AgentLookupService(agentRepository),
       new MessageLookupService(messageRepository),
       agentRepository,
       messageRepository,
@@ -49,6 +53,7 @@ const createUseCases = () => {
 
 const handoverTo = (to: string, body = 'Build the parser.') => ({
   sender: 'coordinator',
+  token: tokenOf('coordinator'),
   to: [to],
   kind: 'note',
   body,
@@ -60,6 +65,7 @@ describe('Showing a conversation to the operator', () => {
     const [handover] = await sendMessage.execute(handoverTo('builder-1'));
     const question = await replyToMessage.execute({
       replier: 'builder-1',
+      token: tokenOf('builder-1'),
       message: handover.id,
       kind: 'question',
       body: 'Which parser?',
@@ -101,12 +107,14 @@ describe('Showing a conversation to the operator', () => {
     const [handover] = await sendMessage.execute(handoverTo('builder-1'));
     const question = await replyToMessage.execute({
       replier: 'builder-1',
+      token: tokenOf('builder-1'),
       message: handover.id,
       kind: 'question',
       body: 'Which parser?',
     });
     const answer = await replyToMessage.execute({
       replier: 'coordinator',
+      token: tokenOf('coordinator'),
       message: question.id,
       kind: 'answer',
       body: 'The fast one.',
@@ -142,6 +150,7 @@ describe('Showing a conversation to the operator', () => {
       replies.push(
         await replyToMessage.execute({
           replier: 'builder-1',
+          token: tokenOf('builder-1'),
           message: handover.id,
           kind: 'note',
           body: `Step ${count}.`,

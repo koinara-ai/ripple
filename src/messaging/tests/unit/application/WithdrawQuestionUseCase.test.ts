@@ -14,6 +14,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf, tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
@@ -21,7 +22,7 @@ const sentAt = '2026-12-11T09:30:12.345Z';
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
@@ -35,6 +36,7 @@ const createUseCases = () => {
     transaction,
     newsSignal,
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -42,6 +44,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     replyToMessage: new ReplyToMessageUseCase(
+      new AgentLookupService(agentRepository),
       messageLookup,
       agentRepository,
       messageRepository,
@@ -50,6 +53,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
+      new AgentLookupService(agentRepository),
       messageLookup,
       messageRepository,
       transaction,
@@ -74,6 +78,7 @@ const questionStateOf = async (messageRepository: InMemoryMessageRepository, id:
 
 const questionFor = (to: string) => ({
   sender: 'coordinator',
+  token: tokenOf('coordinator'),
   to,
   kind: 'question',
   body: 'Which parser?',
@@ -84,7 +89,11 @@ describe('Withdrawing a question', () => {
     const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
     const question = await sendOne(sendMessage, questionFor('builder-1'));
 
-    const withdrawn = await withdrawQuestion.execute('coordinator', question.id);
+    const withdrawn = await withdrawQuestion.execute(
+      'coordinator',
+      tokenOf('coordinator'),
+      question.id,
+    );
 
     expect(withdrawn).toEqual({
       id: question.id,
@@ -105,9 +114,17 @@ describe('Withdrawing a question', () => {
   it('succeeds again on an abandoned question, changing nothing', async () => {
     const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
     const question = await sendOne(sendMessage, questionFor('builder-1'));
-    const first = await withdrawQuestion.execute('coordinator', question.id);
+    const first = await withdrawQuestion.execute(
+      'coordinator',
+      tokenOf('coordinator'),
+      question.id,
+    );
 
-    const again = await withdrawQuestion.execute('coordinator', question.id);
+    const again = await withdrawQuestion.execute(
+      'coordinator',
+      tokenOf('coordinator'),
+      question.id,
+    );
 
     expect(again).toEqual(first);
     expect(await questionStateOf(messageRepository, question.id)).toEqual({
@@ -118,12 +135,18 @@ describe('Withdrawing a question', () => {
 
   it('refuses a message the asker neither sent nor received, or that does not exist', async () => {
     const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
-    const others = await sendOne(sendMessage, { ...questionFor('builder-2'), sender: 'builder-1' });
+    const others = await sendOne(sendMessage, {
+      ...questionFor('builder-2'),
+      sender: 'builder-1',
+      token: tokenOf('builder-1'),
+    });
     const unknown = MessageId.generate().toPrimitives();
 
     const refusals = await Promise.all(
       [others.id, unknown].map((id) =>
-        withdrawQuestion.execute('coordinator', id).catch((error: unknown) => error),
+        withdrawQuestion
+          .execute('coordinator', tokenOf('coordinator'), id)
+          .catch((error: unknown) => error),
       ),
     );
 
@@ -139,7 +162,7 @@ describe('Withdrawing a question', () => {
     const note = await sendOne(sendMessage, { ...questionFor('builder-1'), kind: 'note' });
     const before = await storedOf(messageRepository, note.id);
 
-    const withdrawn = withdrawQuestion.execute('coordinator', note.id);
+    const withdrawn = withdrawQuestion.execute('coordinator', tokenOf('coordinator'), note.id);
 
     await expect(withdrawn).rejects.toMatchObject({
       code: 'not_a_question',
@@ -153,7 +176,11 @@ describe('Withdrawing a question', () => {
     const question = await sendOne(sendMessage, questionFor('builder-1'));
     await removeAgent.execute('builder-1');
 
-    const withdrawn = await withdrawQuestion.execute('coordinator', question.id);
+    const withdrawn = await withdrawQuestion.execute(
+      'coordinator',
+      tokenOf('coordinator'),
+      question.id,
+    );
 
     const abandoned = { state: 'abandoned', cause: 'removed', removed: 'builder-1' } as const;
     expect(withdrawn.question).toEqual(abandoned);
@@ -164,7 +191,7 @@ describe('Withdrawing a question', () => {
     const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
     const question = await sendOne(sendMessage, questionFor('builder-1'));
 
-    const withdrawn = withdrawQuestion.execute('builder-1', question.id);
+    const withdrawn = withdrawQuestion.execute('builder-1', tokenOf('builder-1'), question.id);
 
     await expect(withdrawn).rejects.toMatchObject({
       code: 'not_sender',
@@ -179,12 +206,13 @@ describe('Withdrawing a question', () => {
     const question = await sendOne(sendMessage, questionFor('builder-1'));
     const answer = await replyToMessage.execute({
       replier: 'builder-1',
+      token: tokenOf('builder-1'),
       message: question.id,
       kind: 'answer',
       body: 'The fast one.',
     });
 
-    const withdrawn = withdrawQuestion.execute('coordinator', question.id);
+    const withdrawn = withdrawQuestion.execute('coordinator', tokenOf('coordinator'), question.id);
 
     await expect(withdrawn).rejects.toMatchObject({
       code: 'question_answered',
@@ -199,7 +227,7 @@ describe('Withdrawing a question', () => {
   it('refuses a question id that is not a message id', async () => {
     const { withdrawQuestion } = createUseCases();
 
-    const withdrawn = withdrawQuestion.execute('coordinator', 'first');
+    const withdrawn = withdrawQuestion.execute('coordinator', tokenOf('coordinator'), 'first');
 
     await expect(withdrawn).rejects.toMatchObject({
       code: 'invalid_argument',
@@ -220,7 +248,7 @@ describe('Withdrawing a question', () => {
       events.push(`raise ${agents.map((agent) => agent.value).join(', ')}`);
     });
 
-    await withdrawQuestion.execute('coordinator', question.id);
+    await withdrawQuestion.execute('coordinator', tokenOf('coordinator'), question.id);
 
     expect(events).toEqual(['commit', 'raise builder-1']);
   });
@@ -232,8 +260,10 @@ describe('Withdrawing a question', () => {
     await removeAgent.execute('builder-1');
     const raise = spyOn(newsSignal, 'raise');
 
-    await withdrawQuestion.execute('coordinator', toRemoved.id);
-    await withdrawQuestion.execute('builder-2', pending.id).catch(() => 'refused');
+    await withdrawQuestion.execute('coordinator', tokenOf('coordinator'), toRemoved.id);
+    await withdrawQuestion
+      .execute('builder-2', tokenOf('builder-2'), pending.id)
+      .catch(() => 'refused');
 
     expect(raise.mock.calls.flatMap(([agents]) => agents)).toEqual([]);
   });
@@ -241,11 +271,24 @@ describe('Withdrawing a question', () => {
   it('announces nothing when it withdraws again a question already withdrawn, which changes nothing', async () => {
     const { newsSignal, sendMessage, withdrawQuestion } = createUseCases();
     const question = await sendOne(sendMessage, questionFor('builder-1'));
-    await withdrawQuestion.execute('coordinator', question.id);
+    await withdrawQuestion.execute('coordinator', tokenOf('coordinator'), question.id);
     const raise = spyOn(newsSignal, 'raise');
 
-    await withdrawQuestion.execute('coordinator', question.id);
+    await withdrawQuestion.execute('coordinator', tokenOf('coordinator'), question.id);
 
     expect(raise.mock.calls.flatMap(([agents]) => agents)).toEqual([]);
+  });
+});
+
+describe('Withdrawing for an agent whose token is not the one the call came with', () => {
+  it('refuses with token_invalid and leaves the question as it was', async () => {
+    const { messageRepository, sendMessage, withdrawQuestion } = createUseCases();
+    const question = await sendOne(sendMessage, questionFor('builder-1'));
+    const before = await storedOf(messageRepository, question.id);
+
+    const withdrawn = withdrawQuestion.execute('coordinator', tokenOf('builder-1'), question.id);
+
+    await expect(withdrawn).rejects.toMatchObject(tokenRefusal);
+    expect(await storedOf(messageRepository, question.id)).toEqual(before);
   });
 });

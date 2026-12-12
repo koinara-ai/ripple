@@ -1,4 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
@@ -12,6 +13,7 @@ import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const sentAt = '2026-12-11T09:30:12.345Z';
@@ -19,7 +21,7 @@ const sentAt = '2026-12-11T09:30:12.345Z';
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
@@ -29,6 +31,7 @@ const createUseCases = () => {
   const messageLookup = new MessageLookupService(messageRepository);
   return {
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -36,6 +39,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     replyToMessage: new ReplyToMessageUseCase(
+      new AgentLookupService(agentRepository),
       messageLookup,
       agentRepository,
       messageRepository,
@@ -44,6 +48,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
+      new AgentLookupService(agentRepository),
       messageLookup,
       messageRepository,
       transaction,
@@ -55,6 +60,7 @@ const createUseCases = () => {
 
 const question = (sender: string, to: string, body = 'Which parser?') => ({
   sender,
+  token: tokenOf(sender),
   to,
   kind: 'question',
   body,
@@ -72,11 +78,12 @@ describe('Listing questions', () => {
     await sendOne(sendMessage, question('coordinator', 'builder-2'));
     await replyToMessage.execute({
       replier: 'builder-1',
+      token: tokenOf('builder-1'),
       message: answered.id,
       kind: 'answer',
       body: 'The fast one.',
     });
-    await withdrawQuestion.execute('builder-1', withdrawn.id);
+    await withdrawQuestion.execute('builder-1', tokenOf('builder-1'), withdrawn.id);
 
     const questions = await listQuestions.execute('builder-1');
 

@@ -6,6 +6,7 @@ import type { MessageRepository } from '@/messaging/domain/repositories/MessageR
 import { Address } from '@/messaging/domain/value-objects/Address';
 import { Addresses } from '@/messaging/domain/value-objects/Addresses';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
@@ -14,6 +15,7 @@ import type { Transaction } from '@/shared/application/ports/Transaction';
 import { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 import { mapNonEmpty, type NonEmptyList } from '@/shared/domain/NonEmptyList';
+import type { AgentLookupService } from './AgentLookupService';
 import { MessageMapper } from './MessageMapper';
 import type { NewsAnnouncementService } from './NewsAnnouncementService';
 import type { ReceiptDto } from './ReceiptDto';
@@ -23,6 +25,7 @@ import type { SendMessageRequest } from './SendMessageRequest';
 // in the order of the list (ADR 0026).
 export class SendMessageUseCase {
   constructor(
+    private readonly agentLookup: AgentLookupService,
     private readonly agentRepository: AgentRepository,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
@@ -43,13 +46,15 @@ export class SendMessageUseCase {
     return receipts;
   }
 
-  private store(request: SendMessageRequest): Promise<NonEmptyList<ReceiptDto>> {
+  private async store(request: SendMessageRequest): Promise<NonEmptyList<ReceiptDto>> {
     const addresses = Addresses.create(request.to);
     const kind = Kind.createForFirstMessage(request.kind);
     const body = Body.create(request.body);
     const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
     const sender = AgentName.create(request.sender);
+    const tokenHash = await AgentToken.create(request.token).hash();
     return this.transaction.run(async () => {
+      await this.agentLookup.checkCaller(sender, tokenHash);
       const earlier = await idempotencyKey.fold(
         () => Promise.resolve(Maybe.none<{ first: Message; key: IdempotencyKey }>()),
         async (key) =>

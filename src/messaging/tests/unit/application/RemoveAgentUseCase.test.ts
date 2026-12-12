@@ -9,6 +9,7 @@ import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
@@ -16,6 +17,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
 
 const createUseCases = () => {
@@ -28,7 +30,10 @@ const createUseCases = () => {
   const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
   const clock = new FixedClock(new Date('2026-12-11T09:30:12.345Z'));
   const messageLookup = new MessageLookupService(messageRepository);
+  const register = (name: string) =>
+    agentRepository.save(Agent.register(AgentName.create(name), tokenHashOf(name)));
   return {
+    register,
     agentRepository,
     messageRepository,
     transaction,
@@ -37,6 +42,7 @@ const createUseCases = () => {
     addAgent: new AddAgentUseCase(agentRepository, transaction),
     authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -44,6 +50,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     replyToMessage: new ReplyToMessageUseCase(
+      new AgentLookupService(agentRepository),
       messageLookup,
       agentRepository,
       messageRepository,
@@ -52,6 +59,7 @@ const createUseCases = () => {
       newsAnnouncement,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
+      new AgentLookupService(agentRepository),
       messageLookup,
       messageRepository,
       transaction,
@@ -70,6 +78,7 @@ const createUseCases = () => {
 
 const question = (sender: string, to: string) => ({
   sender,
+  token: tokenOf(sender),
   to,
   kind: 'question',
   body: 'Which parser?',
@@ -100,9 +109,9 @@ describe('Removing an agent', () => {
   });
 
   it('abandons every pending question the agent asked or was asked, recording its removal', async () => {
-    const { messageRepository, addAgent, sendMessage, removeAgent } = createUseCases();
+    const { messageRepository, register, sendMessage, removeAgent } = createUseCases();
     for (const name of ['coordinator', 'builder-1', 'builder-2']) {
-      await addAgent.execute(name);
+      await register(name);
     }
     const asked = await sendOne(sendMessage, question('builder-1', 'coordinator'));
     const askedOf = await sendOne(sendMessage, question('coordinator', 'builder-1'));
@@ -118,9 +127,9 @@ describe('Removing an agent', () => {
   });
 
   it('abandons the questions in the same transaction that removes the agent', async () => {
-    const { transaction, addAgent, sendMessage, removeAgent } = createUseCases();
+    const { transaction, register, sendMessage, removeAgent } = createUseCases();
     for (const name of ['coordinator', 'builder-1']) {
-      await addAgent.execute(name);
+      await register(name);
     }
     await sendOne(sendMessage, question('coordinator', 'builder-1'));
     const run = spyOn(transaction, 'run');
@@ -131,9 +140,9 @@ describe('Removing an agent', () => {
   });
 
   it('keeps the first removal recorded when the other agent is removed later', async () => {
-    const { messageRepository, addAgent, sendMessage, removeAgent } = createUseCases();
+    const { messageRepository, register, sendMessage, removeAgent } = createUseCases();
     for (const name of ['coordinator', 'builder-1']) {
-      await addAgent.execute(name);
+      await register(name);
     }
     const asked = await sendOne(sendMessage, question('coordinator', 'builder-1'));
     await removeAgent.execute('builder-1');
@@ -149,24 +158,25 @@ describe('Removing an agent', () => {
   it('leaves settled questions and the questions of other agents as they were', async () => {
     const {
       messageRepository,
-      addAgent,
+      register,
       sendMessage,
       replyToMessage,
       withdrawQuestion,
       removeAgent,
     } = createUseCases();
     for (const name of ['coordinator', 'builder-1', 'builder-2']) {
-      await addAgent.execute(name);
+      await register(name);
     }
     const answered = await sendOne(sendMessage, question('coordinator', 'builder-1'));
     const answer = await replyToMessage.execute({
       replier: 'builder-1',
+      token: tokenOf('builder-1'),
       message: answered.id,
       kind: 'answer',
       body: 'The fast one.',
     });
     const withdrawn = await sendOne(sendMessage, question('builder-1', 'coordinator'));
-    await withdrawQuestion.execute('builder-1', withdrawn.id);
+    await withdrawQuestion.execute('builder-1', tokenOf('builder-1'), withdrawn.id);
     const others = await sendOne(sendMessage, question('coordinator', 'builder-2'));
 
     const removal = await removeAgent.execute('builder-1');
@@ -207,9 +217,9 @@ describe('Removing an agent', () => {
   });
 
   it("announces each abandonment to its question's other agent and raises the removed agent's signal, once committed", async () => {
-    const { transaction, newsSignal, addAgent, sendMessage, removeAgent } = createUseCases();
+    const { transaction, newsSignal, register, sendMessage, removeAgent } = createUseCases();
     for (const name of ['coordinator', 'builder-1', 'builder-2']) {
-      await addAgent.execute(name);
+      await register(name);
     }
     await sendOne(sendMessage, question('coordinator', 'builder-1'));
     await sendOne(sendMessage, question('builder-1', 'builder-2'));
@@ -229,9 +239,9 @@ describe('Removing an agent', () => {
   });
 
   it('notifies the agents told of an abandonment, never the removed agent', async () => {
-    const { notify, addAgent, sendMessage, removeAgent } = createUseCases();
+    const { notify, register, sendMessage, removeAgent } = createUseCases();
     for (const name of ['coordinator', 'builder-1']) {
-      await addAgent.execute(name);
+      await register(name);
     }
     await sendOne(sendMessage, question('coordinator', 'builder-1'));
     notify.mockClear();
@@ -242,9 +252,9 @@ describe('Removing an agent', () => {
   });
 
   it('raises nothing when the agent was already removed', async () => {
-    const { newsSignal, addAgent, sendMessage, removeAgent } = createUseCases();
+    const { newsSignal, register, sendMessage, removeAgent } = createUseCases();
     for (const name of ['coordinator', 'builder-1']) {
-      await addAgent.execute(name);
+      await register(name);
     }
     await sendOne(sendMessage, question('coordinator', 'builder-1'));
     await removeAgent.execute('builder-1');

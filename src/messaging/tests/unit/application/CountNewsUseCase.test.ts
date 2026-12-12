@@ -1,4 +1,5 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { CountNewsUseCase } from '@/messaging/application/CountNewsUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
@@ -11,9 +12,11 @@ import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 
 const note = (sender: string, to: string) => ({
   sender,
+  token: tokenOf(sender),
   to: [to],
   kind: 'note',
   body: 'Build it.',
@@ -22,7 +25,7 @@ const note = (sender: string, to: string) => ({
 const createUseCases = () => {
   const agentRepository = new InMemoryAgentRepository(
     ['coordinator', 'builder-1', 'builder-2'].map((name) =>
-      Agent.register(AgentName.create(name), `hash-${name}`),
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
@@ -30,6 +33,7 @@ const createUseCases = () => {
   return {
     transaction,
     sendMessage: new SendMessageUseCase(
+      new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
@@ -37,6 +41,7 @@ const createUseCases = () => {
       new NewsAnnouncementService(new QuietNewsSignal(), { notify: mock() }),
     ),
     readMessages: new ReadMessagesUseCase(
+      new AgentLookupService(agentRepository),
       new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
@@ -61,7 +66,7 @@ describe('Counting the news a pointer announces', () => {
     const { sendMessage, readMessages, countNews } = createUseCases();
     const [first] = await sendMessage.execute(note('coordinator', 'builder-1'));
     await sendMessage.execute(note('builder-2', 'builder-1'));
-    await readMessages.execute('builder-1', [first.id]);
+    await readMessages.execute('builder-1', tokenOf('builder-1'), [first.id]);
 
     const count = await countNews.execute('builder-1');
 

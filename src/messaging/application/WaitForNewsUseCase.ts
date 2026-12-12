@@ -1,5 +1,4 @@
 import type { Message } from '@/messaging/domain/entities/Message';
-import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { batchLimit, resultLimit, takeBatch } from '@/messaging/domain/services/unreadBatch';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
@@ -8,6 +7,7 @@ import { WaitTimeout } from '@/messaging/domain/value-objects/WaitTimeout';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import { Maybe } from '@/shared/domain/Maybe';
+import type { AgentLookupService } from './AgentLookupService';
 import { MessageMapper } from './MessageMapper';
 import type { MessageSummaryDto } from './MessageSummaryDto';
 import type { NewsDto } from './NewsDto';
@@ -35,7 +35,7 @@ type Watch = { waiter: AgentName; tokenHash: string; deadline: Date; abort: Abor
 // and the first wait to commit takes the batch (ADR 0008).
 export class WaitForNewsUseCase {
   constructor(
-    private readonly agentRepository: AgentRepository,
+    private readonly agentLookup: AgentLookupService,
     private readonly messageRepository: MessageRepository,
     private readonly newsSignal: NewsSignal,
     private readonly transaction: Transaction,
@@ -78,7 +78,7 @@ export class WaitForNewsUseCase {
     if (watch.abort.aborted) {
       return Maybe.none();
     }
-    await this.checkToken(watch);
+    await this.agentLookup.checkCaller(watch.waiter, watch.tokenHash);
     const { abandoned, unread } = await this.findNews(watch.waiter);
     if (unread.length === 0 && abandoned.length === 0) {
       return Maybe.none();
@@ -91,18 +91,6 @@ export class WaitForNewsUseCase {
       abandoned: abandoned.map(MessageMapper.toSummary),
       unread_left: await this.messageRepository.countUnreadMessages(watch.waiter),
     });
-  }
-
-  // A wait outlives the authentication of its request, so each read checks that the token the
-  // call came with is still its agent's: an old token stops receiving content at once (ADR 0002).
-  private async checkToken({ waiter, tokenHash }: Watch): Promise<void> {
-    const agent = await this.agentRepository.findByName(waiter);
-    agent.fold(
-      () => {
-        throw AgentToken.refusal();
-      },
-      (found) => found.checkToken(tokenHash),
-    );
   }
 
   // A question abandoned before it was read is both unread and an untold abandonment: one

@@ -5,6 +5,7 @@ import { bodyLimit } from '@/messaging/domain/value-objects/Body';
 import { idempotencyKeyFormat } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { firstMessageKinds } from '@/messaging/domain/value-objects/Kind';
 import { receiptSchema } from './messageSchemas';
+import type { ToolCall } from './ToolCall';
 import {
   readOptionalText,
   readText,
@@ -76,12 +77,17 @@ export class SendToolHandler {
 
   constructor(private readonly sendMessage: SendMessageUseCase) {}
 
-  async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  async handle(
+    caller: string,
+    args: Record<string, unknown>,
+    call: ToolCall,
+  ): Promise<CallToolResult> {
     try {
       refuseUnknownArguments(args, ['to', 'kind', 'body', 'idempotency_key']);
       const to = readTextOrTextList(args, 'to');
       const request = {
         sender: caller,
+        token: call.token,
         to: [to].flat(),
         kind: readText(args, 'kind'),
         body: readText(args, 'body'),

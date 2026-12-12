@@ -1,8 +1,10 @@
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { MessageIds } from '@/messaging/domain/value-objects/MessageIds';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
+import type { AgentLookupService } from './AgentLookupService';
 import type { MessageLookupService } from './MessageLookupService';
 
 // The most messages one call acknowledges (overview, Tools). The tool advertises it too.
@@ -12,16 +14,19 @@ export const acknowledgementLimit = 100;
 // checked before the first is saved. Acknowledging again succeeds and changes nothing.
 export class AcknowledgeMessagesUseCase {
   constructor(
+    private readonly agentLookup: AgentLookupService,
     private readonly messageLookup: MessageLookupService,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
   ) {}
 
-  async execute(recipient: string, ids: string[]): Promise<void> {
+  async execute(recipient: string, token: string, ids: string[]): Promise<void> {
     const recipientName = AgentName.create(recipient);
     const messageIds = MessageIds.create(ids, acknowledgementLimit);
+    const tokenHash = await AgentToken.create(token).hash();
     await this.transaction.run(async () => {
+      await this.agentLookup.checkCaller(recipientName, tokenHash);
       const messages = await Promise.all(
         messageIds.list().map((id) => this.messageLookup.findSentOrReceivedBy(recipientName, id)),
       );

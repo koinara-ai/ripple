@@ -2,6 +2,7 @@ import type { Message, MessageContent } from '@/messaging/domain/entities/Messag
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
@@ -9,6 +10,7 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import { Maybe } from '@/shared/domain/Maybe';
+import type { AgentLookupService } from './AgentLookupService';
 import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
 import type { NewsAnnouncementService } from './NewsAnnouncementService';
@@ -19,6 +21,7 @@ import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
 // it, all in one transaction (ADRs 0004 and 0006). Every rule is checked before the first save.
 export class ReplyToMessageUseCase {
   constructor(
+    private readonly agentLookup: AgentLookupService,
     private readonly messageLookup: MessageLookupService,
     private readonly agentRepository: AgentRepository,
     private readonly messageRepository: MessageRepository,
@@ -37,13 +40,15 @@ export class ReplyToMessageUseCase {
     return receipt;
   }
 
-  private store(request: ReplyToMessageRequest): Promise<ReceiptDto> {
+  private async store(request: ReplyToMessageRequest): Promise<ReceiptDto> {
     const kind = Kind.create(request.kind);
     const body = Body.create(request.body);
     const repliedTo = MessageId.create(request.message, 'message');
     const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
     const replier = AgentName.create(request.replier);
+    const tokenHash = await AgentToken.create(request.token).hash();
     return this.transaction.run(async () => {
+      await this.agentLookup.checkCaller(replier, tokenHash);
       const earlier = await idempotencyKey.fold(
         () => Promise.resolve(Maybe.none<Message>()),
         (key) => this.messageRepository.findBySenderAndKey(replier, key),
