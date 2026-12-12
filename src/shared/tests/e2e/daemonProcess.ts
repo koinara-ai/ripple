@@ -17,6 +17,7 @@ export type RunningDaemon = {
   dataDirectory: string;
   log: () => string;
   stop: () => Promise<number>;
+  kill: () => void;
 };
 
 export type ProtocolEra = 'modern' | 'legacy';
@@ -156,6 +157,7 @@ export const startDaemon = async (
       child.kill('SIGTERM');
       return child.exited;
     },
+    kill: () => child.kill('SIGKILL'),
   };
 };
 

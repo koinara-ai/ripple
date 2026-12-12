@@ -77,7 +77,12 @@ import { SqliteTransaction } from './sqlite/SqliteTransaction';
 const defaultHerdrSocket = () =>
   process.env.HERDR_SOCKET_PATH ?? join(homedir(), '.config', 'herdr', 'herdr.sock');
 
-type WakeWiring = { notifier: Notifier; recordHint: (agentName: string, headers: Headers) => void };
+// close ends what the wake path holds open, before the store closes on a stop (ADR 0013).
+type WakeWiring = {
+  notifier: Notifier;
+  recordHint: (agentName: string, headers: Headers) => void;
+  close: () => void;
+};
 
 // Each wake path's notifier and the hints it reads, which the agents' MCP requests report.
 const wakeThrough = (
@@ -87,13 +92,15 @@ const wakeThrough = (
   switch (wake) {
     case 'herdr': {
       const hints = new HerdrHints();
+      const notifier = new HerdrNotifier(
+        hints,
+        new SocketHerdrClient(defaultHerdrSocket()),
+        countUnread,
+      );
       return {
-        notifier: new HerdrNotifier(
-          hints,
-          new SocketHerdrClient(defaultHerdrSocket()),
-          countUnread,
-        ),
+        notifier,
         recordHint: (agentName, headers) => hints.record(agentName, headers),
+        close: () => notifier.close(),
       };
     }
     case 'claude-code': {
@@ -101,6 +108,7 @@ const wakeThrough = (
       return {
         notifier: new ClaudeCodeNotifier(hints, new SocketClaudeCodeInbox(), countUnread),
         recordHint: (agentName, headers) => hints.record(agentName, headers),
+        close: () => undefined,
       };
     }
   }
@@ -134,8 +142,12 @@ export class Factory {
     // pointer into it when news arrives while the agent is idle. ADR 0028: with Claude Code waking,
     // they report the session's inbox socket, and the Claude Code notifier posts the pointer there.
     const countNews = new CountNewsUseCase(messageRepository, transaction);
-    const { notifier, recordHint } = wake.fold<WakeWiring>(
-      () => ({ notifier: new SilentNotifier(), recordHint: () => undefined }),
+    const { notifier, recordHint, close } = wake.fold<WakeWiring>(
+      () => ({
+        notifier: new SilentNotifier(),
+        recordHint: () => undefined,
+        close: () => undefined,
+      }),
       (wake) => wakeThrough(wake, (agent) => countNews.execute(agent.toPrimitives())),
     );
     const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
@@ -241,6 +253,7 @@ export class Factory {
       serveOperator: (request) => operatorController.handle(request),
       closeMcp: () => {
         newsSignal.stop();
+        close();
         return mcpEndpoint.close();
       },
     });

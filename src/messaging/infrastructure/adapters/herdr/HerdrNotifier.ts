@@ -11,8 +11,10 @@ export class HerdrNotifier implements Notifier {
   private readonly pending = new Map<string, AgentName>();
   // The last failure logged for each agent, so a Herdr that stays unreachable fills no log.
   private readonly lastFailure = new Map<string, string>();
-  // One watch of Herdr's status events per pane with pending agents, closed once they are woken.
+  // How to unwatch each pane with pending agents: one watch of Herdr's status events per pane,
+  // ended once they are woken.
   private readonly watches = new Map<string, () => void>();
+  private closed = false;
 
   constructor(
     private readonly hints: HerdrHints,
@@ -33,21 +35,50 @@ export class HerdrNotifier implements Notifier {
     this.watches.get(pane)?.();
     this.watches.delete(pane);
     for (const agent of [...this.pending.values()]) {
-      if (this.isInPane(agent, pane)) {
-        this.pending.delete(agent.value);
+      // Another report of the same turn may have taken the agent while this one awaited.
+      if (this.isInPane(agent, pane) && this.pending.delete(agent.value)) {
         await this.deliver(agent);
       }
     }
   }
 
+  // Ends every watch and every Herdr call, as the client closes them all: after it, nothing is
+  // typed or logged (ADR 0013).
+  close(): void {
+    this.closed = true;
+    this.client.close();
+  }
+
   private watchPane(hint: HerdrHint): void {
-    if (!this.watches.has(hint.pane)) {
-      this.watches.set(
-        hint.pane,
-        this.client.watch(hint, (status) => {
-          void this.statusChanged(hint.pane, status);
-        }),
-      );
+    if (this.watches.has(hint.pane)) {
+      return;
+    }
+    const unwatch = this.client.watch(hint, {
+      onStatus: (status) => {
+        void this.statusChanged(hint.pane, status);
+      },
+      // A turn that ended between the status check and the subscription sends no event.
+      onSubscribed: () => {
+        void this.recheck(hint);
+      },
+      // Forgotten, so the next news opens a new watch. HerdrWatch's contract makes this still the
+      // pane's watch.
+      onEnd: () => {
+        this.watches.delete(hint.pane);
+      },
+    });
+    this.watches.set(hint.pane, unwatch);
+  }
+
+  private async recheck(hint: HerdrHint): Promise<void> {
+    try {
+      await this.statusChanged(hint.pane, await this.client.status(hint));
+    } catch (error) {
+      for (const agent of this.pending.values()) {
+        if (this.isInPane(agent, hint.pane)) {
+          this.logFailure(agent, error);
+        }
+      }
     }
   }
 
@@ -65,16 +96,23 @@ export class HerdrNotifier implements Notifier {
       await this.wake(agent, found.getOrThrow());
       this.lastFailure.delete(agent.value);
     } catch (error) {
-      const cause = error instanceof Error ? error.message : String(error);
-      if (this.lastFailure.get(agent.value) !== cause) {
-        this.lastFailure.set(agent.value, cause);
-        this.log(`herdr wake for ${agent.value} failed: ${cause}`);
-      }
+      this.logFailure(agent, error);
+    }
+  }
+
+  private logFailure(agent: AgentName, error: unknown): void {
+    const cause = error instanceof Error ? error.message : String(error);
+    if (!this.closed && this.lastFailure.get(agent.value) !== cause) {
+      this.lastFailure.set(agent.value, cause);
+      this.log(`herdr wake for ${agent.value} failed: ${cause}`);
     }
   }
 
   private async wake(agent: AgentName, hint: HerdrHint): Promise<void> {
     const status = await this.client.status(hint);
+    if (this.closed) {
+      return;
+    }
     if (status === 'working') {
       this.pending.set(agent.value, agent);
       this.watchPane(hint);
@@ -82,6 +120,8 @@ export class HerdrNotifier implements Notifier {
     if (status !== 'idle' && status !== 'done') {
       return;
     }
+    // Handled now, so a later turn of the pane has nothing left to type for it (ADR 0022).
+    this.pending.delete(agent.value);
     const unread = await this.countUnread(agent);
     if (unread === 0) {
       return;
