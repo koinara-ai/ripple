@@ -19,8 +19,12 @@ type DaemonLaunch = {
 };
 
 // A daemon on a free port. Its `stop` ends it, with SIGKILL if it does not end on SIGTERM within its
-// grace, and forgets it; an interrupted run stops it through the registry.
+// grace, and forgets it; an interrupted run stops it through the registry. A run that began stopping
+// starts none: a daemon killed at once could still print its ready line and pass for served (#340).
 export const startDaemon = async (launch: DaemonLaunch) => {
+  if (launch.live.isStopping()) {
+    throw new Error('ripple serve was not started: the run is stopping');
+  }
   const readyTimeoutMilliseconds = 30_000;
   const graceMilliseconds = launch.graceMilliseconds ?? 10_000;
   const daemon = Bun.spawn(

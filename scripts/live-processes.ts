@@ -6,7 +6,7 @@ export class LiveProcesses {
   private stopping: Promise<void> | undefined;
 
   // Returns the way to forget it once it has stopped on its own. A process the run starts after it
-  // began stopping, such as the next scenario's daemon, is ended at once.
+  // began stopping is ended at once.
   track(stop: () => Promise<void>): () => void {
     if (this.stopping !== undefined) {
       void stop();

@@ -225,7 +225,8 @@ describe('A daemon', () => {
       alive: false,
     });
   });
-  it('is stopped at once when it starts after its run began stopping', async () => {
+  // Never spawned, not killed at once: a killed child may still print its ready line first (#340).
+  it('is never started when its run began stopping', async () => {
     const binary = await daemonFixture(folder, '{serve}; exec sleep 30');
     const live = new LiveProcesses();
     await live.stopAll();
@@ -233,10 +234,13 @@ describe('A daemon', () => {
     const started = await beforeDeadline(
       startDaemon({ binary, dataDirectory: folder, live, graceMilliseconds: 200 }).then(
         () => 'served',
-        () => 'ended before it served',
+        () => 'refused',
       ),
     );
 
-    expect(started).toBe('ended before it served');
+    expect({ started, ran: await Bun.file(join(folder, 'pid')).exists() }).toEqual({
+      started: 'refused',
+      ran: false,
+    });
   });
 });
