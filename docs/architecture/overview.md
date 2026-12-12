@@ -172,7 +172,7 @@ The rules behind these commands are in [ADR 0013](../adr/0013-the-cli-is-a-clien
 | `ripple agent add <name>` | Registers an agent and prints its token alone on stdout. | the daemon |
 | `ripple agent rotate <name>` | Prints a new token. The old one stops working at once. | the daemon |
 | `ripple agent remove <name>` | Revokes the token and abandons the agent's pending questions. Its messages are kept. | the daemon |
-| `ripple agent list` | Lists the agents with their status. | the daemon |
+| `ripple agent list` | Lists the agents with their status and presence. | the daemon |
 | `ripple inspect inbox <agent>` | Lists an agent's open messages without content. Changes nothing. | the daemon |
 | `ripple inspect message <id>` | Shows one message with its content and states. Changes nothing. | the daemon |
 | `ripple inspect conversation <id>` | Prints every message of the conversation of the message `<id>`, with content, oldest first. Changes nothing. | the daemon |

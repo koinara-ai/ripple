@@ -25,7 +25,7 @@ Commands:
   agent add <name>                         register an agent and print its token
   agent rotate <name>                      print a new token; the old one stops working
   agent remove <name>                      revoke an agent's token, keeping its messages
-  agent list                               list the agents with their status
+  agent list                               list the agents with their status and presence
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
   inspect conversation <id>                show every message of the conversation of a message

@@ -66,6 +66,9 @@ describe('ripple', () => {
     );
     expect(result.stdout).toContain('inspect conversation <id>');
     expect(result.stdout).toContain(
+      '  agent list                               list the agents with their status and presence\n',
+    );
+    expect(result.stdout).toContain(
       '  watch                                    print every message as it is sent, from the last ten\n',
     );
   });
