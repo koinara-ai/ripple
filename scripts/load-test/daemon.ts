@@ -4,6 +4,8 @@ import type { Subprocess } from 'bun';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { version } from '../../package.json' with { type: 'json' };
 import { endGroup } from '../headless-harnesses';
+import { run } from '../processes';
+import { servingPort } from '../ripple-daemon';
 import { daemonGraceMilliseconds, track } from './children';
 import { countDescriptors, type DaemonSample, parseProcessLine } from './resources';
 import { serveCommand } from './serve-command';
@@ -18,17 +20,6 @@ export type Daemon = {
   dataDirectory: string;
   log: () => string;
   stop: () => Promise<{ exitCode: number; milliseconds: number; killed: boolean }>;
-};
-
-const startupLine = /serving (http:\/\/127\.0\.0\.1:(\d+)\/mcp) with data in /;
-
-const collect = (stream: ReadableStream<Uint8Array>, onText: (text: string) => void) => {
-  const decoder = new TextDecoder();
-  void (async () => {
-    for await (const chunk of stream) {
-      onText(decoder.decode(chunk, { stream: true }));
-    }
-  })();
 };
 
 export const startDaemon = async (settings: {
@@ -49,23 +40,17 @@ export const startDaemon = async (settings: {
     Bun.spawn(command, { stdin: 'ignore', stdout: 'ignore', stderr: 'pipe', detached: true }),
     daemonGraceMilliseconds,
   );
-  let log = '';
-  const ready = Promise.withResolvers<RegExpExecArray>();
-  collect(child.stderr, (text) => {
-    log += text;
-    const match = startupLine.exec(log);
-    if (match) {
-      ready.resolve(match);
-    }
+  const serving = servingPort(child.stderr, 30_000);
+  const port = await serving.port.catch(async (error) => {
+    await endGroup(child.pid, daemonGraceMilliseconds);
+    throw error;
   });
-  void child.exited.then((code) => ready.reject(new Error(`ripple serve exited ${code}: ${log}`)));
-  const match = await ready.promise;
   return {
     pid: child.pid,
-    port: Number(match[2]),
-    mcpUrl: match[1] ?? '',
+    port,
+    mcpUrl: `http://127.0.0.1:${port}/mcp`,
     dataDirectory: settings.dataDirectory,
-    log: () => log,
+    log: serving.log,
     stop: async () => {
       const started = performance.now();
       await endGroup(child.pid, daemonGraceMilliseconds);
@@ -126,11 +111,7 @@ export const addAgents = async (daemon: Daemon, names: string[]) => {
   return tokens;
 };
 
-const readCommandOutput = async (command: string[]) => {
-  const child = Bun.spawn(command, { stdout: 'pipe', stderr: 'ignore' });
-  const [text] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  return text;
-};
+const readCommandOutput = async (command: string[]) => (await run(command)).stdout;
 
 const fileSize = async (path: string) => (await stat(path).catch(() => ({ size: 0 }))).size;
 

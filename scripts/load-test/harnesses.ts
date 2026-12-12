@@ -4,6 +4,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { harnessEnvironment } from '../harness-environment';
 import { endGroup, sessionGraceMilliseconds } from '../headless-harnesses';
+import { run as runCommand, runOrThrow } from '../processes';
 import { track } from './children';
 import { describeSession, type Session } from './harness-transcripts';
 import { workersFor } from './options';
@@ -38,11 +39,7 @@ Load the ripple skill and follow it.
 4. Finish with one sentence.
 Edit no file.`;
 
-const readCommandOutput = async (command: string[]) => {
-  const child = Bun.spawn(command, { stdout: 'pipe', stderr: 'ignore' });
-  const [stdout] = await Promise.all([new Response(child.stdout).text(), child.exited]);
-  return stdout.trim();
-};
+const readCommandOutput = async (command: string[]) => (await runCommand(command)).stdout.trim();
 
 const earlyExitSeconds = 30;
 
@@ -120,25 +117,15 @@ const prepareWorkspace = async (run: LoadRun, folder: string, workspace: string)
   await mkdir(join(folder, 'harness-config'), { recursive: true });
   await mkdir(workspace, { recursive: true });
   // Without the skill the sessions would not know Ripple, and the run would measure nothing.
-  const install = Bun.spawn(
-    [
-      run.settings.options.binary,
-      'skill',
-      'install',
-      '--dir',
-      join(workspace, '.claude', 'skills'),
-      '--dir',
-      join(workspace, '.agents', 'skills'),
-    ],
-    { stdout: 'ignore', stderr: 'pipe' },
-  );
-  const [installErrors, installExit] = await Promise.all([
-    new Response(install.stderr).text(),
-    install.exited,
+  await runOrThrow([
+    run.settings.options.binary,
+    'skill',
+    'install',
+    '--dir',
+    join(workspace, '.claude', 'skills'),
+    '--dir',
+    join(workspace, '.agents', 'skills'),
   ]);
-  if (installExit !== 0) {
-    throw new Error(`ripple skill install exited ${installExit}: ${installErrors.trim()}`);
-  }
   const header = (name: string) => ({ Authorization: `Bearer ${run.tokenOf(name)}` });
   const coordinatorConfiguration = join(folder, 'coordinator.mcp.json');
   await writeFile(

@@ -8,6 +8,7 @@
 // them, not CI. Pages is applied and compared only once the repository is public.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { run as runCommand } from './processes';
 import {
   describeFailedRequest,
   findDifferences,
@@ -27,15 +28,7 @@ type SettingsCommand = 'check' | 'diff' | 'sync';
 const isSettingsCommand = (value: string): value is SettingsCommand =>
   value === 'check' || value === 'diff' || value === 'sync';
 
-const runGh = async (args: string[]): Promise<GhResult> => {
-  const child = Bun.spawn(['gh', ...args], { stdout: 'pipe', stderr: 'pipe' });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  return { exitCode, stdout, stderr };
-};
+const runGh = (args: string[]): Promise<GhResult> => runCommand(['gh', ...args]);
 
 const readGitHub = async (settings: Settings): Promise<GitHubState> => {
   const requests = planReadRequests(settings);

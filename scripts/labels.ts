@@ -5,6 +5,7 @@
 //                                names the labels GitHub has that the list does not (never deletes).
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { runOrThrow } from './processes';
 
 type Label = { name: string; color: string; description: string };
 
@@ -99,14 +100,7 @@ const check = async (): Promise<number> => {
   return problems.length === 0 ? 0 : 1;
 };
 
-const gh = async (args: string[]): Promise<string> => {
-  const child = Bun.spawn(['gh', ...args], { stdout: 'pipe', stderr: 'inherit' });
-  const output = await new Response(child.stdout).text();
-  if ((await child.exited) !== 0) {
-    throw new Error(`gh ${args.slice(0, 2).join(' ')} failed`);
-  }
-  return output;
-};
+const gh = async (args: string[]) => (await runOrThrow(['gh', ...args])).stdout;
 
 const sync = async (): Promise<number> => {
   const labels = await readDeclaredLabels();

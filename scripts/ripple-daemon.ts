@@ -19,6 +19,32 @@ type DaemonLaunch = {
   env?: Record<string, string>;
 };
 
+// The port of a starting `ripple serve`, from the startup line on its stderr, and all it printed. It
+// is refused when the daemon ends first, or stalls past the timeout.
+export const servingPort = (stderr: ReadableStream<Uint8Array>, timeoutMilliseconds: number) => {
+  const decoder = new TextDecoder();
+  const ready = Promise.withResolvers<number>();
+  let log = '';
+  void (async () => {
+    for await (const chunk of stderr) {
+      log += decoder.decode(chunk, { stream: true });
+      const match = /serving http:\/\/127\.0\.0\.1:(\d+)\/mcp/.exec(log);
+      if (match) {
+        ready.resolve(Number(match[1]));
+      }
+    }
+    ready.reject(new Error(`ripple serve exited before it was ready:\n${log}`));
+  })();
+  const timer = setTimeout(
+    () =>
+      ready.reject(
+        new Error(`ripple serve was not ready within ${timeoutMilliseconds} ms:\n${log}`),
+      ),
+    timeoutMilliseconds,
+  );
+  return { port: ready.promise.finally(() => clearTimeout(timer)), log: () => log };
+};
+
 // A daemon on a free port. Its `stop` ends it, with SIGKILL if it does not end on SIGTERM within its
 // grace, and forgets it; an interrupted run stops it through the registry. A run that began stopping
 // starts none: a daemon killed at once could still print its ready line and pass for served (#340).
@@ -60,26 +86,9 @@ export const startDaemon = async (launch: DaemonLaunch) => {
     await end();
     forget();
   };
-  const decoder = new TextDecoder();
-  const ready = Promise.withResolvers<number>();
-  let log = '';
-  void (async () => {
-    for await (const chunk of daemon.stderr) {
-      log += decoder.decode(chunk, { stream: true });
-      const match = /serving http:\/\/127\.0\.0\.1:(\d+)\/mcp/.exec(log);
-      if (match) {
-        ready.resolve(Number(match[1]));
-      }
-    }
-    ready.reject(new Error(`ripple serve exited before it was ready:\n${log}`));
-  })();
-  const timer = setTimeout(
-    () => ready.reject(new Error(`ripple serve was not ready within 30 s:\n${log}`)),
-    readyTimeoutMilliseconds,
-  );
+  const serving = servingPort(daemon.stderr, readyTimeoutMilliseconds);
   try {
-    const port = await ready.promise.finally(() => clearTimeout(timer));
-    return { port, log: () => log, stop };
+    return { port: await serving.port, log: serving.log, stop };
   } catch (error) {
     await stop();
     throw error;

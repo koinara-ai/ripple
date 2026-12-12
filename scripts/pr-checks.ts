@@ -5,20 +5,10 @@
 // `gh pr checks` lists no check on a release PR, whose checks are dispatched runs (#319, ADR 0034).
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { runOrThrow } from './processes';
 import { type CheckRun, requiredChecks, requiredChecksVerdict } from './required-checks';
 
-const gh = async (args: string[]): Promise<string> => {
-  const child = Bun.spawn(['gh', ...args], { stdout: 'pipe', stderr: 'pipe' });
-  const [stdout, stderr, exitCode] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-    child.exited,
-  ]);
-  if (exitCode !== 0) {
-    throw new Error(`gh ${args.join(' ')}: ${stderr.trim()}`);
-  }
-  return stdout;
-};
+const gh = async (args: string[]) => (await runOrThrow(['gh', ...args])).stdout;
 
 const pr = Bun.argv[2] ?? '';
 if (!/^\d+$/.test(pr)) {

@@ -75,22 +75,14 @@ import {
   titleDocumentsOf,
 } from './go-public/shown-text';
 import { gitleaksFindingsTrusted, withoutGitVariables } from './go-public/tools';
+import { run as runProcess } from './processes';
 import { namesPrivateRepository } from './pull-request-body';
 
 const root = join(import.meta.dir, '..');
 
 const environment = withoutGitVariables(process.env);
 
-type Run = { exitCode: number; stdout: string; stderr: string };
-
-const run = async (command: string[]): Promise<Run> => {
-  const child = Bun.spawn(command, { cwd: root, env: environment, stdout: 'pipe', stderr: 'pipe' });
-  const [stdout, stderr] = await Promise.all([
-    new Response(child.stdout).text(),
-    new Response(child.stderr).text(),
-  ]);
-  return { exitCode: await child.exited, stdout, stderr };
-};
+const run = (command: string[]) => runProcess(command, { cwd: root, environment });
 
 const succeeded = async (command: string[]): Promise<string> => {
   const result = await run(command);

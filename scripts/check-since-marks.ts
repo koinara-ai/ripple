@@ -1,16 +1,10 @@
 // Checks every `Since <version>` mark a pull request adds to the site (rules in ./since-marks.ts).
 //   bun scripts/check-since-marks.ts --title <text> --diff <base>...<head>
 // Needs the repository's tags, and gh to find the open release pull request.
+import { runOrThrow } from './processes';
 import { sinceMarkProblems } from './since-marks';
 
-const run = async (command: string[]): Promise<string> => {
-  const child = Bun.spawn(command, { stdout: 'pipe' });
-  const output = await new Response(child.stdout).text();
-  if ((await child.exited) !== 0) {
-    throw new Error(`${command.join(' ')} failed`);
-  }
-  return output;
-};
+const run = async (command: string[]) => (await runOrThrow(command)).stdout;
 
 const lines = (output: string): string[] => output.split('\n').filter((line) => line !== '');
 

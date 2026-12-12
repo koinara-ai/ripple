@@ -6,17 +6,11 @@
 //                                                  CI: the pull request title, against all its files
 import { readFile } from 'node:fs/promises';
 import { commitMessageProblems } from './commit-message';
+import { runOrThrow } from './processes';
 
 type Checked = { label: string; problems: string[] };
 
-const git = async (args: string[]): Promise<string> => {
-  const child = Bun.spawn(['git', ...args], { stdout: 'pipe' });
-  const output = await new Response(child.stdout).text();
-  if ((await child.exited) !== 0) {
-    throw new Error(`git ${args.join(' ')} failed`);
-  }
-  return output;
-};
+const git = async (args: string[]) => (await runOrThrow(['git', ...args])).stdout;
 
 // Both sides of a move, because moving a file out of src/ changes the product, and each path
 // as it is, ending in \0, because git quotes a path with non-ASCII bytes, " or \.

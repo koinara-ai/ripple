@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
-import { listPages, pagesOf, toolOutcomeOf } from '../ripple-daemon';
+import { listPages, pagesOf, servingPort, toolOutcomeOf } from '../ripple-daemon';
 
 describe('The outcome of a ripple tool call', () => {
   it('is the structured content of a call that succeeded', () => {
@@ -82,5 +82,43 @@ describe('The pages of a ripple tool', () => {
       items: [{ id: 'msg_1' }, { id: 'msg_2' }],
       asked: [{ conversation: 'msg_0' }, { conversation: 'msg_0', cursor: 'second' }],
     });
+  });
+});
+
+const streamOf = (chunks: string[], { closes }: { closes: boolean }) =>
+  new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(new TextEncoder().encode(chunk));
+      }
+      if (closes) {
+        controller.close();
+      }
+    },
+  });
+
+describe('The port a starting ripple serve serves on', () => {
+  it('is read from its startup line, even when the line comes in pieces', async () => {
+    const stderr = streamOf(['serving http://127.0.0.1:41', '23/mcp with data in /d\n'], {
+      closes: false,
+    });
+
+    const serving = servingPort(stderr, 1_000);
+
+    expect(await serving.port).toBe(4123);
+  });
+  it('is refused, with what it printed, when it ends before its startup line', async () => {
+    const serving = servingPort(streamOf(['bad flag\n'], { closes: true }), 1_000);
+
+    await expect(serving.port).rejects.toThrow(
+      'ripple serve exited before it was ready:\nbad flag',
+    );
+  });
+  it('is refused when its startup line does not come within the timeout', async () => {
+    const serving = servingPort(streamOf(['starting\n'], { closes: false }), 20);
+
+    await expect(serving.port).rejects.toThrow(
+      'ripple serve was not ready within 20 ms:\nstarting',
+    );
   });
 });
