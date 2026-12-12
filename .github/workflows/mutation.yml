@@ -3,18 +3,10 @@ name: Mutation
 # Separate from CI, so validate never waits for it. It runs the whole of src/, so the threshold
 # judges the whole score, on every pull request that can change it and on every merge to main that
 # can, so main itself is scored too. The paths are mutationSetup in scripts/mutation-changed.ts
-# without the script, which decides only the local run.
+# without the script, which decides only the local run. main's ruleset requires the mutation check,
+# so every pull request starts it, and the scope step ends the run green when none of them changed.
 on:
   pull_request:
-    paths:
-      - "src/**"
-      - stryker.config.json
-      - .github/workflows/mutation.yml
-      - package.json
-      - bun.lock
-      - bunfig.toml
-      - .bun-version
-      - tsconfig.json
   push:
     branches: [main]
     paths:
@@ -42,12 +34,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          fetch-depth: 2
+      # A pull request checks out its merge commit, whose first parent is the base: the diff is the
+      # pull request's own changes. A failed diff fails the run instead of passing it unscored.
+      - id: scope
+        run: |
+          mutate=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            changed=$(git diff --name-only HEAD^1 HEAD)
+            grep -qE '^(src/|(stryker\.config\.json|\.github/workflows/mutation\.yml|package\.json|bun\.lock|bunfig\.toml|\.bun-version|tsconfig\.json)$)' <<<"$changed" || mutate=false
+          fi
+          echo "mutate=$mutate" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.mutate == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
-      - run: bun run mutation
-      - if: always()
+      - if: steps.scope.outputs.mutate == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.scope.outputs.mutate == 'true'
+        run: bun run mutation
+      - if: always() && steps.scope.outputs.mutate == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: mutation-report

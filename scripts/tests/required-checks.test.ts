@@ -23,6 +23,7 @@ describe('requiredChecks', () => {
       { context: 'validate', integration_id: actions },
       { context: 'secrets', integration_id: actions },
       { context: 'conventional', integration_id: actions },
+      { context: 'mutation', integration_id: actions },
     ]);
   });
 });

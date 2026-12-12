@@ -72,7 +72,7 @@ To see one module, run the whole of `src/` and read its rows: `--mutate` replace
 
 `bun run mutation:changed` runs the whole of `src/` when the mutation setup changed: the Stryker config, `scripts/mutation-changed.ts`, the workflow, `package.json`, `bun.lock`, `bunfig.toml`, `.bun-version` or `tsconfig.json`.
 
-The Mutation workflow runs `bun run mutation`, the whole of `src/`, on every pull request and every merge to `main` that changes `src/` or the setup. A whole score below `thresholds.break` in `stryker.config.json`, 86%, fails it: raise the score, never lower the threshold.
+The Mutation workflow runs `bun run mutation`, the whole of `src/`, on every pull request and every merge to `main` that changes `src/` or the setup. A whole score below `thresholds.break` in `stryker.config.json`, 86%, fails it: raise the score, never lower the threshold. `main`'s ruleset requires its `mutation` check, so it starts on every pull request, and ends green within a minute when the pull request changes neither.
 
 ## Commit messages
 

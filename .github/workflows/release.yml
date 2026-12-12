@@ -59,7 +59,7 @@ jobs:
     steps:
       # On a push, release-please names its PR; by hand, find the open one by release-please's label.
       # A dispatch starts its run without approval, even when GITHUB_TOKEN raises it.
-      - name: Run CI and Commits on the release PR
+      - name: Run CI, Commits and Mutation on the release PR
         env:
           BRANCH: ${{ fromJSON(needs.release-please.outputs.pr || '{}').headBranchName }}
         run: |
@@ -70,6 +70,7 @@ jobs:
           fi
           gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
           gh workflow run commits.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+          gh workflow run mutation.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
 
   build:
     needs: release-please
