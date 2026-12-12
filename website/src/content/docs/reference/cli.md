@@ -165,7 +165,7 @@ The fields are `id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`
 ripple inspect conversation <id>
 ```
 
-Since 0.5.0. Prints every message of the conversation that the message `<id>` belongs to, oldest first, with its content. `<id>` can be any message of the conversation, a reply included. It changes nothing: every message keeps its state. Each message is one entry: a header line, the body with each non-empty line indented by four spaces, then a blank line.
+Since 0.6.0. Prints every message of the conversation that the message `<id>` belongs to, oldest first, with its content. `<id>` can be any message of the conversation, a reply included. It changes nothing: every message keeps its state. Each message is one entry: a header line, the body with each non-empty line indented by four spaces, then a blank line.
 
 ```text
 2026-12-11T09:30:12.345Z  msg_3h8j2k5m7n9p1q4r6s8t  note  coordinator -> builder-1  conversation msg_3h8j2k5m7n9p1q4r6s8t
@@ -185,7 +185,7 @@ The header holds `sent_at`, `id`, `kind`, `<from> -> <to>` and `conversation <id
 ripple watch
 ```
 
-Since 0.5.0. Prints the last ten messages between any agents, oldest first, then each message as it is sent, until you stop it with Ctrl-C. It shows every agent's messages, removed agents included, in the entry format of [`inspect conversation`](#ripple-inspect-conversation), and it changes nothing: a message it prints stays unread for its recipient. It asks the daemon for new messages once a second. Once the first request has succeeded, it writes on stderr:
+Since 0.6.0. Prints the last ten messages between any agents, oldest first, then each message as it is sent, until you stop it with Ctrl-C. It shows every agent's messages, removed agents included, in the entry format of [`inspect conversation`](#ripple-inspect-conversation), and it changes nothing: a message it prints stays unread for its recipient. It asks the daemon for new messages once a second. Once the first request has succeeded, it writes on stderr:
 
 ```text
 Watching the messages of the Ripple daemon at http://127.0.0.1:7475. Stop with Ctrl-C.
