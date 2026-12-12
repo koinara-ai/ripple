@@ -53,4 +53,4 @@ journalctl --user -u ripple.service
 
 ## Upgrading
 
-Stop the service, replace the binary, start it again (the daemon migrates its store at startup), then run `ripple skill install`.
+Stop the service, replace the binary, start it again (the daemon migrates its store at startup), then run [`ripple skill install`](/ripple/reference/cli/#ripple-skill-install).

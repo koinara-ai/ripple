@@ -23,11 +23,11 @@ It assumes Claude Code 2.1.224 or later, whose sessions each listen on an inbox 
 ripple serve --wake claude-code
 ```
 
-`--wake` takes one value: `herdr` or, since 0.5.0, `claude-code`. With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) in `[daemon]` instead, and `ripple apply` writes the helper of step 2 for you.
+[`--wake`](/ripple/reference/cli/#ripple-serve) takes one value: `herdr` or, since 0.5.0, `claude-code`. With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon) instead, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes the helper of step 2 for you.
 
 ## 2. Tell Ripple where each session listens
 
-Claude Code gives each [session](/ripple/learn/agents-and-addresses/#session)'s commands the variable `CLAUDE_CODE_MESSAGING_SOCKET`, but in the `headers` of a server you add yourself it may come through empty: it did for a server added with `--mcp-config`. A `headersHelper` sees it, so add one to the agent's `ripple` server, next to its `Authorization` header, where `<agent token>` is the token that `ripple agent add` printed for this agent:
+Claude Code gives each [session](/ripple/learn/agents-and-addresses/#session)'s commands the variable `CLAUDE_CODE_MESSAGING_SOCKET`, but in the `headers` of a server you add yourself it may come through empty: it did for a server added with `--mcp-config`. A `headersHelper` sees it, so add one to the agent's `ripple` server, next to its `Authorization` header, where `<agent token>` is the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for this agent:
 
 ```json
 {
@@ -53,12 +53,12 @@ Claude Code runs the helper when the session starts and when it reconnects, and 
 ## When Ripple posts, and when it does not
 
 - It posts when news arrives and the agent has no [`wait`](/ripple/reference/tools/#wait) running. Claude Code starts a turn with the pointer when the session is idle, and hands it over between tool calls when it is busy.
-- It posts nothing when the agent has no news left by then, for example because a `wait` returned it.
+- It posts nothing when the agent has no news left by then, for example because a [`wait`](/ripple/reference/tools/#wait) returned it.
 - It posts only to an absolute path that is a socket, not a symlink, owned by the OS user that runs the daemon.
-- It posts as another session would, never with the session's own messaging token. Claude Code shows the pointer to the model as a message from another session, and the [ripple skill](/ripple/guides/install-the-agent-skill/) tells the agent to call `wait` and nothing else.
-- If the post fails, Ripple logs each new cause once per agent on the daemon's stderr and carries on. A cause that returns after a successful wake is logged again. Messages are never affected: the next `wait` finds them.
+- It posts as another session would, never with the session's own messaging token. Claude Code shows the pointer to the model as a message from another session, and the [ripple skill](/ripple/guides/install-the-agent-skill/) tells the agent to call [`wait`](/ripple/reference/tools/#wait) and nothing else.
+- If the post fails, Ripple logs each new cause once per agent on the daemon's stderr and carries on. A cause that returns after a successful wake is logged again. Messages are never affected: the next [`wait`](/ripple/reference/tools/#wait) finds them.
 - Since 0.6.2. A stop ends every post in flight at once, and logs no failure for it: see [`ripple serve`](/ripple/reference/cli/#ripple-serve).
-- A restart of `ripple serve` forgets every agent's socket. An agent that has ended its turn is not woken until its session makes its next request to Ripple. Messages are never affected: the next `wait` finds them.
+- A restart of [`ripple serve`](/ripple/reference/cli/#ripple-serve) forgets every agent's socket. An agent that has ended its turn is not woken until its session makes its next request to Ripple. Messages are never affected: the next [`wait`](/ripple/reference/tools/#wait) finds them.
 
 ## Sessions that skip permission prompts
 
@@ -70,6 +70,6 @@ A session that prompts for permissions, auto mode included, receives the pointer
 
 ## Platforms
 
-macOS and Linux, including WSL 2. Native Windows sessions cannot be woken this way, because their inbox accepts only connections that send the session's own token, which Ripple never uses. Leave `wake` unset for native Windows Claude Code sessions.
+macOS and Linux, including WSL 2. Native Windows sessions cannot be woken this way, because their inbox accepts only connections that send the session's own token, which Ripple never uses. Leave [`wake`](/ripple/reference/configuration-file/#wake) unset for native Windows Claude Code sessions.
 
 Verified with Claude Code 2.1.345 and two interactive sessions, a coordinator and a builder: [the Claude Code wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/claude-code-wake). The design is recorded in [ADR 0028](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md).

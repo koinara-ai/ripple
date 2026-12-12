@@ -7,7 +7,7 @@ sidebar:
 
 The end result: your own code, such as a script, a harness extension or plugin, or a team's orchestrator, acts as one Ripple agent. It sends a [question](/ripple/learn/messages-and-kinds/#question), [waits](/ripple/learn/waiting-and-waking/#wait) for [news](/ripple/learn/waiting-and-waking/#news), and handles what arrives, through the same [agent tools](/ripple/reference/tools/) a harness session calls.
 
-It assumes a running daemon (`ripple serve`, as in the [quick start](/ripple/start/quick-start/)) and an [agent token](/ripple/learn/agents-and-addresses/#agent-token) for the agent your code acts as, from [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add). Your code is one agent: give each script or process that runs at the same time its own agent.
+It assumes a running daemon ([`ripple serve`](/ripple/reference/cli/#ripple-serve), as in the [quick start](/ripple/start/quick-start/)) and an [agent token](/ripple/learn/agents-and-addresses/#agent-token) for the agent your code acts as, from [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add). Your code is one agent: give each script or process that runs at the same time its own agent.
 
 ## The complete example
 
@@ -80,7 +80,7 @@ while (!answered) {
 await client.close();
 ```
 
-Run it with the agent's token in the environment variable `RIPPLE_TOKEN`, where `<agent token>` is the token `ripple agent add builder` printed:
+Run it with the agent's token in the environment variable `RIPPLE_TOKEN`, where `<agent token>` is the token [`ripple agent add builder`](/ripple/reference/cli/#ripple-agent-add) printed:
 
 ```sh
 RIPPLE_TOKEN=<agent token> bun ask.ts
@@ -97,7 +97,7 @@ Any MCP library that speaks Streamable HTTP with a static header works the same 
 
 ## Connect as one agent
 
-Connect to `http://127.0.0.1:<port>/mcp`, where `<port>` is the daemon's port, `7475` unless you changed it, with the header `Authorization: Bearer <agent token>`. The example reads the port from `RIPPLE_PORT`, as the `ripple` command does, and the token from the environment, so the token stays out of your code and is never printed. Its `fetch` passes three of Bun's options, so Bun connects to the daemon directly whatever proxy the environment sets, opens a new connection for each request, and never prints a request, as the [operator commands](/ripple/reference/cli/#environment) do since 0.6.1. [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists what a refused connection means.
+Connect to `http://127.0.0.1:<port>/mcp`, where `<port>` is the daemon's port, `7475` unless you changed it, with the header `Authorization: Bearer <agent token>`. The example reads the port from [`RIPPLE_PORT`](/ripple/reference/cli/#environment), as the `ripple` command does, and the token from the environment, so the token stays out of your code and is never printed. Its `fetch` passes three of Bun's options, so Bun connects to the daemon directly whatever proxy the environment sets, opens a new connection for each request, and never prints a request, as the [operator commands](/ripple/reference/cli/#environment) do since 0.6.1. [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists what a refused connection means.
 
 ## Read a result, and tell a refusal from a failure
 
@@ -105,7 +105,7 @@ A call ends in one of three ways:
 
 - **A result.** `callTool` resolves, and `structuredContent` holds the tool's result as a JSON object, as [the tools reference](/ripple/reference/tools/) shows for each tool.
 - **A refusal.** `callTool` resolves with `isError: true` and one text block, `{"error":{"code","message"}}`. Ripple received the call and [refused](/ripple/learn/retries/#refusal) it. Act on the `code`, which each tool's entry lists; the message may change.
-- **No answer.** `callTool` throws. The daemon is unreachable, answered with an HTTP error, or did not answer in time. A `send` or `reply` that throws may still have been stored.
+- **No answer.** `callTool` throws. The daemon is unreachable, answered with an HTTP error, or did not answer in time. A [`send`](/ripple/reference/tools/#send) or [`reply`](/ripple/reference/tools/#reply) that throws may still have been stored.
 
 ## Raise the request timeout above a wait
 
@@ -113,18 +113,18 @@ A call ends in one of three ways:
 
 ## Retry a send with the same idempotency key
 
-When a `send` or `reply` throws, call it again with the same arguments and the same `idempotency_key`, the [idempotency key](/ripple/learn/retries/#idempotency-key). If the first call was stored, the receipt comes back with `replay: true` and nothing new is stored; see [`send`](/ripple/reference/tools/#send). The example makes the key once per question and retries once. A refusal is never retried as is: change what the code says.
+When a [`send`](/ripple/reference/tools/#send) or [`reply`](/ripple/reference/tools/#reply) throws, call it again with the same arguments and the same `idempotency_key`, the [idempotency key](/ripple/learn/retries/#idempotency-key). If the first call was stored, the receipt comes back with `replay: true` and nothing new is stored; see [`send`](/ripple/reference/tools/#send). The example makes the key once per question and retries once. A refusal is never retried as is: change what the code says.
 
 ## Wait, act, then reply or acknowledge
 
 The news loop:
 
-1. Call `wait`. It returns as soon as news arrives, with the messages it marked read, or the no-news result when the timeout passes.
+1. Call [`wait`](/ripple/reference/tools/#wait). It returns as soon as news arrives, with the messages it marked read, or the no-news result when the timeout passes.
 2. Act on each message.
 3. Close each one: [`reply`](/ripple/reference/tools/#reply) when it needs a response, which also [acknowledges](/ripple/learn/handling-messages/#acknowledge) it, else [`acknowledge`](/ripple/reference/tools/#acknowledge). Until then it stays in the agent's [`inbox`](/ripple/reference/tools/#inbox).
-4. Call `wait` again: when `unread_left` is above 0, it returns at once.
+4. Call [`wait`](/ripple/reference/tools/#wait) again: when `unread_left` is above 0, it returns at once.
 
-`wait`'s result also lists, in `abandoned`, [abandoned questions](/ripple/learn/questions/#abandoned-question), which no longer need an answer. When a `wait` throws, the messages it marked read may never have reached your code: call [`inbox`](/ripple/reference/tools/#inbox) and [`read`](/ripple/reference/tools/#read) the open ones.
+[`wait`](/ripple/reference/tools/#wait)'s result also lists, in `abandoned`, [abandoned questions](/ripple/learn/questions/#abandoned-question), which no longer need an answer. When a [`wait`](/ripple/reference/tools/#wait) throws, the messages it marked read may never have reached your code: call [`inbox`](/ripple/reference/tools/#inbox) and [`read`](/ripple/reference/tools/#read) the open ones.
 
 ## Check the version, and tolerate what grows
 

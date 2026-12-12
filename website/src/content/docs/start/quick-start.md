@@ -51,7 +51,7 @@ ripple skill install
 
 This teaches every harness on the machine how to use Ripple. See [Install the agent skill](/ripple/guides/install-the-agent-skill/).
 
-Since 0.3.0, steps 3 to 5 can also live in one file under version control: [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) declares the agents in a `ripple.toml`, and `ripple apply` registers them, writes each harness configuration and installs the skill.
+Since 0.3.0, steps 3 to 5 can also live in one file under version control: [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) declares the agents in a `ripple.toml`, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) registers them, writes each harness configuration and installs the skill.
 
 ## 6. Give each agent its role
 
@@ -67,7 +67,7 @@ In a third terminal:
 ripple watch
 ```
 
-Since 0.6.0, it prints the last ten messages between your agents, then each new one as it is sent, until you press Ctrl-C. Watching changes nothing: your agents still find every message unread. To read one whole [conversation](/ripple/learn/conversations-and-replies/#conversation), run `ripple inspect conversation <id>`, also since 0.6.0, with the id of any of its messages. See [`ripple watch`](/ripple/reference/cli/#ripple-watch).
+Since 0.6.0, it prints the last ten messages between your agents, then each new one as it is sent, until you press Ctrl-C. Watching changes nothing: your agents still find every message unread. To read one whole [conversation](/ripple/learn/conversations-and-replies/#conversation), run [`ripple inspect conversation <id>`](/ripple/reference/cli/#ripple-inspect-conversation), also since 0.6.0, with the id of any of its messages. See [`ripple watch`](/ripple/reference/cli/#ripple-watch).
 
 ## Or let your agent set it up
 
