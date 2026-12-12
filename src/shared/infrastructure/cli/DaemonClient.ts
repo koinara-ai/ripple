@@ -112,11 +112,16 @@ const inspectedMessageOf = (answer: DaemonAnswer): InspectedMessage => {
 // A request with a signal stops when it aborts, whether the daemon answers or not.
 type RequestOptions = { body?: Record<string, unknown>; signal?: AbortSignal | undefined };
 
+// What stops a request: the caller's signal, and the client's own timeout.
+type Stops = { caller: AbortSignal | undefined; timeout: AbortSignal };
+
 export class DaemonClient {
   constructor(
     private readonly dataDirectory: string,
     private readonly port: number,
     private readonly version: string,
+    // Every operator request is local and quick: a daemon that has not answered by then is hung.
+    private readonly timeoutSeconds = 10,
   ) {}
 
   async addAgent(name: string): Promise<string> {
@@ -194,11 +199,11 @@ export class DaemonClient {
     options: RequestOptions = {},
   ): Promise<DaemonAnswer> {
     const operatorToken = await this.readTokenIfRecordedForThisPort();
-    const response = await this.request(method, path, operatorToken, options);
+    const timeout = AbortSignal.timeout(this.timeoutSeconds * 1000);
+    const stops = { caller: options.signal, timeout };
+    const response = await this.request(method, path, operatorToken, options.body, stops);
     const answer: unknown = await response.json().catch((error: unknown) => {
-      if (options.signal?.aborted) {
-        throw error;
-      }
+      this.rethrowIfStopped(error, stops);
       return undefined;
     });
     if (!DaemonAnswer.isObject(answer)) {
@@ -291,7 +296,8 @@ export class DaemonClient {
     method: HttpMethod,
     path: string,
     operatorToken: string,
-    { body, signal }: RequestOptions,
+    body: Record<string, unknown> | undefined,
+    stops: Stops,
   ): Promise<Response> {
     try {
       return await fetch(`${this.baseUrl()}${path}`, {
@@ -302,7 +308,7 @@ export class DaemonClient {
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: signal ?? null,
+        signal: stops.caller ? AbortSignal.any([stops.caller, stops.timeout]) : stops.timeout,
         // Bun's fetch honours any proxy environment variable even for 127.0.0.1: the daemon is reached directly.
         proxy: false,
         // A new connection each time: a reused one stays with whoever accepted it, whatever the file says.
@@ -312,11 +318,22 @@ export class DaemonClient {
         verbose: false,
       });
     } catch (error) {
-      if (signal?.aborted) {
-        throw error;
-      }
+      this.rethrowIfStopped(error, stops);
       throw new CommandFailure(
         `Cannot reach the Ripple daemon at ${this.baseUrl()}. Start it with ripple serve.`,
+        3,
+      );
+    }
+  }
+
+  // The caller's abort stays an abort; the client's own timeout is a hung daemon.
+  private rethrowIfStopped(error: unknown, { caller, timeout }: Stops): void {
+    if (caller?.aborted) {
+      throw error;
+    }
+    if (timeout.aborted) {
+      throw new CommandFailure(
+        `The Ripple daemon at ${this.baseUrl()} did not answer within ${this.timeoutSeconds} s. Restart ripple serve.`,
         3,
       );
     }

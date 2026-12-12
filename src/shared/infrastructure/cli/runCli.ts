@@ -284,7 +284,8 @@ const apply = async (args: string[]): Promise<CommandOutput> => {
 // Runs an apply that a stop signal interrupts at its next step, so a token the daemon issued still
 // reaches its file. The listeners stay for the whole run, so a second signal changes nothing.
 // SIGHUP is ignored, so a closed terminal or nohup lets the run finish every step.
-// shortcut: a daemon that never answers holds apply until Bun's fetch gives up (about 6 minutes), a configuration file that never opens until SIGKILL; a request timeout in DaemonClient is the upgrade.
+// A daemon that never answers holds it only for DaemonClient's request timeout.
+// shortcut: a configuration file that never opens (a FIFO) holds apply until SIGKILL; open it with a timeout once someone hits it.
 const runStoppingOnSignal = async (
   run: (interruption: AbortSignal) => Promise<CommandOutput>,
 ): Promise<CommandOutput> => {

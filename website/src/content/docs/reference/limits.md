@@ -45,3 +45,7 @@ A `wait` cancelled by a 2025-era client runs on until news or its timeout, as [`
 ## Stopping with thousands of waits held
 
 A stop while more than about 2,000 waits are held ends the daemon with exit code 1, or leaves it running, instead of a graceful stop ([#145](https://github.com/ivanzamarro/ripple/issues/145)). Every message sent before the stop is in the store. A few dozen agents hold a few dozen waits, far below where it happens.
+
+## Operator requests
+
+Since 0.6.2. Every operator request of the `ripple` CLI, from `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply`, waits at most 10 seconds for the daemon. A daemon that accepts a request and never answers it, or never finishes its answer, makes the command exit `3` with the reason on stderr, as [the refusals of the command line](/ripple/reference/cli/#refusals) list. [`ripple watch`](/ripple/reference/cli/#ripple-watch) polls, so each of its requests waits the same way. Ctrl-C still stops it. A registration or a rotation in [`ripple apply`](/ripple/reference/cli/#ripple-apply) that times out stops as a lost token, with the `--rotate` advice.

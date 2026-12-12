@@ -319,6 +319,36 @@ describe('The daemon client', () => {
     });
   });
 
+  const hungDaemon = `The Ripple daemon at http://127.0.0.1:${server.port} did not answer within 0.05 s. Restart ripple serve.`;
+
+  it('stops a request the daemon never answers after its timeout, exit 3', async () => {
+    answer = () => new Promise<Response>(() => {});
+
+    const send = new DaemonClient(directory, server.port ?? 0, '1.2.3', 0.05).rotateAgent('a');
+
+    await expect(send).rejects.toMatchObject({ exitCode: 3, message: hungDaemon });
+  });
+
+  it('stops a request whose signal has not aborted after its timeout, exit 3', async () => {
+    answer = () => new Promise<Response>(() => {});
+    const client = new DaemonClient(directory, server.port ?? 0, '1.2.3', 0.05);
+
+    const send = client.messagesAfter(Maybe.none(), new AbortController().signal);
+
+    await expect(send).rejects.toMatchObject({ exitCode: 3, message: hungDaemon });
+  });
+
+  it('stops a request whose body never ends after its timeout, exit 3', async () => {
+    answer = () =>
+      new Response(new ReadableStream({ start: (stream) => stream.enqueue('{') }), {
+        headers: { 'content-type': 'application/json' },
+      });
+
+    const send = new DaemonClient(directory, server.port ?? 0, '1.2.3', 0.05).listAgents();
+
+    await expect(send).rejects.toMatchObject({ exitCode: 3, message: hungDaemon });
+  });
+
   it('refuses an answer that is not a Ripple body for a request whose signal has not aborted', async () => {
     answer = () => new Response('<html>', { status: 200 });
 
