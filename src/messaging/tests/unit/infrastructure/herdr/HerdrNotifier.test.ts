@@ -63,7 +63,10 @@ const pointer = '<ripple>1 new message for builder. Call the ripple wait tool.</
 describe('The Herdr notifier', () => {
   it('types a pointer to the news into the pane of an idle agent', async () => {
     const { herdr, client } = drivenHerdr('idle');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 2);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 2,
+      other: 0,
+    }));
 
     await notifier.deliver(builder);
 
@@ -75,7 +78,10 @@ describe('The Herdr notifier', () => {
   it('types nothing into a pane that is blocked on a person, working or unknown', async () => {
     for (const status of ['blocked', 'working', 'unknown'] satisfies HerdrStatus[]) {
       const { herdr, client } = drivenHerdr(status);
-      const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 2);
+      const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+        unread: 2,
+        other: 0,
+      }));
 
       await notifier.deliver(builder);
 
@@ -84,7 +90,10 @@ describe('The Herdr notifier', () => {
   });
   it('types into a pane whose turn is done, which Herdr reports as idle and not yet seen', async () => {
     const { herdr, client } = drivenHerdr('done');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 2);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 2,
+      other: 0,
+    }));
 
     await notifier.deliver(builder);
 
@@ -96,7 +105,7 @@ describe('The Herdr notifier', () => {
     const notifier = new HerdrNotifier(
       new HerdrHints(),
       client,
-      async () => 2,
+      async () => ({ unread: 2, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -109,7 +118,10 @@ describe('The Herdr notifier', () => {
   });
   it('types nothing when a wait has already taken the news', async () => {
     const { herdr, client } = drivenHerdr('idle');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 0);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 0,
+      other: 0,
+    }));
 
     await notifier.deliver(builder);
 
@@ -117,7 +129,10 @@ describe('The Herdr notifier', () => {
   });
   it('says message in the singular for one', async () => {
     const { herdr, client } = drivenHerdr('idle');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
 
     await notifier.deliver(builder);
 
@@ -130,7 +145,7 @@ describe('The Herdr notifier', () => {
     const notifier = new HerdrNotifier(
       hintsWithBuilderIn('w1:p2'),
       client,
-      async () => 2,
+      async () => ({ unread: 2, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -142,7 +157,10 @@ describe('The Herdr notifier', () => {
   });
   it('types the pointer once the pane of a working agent turns idle', async () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 2);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 2,
+      other: 0,
+    }));
     await notifier.deliver(builder);
     expect(herdr.prompts).toEqual([]);
 
@@ -155,7 +173,10 @@ describe('The Herdr notifier', () => {
   });
   it('keeps a working agent pending through a blocked turn, and types once when the pane turns idle', async () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
     await notifier.deliver(builder);
 
     herdr.status = 'blocked';
@@ -169,7 +190,10 @@ describe('The Herdr notifier', () => {
   it('types nothing when the pane of a pending agent turns idle after a wait took the news', async () => {
     let unread = 2;
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => unread);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread,
+      other: 0,
+    }));
     await notifier.deliver(builder);
 
     unread = 0;
@@ -185,7 +209,7 @@ describe('The Herdr notifier', () => {
     const notifier = new HerdrNotifier(
       hintsWithBuilderIn('w1:p2'),
       client,
-      async () => 2,
+      async () => ({ unread: 2, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -203,7 +227,7 @@ describe('The Herdr notifier', () => {
     const notifier = new HerdrNotifier(
       hintsWithBuilderIn('w1:p2'),
       client,
-      async () => 2,
+      async () => ({ unread: 2, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -220,7 +244,10 @@ describe('The Herdr notifier', () => {
   });
   it('announces news to an idle pane once, whatever the pane reports after the pointer', async () => {
     const { herdr, client } = drivenHerdr('idle');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
 
     notifier.notify(builder);
     await settle(() => herdr.prompts.length === 1);
@@ -233,7 +260,10 @@ describe('The Herdr notifier', () => {
   });
   it('announces news to a working pane once, when its turn reports done and then idle', async () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
     await notifier.deliver(builder);
 
     herdr.status = 'done';
@@ -246,7 +276,10 @@ describe('The Herdr notifier', () => {
   });
   it('watches the pane of a working agent and wakes it once Herdr reports the turn over', async () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
     await notifier.deliver(builder);
     expect(herdr.watches[0]?.open).toBe(true);
 
@@ -259,7 +292,10 @@ describe('The Herdr notifier', () => {
   });
   it('opens a new watch for the next news once the watch of a working pane has ended', async () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
     await notifier.deliver(builder);
 
     herdr.watches[0]?.onEnd();
@@ -270,7 +306,10 @@ describe('The Herdr notifier', () => {
   it('wakes a pending agent at once when its turn is over by the time the watch is subscribed', async () => {
     for (const status of ['idle', 'done'] satisfies HerdrStatus[]) {
       const { herdr, client } = drivenHerdr('working');
-      const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+      const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+        unread: 1,
+        other: 0,
+      }));
       await notifier.deliver(builder);
 
       herdr.status = status;
@@ -283,7 +322,10 @@ describe('The Herdr notifier', () => {
   });
   it('keeps watching when the pane still works once the watch is subscribed', async () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
     await notifier.deliver(builder);
 
     herdr.watches[0]?.onSubscribed();
@@ -299,7 +341,7 @@ describe('The Herdr notifier', () => {
     const notifier = new HerdrNotifier(
       hintsWithBuilderIn('w1:p2'),
       client,
-      async () => 1,
+      async () => ({ unread: 1, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -317,7 +359,10 @@ describe('The Herdr notifier', () => {
   });
   it('ends every Herdr connection when it closes', () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
 
     notifier.close();
 
@@ -325,7 +370,10 @@ describe('The Herdr notifier', () => {
   });
   it('types nothing when a watched pane turns idle after close', async () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
     await notifier.deliver(builder);
     notifier.close();
     herdr.status = 'idle';
@@ -340,7 +388,7 @@ describe('The Herdr notifier', () => {
     const notifier = new HerdrNotifier(
       hintsWithBuilderIn('w1:p2'),
       client,
-      async () => 1,
+      async () => ({ unread: 1, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -362,7 +410,7 @@ describe('The Herdr notifier', () => {
       { ...client, status: () => answered.promise },
       async () => {
         counted++;
-        return 1;
+        return { unread: 1, other: 0 };
       },
       (line) => {
         lines.push(line);
@@ -385,7 +433,7 @@ describe('The Herdr notifier', () => {
     const notifier = new HerdrNotifier(
       hintsWithBuilderIn('w1:p2'),
       { ...client, status: () => failed.promise },
-      async () => 1,
+      async () => ({ unread: 1, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -400,7 +448,10 @@ describe('The Herdr notifier', () => {
   });
   it('watches a pane again when news arrives during a later working turn', async () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 1);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
     await notifier.deliver(builder);
     herdr.status = 'idle';
     await notifier.statusChanged('w1:p2', 'idle');
@@ -419,7 +470,7 @@ describe('The Herdr notifier', () => {
     const notifier = new HerdrNotifier(
       hints,
       client,
-      async () => 1,
+      async () => ({ unread: 1, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -442,7 +493,7 @@ describe('The Herdr notifier', () => {
     const { herdr, client } = drivenHerdr('working');
     const hints = hintsWithBuilderIn('w1:p2');
     hints.record('reviewer', new Headers({ 'Ripple-Herdr-Pane': 'w1:p2' }));
-    const notifier = new HerdrNotifier(hints, client, async () => 1);
+    const notifier = new HerdrNotifier(hints, client, async () => ({ unread: 1, other: 0 }));
     await notifier.deliver(builder);
     await notifier.deliver(AgentName.create('reviewer'));
     herdr.status = 'idle';
@@ -458,7 +509,7 @@ describe('The Herdr notifier', () => {
     const { herdr, client } = drivenHerdr('working');
     const hints = hintsWithBuilderIn('w1:p2');
     hints.record('reviewer', new Headers({ 'Ripple-Herdr-Pane': 'w1:p2' }));
-    const notifier = new HerdrNotifier(hints, client, async () => 1);
+    const notifier = new HerdrNotifier(hints, client, async () => ({ unread: 1, other: 0 }));
     await notifier.deliver(builder);
     herdr.watches[0]?.onEnd();
     herdr.status = 'idle';
@@ -476,7 +527,10 @@ describe('The Herdr notifier', () => {
   });
   it('watches a working pane once for all the news of its turn', async () => {
     const { herdr, client } = drivenHerdr('working');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => 2);
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 2,
+      other: 0,
+    }));
 
     await notifier.deliver(builder);
     await notifier.deliver(builder);
@@ -490,7 +544,7 @@ describe('The Herdr notifier', () => {
     hints.record('reviewer', new Headers({ 'Ripple-Herdr-Pane': 'w1:p2' }));
     const notifier = new HerdrNotifier(hints, client, async (agent) => {
       counted.push(agent.value);
-      return agent.value === 'builder' ? 0 : 1;
+      return { unread: agent.value === 'builder' ? 0 : 1, other: 0 };
     });
     await notifier.deliver(builder);
     herdr.watches[0]?.onEnd();

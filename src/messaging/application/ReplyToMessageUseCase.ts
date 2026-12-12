@@ -13,9 +13,11 @@ import { Maybe } from '@/shared/domain/Maybe';
 import type { AgentLookupService } from './AgentLookupService';
 import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
-import type { NewsAnnouncementService } from './NewsAnnouncementService';
+import type { NewsService } from './NewsService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
+
+type Stored = { receipt: ReceiptDto; sent: Message[] };
 
 // A reply goes to the sender of the message it replies to, joins its conversation and acknowledges
 // it, all in one transaction (ADRs 0004 and 0006). Every rule is checked before the first save.
@@ -27,20 +29,18 @@ export class ReplyToMessageUseCase {
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
-    private readonly newsAnnouncement: NewsAnnouncementService,
+    private readonly news: NewsService,
   ) {}
 
   // The recipient learns of a new reply only after it is committed (ADR 0008). A replay stores
   // nothing, so it is no news.
   async execute(request: ReplyToMessageRequest): Promise<ReceiptDto> {
-    const receipt = await this.store(request);
-    if (!receipt.replay) {
-      this.newsAnnouncement.announce([AgentName.fromPrimitives(receipt.to)]);
-    }
+    const { receipt, sent } = await this.store(request);
+    this.news.afterCommit({ sent });
     return receipt;
   }
 
-  private async store(request: ReplyToMessageRequest): Promise<ReceiptDto> {
+  private async store(request: ReplyToMessageRequest): Promise<Stored> {
     const kind = Kind.create(request.kind);
     const body = Body.create(request.body);
     const repliedTo = MessageId.create(request.message, 'message');
@@ -54,7 +54,10 @@ export class ReplyToMessageUseCase {
         (key) => this.messageRepository.findBySenderAndKey(replier, key),
       );
       if (earlier.isSome()) {
-        return this.replay(earlier.getOrThrow(), { kind, body, replyTo: repliedTo });
+        return {
+          receipt: this.replay(earlier.getOrThrow(), { kind, body, replyTo: repliedTo }),
+          sent: [],
+        };
       }
       const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
       const now = this.clock.now();
@@ -71,7 +74,7 @@ export class ReplyToMessageUseCase {
       original.settleBy(reply);
       await this.messageRepository.save(reply);
       await this.messageRepository.save(original);
-      return MessageMapper.toReceipt(reply);
+      return { receipt: MessageMapper.toReceipt(reply), sent: [reply] };
     });
   }
 

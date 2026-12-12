@@ -24,7 +24,8 @@ import { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase
 import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
 import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import type { NewsCountDto } from '@/messaging/application/NewsCountDto';
+import { NewsService } from '@/messaging/application/NewsService';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
@@ -87,7 +88,7 @@ type WakeWiring = {
 // Each wake path's notifier and the hints it reads, which the agents' MCP requests report.
 const wakeThrough = (
   wake: Wake,
-  countUnread: (agent: AgentName) => Promise<number>,
+  countNews: (agent: AgentName) => Promise<NewsCountDto>,
 ): WakeWiring => {
   switch (wake) {
     case 'herdr': {
@@ -95,7 +96,7 @@ const wakeThrough = (
       const notifier = new HerdrNotifier(
         hints,
         new SocketHerdrClient(defaultHerdrSocket()),
-        countUnread,
+        countNews,
       );
       return {
         notifier,
@@ -106,7 +107,7 @@ const wakeThrough = (
     case 'claude-code': {
       const hints = new ClaudeCodeHints();
       return {
-        notifier: new ClaudeCodeNotifier(hints, new SocketClaudeCodeInbox(), countUnread),
+        notifier: new ClaudeCodeNotifier(hints, new SocketClaudeCodeInbox(), countNews),
         recordHint: (agentName, headers) => hints.record(agentName, headers),
         close: () => undefined,
       };
@@ -141,7 +142,8 @@ export class Factory {
     // serve --config), each agent's MCP requests report its pane, and the Herdr notifier types a
     // pointer into it when news arrives while the agent is idle. ADR 0028: with Claude Code waking,
     // they report the session's inbox socket, and the Claude Code notifier posts the pointer there.
-    const countNews = new CountNewsUseCase(messageRepository, transaction);
+    // The notifier counts news when it delivers, long after the graph is built, so it can close
+    // over the count use case built from the service that holds the notifier.
     const { notifier, recordHint, close } = wake.fold<WakeWiring>(
       () => ({
         notifier: new SilentNotifier(),
@@ -150,7 +152,8 @@ export class Factory {
       }),
       (wake) => wakeThrough(wake, (agent) => countNews.execute(agent.toPrimitives())),
     );
-    const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
+    const news = new NewsService(messageRepository, newsSignal, notifier, clock);
+    const countNews = new CountNewsUseCase(news, transaction);
     const listAgents = new ListAgentsUseCase(agentRepository, newsSignal, transaction, clock);
     const listInbox = new ListInboxUseCase(
       agentLookup,
@@ -174,7 +177,7 @@ export class Factory {
           messageRepository,
           transaction,
           clock,
-          newsAnnouncement,
+          news,
         ),
       ),
       reply: new ReplyToolHandler(
@@ -185,12 +188,12 @@ export class Factory {
           messageRepository,
           transaction,
           clock,
-          newsAnnouncement,
+          news,
         ),
       ),
       inbox: new InboxToolHandler(listInbox),
       read: new ReadToolHandler(
-        new ReadMessagesUseCase(agentLookup, messageLookup, messageRepository, transaction, clock),
+        new ReadMessagesUseCase(agentLookup, messageLookup, messageRepository, transaction, news),
       ),
       acknowledge: new AcknowledgeToolHandler(
         new AcknowledgeMessagesUseCase(
@@ -208,7 +211,7 @@ export class Factory {
           messageLookup,
           messageRepository,
           transaction,
-          newsAnnouncement,
+          news,
         ),
       ),
       conversations: new ConversationsToolHandler(
@@ -216,9 +219,7 @@ export class Factory {
         new ListConversationMessagesUseCase(messageLookup, messageRepository, transaction),
       ),
       search: new SearchToolHandler(searchMessages),
-      wait: new WaitToolHandler(
-        new WaitForNewsUseCase(agentLookup, messageRepository, newsSignal, transaction, clock),
-      ),
+      wait: new WaitToolHandler(new WaitForNewsUseCase(agentLookup, news, transaction, clock)),
     });
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: new AddAgentUseCase(agentRepository, transaction),
@@ -227,15 +228,14 @@ export class Factory {
         agentLookup,
         agentRepository,
         transaction,
-        newsSignal,
+        news,
       ),
       removeAgent: new RemoveAgentUseCase(
         agentLookup,
         agentRepository,
         messageRepository,
         transaction,
-        newsSignal,
-        newsAnnouncement,
+        news,
       ),
       listInbox,
       showMessage: new ShowMessageUseCase(messageRepository, transaction),

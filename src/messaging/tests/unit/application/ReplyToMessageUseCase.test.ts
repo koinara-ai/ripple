@@ -1,7 +1,7 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { NewsService } from '@/messaging/application/NewsService';
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
@@ -29,7 +29,12 @@ const createUseCases = () => {
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
   const newsSignal = new QuietNewsSignal();
-  const newsAnnouncement = new NewsAnnouncementService(newsSignal, { notify: mock() });
+  const news = new NewsService(
+    messageRepository,
+    newsSignal,
+    { notify: mock() },
+    new FixedClock(new Date(sentAt)),
+  );
   return {
     agentRepository,
     messageRepository,
@@ -41,7 +46,7 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       new FixedClock(new Date(sentAt)),
-      newsAnnouncement,
+      news,
     ),
     replyToMessage: new ReplyToMessageUseCase(
       new AgentLookupService(agentRepository),
@@ -50,22 +55,21 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       new FixedClock(new Date(repliedAt)),
-      newsAnnouncement,
+      news,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
       new AgentLookupService(agentRepository),
       new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
-      newsAnnouncement,
+      news,
     ),
     removeAgent: new RemoveAgentUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
-      new QuietNewsSignal(),
-      newsAnnouncement,
+      news,
     ),
   };
 };
@@ -181,7 +185,12 @@ describe('Replying to a message', () => {
       messageRepository,
       new ImmediateTransaction(),
       new FixedClock(new Date('2026-12-11T10:00:00.000Z')),
-      new NewsAnnouncementService(new QuietNewsSignal(), { notify: mock() }),
+      new NewsService(
+        messageRepository,
+        new QuietNewsSignal(),
+        { notify: mock() },
+        new FixedClock(new Date(sentAt)),
+      ),
     );
 
     await later.execute({ ...fromBuilder, message: handover.id });

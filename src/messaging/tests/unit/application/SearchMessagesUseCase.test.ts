@@ -1,7 +1,7 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { NewsService } from '@/messaging/application/NewsService';
 import { SearchMessagesUseCase } from '@/messaging/application/SearchMessagesUseCase';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
@@ -24,7 +24,12 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
-  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), { notify: mock() });
+  const news = new NewsService(
+    messageRepository,
+    new QuietNewsSignal(),
+    { notify: mock() },
+    new FixedClock(new Date(sentAt)),
+  );
   return {
     agentRepository,
     messageRepository,
@@ -34,7 +39,7 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       new FixedClock(new Date(sentAt)),
-      newsAnnouncement,
+      news,
     ),
     searchMessages: new SearchMessagesUseCase(
       new AgentLookupService(agentRepository),

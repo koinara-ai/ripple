@@ -244,16 +244,27 @@ export class Message {
     }
   }
 
-  // An abandonment is news for the agent that did not cause it, until it is told (ADR 0008): the
-  // agent asked, when its asker withdrew the question, or the agent that was not removed.
-  isUntoldAbandonmentFor(agent: AgentName): boolean {
+  // An abandonment is news for the agent that did not cause it (ADR 0008): the agent asked, when
+  // its asker withdrew the question, or the agent that was not removed. None for a question that
+  // is not abandoned, or a message that is no question.
+  abandonmentNewsFor(): Maybe<AgentName> {
     return this.handling.question.fold(
-      () => false,
+      () => Maybe.none(),
       (question) =>
-        question.state === 'abandoned' &&
-        this.handling.abandonmentToldAt.isNone() &&
-        this.isSentOrReceivedBy(agent) &&
-        !agent.equals(this.abandonerOf(question)),
+        question.state === 'abandoned'
+          ? Maybe.some(this.otherAgentThan(this.abandonerOf(question)))
+          : Maybe.none(),
+    );
+  }
+
+  // It stays news for that agent until it is told.
+  isUntoldAbandonmentFor(agent: AgentName): boolean {
+    return (
+      this.handling.abandonmentToldAt.isNone() &&
+      this.abandonmentNewsFor().fold(
+        () => false,
+        (toldOf) => toldOf.equals(agent),
+      )
     );
   }
 
@@ -266,6 +277,10 @@ export class Message {
 
   otherAgentThan(agent: AgentName): AgentName {
     return agent.equals(this.envelope.sender) ? this.envelope.recipient : this.envelope.sender;
+  }
+
+  recipient(): AgentName {
+    return this.envelope.recipient;
   }
 
   // A conversation is named after its first message (ADR 0006).

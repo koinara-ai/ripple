@@ -17,9 +17,11 @@ import { Maybe } from '@/shared/domain/Maybe';
 import { mapNonEmpty, type NonEmptyList } from '@/shared/domain/NonEmptyList';
 import type { AgentLookupService } from './AgentLookupService';
 import { MessageMapper } from './MessageMapper';
-import type { NewsAnnouncementService } from './NewsAnnouncementService';
+import type { NewsService } from './NewsService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { SendMessageRequest } from './SendMessageRequest';
+
+type Stored = { receipts: NonEmptyList<ReceiptDto>; sent: Message[] };
 
 // A send stores one message for each agent it names, all or none, and answers one receipt each,
 // in the order of the list (ADR 0026).
@@ -30,23 +32,18 @@ export class SendMessageUseCase {
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
-    private readonly newsAnnouncement: NewsAnnouncementService,
+    private readonly news: NewsService,
   ) {}
 
   // The recipients learn of their messages only after they are committed (ADR 0008). A replay
   // stores nothing, so it is no news.
   async execute(request: SendMessageRequest): Promise<NonEmptyList<ReceiptDto>> {
-    const receipts = await this.store(request);
-    const [first] = receipts;
-    if (!first.replay) {
-      this.newsAnnouncement.announce(
-        receipts.map((receipt) => AgentName.fromPrimitives(receipt.to)),
-      );
-    }
+    const { receipts, sent } = await this.store(request);
+    this.news.afterCommit({ sent });
     return receipts;
   }
 
-  private async store(request: SendMessageRequest): Promise<NonEmptyList<ReceiptDto>> {
+  private async store(request: SendMessageRequest): Promise<Stored> {
     const addresses = Addresses.create(request.to);
     const kind = Kind.createForFirstMessage(request.kind);
     const body = Body.create(request.body);
@@ -65,7 +62,10 @@ export class SendMessageUseCase {
       );
       if (earlier.isSome()) {
         const { first, key } = earlier.getOrThrow();
-        return this.replay(first, { to: addresses.list(), kind, body, key });
+        return {
+          receipts: await this.replay(first, { to: addresses.list(), kind, body, key }),
+          sent: [],
+        };
       }
       const send = Send.create({
         sender,
@@ -79,7 +79,10 @@ export class SendMessageUseCase {
       for (const message of send.messages()) {
         await this.messageRepository.save(message);
       }
-      return mapNonEmpty(send.messages(), MessageMapper.toReceipt);
+      return {
+        receipts: mapNonEmpty(send.messages(), MessageMapper.toReceipt),
+        sent: send.messages(),
+      };
     });
   }
 

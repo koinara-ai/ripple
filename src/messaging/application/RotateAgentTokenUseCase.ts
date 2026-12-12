@@ -2,7 +2,7 @@ import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepos
 import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { AgentLookupService } from './AgentLookupService';
-import type { NewsSignal } from './ports/NewsSignal';
+import type { NewsService } from './NewsService';
 
 // Returns the agent's new token, shown only this once like the first (ADR 0002). The old token
 // stops working when this commits, and the agent's live waits, which came with it, end then: the
@@ -12,7 +12,7 @@ export class RotateAgentTokenUseCase {
     private readonly agentLookup: AgentLookupService,
     private readonly agentRepository: AgentRepository,
     private readonly transaction: Transaction,
-    private readonly newsSignal: NewsSignal,
+    private readonly news: NewsService,
   ) {}
 
   async execute(name: string): Promise<string> {
@@ -24,7 +24,7 @@ export class RotateAgentTokenUseCase {
       await this.agentRepository.save(found);
       return found;
     });
-    this.newsSignal.raise([agent.name]);
+    this.news.afterCommit({ revoked: [agent.name] });
     return token.toPrimitives();
   }
 }

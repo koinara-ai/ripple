@@ -1,7 +1,7 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { NewsService } from '@/messaging/application/NewsService';
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
@@ -28,8 +28,8 @@ const createUseCases = () => {
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
   const newsSignal = new QuietNewsSignal();
-  const newsAnnouncement = new NewsAnnouncementService(newsSignal, { notify: mock() });
   const clock = new FixedClock(new Date(sentAt));
+  const news = new NewsService(messageRepository, newsSignal, { notify: mock() }, clock);
   const messageLookup = new MessageLookupService(messageRepository);
   return {
     messageRepository,
@@ -41,7 +41,7 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       clock,
-      newsAnnouncement,
+      news,
     ),
     replyToMessage: new ReplyToMessageUseCase(
       new AgentLookupService(agentRepository),
@@ -50,22 +50,21 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       clock,
-      newsAnnouncement,
+      news,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
       new AgentLookupService(agentRepository),
       messageLookup,
       messageRepository,
       transaction,
-      newsAnnouncement,
+      news,
     ),
     removeAgent: new RemoveAgentUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
-      new QuietNewsSignal(),
-      newsAnnouncement,
+      news,
     ),
   };
 };

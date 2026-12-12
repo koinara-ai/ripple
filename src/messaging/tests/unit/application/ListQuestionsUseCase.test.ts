@@ -2,7 +2,7 @@ import { describe, expect, it, mock } from 'bun:test';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { NewsService } from '@/messaging/application/NewsService';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
@@ -26,8 +26,8 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
-  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), { notify: mock() });
   const clock = new FixedClock(new Date(sentAt));
+  const news = new NewsService(messageRepository, new QuietNewsSignal(), { notify: mock() }, clock);
   const messageLookup = new MessageLookupService(messageRepository);
   return {
     sendMessage: new SendMessageUseCase(
@@ -36,7 +36,7 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       clock,
-      newsAnnouncement,
+      news,
     ),
     replyToMessage: new ReplyToMessageUseCase(
       new AgentLookupService(agentRepository),
@@ -45,14 +45,14 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       clock,
-      newsAnnouncement,
+      news,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
       new AgentLookupService(agentRepository),
       messageLookup,
       messageRepository,
       transaction,
-      newsAnnouncement,
+      news,
     ),
     listQuestions: new ListQuestionsUseCase(messageRepository, transaction),
   };

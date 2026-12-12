@@ -1,6 +1,3 @@
-import type { Message } from '@/messaging/domain/entities/Message';
-import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
-import { batchLimit, resultLimit, takeBatch } from '@/messaging/domain/services/unreadBatch';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { WaitTimeout } from '@/messaging/domain/value-objects/WaitTimeout';
@@ -8,24 +5,9 @@ import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import { Maybe } from '@/shared/domain/Maybe';
 import type { AgentLookupService } from './AgentLookupService';
-import { MessageMapper } from './MessageMapper';
-import type { MessageSummaryDto } from './MessageSummaryDto';
 import type { NewsDto } from './NewsDto';
-import type { NewsSignal } from './ports/NewsSignal';
+import type { NewsService } from './NewsService';
 import type { WaitForNewsRequest } from './WaitForNewsRequest';
-
-// The budget is measured on the result's text, its compact JSON (ADR 0017). unread_left gets the
-// most room it can ever take, and each message or summary takes its JSON and a separating comma.
-const roomForNews =
-  resultLimit -
-  JSON.stringify({ messages: [], abandoned: [], unread_left: Number.MAX_SAFE_INTEGER }).length;
-
-const sizeInResult = (shape: object): number => JSON.stringify(shape).length + 1;
-
-const sizeOfMessage = (message: Message): number => sizeInResult(MessageMapper.toMessage(message));
-
-const sizeOfAll = (summaries: MessageSummaryDto[]): number =>
-  summaries.reduce((size, summary) => size + sizeInResult(summary), 0);
 
 const noNews = (): NewsDto => ({ messages: [], abandoned: [], unread_left: 0 });
 
@@ -36,8 +18,7 @@ type Watch = { waiter: AgentName; tokenHash: string; deadline: Date; abort: Abor
 export class WaitForNewsUseCase {
   constructor(
     private readonly agentLookup: AgentLookupService,
-    private readonly messageRepository: MessageRepository,
-    private readonly newsSignal: NewsSignal,
+    private readonly news: NewsService,
     private readonly transaction: Transaction,
     private readonly clock: Clock,
   ) {}
@@ -64,7 +45,7 @@ export class WaitForNewsUseCase {
 
   // It subscribes before it reads, so a raise between the two is not lost.
   private async waitForNews(watch: Watch): Promise<NewsDto> {
-    const signalled = this.newsSignal.next(watch.waiter, watch.deadline, watch.abort);
+    const signalled = this.news.next(watch.waiter, watch.deadline, watch.abort);
     const news = await this.transaction.run(() => this.takeNews(watch));
     if (news.isSome()) {
       return news.getOrThrow();
@@ -79,46 +60,6 @@ export class WaitForNewsUseCase {
       return Maybe.none();
     }
     await this.agentLookup.checkCaller(watch.waiter, watch.tokenHash);
-    const { abandoned, unread } = await this.findNews(watch.waiter);
-    if (unread.length === 0 && abandoned.length === 0) {
-      return Maybe.none();
-    }
-    const room = roomForNews - sizeOfAll(abandoned.map(MessageMapper.toSummary));
-    const { taken } = takeBatch(unread, room, sizeOfMessage);
-    await this.markReadAndTold(watch.waiter, taken, abandoned);
-    return Maybe.some({
-      messages: taken.map(MessageMapper.toMessage),
-      abandoned: abandoned.map(MessageMapper.toSummary),
-      unread_left: await this.messageRepository.countUnreadMessages(watch.waiter),
-    });
-  }
-
-  // A question abandoned before it was read is both unread and an untold abandonment: one
-  // instance takes both marks.
-  private async findNews(waiter: AgentName): Promise<{ abandoned: Message[]; unread: Message[] }> {
-    const abandoned = await this.messageRepository.findUntoldAbandonments(waiter);
-    const unread = await this.messageRepository.findUnreadMessages(waiter, batchLimit);
-    return {
-      abandoned,
-      unread: unread.map(
-        (message) => abandoned.find((question) => question.id.equals(message.id)) ?? message,
-      ),
-    };
-  }
-
-  private async markReadAndTold(
-    waiter: AgentName,
-    taken: Message[],
-    abandoned: Message[],
-  ): Promise<void> {
-    const now = this.clock.now();
-    for (const message of taken) {
-      message.readBy(waiter, now);
-      await this.messageRepository.save(message);
-    }
-    for (const question of abandoned) {
-      question.tellAbandonmentTo(waiter, now);
-      await this.messageRepository.save(question);
-    }
+    return this.news.take(watch.waiter);
   }
 }

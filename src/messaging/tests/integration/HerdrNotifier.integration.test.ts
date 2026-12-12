@@ -54,7 +54,7 @@ const notifierFor = (socket: string, timeoutMs = 5_000, log = (_line: string) =>
   return new HerdrNotifier(
     hints,
     new SocketHerdrClient('/nowhere/herdr.sock', timeoutMs),
-    async () => 1,
+    async () => ({ unread: 1, other: 0 }),
     log,
   );
 };

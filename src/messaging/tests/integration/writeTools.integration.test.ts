@@ -5,7 +5,7 @@ import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeM
 import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { NewsService } from '@/messaging/application/NewsService';
 import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
@@ -52,7 +52,7 @@ const createStore = async () => {
   const transaction = new FakeInterleavedTransaction(committing);
   const clock = new FixedClock(new Date('2026-12-11T09:30:00.000Z'));
   const newsSignal = new QuietNewsSignal();
-  const newsAnnouncement = new NewsAnnouncementService(newsSignal, new SilentNotifier());
+  const news = new NewsService(messageRepository, newsSignal, new SilentNotifier(), clock);
   const agentLookup = new AgentLookupService(agentRepository);
   const messageLookup = new MessageLookupService(messageRepository);
   const tools: Pick<McpTools, WriteTool> = {
@@ -63,7 +63,7 @@ const createStore = async () => {
         messageRepository,
         transaction,
         clock,
-        newsAnnouncement,
+        news,
       ),
     ),
     reply: new ReplyToolHandler(
@@ -74,11 +74,11 @@ const createStore = async () => {
         messageRepository,
         transaction,
         clock,
-        newsAnnouncement,
+        news,
       ),
     ),
     read: new ReadToolHandler(
-      new ReadMessagesUseCase(agentLookup, messageLookup, messageRepository, transaction, clock),
+      new ReadMessagesUseCase(agentLookup, messageLookup, messageRepository, transaction, news),
     ),
     acknowledge: new AcknowledgeToolHandler(
       new AcknowledgeMessagesUseCase(
@@ -90,17 +90,9 @@ const createStore = async () => {
       ),
     ),
     withdraw: new WithdrawToolHandler(
-      new WithdrawQuestionUseCase(
-        agentLookup,
-        messageLookup,
-        messageRepository,
-        transaction,
-        newsAnnouncement,
-      ),
+      new WithdrawQuestionUseCase(agentLookup, messageLookup, messageRepository, transaction, news),
     ),
-    wait: new WaitToolHandler(
-      new WaitForNewsUseCase(agentLookup, messageRepository, newsSignal, transaction, clock),
-    ),
+    wait: new WaitToolHandler(new WaitForNewsUseCase(agentLookup, news, transaction, clock)),
   };
   const addAgent = new AddAgentUseCase(agentRepository, committing);
   const tokens = {
@@ -112,14 +104,13 @@ const createStore = async () => {
     agentRepository,
     messageRepository,
     committing,
-    newsSignal,
-    newsAnnouncement,
+    news,
   );
   const rotateAgentToken = new RotateAgentTokenUseCase(
     agentLookup,
     agentRepository,
     committing,
-    newsSignal,
+    news,
   );
   const changedRows = () =>
     database.query<{ count: number }, []>('select total_changes() as count').get()?.count ?? 0;

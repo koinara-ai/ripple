@@ -1,6 +1,6 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { NewsService } from '@/messaging/application/NewsService';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
@@ -20,14 +20,20 @@ const createHandler = () => {
       Agent.register(AgentName.create(name), tokenHashOf(name)),
     ),
   );
+  const messageRepository = new InMemoryMessageRepository();
   return new SendToolHandler(
     new SendMessageUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
-      new InMemoryMessageRepository(),
+      messageRepository,
       new ImmediateTransaction(),
       new FixedClock(new Date(sentAt)),
-      new NewsAnnouncementService(new QuietNewsSignal(), { notify: mock() }),
+      new NewsService(
+        messageRepository,
+        new QuietNewsSignal(),
+        { notify: mock() },
+        new FixedClock(new Date(sentAt)),
+      ),
     ),
   );
 };

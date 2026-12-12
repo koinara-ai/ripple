@@ -7,9 +7,9 @@ import type { AgentLookupService } from './AgentLookupService';
 import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
 import type { MessageSummaryDto } from './MessageSummaryDto';
-import type { NewsAnnouncementService } from './NewsAnnouncementService';
+import type { CommittedChanges, NewsService } from './NewsService';
 
-type Withdrawal = { question: MessageSummaryDto; toldOf: AgentName[] };
+type Withdrawal = { question: MessageSummaryDto; changes: CommittedChanges };
 
 // Only the asker withdraws its pending question, which becomes abandoned (ADR 0006). The agent it
 // was asked of learns of it once committed. Withdrawing an abandoned question changes nothing, so
@@ -20,7 +20,7 @@ export class WithdrawQuestionUseCase {
     private readonly messageLookup: MessageLookupService,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
-    private readonly newsAnnouncement: NewsAnnouncementService,
+    private readonly news: NewsService,
   ) {}
 
   async execute(asker: string, token: string, question: string): Promise<MessageSummaryDto> {
@@ -28,7 +28,7 @@ export class WithdrawQuestionUseCase {
     const questionId = MessageId.create(question, 'question');
     const tokenHash = await AgentToken.create(token).hash();
     const withdrawal = await this.withdraw(askerName, tokenHash, questionId);
-    this.newsAnnouncement.announce(withdrawal.toldOf);
+    this.news.afterCommit(withdrawal.changes);
     return withdrawal.question;
   }
 
@@ -45,7 +45,7 @@ export class WithdrawQuestionUseCase {
       await this.messageRepository.save(asked);
       return {
         question: MessageMapper.toSummary(asked),
-        toldOf: isAbandonedNow ? [asked.otherAgentThan(asker)] : [],
+        changes: { abandoned: isAbandonedNow ? [asked] : [] },
       };
     });
   }

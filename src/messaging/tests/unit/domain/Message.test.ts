@@ -685,6 +685,30 @@ describe('A question', () => {
     ]).toEqual([true, false, true, false]);
   });
 
+  it('names the agent its abandonment is news for: the one that did not cause it', () => {
+    const [coordinator, builder] = [AgentName.create('coordinator'), AgentName.create('builder-1')];
+    const [withdrawn, askerRemoved, recipientRemoved, pending] = [
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+      sendFromCoordinator('question'),
+    ];
+    withdrawn.withdrawBy(coordinator);
+    askerRemoved.abandonOnRemovalOf(coordinator);
+    recipientRemoved.abandonOnRemovalOf(builder);
+
+    const toldOf = [withdrawn, askerRemoved, recipientRemoved, pending].map((question) =>
+      question.abandonmentNewsFor().map((agent) => agent.value),
+    );
+
+    expect(toldOf).toEqual([
+      Maybe.some('builder-1'),
+      Maybe.some('builder-1'),
+      Maybe.some('coordinator'),
+      Maybe.none(),
+    ]);
+  });
+
   it('is no abandonment news while pending or answered, nor is a note', () => {
     const builder = AgentName.create('builder-1');
     const [pending, answered, note] = [

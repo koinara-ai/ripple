@@ -1,3 +1,4 @@
+import type { NewsCountDto } from '@/messaging/application/NewsCountDto';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { NewsPointer } from '@/messaging/infrastructure/adapters/NewsPointer';
@@ -14,7 +15,7 @@ export class ClaudeCodeNotifier implements Notifier {
   constructor(
     private readonly hints: ClaudeCodeHints,
     private readonly inbox: ClaudeCodeInbox,
-    private readonly countUnread: (agent: AgentName) => Promise<number>,
+    private readonly countNews: (agent: AgentName) => Promise<NewsCountDto>,
     private readonly log: (line: string) => void = console.error,
   ) {}
 
@@ -40,7 +41,7 @@ export class ClaudeCodeNotifier implements Notifier {
     if (socket.isNone()) {
       return;
     }
-    const unread = await this.countUnread(agent);
+    const { unread } = await this.countNews(agent);
     if (unread === 0) {
       return;
     }

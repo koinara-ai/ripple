@@ -3,7 +3,7 @@ import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { NewsService } from '@/messaging/application/NewsService';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
@@ -27,8 +27,8 @@ const createUseCases = () => {
   const newsSignal = new QuietNewsSignal();
   const notify = mock();
   const notifier: Notifier = { notify };
-  const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
   const clock = new FixedClock(new Date('2026-12-11T09:30:12.345Z'));
+  const news = new NewsService(messageRepository, newsSignal, notifier, clock);
   const messageLookup = new MessageLookupService(messageRepository);
   const register = (name: string) =>
     agentRepository.save(Agent.register(AgentName.create(name), tokenHashOf(name)));
@@ -47,7 +47,7 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       clock,
-      newsAnnouncement,
+      news,
     ),
     replyToMessage: new ReplyToMessageUseCase(
       new AgentLookupService(agentRepository),
@@ -56,22 +56,21 @@ const createUseCases = () => {
       messageRepository,
       transaction,
       clock,
-      newsAnnouncement,
+      news,
     ),
     withdrawQuestion: new WithdrawQuestionUseCase(
       new AgentLookupService(agentRepository),
       messageLookup,
       messageRepository,
       transaction,
-      newsAnnouncement,
+      news,
     ),
     removeAgent: new RemoveAgentUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
-      newsSignal,
-      newsAnnouncement,
+      news,
     ),
   };
 };
@@ -235,20 +234,7 @@ describe('Removing an agent', () => {
 
     await removeAgent.execute('builder-1');
 
-    expect(events).toEqual(['commit', 'raise coordinator, builder-2', 'raise builder-1']);
-  });
-
-  it('notifies the agents told of an abandonment, never the removed agent', async () => {
-    const { notify, register, sendMessage, removeAgent } = createUseCases();
-    for (const name of ['coordinator', 'builder-1']) {
-      await register(name);
-    }
-    await sendOne(sendMessage, question('coordinator', 'builder-1'));
-    notify.mockClear();
-
-    await removeAgent.execute('builder-1');
-
-    expect(notify.mock.calls).toEqual([[AgentName.create('coordinator')]]);
+    expect(events).toEqual(['commit', 'raise coordinator, builder-2, builder-1']);
   });
 
   it('raises nothing when the agent was already removed', async () => {

@@ -1,3 +1,4 @@
+import type { NewsCountDto } from '@/messaging/application/NewsCountDto';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { NewsPointer } from '@/messaging/infrastructure/adapters/NewsPointer';
@@ -19,7 +20,7 @@ export class HerdrNotifier implements Notifier {
   constructor(
     private readonly hints: HerdrHints,
     private readonly client: HerdrClient,
-    private readonly countUnread: (agent: AgentName) => Promise<number>,
+    private readonly countNews: (agent: AgentName) => Promise<NewsCountDto>,
     private readonly log: (line: string) => void = console.error,
   ) {}
 
@@ -122,7 +123,7 @@ export class HerdrNotifier implements Notifier {
     }
     // Handled now, so a later turn of the pane has nothing left to type for it (ADR 0022).
     this.pending.delete(agent.value);
-    const unread = await this.countUnread(agent);
+    const { unread } = await this.countNews(agent);
     if (unread === 0) {
       return;
     }

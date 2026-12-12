@@ -1,6 +1,6 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { NewsService } from '@/messaging/application/NewsService';
 import type { ReceiptDto } from '@/messaging/application/ReceiptDto';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
@@ -42,7 +42,7 @@ const createUseCase = () => {
       messageRepository,
       transaction,
       new FixedClock(new Date(sentAt)),
-      new NewsAnnouncementService(newsSignal, notifier),
+      new NewsService(messageRepository, newsSignal, notifier, new FixedClock(new Date(sentAt))),
     ),
   };
 };

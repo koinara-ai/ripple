@@ -43,7 +43,7 @@ describe('The Claude Code notifier', () => {
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
       claude.inbox,
-      async () => 1,
+      async () => ({ unread: 1, other: 0 }),
     );
 
     await notifier.deliver(builder);
@@ -60,7 +60,7 @@ describe('The Claude Code notifier', () => {
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
       claude.inbox,
-      async () => 3,
+      async () => ({ unread: 3, other: 0 }),
     );
 
     await notifier.deliver(builder);
@@ -74,7 +74,7 @@ describe('The Claude Code notifier', () => {
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
       claude.inbox,
-      async () => 0,
+      async () => ({ unread: 0, other: 0 }),
     );
 
     await notifier.deliver(builder);
@@ -86,7 +86,7 @@ describe('The Claude Code notifier', () => {
     let counted = false;
     const notifier = new ClaudeCodeNotifier(new ClaudeCodeHints(), claude.inbox, async () => {
       counted = true;
-      return 2;
+      return { unread: 2, other: 0 };
     });
 
     await notifier.deliver(builder);
@@ -99,7 +99,7 @@ describe('The Claude Code notifier', () => {
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
       failingInbox(() => 'connect ENOENT /tmp/cc-socks/41.sock'),
-      async () => 2,
+      async () => ({ unread: 2, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -117,7 +117,7 @@ describe('The Claude Code notifier', () => {
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
       failingInbox(() => cause),
-      async () => 2,
+      async () => ({ unread: 2, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -140,7 +140,7 @@ describe('The Claude Code notifier', () => {
     const notifier = new ClaudeCodeNotifier(
       hints,
       failingInbox(() => 'timed out after 2000 ms'),
-      async () => 2,
+      async () => ({ unread: 2, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -167,7 +167,7 @@ describe('The Claude Code notifier', () => {
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
       flaky,
-      async () => 2,
+      async () => ({ unread: 2, other: 0 }),
       (line) => {
         lines.push(line);
       },
@@ -195,7 +195,7 @@ describe('The Claude Code notifier', () => {
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
       hanging,
-      async () => 1,
+      async () => ({ unread: 1, other: 0 }),
     );
 
     notifier.notify(builder);

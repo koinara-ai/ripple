@@ -1,13 +1,11 @@
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
-import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { AgentLookupService } from './AgentLookupService';
 import type { AgentRemovalDto } from './AgentRemovalDto';
-import type { NewsAnnouncementService } from './NewsAnnouncementService';
-import type { NewsSignal } from './ports/NewsSignal';
+import type { CommittedChanges, NewsService } from './NewsService';
 
-type Removal = { result: AgentRemovalDto; removed: AgentName[]; toldOf: AgentName[] };
+type Removal = { result: AgentRemovalDto; changes: CommittedChanges };
 
 // Removing revokes the token and keeps the agent, so its name is never reissued (ADR 0001) and its
 // messages stay. In the same transaction it abandons every pending question the agent asked or
@@ -20,14 +18,12 @@ export class RemoveAgentUseCase {
     private readonly agentRepository: AgentRepository,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
-    private readonly newsSignal: NewsSignal,
-    private readonly newsAnnouncement: NewsAnnouncementService,
+    private readonly news: NewsService,
   ) {}
 
   async execute(name: string): Promise<AgentRemovalDto> {
     const removal = await this.remove(name);
-    this.newsAnnouncement.announce(removal.toldOf);
-    this.newsSignal.raise(removal.removed);
+    this.news.afterCommit(removal.changes);
     return removal.result;
   }
 
@@ -35,7 +31,7 @@ export class RemoveAgentUseCase {
     return this.transaction.run(async () => {
       const agent = await this.agentLookup.findNamed(name);
       if (!agent.isActive()) {
-        return { result: { name, abandoned: 0, already_removed: true }, removed: [], toldOf: [] };
+        return { result: { name, abandoned: 0, already_removed: true }, changes: {} };
       }
       const pending = await this.messageRepository.findPendingQuestions(agent.name);
       agent.remove();
@@ -48,8 +44,7 @@ export class RemoveAgentUseCase {
       }
       return {
         result: { name, abandoned: pending.length, already_removed: false },
-        removed: [agent.name],
-        toldOf: pending.map((question) => question.otherAgentThan(agent.name)),
+        changes: { abandoned: pending, revoked: [agent.name] },
       };
     });
   }

@@ -1,7 +1,7 @@
-import { describe, expect, it, mock } from 'bun:test';
+import { describe, expect, it, mock, spyOn } from 'bun:test';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
-import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import { NewsService } from '@/messaging/application/NewsService';
 import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { Agent } from '@/messaging/domain/entities/Agent';
@@ -39,23 +39,29 @@ const createUseCases = () => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
-  const newsAnnouncement = new NewsAnnouncementService(new QuietNewsSignal(), { notify: mock() });
+  const news = new NewsService(
+    messageRepository,
+    new QuietNewsSignal(),
+    { notify: mock() },
+    new FixedClock(new Date(readAt)),
+  );
   return {
     messageRepository,
+    transaction,
     sendMessage: new SendMessageUseCase(
       new AgentLookupService(agentRepository),
       agentRepository,
       messageRepository,
       transaction,
       new FixedClock(new Date(sentAt)),
-      newsAnnouncement,
+      news,
     ),
     readMessages: new ReadMessagesUseCase(
       new AgentLookupService(agentRepository),
       new MessageLookupService(messageRepository),
       messageRepository,
       transaction,
-      new FixedClock(new Date(readAt)),
+      news,
     ),
   };
 };
@@ -143,6 +149,71 @@ describe('Reading messages', () => {
     expect(JSON.stringify(result).length).toBeLessThanOrEqual(50_000);
     expect(result.messages).toHaveLength(1);
     expect(result.unread_left).toBe(2);
+  });
+
+  // A note from the coordinator to builder-1 takes 192 characters of result besides its body, its
+  // comma included. Read's frame, with unread_left at 16 digits and 10 ids in not_returned, takes
+  // 333 of the 50,000, which leaves 49,667. The result itself is 309 characters shorter: it has no
+  // not_returned, unread_left is 0, each message is read once taken, and the last needs no comma.
+  const notesOf = async (sendMessage: SendMessageUseCase, lengths: number[]) => {
+    const ids: string[] = [];
+    for (const [position, length] of lengths.entries()) {
+      const body = String(position).repeat(length);
+      ids.push((await sendOne(sendMessage, note('coordinator', 'builder-1', body))).id);
+    }
+    return ids;
+  };
+
+  it.each([
+    ['without ids', false],
+    ['with ids', true],
+  ])('takes whole a batch that fills exactly the room the frame leaves, %s', async (_, named) => {
+    const { sendMessage, readMessages } = createUseCases();
+    const ids = await notesOf(sendMessage, [16_363, 16_364, 16_364]);
+
+    const result = await readMessages.execute(
+      'builder-1',
+      tokenOf('builder-1'),
+      named ? ids : undefined,
+    );
+
+    expect(JSON.stringify(result).length).toBe(49_691);
+    expect(result.messages).toHaveLength(3);
+  });
+
+  it('leaves the last message out when the batch passes the room by one, counting it unread', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    await notesOf(sendMessage, [16_363, 16_364, 16_365]);
+
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'));
+
+    expect(result.messages).toHaveLength(2);
+    expect(result.unread_left).toBe(1);
+  });
+
+  it('leaves the last named message out when the batch passes the room by one, listing it', async () => {
+    const { sendMessage, readMessages } = createUseCases();
+    const ids = await notesOf(sendMessage, [16_363, 16_364, 16_365]);
+
+    const result = await readMessages.execute('builder-1', tokenOf('builder-1'), ids);
+
+    expect(result.messages).toHaveLength(2);
+    expect(result.not_returned).toEqual(ids.slice(2));
+  });
+
+  it('marks the batch read inside the transaction that checks the reader', async () => {
+    const { messageRepository, transaction, sendMessage, readMessages } = createUseCases();
+    await sendOne(sendMessage, note('coordinator', 'builder-1'));
+    let unreadAtCommit = -1;
+    spyOn(transaction, 'run').mockImplementationOnce(async (work) => {
+      const result = await work();
+      unreadAtCommit = await messageRepository.countUnreadMessages(AgentName.create('builder-1'));
+      return result;
+    });
+
+    await readMessages.execute('builder-1', tokenOf('builder-1'));
+
+    expect(unreadAtCommit).toBe(0);
   });
 
   it('finds no messages when the reader has none unread', async () => {

@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock } from 'bun:test';
 import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
+import { NewsService } from '@/messaging/application/NewsService';
 import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
+import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { tokenRefusal } from '@/messaging/tests/unit/testTokens';
@@ -19,7 +22,12 @@ const createService = async () => {
       agentLookup,
       agentRepository,
       transaction,
-      new QuietNewsSignal(),
+      new NewsService(
+        new InMemoryMessageRepository(),
+        new QuietNewsSignal(),
+        { notify: mock() },
+        new FixedClock(new Date('2026-12-11T09:30:12.345Z')),
+      ),
     ).execute('builder-1');
   const remove = async () => {
     const agent = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
