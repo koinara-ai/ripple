@@ -89,11 +89,7 @@ The **Operator token** is that proof. The daemon makes a new one each time it st
 
 The operator token keeps other OS users out, not the operator's own processes. An agent session that can run shell commands as the operator's user can read `operator.token`, or run any `ripple` command, and act as the operator. Ripple keeps agents from operator work only by giving them no operator tool and teaching none in the [skill](#skill).
 
-When no daemon runs on the data directory, there is no file, and a command such as [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) exits `3`:
-
-```text
-No Ripple daemon is running on /home/ada/.local/share/ripple. Start it with ripple serve, or set RIPPLE_DATA_DIR to its data directory.
-```
+When no daemon runs on the data directory, there is no file, and a command such as [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) exits `3` with a [refusal](/ripple/reference/cli/#refusals) that says how to start the daemon.
 
 ## Whether an agent is there
 

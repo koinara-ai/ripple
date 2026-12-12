@@ -33,7 +33,7 @@ Since 0.6.1. `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply`
 
 ## Refusals
 
-A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
+A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`, except [`ripple apply`](#ripple-apply)'s, which prints one line for each reason. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
 
 Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
 
@@ -41,6 +41,14 @@ Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watc
 - the file names no port, as a daemon of an earlier release writes it: `The Ripple daemon on <data dir> did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.`
 
 A `ripple` of an earlier release cannot use the file of a daemon of this release, and says `Cannot reach the Ripple daemon at http://127.0.0.1:<port>. Start it with ripple serve.` with exit `3`. Run the operator commands with the binary that runs the daemon.
+
+The other operator commands' refusals, each one line on stderr with exit `1` unless noted. `<version>` is this binary's version, `<daemon version>` the daemon's, `<url>` is `http://127.0.0.1:<port>`, `<status>` the HTTP status, `<path>` the operator token file and `<error>` the error the system gives:
+- the daemon runs another version: `This ripple is <version>, but the daemon at <url> runs <daemon version>. Restart the daemon with this binary: stop ripple serve, then start it again.`
+- the daemon refuses the operator token: `The Ripple daemon at <url> refused the operator token from <data dir>. It runs on another data directory: set RIPPLE_DATA_DIR and RIPPLE_PORT to match it.`
+- the daemon answers without a Ripple body: `The Ripple daemon at <url> answered HTTP <status> without a Ripple body.`
+- the operator token file cannot be read: `Cannot read <path>: <error>`
+- no daemon runs on the data directory, exit `3`: `No Ripple daemon is running on <data dir>. Start it with ripple serve, or set RIPPLE_DATA_DIR to its data directory.`
+- the daemon cannot be reached, exit `3`: `Cannot reach the Ripple daemon at <url>. Start it with ripple serve.`
 
 ## `ripple serve`
 

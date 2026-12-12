@@ -63,5 +63,6 @@ Then start each agent's session in its own Herdr pane, for example with `herdr a
 - Since 0.6.0. A status check or a prompt also fails when no answer comes within 5 seconds, when Herdr closes the connection without answering, or when the answer is not a JSON object. The cause names the call, as in `herdr wake for builder failed: herdr pane.get: no answer within 5000 ms`.
 - Since 0.6.0. When Herdr restarts, or ends Ripple's watch of a working pane, no pointer comes at the end of that turn. The next piece of news for that agent checks the pane again, and its pointer covers all the agent's news.
 - Since 0.6.0. A stop closes every connection to Herdr, so an agent's `working` pane does not hold the stop: see [`ripple serve`](/ripple/reference/cli/#ripple-serve).
+- A restart of `ripple serve` forgets every agent's pane and any pointer still waiting for its turn to end. An agent that has ended its turn is not woken until its session makes its next request to Ripple. Messages are never affected: the next `wait` finds them.
 
 Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the Herdr wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).
