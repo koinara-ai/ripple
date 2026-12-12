@@ -1,4 +1,5 @@
 import { Maybe } from '@/shared/domain/Maybe';
+import { herdrHeaders } from './herdrHeaders';
 
 export type HerdrHint = { pane: string; socket: Maybe<string> };
 
@@ -9,11 +10,11 @@ export class HerdrHints {
   private readonly hints = new Map<string, HerdrHint>();
 
   record(agent: string, headers: Headers): void {
-    const pane = headers.get('Ripple-Herdr-Pane');
+    const pane = headers.get(herdrHeaders.pane);
     if (pane === null || pane === '') {
       return;
     }
-    const socket = headers.get('Ripple-Herdr-Socket');
+    const socket = headers.get(herdrHeaders.socket);
     this.hints.set(agent, {
       pane,
       socket: socket === '' ? Maybe.none() : Maybe.fromNullable(socket),

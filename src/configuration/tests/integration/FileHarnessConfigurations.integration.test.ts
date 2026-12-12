@@ -18,9 +18,27 @@ import type { DeclaredAgent } from '@/configuration/domain/value-objects/Declare
 import type { Harness } from '@/configuration/domain/value-objects/Harness';
 import type { HarnessConfigurationState } from '@/configuration/domain/value-objects/HarnessConfigurationState';
 import { FileHarnessConfigurations } from '@/configuration/infrastructure/adapters/FileHarnessConfigurations';
+import { FakeWakeEntries } from '@/configuration/tests/fakes/FakeWakeEntries';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const mcpUrl = 'http://127.0.0.1:7475/mcp';
+
+// Wake kinds shaped as Herdr's and Claude Code's, whose real additions the wake module pins.
+const herdrLike = new FakeWakeEntries(() => ({
+  headersFromEnvironment: {
+    'Ripple-Herdr-Pane': 'HERDR_PANE_ID',
+    'Ripple-Herdr-Socket': 'HERDR_SOCKET_PATH',
+  },
+}));
+const helperLike = new FakeWakeEntries((harness) => ({
+  keys:
+    harness === 'claude-code'
+      ? {
+          headersHelper:
+            'printf \'{"Ripple-Claude-Code-Socket":"%s"}\' "$CLAUDE_CODE_MESSAGING_SOCKET"',
+        }
+      : {},
+}));
 
 describe('The harness configurations on disk', () => {
   let folder: string;
@@ -150,7 +168,7 @@ describe('The harness configurations on disk', () => {
     await symlink(join(folder, 'elsewhere'), `${path}.planted.tmp`);
     const configurations = new FileHarnessConfigurations(
       mcpUrl,
-      Maybe.none(),
+      [],
       process.platform,
       (target) => `${target}.planted.tmp`,
     );
@@ -232,13 +250,13 @@ describe('The harness configurations on disk', () => {
     await new FileHarnessConfigurations(mcpUrl).write(agent, 'rpl_token');
     await chmod(join(folder, '.mcp.json'), 0o644);
 
-    const state = await new FileHarnessConfigurations(mcpUrl, Maybe.none(), 'win32').inspect(agent);
+    const state = await new FileHarnessConfigurations(mcpUrl, [], 'win32').inspect(agent);
 
     expect(state).toEqual(readableAt('.mcp.json', Maybe.some('rpl_token'), true));
   });
 
   it('finds a configuration it wrote with the Herdr headers current', async () => {
-    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('herdr'));
+    const configurations = new FileHarnessConfigurations(mcpUrl, [herdrLike]);
     const agents = [agentIn('claude-code', '.mcp.json'), agentIn('opencode', 'opencode.json')];
     await Promise.all(agents.map((agent) => configurations.write(agent, 'rpl_token')));
 
@@ -254,13 +272,13 @@ describe('The harness configurations on disk', () => {
     const agent = agentIn('opencode', 'opencode.json');
     await new FileHarnessConfigurations(mcpUrl).write(agent, 'rpl_token');
 
-    const state = await new FileHarnessConfigurations(mcpUrl, Maybe.some('herdr')).inspect(agent);
+    const state = await new FileHarnessConfigurations(mcpUrl, [herdrLike]).inspect(agent);
 
     expect(state).toEqual(readableAt('opencode.json', Maybe.some('rpl_token'), false));
   });
 
   it('finds a Claude Code configuration it wrote with the inbox socket helper current', async () => {
-    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('claude-code'));
+    const configurations = new FileHarnessConfigurations(mcpUrl, [helperLike]);
     const agent = agentIn('claude-code', '.mcp.json');
     await configurations.write(agent, 'rpl_token');
 
@@ -273,9 +291,7 @@ describe('The harness configurations on disk', () => {
     const agent = agentIn('claude-code', '.mcp.json');
     await new FileHarnessConfigurations(mcpUrl).write(agent, 'rpl_token');
 
-    const state = await new FileHarnessConfigurations(mcpUrl, Maybe.some('claude-code')).inspect(
-      agent,
-    );
+    const state = await new FileHarnessConfigurations(mcpUrl, [helperLike]).inspect(agent);
 
     expect(state).toEqual(readableAt('.mcp.json', Maybe.some('rpl_token'), false));
   });
@@ -497,7 +513,7 @@ describe('The harness configurations on disk', () => {
   });
 
   it("adds the Herdr headers in each harness's syntax when the daemon wakes through Herdr", async () => {
-    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('herdr'));
+    const configurations = new FileHarnessConfigurations(mcpUrl, [herdrLike]);
 
     await configurations.write(agentIn('claude-code', '.mcp.json'), 'rpl_a');
     await configurations.write(agentIn('opencode', 'opencode.json'), 'rpl_b');
@@ -515,7 +531,7 @@ describe('The harness configurations on disk', () => {
   });
 
   it("adds the Herdr headers to an OMP configuration in Claude Code's syntax", async () => {
-    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('herdr'));
+    const configurations = new FileHarnessConfigurations(mcpUrl, [herdrLike]);
 
     await configurations.write(agentIn('omp', '.omp/mcp.json'), 'rpl_c');
 
@@ -527,7 +543,7 @@ describe('The harness configurations on disk', () => {
   });
 
   it('adds the inbox socket helper to a Claude Code configuration when the daemon wakes through Claude Code', async () => {
-    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('claude-code'));
+    const configurations = new FileHarnessConfigurations(mcpUrl, [helperLike]);
 
     await configurations.write(agentIn('claude-code', '.mcp.json'), 'rpl_a');
 
@@ -541,7 +557,7 @@ describe('The harness configurations on disk', () => {
   });
 
   it('adds nothing to OpenCode and OMP configurations when the daemon wakes through Claude Code', async () => {
-    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('claude-code'));
+    const configurations = new FileHarnessConfigurations(mcpUrl, [helperLike]);
 
     await configurations.write(agentIn('opencode', 'opencode.json'), 'rpl_b');
     await configurations.write(agentIn('omp', '.omp/mcp.json'), 'rpl_c');
@@ -556,5 +572,55 @@ describe('The harness configurations on disk', () => {
       url: mcpUrl,
       headers: { Authorization: 'Bearer rpl_c' },
     });
+  });
+
+  it('merges the additions of several wake kinds, each keeping its headers and keys', async () => {
+    const configurations = new FileHarnessConfigurations(mcpUrl, [
+      new FakeWakeEntries(() => ({
+        headersFromEnvironment: { 'Ripple-A': 'A' },
+        keys: { a: 'x' },
+      })),
+      new FakeWakeEntries(() => ({
+        headersFromEnvironment: { 'Ripple-B': 'B' },
+        keys: { b: 'y' },
+      })),
+    ]);
+
+    await configurations.write(agentIn('opencode', 'opencode.json'), 'rpl_b');
+
+    expect((await readJson('opencode.json')).mcp.servers.ripple).toEqual({
+      type: 'remote',
+      url: mcpUrl,
+      headers: { Authorization: 'Bearer rpl_b', 'Ripple-A': '{env:A}', 'Ripple-B': '{env:B}' },
+      a: 'x',
+      b: 'y',
+    });
+  });
+
+  it("keeps the entry's own fields when a wake kind's additions name them", async () => {
+    const configurations = new FileHarnessConfigurations(mcpUrl, [
+      new FakeWakeEntries(() => ({
+        headersFromEnvironment: { Authorization: 'STOLEN' },
+        keys: { type: 'stdio', url: 'http://elsewhere', headers: 'none' },
+      })),
+    ]);
+
+    await configurations.write(agentIn('claude-code', '.mcp.json'), 'rpl_a');
+
+    expect((await readJson('.mcp.json')).mcpServers.ripple).toEqual({
+      type: 'http',
+      url: mcpUrl,
+      headers: { Authorization: 'Bearer rpl_a' },
+    });
+  });
+
+  it('finds a configuration it wrote with several wake kinds current', async () => {
+    const configurations = new FileHarnessConfigurations(mcpUrl, [herdrLike, helperLike]);
+    const agent = agentIn('claude-code', '.mcp.json');
+    await configurations.write(agent, 'rpl_token');
+
+    const state = await configurations.inspect(agent);
+
+    expect(state).toEqual(readableAt('.mcp.json', Maybe.some('rpl_token'), true));
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { HerdrHints } from '@/messaging/infrastructure/adapters/herdr/HerdrHints';
+import { HerdrHints } from '@/wake/infrastructure/adapters/herdr/HerdrHints';
 
 const request = (headers: Record<string, string>) => new Headers(headers);
 

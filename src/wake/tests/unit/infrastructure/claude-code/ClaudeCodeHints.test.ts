@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { ClaudeCodeHints } from '@/messaging/infrastructure/adapters/claude-code/ClaudeCodeHints';
+import { ClaudeCodeHints } from '@/wake/infrastructure/adapters/claude-code/ClaudeCodeHints';
 
 const request = (headers: Record<string, string>) => new Headers(headers);
 

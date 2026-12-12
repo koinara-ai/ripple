@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'bun:test';
+import { harnesses } from '@/configuration/domain/value-objects/Harness';
+import { defaultHerdrSocket, herdrWake } from '@/wake/infrastructure/adapters/herdr/herdrWake';
+
+describe('Waking through Herdr', () => {
+  it('adds both Herdr headers to every harness, filled from the pane environment', () => {
+    for (const harness of harnesses) {
+      expect(herdrWake.additionsFor(harness)).toEqual({
+        headersFromEnvironment: {
+          'Ripple-Herdr-Pane': 'HERDR_PANE_ID',
+          'Ripple-Herdr-Socket': 'HERDR_SOCKET_PATH',
+        },
+        keys: {},
+      });
+    }
+  });
+
+  it("finds Herdr's socket in HERDR_SOCKET_PATH when it is set", () => {
+    expect(defaultHerdrSocket({ HERDR_SOCKET_PATH: '/run/herdr.sock' }, '/home/ada')).toBe(
+      '/run/herdr.sock',
+    );
+  });
+
+  it('finds the Herdr socket under its config folder when HERDR_SOCKET_PATH is unset', () => {
+    expect(defaultHerdrSocket({}, '/home/ada')).toBe('/home/ada/.config/herdr/herdr.sock');
+  });
+});

@@ -2,12 +2,12 @@ import { constants } from 'node:fs';
 import { access, lstat, mkdir, readFile, readlink, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 import type { HarnessConfigurations } from '@/configuration/application/ports/HarnessConfigurations';
+import type { WakeEntries } from '@/configuration/application/ports/WakeEntries';
 import type { DeclaredAgent } from '@/configuration/domain/value-objects/DeclaredAgent';
 import type { Harness } from '@/configuration/domain/value-objects/Harness';
 import type { HarnessConfigurationState } from '@/configuration/domain/value-objects/HarnessConfigurationState';
 import { collapseSeparators } from '@/configuration/infrastructure/collapseSeparators';
 import { Maybe } from '@/shared/domain/Maybe';
-import type { Wake } from '@/shared/infrastructure/daemon/daemonSettings';
 import {
   replaceFile,
   type TemporaryPathOf,
@@ -46,9 +46,6 @@ const formats: Record<Harness, HarnessFormat> = {
   },
   omp: claudeCodeFormat,
 };
-
-const claudeCodeSocketHelper =
-  'printf \'{"Ripple-Claude-Code-Socket":"%s"}\' "$CLAUDE_CODE_MESSAGING_SOCKET"';
 
 const withValueAt = (table: Table, [key, ...rest]: string[], value: unknown): Table => {
   if (key === undefined) {
@@ -277,7 +274,7 @@ const tokenIn = (entry: unknown): Maybe<string> =>
 export class FileHarnessConfigurations implements HarnessConfigurations {
   constructor(
     private readonly mcpUrl: string,
-    private readonly wake: Maybe<Wake> = Maybe.none(),
+    private readonly wakes: readonly WakeEntries[] = [],
     private readonly platform: NodeJS.Platform = process.platform,
     private readonly temporaryPathOf: TemporaryPathOf = temporaryPathFor,
   ) {}
@@ -331,36 +328,28 @@ export class FileHarnessConfigurations implements HarnessConfigurations {
     await writePrivately(realPath, content, this.temporaryPathOf);
   }
 
-  // With Herdr waking, every session reports its pane through two headers that its harness
-  // fills from the pane's environment (ADR 0022). With Claude Code waking, a Claude Code session
-  // reports its inbox socket through a headersHelper, the one place that sees it (ADR 0028);
-  // OpenCode and OMP have no inbox to report.
+  // Each bound wake kind adds its headers, in the harness's own syntax, and its keys; several
+  // kinds' additions merge.
   private entryFor(harness: Harness, token: string): Table {
     const format = formats[harness];
+    const additions = this.wakes.map((wake) => wake.additionsFor(harness));
+    const wakeHeaders = additions.flatMap(({ headersFromEnvironment }) =>
+      Object.entries(headersFromEnvironment).map(([name, variable]) => [
+        name,
+        format.environmentVariable(variable),
+      ]),
+    );
+    const authorization = { Authorization: `Bearer ${token}` };
     const entry = {
       type: format.serverType,
       url: this.mcpUrl,
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { ...authorization, ...Object.fromEntries(wakeHeaders), ...authorization },
     };
-    return this.wake.fold<Table>(
-      () => entry,
-      (wake) => {
-        switch (wake) {
-          case 'herdr':
-            return {
-              ...entry,
-              headers: {
-                ...entry.headers,
-                'Ripple-Herdr-Pane': format.environmentVariable('HERDR_PANE_ID'),
-                'Ripple-Herdr-Socket': format.environmentVariable('HERDR_SOCKET_PATH'),
-              },
-            };
-          case 'claude-code':
-            return harness === 'claude-code'
-              ? { ...entry, headersHelper: claudeCodeSocketHelper }
-              : entry;
-        }
-      },
-    );
+    // The entry's own fields spread again last: no kind replaces them, and they keep their place.
+    return {
+      ...entry,
+      ...Object.fromEntries(additions.flatMap(({ keys }) => Object.entries(keys))),
+      ...entry,
+    };
   }
 }

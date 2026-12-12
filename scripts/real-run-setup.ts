@@ -5,6 +5,7 @@
 // check` and `ripple apply` on it, and reads both back.
 
 import { join } from 'node:path';
+import { herdrHeaders } from '@/wake/infrastructure/adapters/herdr/herdrHeaders';
 import type { LaunchPlan } from './headless-harnesses';
 
 export type CoordinatorChoice = 'claude-code' | 'omp';
@@ -129,7 +130,7 @@ export const findToken = (configuration: unknown, harness: Harness): string => {
 export const herdrHeadersOf = (configuration: unknown, harness: Harness): Record<string, unknown> =>
   Object.fromEntries(
     Object.entries(headersOf(configuration, harness)).filter(([name]) =>
-      name.startsWith('Ripple-Herdr-'),
+      Object.values<string>(herdrHeaders).includes(name),
     ),
   );
 

@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import {
-  type HerdrRequest,
-  noAnswer,
-  type ScriptedHerdr,
-  startScriptedHerdr,
-} from '@/messaging/tests/fakes/ScriptedHerdr';
-import {
   connectAgent,
   operatorEnvironment,
   type RunningDaemon,
@@ -13,6 +7,12 @@ import {
   runRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
+import {
+  type HerdrRequest,
+  noAnswer,
+  type ScriptedHerdr,
+  startScriptedHerdr,
+} from '@/wake/tests/fakes/ScriptedHerdr';
 
 let daemon: RunningDaemon | undefined;
 let herdr: ScriptedHerdr | undefined;

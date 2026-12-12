@@ -4,9 +4,9 @@ import type {
   HerdrClient,
   HerdrStatus,
   HerdrWatch,
-} from '@/messaging/infrastructure/adapters/herdr/HerdrClient';
-import { HerdrHints } from '@/messaging/infrastructure/adapters/herdr/HerdrHints';
-import { HerdrNotifier } from '@/messaging/infrastructure/adapters/herdr/HerdrNotifier';
+} from '@/wake/infrastructure/adapters/herdr/HerdrClient';
+import { HerdrHints } from '@/wake/infrastructure/adapters/herdr/HerdrHints';
+import { HerdrNotifier } from '@/wake/infrastructure/adapters/herdr/HerdrNotifier';
 
 const builder = AgentName.create('builder');
 

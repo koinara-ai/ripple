@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, spyOn } from 'bun:test';
 import { chmodSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { SocketClaudeCodeInbox } from '@/messaging/infrastructure/adapters/claude-code/SocketClaudeCodeInbox';
+import { SocketClaudeCodeInbox } from '@/wake/infrastructure/adapters/claude-code/SocketClaudeCodeInbox';
 import {
   leaveDeadClaudeCodeInbox,
   type ScriptedClaudeCodeInbox,
   startScriptedClaudeCodeInbox,
-} from '@/messaging/tests/fakes/ScriptedClaudeCodeInbox';
+} from '@/wake/tests/fakes/ScriptedClaudeCodeInbox';
 
 let claude: ScriptedClaudeCodeInbox | undefined;
 let dead: Awaited<ReturnType<typeof leaveDeadClaudeCodeInbox>> | undefined;

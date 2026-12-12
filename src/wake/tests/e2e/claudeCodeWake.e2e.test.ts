@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import {
-  type ScriptedClaudeCodeInbox,
-  startScriptedClaudeCodeInbox,
-} from '@/messaging/tests/fakes/ScriptedClaudeCodeInbox';
-import {
   connectAgent,
   operatorEnvironment,
   type RunningDaemon,
@@ -11,6 +7,10 @@ import {
   runRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
+import {
+  type ScriptedClaudeCodeInbox,
+  startScriptedClaudeCodeInbox,
+} from '@/wake/tests/fakes/ScriptedClaudeCodeInbox';
 
 let daemon: RunningDaemon | undefined;
 let claude: ScriptedClaudeCodeInbox | undefined;

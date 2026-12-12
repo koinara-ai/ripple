@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import { ClaudeCodeHints } from '@/messaging/infrastructure/adapters/claude-code/ClaudeCodeHints';
-import type { ClaudeCodeInbox } from '@/messaging/infrastructure/adapters/claude-code/ClaudeCodeInbox';
-import { ClaudeCodeNotifier } from '@/messaging/infrastructure/adapters/claude-code/ClaudeCodeNotifier';
+import { ClaudeCodeHints } from '@/wake/infrastructure/adapters/claude-code/ClaudeCodeHints';
+import type { ClaudeCodeInbox } from '@/wake/infrastructure/adapters/claude-code/ClaudeCodeInbox';
+import { ClaudeCodeNotifier } from '@/wake/infrastructure/adapters/claude-code/ClaudeCodeNotifier';
 
 const builder = AgentName.create('builder');
 

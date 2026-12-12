@@ -1,7 +1,7 @@
-import type { NewsCountDto } from '@/messaging/application/NewsCountDto';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import { NewsPointer } from '@/messaging/infrastructure/adapters/NewsPointer';
+import type { CountNews } from '@/wake/infrastructure/CountNews';
+import { NewsPointer } from '@/wake/infrastructure/NewsPointer';
 import type { HerdrClient, HerdrStatus } from './HerdrClient';
 import type { HerdrHint, HerdrHints } from './HerdrHints';
 
@@ -20,7 +20,7 @@ export class HerdrNotifier implements Notifier {
   constructor(
     private readonly hints: HerdrHints,
     private readonly client: HerdrClient,
-    private readonly countNews: (agent: AgentName) => Promise<NewsCountDto>,
+    private readonly countNews: CountNews,
     private readonly log: (line: string) => void = console.error,
   ) {}
 

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import type { HerdrStatus } from '@/messaging/infrastructure/adapters/herdr/HerdrClient';
-import { HerdrHints } from '@/messaging/infrastructure/adapters/herdr/HerdrHints';
-import { HerdrNotifier } from '@/messaging/infrastructure/adapters/herdr/HerdrNotifier';
-import { SocketHerdrClient } from '@/messaging/infrastructure/adapters/herdr/SocketHerdrClient';
+import type { HerdrStatus } from '@/wake/infrastructure/adapters/herdr/HerdrClient';
+import { HerdrHints } from '@/wake/infrastructure/adapters/herdr/HerdrHints';
+import { HerdrNotifier } from '@/wake/infrastructure/adapters/herdr/HerdrNotifier';
+import { SocketHerdrClient } from '@/wake/infrastructure/adapters/herdr/SocketHerdrClient';
 import {
   type HerdrRequest,
   hangUp,
@@ -11,7 +11,7 @@ import {
   rawLine,
   type ScriptedHerdr,
   startScriptedHerdr,
-} from '@/messaging/tests/fakes/ScriptedHerdr';
+} from '@/wake/tests/fakes/ScriptedHerdr';
 
 const builder = AgentName.create('builder');
 const started: ScriptedHerdr[] = [];

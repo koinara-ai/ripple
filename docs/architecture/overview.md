@@ -47,9 +47,7 @@ src/
 │   ├── application/           # the use cases, NewsService, AgentLookupService, MessageLookupService, MessageMapper, ConversationMapper
 │   │   └── ports/             # NewsSignal, Notifier
 │   ├── infrastructure/
-│   │   ├── adapters/          # SqliteAgentRepository, SqliteMessageRepository, InProcessNewsSignal, SilentNotifier, NewsPointer;
-│   │   │                      # herdr/ and claude-code/: each wake path's notifier, hints, and socket client with its
-│   │   │                      # interface (HerdrClient, ClaudeCodeInbox)
+│   │   ├── adapters/          # SqliteAgentRepository, SqliteMessageRepository, InProcessNewsSignal, SilentNotifier
 │   │   ├── mcp/               # McpEndpoint, and one handler per tool
 │   │   ├── operator/          # OperatorController: the /operator/ routes, behind the operator token
 │   │   └── cli/               # ripple agent, ripple inspect and ripple watch, as clients of the operator API
@@ -59,11 +57,21 @@ src/
 │   │   ├── value-objects/     # DeclaredAgent, Harness, RegisteredAgent, HarnessConfigurationState, Step, Problem, Plan
 │   │   └── services/          # plan.ts: what an apply changes; sameFile.ts: when two paths name one file
 │   ├── application/           # PlanConfigurationUseCase, ApplyConfigurationUseCase, ConfigurationPlanningService
-│   │   └── ports/             # AgentRegistry, HarnessConfigurations, SkillCopies, ApplyProgress
+│   │   └── ports/             # AgentRegistry, HarnessConfigurations, WakeEntries, SkillCopies, ApplyProgress
 │   ├── infrastructure/
 │   │   ├── file/              # ripple.schema.json, TomlDocument, schemaViolations, repeatedDeclarations, parseConfiguration, ConfigurationFile
 │   │   ├── adapters/          # OperatorAgentRegistry, FileHarnessConfigurations
 │   │   └── cli/               # ripple config check and ripple apply, and ApplyRecord, the apply's progress
+│   └── tests/
+├── wake/                      # one folder per way to wake an idle agent
+│   ├── infrastructure/
+│   │   ├── WakeKind.ts        # what every wake kind offers: its entry additions (WakeEntries) and bind()
+│   │   ├── wakeKinds.ts       # the kind of each wake value
+│   │   ├── NewsPointer.ts     # the one line every notifier delivers
+│   │   ├── NewsCount.ts, CountNews.ts # the count a notifier reads, which the composition root passes
+│   │   └── adapters/
+│   │       ├── herdr/         # herdrWake, its headers, HerdrHints, HerdrNotifier, HerdrClient, SocketHerdrClient
+│   │       └── claude-code/   # claudeCodeWake, its header, ClaudeCodeHints, ClaudeCodeNotifier, ClaudeCodeInbox, SocketClaudeCodeInbox
 │   └── tests/
 ├── skill/
 │   ├── infrastructure/
@@ -86,9 +94,10 @@ src/
 - **`messaging` holds the daemon's business.** Agents and messages share a module because every operation on an agent changes messaging state in the same transaction. Removing an agent abandons its pending questions ([ADR 0006](../adr/0006-only-questions-carry-an-obligation.md)). Rotating its token or removing it ends its waits ([ADR 0008](../adr/0008-agents-learn-of-news-by-waiting.md)). Sending checks that the recipient is an active agent ([ADR 0001](../adr/0001-messages-are-addressed-to-agents.md)). Split into `agents` and `messages`, each module would import the other's repository and ports, and no seam between them varies on its own. The identity seam that can vary later, another credential or a remote daemon, is the `AgentRepository` and the authentication at the daemon's `/mcp` route.
 - **`skill`** has only an infrastructure layer. The skill is a file embedded at build time, and its two commands write it to disk or print it. `FileSkillCopies` is the one writer of a copy: `ripple skill install` uses it, and it is the adapter of `configuration`'s `SkillCopies` port.
 - **`configuration`** holds the declared setup and the plan that brings the daemon in line with it. Its use cases run in the CLI process: they reach the daemon only through the operator API, as `ripple agent` does, and the harness files and skill copies through their own ports. The composition root hands it `skill`'s `FileSkillCopies` as its `SkillCopies` adapter, with the copy's path and the default skill folders, so it imports nothing from `skill`.
+- **`wake`** has only an infrastructure layer, one folder per wake kind. A kind owns everything about its way of waking: the header names it reads and writes, what it adds to each harness's `ripple` entry, how a request reports its delivery hint, and its notifier with its client and defaults. It implements `configuration`'s `WakeEntries` port and `messaging`'s `Notifier` port, and imports from those modules only those ports and their domain value objects. Its notifiers count news through a function the composition root passes, typed in `wake`, so `wake` imports no use case or DTO. `wakeKinds` maps each `wake` value to its kind, typed `Record<Wake, WakeKind>`, so a value without a kind does not compile, and the composition root builds the kind it picks. A kind of its own module rather than `shared`, which is cross-module scaffolding, while when and how to wake is behavior; and rather than `messaging`, which would hold the entries `configuration` writes. Adding a kind takes: its folder under `wake/infrastructure/adapters/`, with its headers and a `WakeKind` (its `additionsFor` and `bind`); its entry in `wakeKinds`; its value in `wakes` (`shared/infrastructure/daemon/daemonSettings.ts`); the value and its sentence in the schema's `wake` enum and description (`ripple.schema.json`, which a test keeps equal to `wakes`); the value in the `--wake` usage of `ripple serve` (`runCli.ts`, its usage and its help); and the site's reference pages for `ripple serve` and the configuration file, with a guide.
 - **`shared`** holds the scaffolding every module uses and the infrastructure of the process: the composition root, the store, the daemon and the command-line plumbing.
 - **Layers** sit directly under each module, where the Biome overrides check the direction of imports ([ADR 0010](../adr/0010-bun-is-the-whole-toolchain.md)). The domain and application layers import no package and no Bun API ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
-- **The composition root** is `src/shared/infrastructure/factory.ts`. `src/main.ts` stays thin: it picks the command and asks the factory for what that command needs. The daemon's object graph (SQLite repositories, `SqliteTransaction`, `SystemClock`, `InProcessNewsSignal`, and `SilentNotifier`, or the notifier of the chosen wake path) is built only by `ripple serve`. An operator command builds a `DaemonClient`, the one client of the operator API in the `ripple` binary: it holds every route and answer field, and returns typed values. `ripple agent` and `ripple inspect` build nothing else. `ripple config check` builds only the reader of the configuration file. `ripple apply` also builds the `configuration` module: its three adapters (`OperatorAgentRegistry` over the `DaemonClient`, `FileHarnessConfigurations`, `FileSkillCopies`), `ConfigurationPlanningService` and its two use cases.
+- **The composition root** is `src/shared/infrastructure/factory.ts`. `src/main.ts` stays thin: it picks the command and asks the factory for what that command needs. The daemon's object graph (SQLite repositories, `SqliteTransaction`, `SystemClock`, `InProcessNewsSignal`, and `SilentNotifier`, or the wake kind `wakeKinds` gives for the chosen wake value) is built only by `ripple serve`. An operator command builds a `DaemonClient`, the one client of the operator API in the `ripple` binary: it holds every route and answer field, and returns typed values. `ripple agent` and `ripple inspect` build nothing else. `ripple config check` builds only the reader of the configuration file. `ripple apply` also builds the `configuration` module: its three adapters (`OperatorAgentRegistry` over the `DaemonClient`, `FileHarnessConfigurations` with the chosen wake kind as its `WakeEntries`, `FileSkillCopies`), `ConfigurationPlanningService` and its two use cases.
 
 ## Use cases and ports
 
@@ -139,6 +148,7 @@ The authorization rules live in the use cases: an agent reads, acknowledges, wit
 | `Notifier` | `messaging/application/ports` | `notify(agent)` returns at once and never fails the use case ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Only `NewsService` calls it, and it alone holds `NewsSignal` for news. | `SilentNotifier`, `HerdrNotifier` ([ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)), `ClaudeCodeNotifier` ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)) |
 | `AgentRegistry` | `configuration/application/ports` | `list()`, `register(name)` and `rotate(name)`, which return the new token, and `remove(name)` | `OperatorAgentRegistry`, over `DaemonClient` |
 | `HarnessConfigurations` | `configuration/application/ports` | `inspect(agent)`: the token its file holds, whether the file is exactly what apply writes, whether its user may write the folder it goes in, and the real file it resolves to; or why it cannot be read. `write(agent, token)`, through a link to the file it leads to | `FileHarnessConfigurations`, one format per harness value |
+| `WakeEntries` | `configuration/application/ports` | `additionsFor(harness)`: the headers a wake kind adds to the harness's `ripple` entry, each named with the environment variable the harness fills it from, and its other keys. Several kinds' additions merge, each keeping its headers | each kind of `wake`: `herdrWake`, `claudeCodeWake` |
 | `SkillCopies` | `configuration/application/ports` | `isCurrent(folder)`, `install(folder)` | `FileSkillCopies` |
 | `ApplyProgress` | `configuration/application/ports` | `refused(problems)`; or `applied(step)` once each step is done, then `stopped(failure)` or `finished(drift)` | `ApplyRecord`, which `ApplyCommandHandler` passes and words once the run ends |
 

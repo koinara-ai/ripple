@@ -1,0 +1,10 @@
+import type { Wake } from '@/shared/infrastructure/daemon/daemonSettings';
+import { claudeCodeWake } from '@/wake/infrastructure/adapters/claude-code/claudeCodeWake';
+import { herdrWake } from '@/wake/infrastructure/adapters/herdr/herdrWake';
+import type { WakeKind } from '@/wake/infrastructure/WakeKind';
+
+// The kind of each `wake` value: a value without a kind fails to compile.
+export const wakeKinds: Record<Wake, WakeKind> = {
+  herdr: herdrWake,
+  'claude-code': claudeCodeWake,
+};

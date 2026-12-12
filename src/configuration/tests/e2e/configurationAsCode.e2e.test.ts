@@ -14,8 +14,6 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { startScriptedClaudeCodeInbox } from '@/messaging/tests/fakes/ScriptedClaudeCodeInbox';
-import { startScriptedHerdr } from '@/messaging/tests/fakes/ScriptedHerdr';
 import {
   connectAgent,
   operatorEnvironment,
@@ -28,6 +26,8 @@ import {
 } from '@/shared/tests/e2e/daemonProcess';
 import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { skillText } from '@/skill/infrastructure/skillText';
+import { startScriptedClaudeCodeInbox } from '@/wake/tests/fakes/ScriptedClaudeCodeInbox';
+import { startScriptedHerdr } from '@/wake/tests/fakes/ScriptedHerdr';
 import { version } from '../../../../package.json' with { type: 'json' };
 
 const team = [
@@ -608,27 +608,35 @@ describe('Configuration as code', () => {
     });
   });
 
+  const noVariables = { RIPPLE_PORT: '', RIPPLE_DATA_DIR: '' };
+
+  // Writes the team's ripple.toml with a [daemon] table that names a free port and the given wake
+  // lines, and serves it.
+  const serveTeam = async (wakeLines: string[]) => {
+    const port = freePort();
+    const daemonTable = [
+      'version = 1',
+      '[daemon]',
+      `port = ${port}`,
+      'data_dir = "daemon-data"',
+      ...wakeLines,
+    ];
+    const agents = team.replace('version = 1\n', '');
+    await writeFile(join(folder, 'ripple.toml'), [...daemonTable, agents].join('\n'));
+    const daemon = await startDaemon(undefined, {
+      bare: true,
+      args: ['--config', join(folder, 'ripple.toml')],
+      environment: { HOME: folder, ...noVariables },
+    });
+    return { port, daemon };
+  };
+
   describe('with the daemon its file declares', () => {
-    const noVariables = { RIPPLE_PORT: '', RIPPLE_DATA_DIR: '' };
     let port: number;
     let daemon: RunningDaemon;
 
     beforeEach(async () => {
-      port = freePort();
-      const daemonTable = [
-        'version = 1',
-        '[daemon]',
-        `port = ${port}`,
-        'data_dir = "daemon-data"',
-        'wake = "herdr"',
-      ];
-      const agents = team.replace('version = 1\n', '');
-      await writeFile(join(folder, 'ripple.toml'), [...daemonTable, agents].join('\n'));
-      daemon = await startDaemon(undefined, {
-        bare: true,
-        args: ['--config', join(folder, 'ripple.toml')],
-        environment: { HOME: folder, ...noVariables },
-      });
+      ({ port, daemon } = await serveTeam(['wake = "herdr"']));
     });
 
     afterEach(async () => {
@@ -679,6 +687,49 @@ describe('Configuration as code', () => {
         'Ripple-Herdr-Pane': '{env:HERDR_PANE_ID}',
         'Ripple-Herdr-Socket': '{env:HERDR_SOCKET_PATH}',
       });
+    });
+  });
+
+  describe('with a file that wakes through Claude Code, or nobody', () => {
+    let daemon: RunningDaemon | undefined;
+
+    afterEach(async () => {
+      await daemon?.stop();
+      daemon = undefined;
+    });
+
+    const appliedEntries = async (wakeLines: string[]) => {
+      const served = await serveTeam(wakeLines);
+      daemon = served.daemon;
+      const here = await realpath(folder);
+      await ripple(['apply'], noVariables, folder);
+      return {
+        url: `http://127.0.0.1:${served.port}/mcp`,
+        claudeCode: (await readJson(join(here, '.ripple', 'coordinator.mcp.json'))).mcpServers
+          .ripple,
+        openCode: (await readJson(join(here, 'app', 'opencode.json'))).mcp.servers.ripple,
+      };
+    };
+    const bearer = expect.stringMatching(/^Bearer \S+$/);
+
+    it('adds the inbox socket helper to the Claude Code configuration only', async () => {
+      const { url, claudeCode, openCode } = await appliedEntries(['wake = "claude-code"']);
+
+      expect(claudeCode).toEqual({
+        type: 'http',
+        url,
+        headers: { Authorization: bearer },
+        headersHelper:
+          'printf \'{"Ripple-Claude-Code-Socket":"%s"}\' "$CLAUDE_CODE_MESSAGING_SOCKET"',
+      });
+      expect(openCode).toEqual({ type: 'remote', url, headers: { Authorization: bearer } });
+    });
+
+    it('adds nothing for waking when the file wakes nobody', async () => {
+      const { url, claudeCode, openCode } = await appliedEntries([]);
+
+      expect(claudeCode).toEqual({ type: 'http', url, headers: { Authorization: bearer } });
+      expect(openCode).toEqual({ type: 'remote', url, headers: { Authorization: bearer } });
     });
   });
 

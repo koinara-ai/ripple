@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from 'bun:test';
-import type { HerdrHint } from '@/messaging/infrastructure/adapters/herdr/HerdrHints';
-import { SocketHerdrClient } from '@/messaging/infrastructure/adapters/herdr/SocketHerdrClient';
+import { tmpdir } from 'node:os';
+import { Maybe } from '@/shared/domain/Maybe';
+import type { HerdrHint } from '@/wake/infrastructure/adapters/herdr/HerdrHints';
+import { SocketHerdrClient } from '@/wake/infrastructure/adapters/herdr/SocketHerdrClient';
 import {
   hangUp,
   noAnswer,
   rawLine,
   type ScriptedHerdr,
   startScriptedHerdr as startHerdr,
-} from '@/messaging/tests/fakes/ScriptedHerdr';
-import { Maybe } from '@/shared/domain/Maybe';
+} from '@/wake/tests/fakes/ScriptedHerdr';
 
 let herdr: ScriptedHerdr | undefined;
 afterEach(() => {
@@ -217,6 +218,26 @@ describe('The Herdr socket client', () => {
     const status = await client.status(hintIn(herdr.path));
 
     expect(status).toBe('done');
+  });
+  it('reads an answer whose line Herdr writes in two parts, 20 ms apart', async () => {
+    const path = `${tmpdir()}/herdr-split-${crypto.randomUUID().slice(0, 8)}.sock`;
+    const line = `${JSON.stringify({ id: 'ripple', result: { pane: { agent_status: 'done' } } })}\n`;
+    const server = Bun.listen({
+      unix: path,
+      socket: {
+        data(socket) {
+          socket.write(line.slice(0, 10));
+          setTimeout(() => socket.write(line.slice(10)), 20);
+        },
+      },
+    });
+    const client = new SocketHerdrClient('/nowhere/herdr.sock');
+
+    try {
+      expect(await client.status(hintIn(path))).toBe('done');
+    } finally {
+      server.stop(true);
+    }
   });
   it("reports only the watched pane's status changes", async () => {
     herdr = startHerdr(() => subscribed);

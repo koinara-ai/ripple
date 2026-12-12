@@ -1,7 +1,7 @@
-import type { NewsCountDto } from '@/messaging/application/NewsCountDto';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import { NewsPointer } from '@/messaging/infrastructure/adapters/NewsPointer';
+import type { CountNews } from '@/wake/infrastructure/CountNews';
+import { NewsPointer } from '@/wake/infrastructure/NewsPointer';
 import type { ClaudeCodeHints } from './ClaudeCodeHints';
 import type { ClaudeCodeInbox } from './ClaudeCodeInbox';
 
@@ -16,7 +16,7 @@ export class ClaudeCodeNotifier implements Notifier {
   constructor(
     private readonly hints: ClaudeCodeHints,
     private readonly inbox: ClaudeCodeInbox,
-    private readonly countNews: (agent: AgentName) => Promise<NewsCountDto>,
+    private readonly countNews: CountNews,
     private readonly log: (line: string) => void = console.error,
   ) {}
 

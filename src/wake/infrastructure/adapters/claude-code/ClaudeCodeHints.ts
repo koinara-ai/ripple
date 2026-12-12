@@ -1,4 +1,5 @@
 import { Maybe } from '@/shared/domain/Maybe';
+import { claudeCodeHeaders } from './claudeCodeHeaders';
 
 // The inbox socket of each agent's Claude Code session, as its MCP requests report it through a
 // headersHelper (ADR 0028): adapter data, a delivery hint and never an address (ADR 0009). Kept in
@@ -7,7 +8,7 @@ export class ClaudeCodeHints {
   private readonly sockets = new Map<string, string>();
 
   record(agent: string, headers: Headers): void {
-    const socket = headers.get('Ripple-Claude-Code-Socket');
+    const socket = headers.get(claudeCodeHeaders.socket);
     if (socket === null || socket === '') {
       return;
     }

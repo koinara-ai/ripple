@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import { NewsPointer } from '@/messaging/infrastructure/adapters/NewsPointer';
+import { NewsPointer } from '@/wake/infrastructure/NewsPointer';
 
 const builder = AgentName.create('builder');
 

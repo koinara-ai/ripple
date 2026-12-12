@@ -291,6 +291,17 @@ describe('The Herdr headers in a harness configuration', () => {
     },
   );
 
+  it('keeps only the headers the Herdr wake writes', () => {
+    const configuration = {
+      mcpServers: { ripple: { headers: { ...applied, 'Ripple-Herdr-Other': 'x' } } },
+    };
+
+    expect(herdrHeadersOf(configuration, 'omp')).toEqual({
+      'Ripple-Herdr-Pane': `\${HERDR_PANE_ID:-}`,
+      'Ripple-Herdr-Socket': `\${HERDR_SOCKET_PATH:-}`,
+    });
+  });
+
   it.each([
     ['no ripple entry', { mcpServers: { other: { headers: applied } } }],
     [
