@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -26,6 +26,12 @@ const guide = join(
 );
 const exampleBlock = /```ts title="ask\.ts"\n([\s\S]*?)\n```/;
 
+const guideExample = async () => {
+  const code = exampleBlock.exec(await readFile(guide, 'utf8'))?.[1];
+  expect(code).toBeDefined();
+  return code ?? '';
+};
+
 describe("The guide's example for calling the tools from your own code", () => {
   let daemon: RunningDaemon;
   let scratch: string;
@@ -44,11 +50,36 @@ describe("The guide's example for calling the tools from your own code", () => {
     await rm(scratch, { recursive: true, force: true });
   });
 
+  // Bun strips types without checking them: tsc checks the example as a reader compiling it would.
+  const typeCheck = async (code: string) => {
+    const project = join(scratch, 'type-check');
+    await mkdir(project, { recursive: true });
+    await writeFile(join(project, 'ask.ts'), code);
+    const tsconfig = { extends: join(repository, 'tsconfig.json'), include: [], files: ['ask.ts'] };
+    await writeFile(join(project, 'tsconfig.json'), JSON.stringify(tsconfig));
+    const tsc = Bun.spawn(
+      [process.execPath, join(repository, 'node_modules', '.bin', 'tsc'), '--project', project],
+      { stdout: 'pipe', stderr: 'inherit' },
+    );
+    const [stdout, exitCode] = await Promise.all([new Response(tsc.stdout).text(), tsc.exited]);
+    return { exitCode, stdout };
+  };
+
+  it('fails the type check on a copy with a planted wrong type', async () => {
+    const result = await typeCheck(
+      `${await guideExample()}\nconst planted: number = 'not a number';\n`,
+    );
+
+    expect(result.exitCode).not.toBe(0);
+    expect(result.stdout).toContain("Type 'string' is not assignable to type 'number'");
+  });
+
+  it("type-checks under the repo's strict compiler options", async () => {
+    expect(await typeCheck(await guideExample())).toEqual({ exitCode: 0, stdout: '' });
+  });
+
   it('asks the reviewer, prints its answer once it arrives, and ends', async () => {
-    const page = await readFile(guide, 'utf8');
-    const code = exampleBlock.exec(page)?.[1];
-    expect(code).toBeDefined();
-    await writeFile(join(scratch, 'ask.ts'), code ?? '');
+    await writeFile(join(scratch, 'ask.ts'), await guideExample());
     const register = async (name: string) =>
       (await runRipple(['agent', 'add', name], operatorEnvironment(daemon))).stdout.trim();
     const reviewer = await connectAgent(daemon, await register('reviewer'), 'modern');
