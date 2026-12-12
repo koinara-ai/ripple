@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.0](https://github.com/ivanzamarro/ripple/compare/v0.4.0...v0.5.0) (2026-12-12)
+
+
+### ✨ Features
+
+* wake Claude Code through its inbox socket ([#310](https://github.com/ivanzamarro/ripple/issues/310)) ([d1a87c6](https://github.com/ivanzamarro/ripple/commit/d1a87c602e412505a49c5466eeec60e5d5b95c0f))
+
+
+### 🐛 Bug fixes
+
+* set the /mcp idle timeout after authentication ([#299](https://github.com/ivanzamarro/ripple/issues/299)) ([e9fd462](https://github.com/ivanzamarro/ripple/commit/e9fd462178a45d24e74ff157df34da9d9d0b2dad))
+
+
+### 📚 Documentation
+
+* record the whole-codebase audit of 2026-12-11 ([#290](https://github.com/ivanzamarro/ripple/issues/290)) ([d4076e2](https://github.com/ivanzamarro/ripple/commit/d4076e2b2f6edaa3b2917335fbd29f7dc4d1f1ee))
+* research how each harness can be woken ([#293](https://github.com/ivanzamarro/ripple/issues/293)) ([758eaf9](https://github.com/ivanzamarro/ripple/commit/758eaf92bc028234f8bdb87ed6d9ea9dce365bb6))
+
 ## [0.4.0](https://github.com/ivanzamarro/ripple/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 
