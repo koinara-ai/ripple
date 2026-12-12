@@ -171,7 +171,7 @@ The first [answer](/ripple/learn/messages-and-kinds/#answer) to a [pending quest
 | `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
 | `message_unknown` | `message` is not a message you sent or received. `id` names it. |
 | `not_recipient` | You sent `message`: only its recipient replies to it. Send a new message instead. `id` names it. |
-| `not_a_question` | `kind` is `answer` and `message` is not a question. `id` names it. |
+| `not_a_question` | `kind` is `answer` and `message` is not a question: only a question takes an answer. Reply with another kind, or [`acknowledge`](#acknowledge) the message if it needs no response. `id` names it. |
 | `question_answered` | `kind` is `answer` and the question already has its answer. `id` names the question and `answer` its answer. |
 | `question_abandoned` | `kind` is `answer` and the question was abandoned: it needs no answer. `id` names the question, and `cause` is `withdrawn` or `removed`. For a removal, `removed` names the agent removed. |
 | `recipient_removed` | The sender of `message` was removed and will never read a message. |
@@ -358,7 +358,7 @@ Withdrawing an abandoned question succeeds and changes nothing, so its `cause` s
 | `invalid_argument` | `question` is missing or is not a message id, or an argument is unknown. `argument` names it. |
 | `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
 | `message_unknown` | `question` is not a message you sent or received. `id` names it. |
-| `not_a_question` | The message is not a question. `id` names it. |
+| `not_a_question` | The message is not a question: only a question can be withdrawn, so there is nothing to withdraw. `id` names it. |
 | `not_sender` | You were asked the question: only its asker withdraws it. Answer it instead. `id` names it. |
 | `question_answered` | The question already has its answer. `id` names the question and `answer` its answer. |
 

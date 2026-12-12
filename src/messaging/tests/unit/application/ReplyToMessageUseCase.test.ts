@@ -246,7 +246,7 @@ describe('Replying to a message', () => {
 
     await expect(answer).rejects.toMatchObject({
       code: 'not_a_question',
-      message: `${handover.id} is a note, not a question: only a question takes an answer or can be withdrawn.`,
+      message: `${handover.id} is a note, not a question: only a question takes an answer. Reply with another kind (note, question or result), or acknowledge it if it needs no response.`,
       details: { id: handover.id },
     });
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);

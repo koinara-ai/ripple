@@ -193,7 +193,7 @@ export class Message {
   // Its asker no longer needs the answer. Withdrawing an abandoned question changes nothing, so
   // its cause stays what it was (ADR 0006).
   withdrawBy(asker: AgentName): void {
-    const question = this.questionState();
+    const question = this.questionState('can be withdrawn. There is nothing to withdraw.');
     if (!asker.equals(this.envelope.sender)) {
       throw DomainError.createConflict(
         'not_sender',
@@ -393,7 +393,9 @@ export class Message {
 
   // A question takes one answer, and an abandoned one needs none (ADR 0006).
   private checkAnswerable(): void {
-    const question = this.questionState();
+    const question = this.questionState(
+      'takes an answer. Reply with another kind (note, question or result), or acknowledge it if it needs no response.',
+    );
     if (question.state === 'answered') {
       throw this.answeredRefusal(question.answer);
     }
@@ -427,13 +429,14 @@ export class Message {
     );
   }
 
-  // Only a question takes an answer or can be withdrawn (ADR 0006).
-  private questionState(): QuestionState {
+  // Only a question takes an answer or can be withdrawn (ADR 0006). The refusal says what only a
+  // question does, and the next step, for the tool that was called (ADR 0017).
+  private questionState(questionOnly: string): QuestionState {
     return this.handling.question.fold(
       () => {
         throw DomainError.createValidation(
           'not_a_question',
-          `${this.id.value} is a ${this.envelope.kind.value}, not a question: only a question takes an answer or can be withdrawn.`,
+          `${this.id.value} is a ${this.envelope.kind.value}, not a question: only a question ${questionOnly}`,
           { id: this.id.value },
         );
       },

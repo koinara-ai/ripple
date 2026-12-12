@@ -222,7 +222,7 @@ describe('Questions', () => {
         },
         {
           code: 'not_a_question',
-          message: `${note.id} is a note, not a question: only a question takes an answer or can be withdrawn.`,
+          message: `${note.id} is a note, not a question: only a question can be withdrawn. There is nothing to withdraw.`,
           id: note.id,
         },
         expect.objectContaining({ code: 'invalid_argument', argument: 'question' }),

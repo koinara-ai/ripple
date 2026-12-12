@@ -339,7 +339,7 @@ describe('Message', () => {
     expect(answer).toThrow(
       expect.objectContaining({
         code: 'not_a_question',
-        message: `${result.id.value} is a result, not a question: only a question takes an answer or can be withdrawn.`,
+        message: `${result.id.value} is a result, not a question: only a question takes an answer. Reply with another kind (note, question or result), or acknowledge it if it needs no response.`,
         details: { id: result.id.value },
       }),
     );
@@ -413,7 +413,7 @@ describe('Message', () => {
     expect(withdraw).toThrow(
       expect.objectContaining({
         code: 'not_a_question',
-        message: `${note.id.value} is a note, not a question: only a question takes an answer or can be withdrawn.`,
+        message: `${note.id.value} is a note, not a question: only a question can be withdrawn. There is nothing to withdraw.`,
         details: { id: note.id.value },
       }),
     );

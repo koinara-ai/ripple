@@ -126,7 +126,7 @@ describe('Replying and following conversations', () => {
         },
         {
           code: 'not_a_question',
-          message: `${handover.id} is a note, not a question: only a question takes an answer or can be withdrawn.`,
+          message: `${handover.id} is a note, not a question: only a question takes an answer. Reply with another kind (note, question or result), or acknowledge it if it needs no response.`,
           id: handover.id,
         },
         {
