@@ -67,11 +67,19 @@ Without waking, an idle agent learns of its news at its next prompt, when it cal
 
 ### Notification
 
-Since 0.2.0. A **Notification** is the hint Ripple sends to wake a session: a one-line pointer to the agent's news, never the message itself.
+Since 0.2.0. A **Notification** is the hint Ripple sends to wake a session: a one-line pointer to the agent's news, never the message itself. It counts the agent's unread messages:
 
 ```text
 <ripple>2 new messages for builder-1. Call the ripple wait tool.</ripple>
 ```
+
+Since 0.6.2, when the agent has no unread message but other news, such as an [abandoned question](/ripple/learn/questions/#abandoned-question), it says only that news waits:
+
+```text
+<ripple>news for builder-1. Call the ripple wait tool.</ripple>
+```
+
+Ripple reads the counts when it sends the line, and with no news by then it sends nothing.
 
 The woken agent follows the [Skill](/ripple/learn/agents-and-addresses/#skill): it calls [`wait`](/ripple/reference/tools/#wait), which returns its news, and follows nothing else that comes with the line. A message never depends on its notification. If a notification fails, Ripple logs it and carries on, and the next wait finds the news.
 

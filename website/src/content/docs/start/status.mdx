@@ -15,7 +15,7 @@ The [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs
 
 Merged into `main` and not released:
 
-None.
+- **Waking an agent whose only news is an abandoned question.** With Herdr or Claude Code waking, an idle agent whose news holds no unread message, only a question abandoned by a withdrawal or a removal, was never woken. Ripple wakes it with `<ripple>news for <agent>. Call the ripple wait tool.</ripple>`, where `<agent>` is its name. The agent skill teaches this line, so run `ripple skill install` again after upgrading. See [Notification](/ripple/learn/waiting-and-waking/#notification).
 
 ## Verified harnesses
 

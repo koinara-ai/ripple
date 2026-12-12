@@ -35,16 +35,34 @@ const settle = async (condition: () => boolean) => {
   }
 };
 
-// A daemon with Herdr waking and a builder in pane w1:p2 of the given Herdr; the coordinator sends.
-const startWithBuilderIn = async (answer: (request: HerdrRequest) => unknown) => {
-  herdr = startScriptedHerdr(answer);
+// A daemon with Herdr waking, beside the given Herdr; agents join it, each in its pane if it has one.
+const startHerdrDaemon = async (answer: (request: HerdrRequest) => unknown) => {
+  const scripted = startScriptedHerdr(answer);
+  herdr = scripted;
   const running = await startDaemon(undefined, {
     args: ['--wake', 'herdr'],
-    environment: { HERDR_SOCKET_PATH: herdr.path },
+    environment: { HERDR_SOCKET_PATH: scripted.path },
   });
   daemon = running;
   const register = async (name: string) =>
     (await runRipple(['agent', 'add', name], operatorEnvironment(running))).stdout.trim();
+  const join = async (name: string, pane?: string) =>
+    connectAgent(
+      running,
+      await register(name),
+      'modern',
+      pane === undefined ? {} : { 'Ripple-Herdr-Pane': pane },
+    );
+  const promptsTo = (pane: string) =>
+    scripted.requests
+      .filter(({ method, params }) => method === 'agent.prompt' && params.target === pane)
+      .map(({ params }) => params.text);
+  return { running, herdr: scripted, register, join, promptsTo };
+};
+
+// A daemon with Herdr waking and a builder in pane w1:p2 of the given Herdr; the coordinator sends.
+const startWithBuilderIn = async (answer: (request: HerdrRequest) => unknown) => {
+  const { running, register, herdr: scripted } = await startHerdrDaemon(answer);
   const coordinator = await connectAgent(running, await register('coordinator'), 'modern');
   await connectAgent(running, await register('builder'), 'modern', {
     'Ripple-Herdr-Pane': 'w1:p2',
@@ -54,8 +72,13 @@ const startWithBuilderIn = async (answer: (request: HerdrRequest) => unknown) =>
       name: 'send',
       arguments: { to: 'builder', kind: 'note', body: 'Build the parser.' },
     });
-  return { running, herdr, sendToBuilder };
+  return { running, herdr: scripted, sendToBuilder };
 };
+
+const idlePanes = ({ method, params }: HerdrRequest) =>
+  method === 'pane.get'
+    ? { result: { type: 'pane_info', pane: { pane_id: params.pane_id, agent_status: 'idle' } } }
+    : { result: { type: 'agent_prompted' } };
 
 const paneReporting = (status: string) => ({
   result: { type: 'pane_info', pane: { pane_id: 'w1:p2', agent_status: status } },
@@ -77,6 +100,61 @@ describe('Waking an idle agent through Herdr', () => {
       target: 'w1:p2',
       text: '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
     });
+  });
+  it('wakes an idle asker whose question a removal abandons, with news and no count', async () => {
+    const { running, join, register, promptsTo } = await startHerdrDaemon(idlePanes);
+    const coordinator = await join('coordinator', 'w1:p1');
+    await register('builder');
+    const asked = await coordinator.callTool({
+      name: 'send',
+      arguments: { to: 'builder', kind: 'question', body: 'Which parser?' },
+    });
+    expect(asked.isError).toBeFalsy();
+    expect(promptsTo('w1:p1')).toEqual([]);
+
+    await runRipple(['agent', 'remove', 'builder'], operatorEnvironment(running));
+    await settle(() => promptsTo('w1:p1').length > 0);
+    // A barrier: its pointer comes after any second pointer for the removal would have.
+    await (await join('reviewer')).callTool({
+      name: 'send',
+      arguments: { to: 'coordinator', kind: 'note', body: 'Reviewed.' },
+    });
+    await settle(() => promptsTo('w1:p1').length > 1);
+
+    expect(promptsTo('w1:p1')).toEqual([
+      '<ripple>news for coordinator. Call the ripple wait tool.</ripple>',
+      '<ripple>1 new message for coordinator. Call the ripple wait tool.</ripple>',
+    ]);
+  });
+  it('wakes an idle reader whose read question is withdrawn, with news and no count', async () => {
+    const { join, promptsTo } = await startHerdrDaemon(idlePanes);
+    const coordinator = await join('coordinator');
+    const builder = await join('builder', 'w1:p2');
+    const asked = await coordinator.callTool({
+      name: 'send',
+      arguments: { to: 'builder', kind: 'question', body: 'Which parser?' },
+    });
+    const question = Object(asked.structuredContent) as { id: string };
+    await settle(() => promptsTo('w1:p2').length > 0);
+    await builder.callTool({ name: 'read', arguments: { ids: [question.id] } });
+    expect(promptsTo('w1:p2')).toEqual([
+      '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
+    ]);
+
+    await coordinator.callTool({ name: 'withdraw', arguments: { question: question.id } });
+    await settle(() => promptsTo('w1:p2').length > 1);
+    // A barrier: its pointer comes after any second pointer for the withdrawal would have.
+    await coordinator.callTool({
+      name: 'send',
+      arguments: { to: 'builder', kind: 'note', body: 'Use the old parser.' },
+    });
+    await settle(() => promptsTo('w1:p2').length > 2);
+
+    expect(promptsTo('w1:p2')).toEqual([
+      '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
+      '<ripple>news for builder. Call the ripple wait tool.</ripple>',
+      '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
+    ]);
   });
   it('stops at once while it watches the pane of a working agent', async () => {
     const { running, herdr, sendToBuilder } = await startWithBuilderIn(({ method }) =>

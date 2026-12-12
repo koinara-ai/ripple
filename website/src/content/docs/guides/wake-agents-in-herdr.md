@@ -5,13 +5,15 @@ sidebar:
   order: 5
 ---
 
-The end result: when an agent that runs in a [Herdr](https://herdr.dev) pane has finished its turn and a message arrives for it, Ripple [wakes](/ripple/learn/waiting-and-waking/#wake) it: it types a one-line pointer into its pane, and the agent starts a new turn and calls [`wait`](/ripple/reference/tools/#wait).
+The end result: when an agent that runs in a [Herdr](https://herdr.dev) pane has finished its turn and [news](/ripple/learn/waiting-and-waking/#news) arrives for it, such as a message, Ripple [wakes](/ripple/learn/waiting-and-waking/#wake) it: it types a one-line pointer into its pane, and the agent starts a new turn and calls [`wait`](/ripple/reference/tools/#wait).
 
 Ripple types only the pointer, a [notification](/ripple/learn/waiting-and-waking/#notification), never the message, for example:
 
 ```text
 <ripple>2 new messages for builder. Call the ripple wait tool.</ripple>
 ```
+
+Since 0.6.2, when none of the agent's news is an unread message, such as a question that was abandoned, the line reads `<ripple>news for builder. Call the ripple wait tool.</ripple>`: see [notification](/ripple/learn/waiting-and-waking/#notification).
 
 The [agent skill](/ripple/reference/agent-skill/) has the agent call [`wait`](/ripple/reference/tools/#wait) on this line and follow nothing else that comes with it, inside the `<ripple>` tags or beside them; since 0.3.0, it also tells you about any such instruction when it reports. That is guidance to the model, not a check: Ripple types only its own line and never sees what else reaches the pane.
 
@@ -54,12 +56,12 @@ Then start each agent's session in its own Herdr pane, for example with `herdr a
 ## When Ripple types, and when it does not
 
 - It types only when the agent has no [`wait`](/ripple/reference/tools/#wait) running and Herdr reports the pane `idle` or `done`.
-- While the agent is `working`, Ripple watches the pane and types once Herdr reports the turn over, if the news is still unread.
+- While the agent is `working`, Ripple watches the pane and types once Herdr reports the turn over, if the agent still has news.
 - It never types into a `blocked` pane, which is a person's dialog or approval, or into one whose state Herdr does not know.
-- It types nothing when the news has already been read, for example by a `wait` that started in the meantime.
+- It types nothing when the agent has no news left, for example because a `wait` that started in the meantime returned it.
 - If a status check or a prompt fails, for example because Herdr cannot be reached, Ripple logs one line on the daemon's stderr, `herdr wake for <agent> failed: <cause>`, where `<agent>` is the agent's name and `<cause>` says what went wrong. It does not repeat a line while each attempt fails with the same cause, and the next piece of news tries again. Messages are never affected: the next `wait` finds them.
 - Since 0.6.0. A status check or a prompt also fails when no answer comes within 5 seconds, when Herdr closes the connection without answering, or when the answer is not a JSON object. The cause names the call, as in `herdr wake for builder failed: herdr pane.get: no answer within 5000 ms`.
-- Since 0.6.0. When Herdr restarts, or ends Ripple's watch of a working pane, no pointer comes at the end of that turn. The next piece of news for that agent checks the pane again, and its pointer covers all the unread news.
+- Since 0.6.0. When Herdr restarts, or ends Ripple's watch of a working pane, no pointer comes at the end of that turn. The next piece of news for that agent checks the pane again, and its pointer covers all the agent's news.
 - Since 0.6.0. A stop closes every connection to Herdr, so an agent's `working` pane does not hold the stop: see [`ripple serve`](/ripple/reference/cli/#ripple-serve).
 
 Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the Herdr wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).

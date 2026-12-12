@@ -5,13 +5,15 @@ sidebar:
   order: 5
 ---
 
-Since 0.5.0. The end result: when an agent that runs in Claude Code has finished its turn and a message arrives for it, Ripple [wakes](/ripple/learn/waiting-and-waking/#wake) it: it posts a one-line pointer to the session's inbox socket, and Claude Code starts a new turn in which the agent calls [`wait`](/ripple/reference/tools/#wait). No terminal multiplexer is needed, and nothing is typed into anyone's prompt.
+Since 0.5.0. The end result: when an agent that runs in Claude Code has finished its turn and [news](/ripple/learn/waiting-and-waking/#news) arrives for it, such as a message, Ripple [wakes](/ripple/learn/waiting-and-waking/#wake) it: it posts a one-line pointer to the session's inbox socket, and Claude Code starts a new turn in which the agent calls [`wait`](/ripple/reference/tools/#wait). No terminal multiplexer is needed, and nothing is typed into anyone's prompt.
 
 Ripple posts only the pointer, a [notification](/ripple/learn/waiting-and-waking/#notification), never the message, for example:
 
 ```text
 <ripple>2 new messages for builder. Call the ripple wait tool.</ripple>
 ```
+
+Since 0.6.2, when none of the agent's news is an unread message, such as a question that was abandoned, the line reads `<ripple>news for builder. Call the ripple wait tool.</ripple>`: see [notification](/ripple/learn/waiting-and-waking/#notification).
 
 It assumes Claude Code 2.1.224 or later, whose sessions each listen on an inbox socket for [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging), and an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/).
 
@@ -51,7 +53,7 @@ Claude Code runs the helper when the session starts and when it reconnects, and 
 ## When Ripple posts, and when it does not
 
 - It posts when news arrives and the agent has no [`wait`](/ripple/reference/tools/#wait) running. Claude Code starts a turn with the pointer when the session is idle, and hands it over between tool calls when it is busy.
-- It posts nothing when the news has already been read by then.
+- It posts nothing when the agent has no news left by then, for example because a `wait` returned it.
 - It posts only to an absolute path that is a socket, not a symlink, owned by the OS user that runs the daemon.
 - It posts as another session would, never with the session's own messaging token. Claude Code shows the pointer to the model as a message from another session, and the [ripple skill](/ripple/guides/install-the-agent-skill/) tells the agent to call `wait` and nothing else.
 - If the post fails, Ripple logs each new cause once per agent on the daemon's stderr and carries on. A cause that returns after a successful wake is logged again. Messages are never affected: the next `wait` finds them.

@@ -118,7 +118,7 @@ Each use case has one `execute`. The tools call theirs from the MCP endpoint, an
 | `ListMessagesUseCase` | `ripple watch` |
 | `PlanConfigurationUseCase` | `ripple apply --dry-run`: reads the daemon's agents, the harness configurations and the skill copies, and plans, through `ConfigurationPlanningService` (ADR 0024) |
 | `ApplyConfigurationUseCase` | `ripple apply`: plans the same way, refuses a plan with a problem before any change, then runs the steps in order and reports each through `ApplyProgress`, stopping before the next step once its `AbortSignal` is aborted |
-| `CountNewsUseCase` | the Herdr and Claude Code notifiers: the news `NewsService` counts as two numbers, never summed, the unread messages and the other news (the untold abandonments), in a transaction of its own. Their pointer announces the unread count ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). |
+| `CountNewsUseCase` | the Herdr and Claude Code notifiers: the news `NewsService` counts as two numbers, never summed, the unread messages and the other news (the untold abandonments), in a transaction of its own. Their pointer announces the unread count, or only news when nothing is unread, and nothing with no news ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). |
 
 Every use case:
 

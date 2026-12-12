@@ -69,17 +69,36 @@ describe('The Claude Code notifier', () => {
       '<ripple>3 new messages for builder. Call the ripple wait tool.</ripple>',
     ]);
   });
-  it('posts nothing when a wait has already taken the news', async () => {
+  it('posts news for an agent whose only news is an untold abandonment', async () => {
+    const claude = recordingInbox();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      claude.inbox,
+      async () => ({ unread: 0, other: 1 }),
+    );
+
+    await notifier.deliver(builder);
+
+    expect(claude.posts.map(({ text }) => text)).toEqual([
+      '<ripple>news for builder. Call the ripple wait tool.</ripple>',
+    ]);
+  });
+  it('posts and logs nothing when a wait has already taken the news', async () => {
+    const lines: string[] = [];
     const claude = recordingInbox();
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
       claude.inbox,
       async () => ({ unread: 0, other: 0 }),
+      (line) => {
+        lines.push(line);
+      },
     );
 
     await notifier.deliver(builder);
 
     expect(claude.posts).toEqual([]);
+    expect(lines).toEqual([]);
   });
   it('posts nothing for an agent whose session sent no inbox socket', async () => {
     const claude = recordingInbox();

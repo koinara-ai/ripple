@@ -41,10 +41,10 @@ export class ClaudeCodeNotifier implements Notifier {
     if (socket.isNone()) {
       return;
     }
-    const { unread } = await this.countNews(agent);
-    if (unread === 0) {
+    const pointer = NewsPointer.textFor(agent, await this.countNews(agent));
+    if (pointer.isNone()) {
       return;
     }
-    await this.inbox.post(socket.getOrThrow(), NewsPointer.textFor(agent, unread));
+    await this.inbox.post(socket.getOrThrow(), pointer.getOrThrow());
   }
 }

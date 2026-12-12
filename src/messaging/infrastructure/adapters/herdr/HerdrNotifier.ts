@@ -123,10 +123,10 @@ export class HerdrNotifier implements Notifier {
     }
     // Handled now, so a later turn of the pane has nothing left to type for it (ADR 0022).
     this.pending.delete(agent.value);
-    const { unread } = await this.countNews(agent);
-    if (unread === 0) {
+    const pointer = NewsPointer.textFor(agent, await this.countNews(agent));
+    if (pointer.isNone()) {
       return;
     }
-    await this.client.prompt(hint, NewsPointer.textFor(agent, unread));
+    await this.client.prompt(hint, pointer.getOrThrow());
   }
 }

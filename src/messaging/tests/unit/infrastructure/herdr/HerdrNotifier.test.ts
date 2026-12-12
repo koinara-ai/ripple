@@ -116,16 +116,22 @@ describe('The Herdr notifier', () => {
     expect(herdr.prompts).toEqual([]);
     expect(lines).toEqual([]);
   });
-  it('types nothing when a wait has already taken the news', async () => {
+  it('types and logs nothing when a wait has already taken the news', async () => {
+    const lines: string[] = [];
     const { herdr, client } = drivenHerdr('idle');
-    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
-      unread: 0,
-      other: 0,
-    }));
+    const notifier = new HerdrNotifier(
+      hintsWithBuilderIn('w1:p2'),
+      client,
+      async () => ({ unread: 0, other: 0 }),
+      (line) => {
+        lines.push(line);
+      },
+    );
 
     await notifier.deliver(builder);
 
     expect(herdr.prompts).toEqual([]);
+    expect(lines).toEqual([]);
   });
   it('says message in the singular for one', async () => {
     const { herdr, client } = drivenHerdr('idle');
@@ -557,5 +563,34 @@ describe('The Herdr notifier', () => {
     await notifier.statusChanged('w1:p2', 'idle');
 
     expect(counted).toEqual(['builder', 'reviewer']);
+  });
+  it('types news for an idle agent whose only news is an untold abandonment', async () => {
+    const { herdr, client } = drivenHerdr('idle');
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 0,
+      other: 1,
+    }));
+
+    await notifier.deliver(builder);
+
+    expect(herdr.prompts).toEqual([
+      '<ripple>news for builder. Call the ripple wait tool.</ripple>',
+    ]);
+  });
+  it('types news once when a working turn ends with only an untold abandonment left', async () => {
+    const { herdr, client } = drivenHerdr('working');
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 0,
+      other: 1,
+    }));
+    await notifier.deliver(builder);
+
+    herdr.status = 'idle';
+    await notifier.statusChanged('w1:p2', 'idle');
+    await notifier.statusChanged('w1:p2', 'idle');
+
+    expect(herdr.prompts).toEqual([
+      '<ripple>news for builder. Call the ripple wait tool.</ripple>',
+    ]);
   });
 });
