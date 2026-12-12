@@ -19,17 +19,77 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 
 ## Environment
 
-| Variable | Used by | Meaning |
-| --- | --- | --- |
-| `RIPPLE_DATA_DIR` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch` | The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, when `--data-dir` is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon). |
-| `RIPPLE_PORT` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch` | The daemon's port, when `--port` is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. |
-| `XDG_DATA_HOME` | the commands that read `RIPPLE_DATA_DIR`, on Linux and macOS | The default data directory is `$XDG_DATA_HOME/ripple`. A value that is not an absolute path is ignored. Default `~/.local/share`. |
-| `LOCALAPPDATA` | the commands that read `RIPPLE_DATA_DIR`, on Windows | The default data directory is `%LOCALAPPDATA%\ripple`. Default `AppData\Local` in your home folder. |
-| `HERDR_SOCKET_PATH` | `ripple serve --wake herdr` | Herdr's socket, for an agent whose session reports no `Ripple-Herdr-Socket` header. Default `~/.config/herdr/herdr.sock`. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/). |
-
 An empty `RIPPLE_DATA_DIR`, `RIPPLE_PORT`, `XDG_DATA_HOME` or `LOCALAPPDATA` counts as unset. `ripple config check`, `ripple skill`, `ripple --version` and `ripple --help` read none of them.
 
 Since 0.6.1. `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set.
+
+### `RIPPLE_DATA_DIR`
+
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch`. The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, when [`--data-dir`](#--data-dir) is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon).
+
+### `RIPPLE_PORT`
+
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch`. The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`.
+
+### `XDG_DATA_HOME`
+
+Used by the commands that read `RIPPLE_DATA_DIR`, on Linux and macOS. The default data directory is `$XDG_DATA_HOME/ripple`. A value that is not an absolute path is ignored. Default `~/.local/share`.
+
+### `LOCALAPPDATA`
+
+Used by the commands that read `RIPPLE_DATA_DIR`, on Windows. The default data directory is `%LOCALAPPDATA%\ripple`. Default `AppData\Local` in your home folder.
+
+### `HERDR_SOCKET_PATH`
+
+Used by `ripple serve --wake herdr`. Herdr's socket, for an agent whose session reports no `Ripple-Herdr-Socket` header. Default `~/.config/herdr/herdr.sock`. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
+
+## Flags
+
+Each flag has one entry, whichever commands take it. Each command's section below says what it does with the flags it takes.
+
+### `--config`
+
+Since 0.3.0. Names a [configuration file](/ripple/learn/configuration-as-code/#configuration-file). Only [`ripple serve`](#ripple-serve), [`ripple config check`](#ripple-config-check) and [`ripple apply`](#ripple-apply) take it, and each section below says what it reads from the file.
+
+### `--data-dir`
+
+The path of the daemon's data directory, where the store `ripple.db` and the [operator token](/ripple/learn/agents-and-addresses/#operator-token) are kept. Only [`ripple serve`](#ripple-serve) takes it. It wins over [`RIPPLE_DATA_DIR`](#ripple_data_dir) and the configuration file.
+
+### `--dir`
+
+A folder for [`ripple skill install`](#ripple-skill-install) to write the skill into, as its section below says. Repeat it for each folder. Only `ripple skill install` takes it.
+
+### `--dry-run`
+
+Prints the plan of [`ripple apply`](#ripple-apply) and changes nothing, as its section below says. Only `ripple apply` takes it.
+
+### `--from`
+
+Since 0.4.0. Keeps only the messages the named agent sent. Only [`ripple inspect search`](#ripple-inspect-search) takes it.
+
+### `--kind`
+
+Since 0.4.0. Keeps only the messages of one kind, such as `question`. Only [`ripple inspect search`](#ripple-inspect-search) takes it, and its section below says what it refuses.
+
+### `--port`
+
+The port the daemon listens on. A flag wins over [`RIPPLE_PORT`](#ripple_port) and the configuration file, and without any of them the port is `7475`. Only [`ripple serve`](#ripple-serve) takes it, and its section below says what port `0` does.
+
+### `--prune`
+
+Removes the agents that [drift](/ripple/learn/configuration-as-code/#drift) reports, as the steps of [`ripple apply`](#ripple-apply) say. Only [`ripple apply`](#ripple-apply) takes it.
+
+### `--rotate`
+
+Gives the named agent a new token and writes it to its harness configuration: `--rotate <name>`. Repeat it for each agent. The old token stops working at once. Only [`ripple apply`](#ripple-apply) takes it.
+
+### `--text`
+
+Since 0.4.0. Keeps only the messages whose body contains every word, ignoring case. Only [`ripple inspect search`](#ripple-inspect-search) takes it, and its section below says how to give a word that starts with a dash.
+
+### `--wake`
+
+Takes `herdr`, or since 0.5.0 `claude-code`: the harness whose idle agents the daemon wakes. Only [`ripple serve`](#ripple-serve) takes it, and its section below says what another value gets. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/) and [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
 
 ## Refusals
 

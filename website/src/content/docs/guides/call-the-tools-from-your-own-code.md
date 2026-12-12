@@ -97,7 +97,7 @@ Any MCP library that speaks Streamable HTTP with a static header works the same 
 
 ## Connect as one agent
 
-Connect to `http://127.0.0.1:<port>/mcp`, where `<port>` is the daemon's port, `7475` unless you changed it, with the header `Authorization: Bearer <agent token>`. The example reads the port from [`RIPPLE_PORT`](/ripple/reference/cli/#environment), as the `ripple` command does, and the token from the environment, so the token stays out of your code and is never printed. Its `fetch` passes three of Bun's options, so Bun connects to the daemon directly whatever proxy the environment sets, opens a new connection for each request, and never prints a request, as the [operator commands](/ripple/reference/cli/#environment) do since 0.6.1. [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists what a refused connection means.
+Connect to `http://127.0.0.1:<port>/mcp`, where `<port>` is the daemon's port, `7475` unless you changed it, with the header `Authorization: Bearer <agent token>`. The example reads the port from [`RIPPLE_PORT`](/ripple/reference/cli/#ripple_port), as the `ripple` command does, and the token from the environment, so the token stays out of your code and is never printed. Its `fetch` passes three of Bun's options, so Bun connects to the daemon directly whatever proxy the environment sets, opens a new connection for each request, and never prints a request, as the [operator commands](/ripple/reference/cli/#environment) do since 0.6.1. [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists what a refused connection means.
 
 ## Read a result, and tell a refusal from a failure
 

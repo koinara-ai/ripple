@@ -49,11 +49,11 @@ Optional. The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s settings. `
 
 | Setting | `ripple serve` takes it from | `ripple apply` takes it from |
 | --- | --- | --- |
-| Port | `--port`, `RIPPLE_PORT`, `port`, then 7475 | `RIPPLE_PORT`, `port`, then 7475 |
-| Data directory | `--data-dir`, `RIPPLE_DATA_DIR`, `data_dir`, then the default | `RIPPLE_DATA_DIR`, `data_dir`, then the default |
-| Waking | `--wake`, then `wake` | `wake` |
+| Port | [`--port`](/ripple/reference/cli/#--port), [`RIPPLE_PORT`](/ripple/reference/cli/#ripple_port), `port`, then 7475 | [`RIPPLE_PORT`](/ripple/reference/cli/#ripple_port), `port`, then 7475 |
+| Data directory | [`--data-dir`](/ripple/reference/cli/#--data-dir), [`RIPPLE_DATA_DIR`](/ripple/reference/cli/#ripple_data_dir), `data_dir`, then the default | [`RIPPLE_DATA_DIR`](/ripple/reference/cli/#ripple_data_dir), `data_dir`, then the default |
+| Waking | [`--wake`](/ripple/reference/cli/#--wake), then `wake` | `wake` |
 
-Other commands, such as `ripple agent list`, read no configuration file: when the file sets a port or a data directory, set `RIPPLE_PORT` and `RIPPLE_DATA_DIR` to match before you run them. Since 0.6.1, one aimed at another port than the daemon's sends nothing and names the port to set: see [Refusals](/ripple/reference/cli/#refusals).
+Other commands, such as `ripple agent list`, read no configuration file: when the file sets a port or a data directory, set [`RIPPLE_PORT`](/ripple/reference/cli/#ripple_port) and [`RIPPLE_DATA_DIR`](/ripple/reference/cli/#ripple_data_dir) to match before you run them. Since 0.6.1, one aimed at another port than the daemon's sends nothing and names the port to set: see [Refusals](/ripple/reference/cli/#refusals).
 
 ### `port`
 

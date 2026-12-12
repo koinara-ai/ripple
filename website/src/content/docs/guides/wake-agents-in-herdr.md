@@ -23,7 +23,7 @@ The [agent skill](/ripple/reference/agent-skill/) has the agent call [`wait`](/r
 ripple serve --wake herdr
 ```
 
-The daemon reaches Herdr through the socket each agent's session reports, set up in step 2. For an agent that reports none, it uses the daemon's own [`HERDR_SOCKET_PATH`](/ripple/reference/cli/#environment), or Herdr's default socket, `~/.config/herdr/herdr.sock`.
+The daemon reaches Herdr through the socket each agent's session reports, set up in step 2. For an agent that reports none, it uses the daemon's own [`HERDR_SOCKET_PATH`](/ripple/reference/cli/#herdr_socket_path), or Herdr's default socket, `~/.config/herdr/herdr.sock`.
 
 ## 2. Tell Ripple which pane each agent is in
 

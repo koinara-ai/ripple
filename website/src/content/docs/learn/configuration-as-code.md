@@ -47,7 +47,7 @@ So the same file sets up another machine the same way, and a change to the setup
 
 ### Plan
 
-A **Plan** is the changes that applying would make, worked out before any of them is made. [`ripple apply`](/ripple/reference/cli/#ripple-apply) checks the whole plan first and refuses it whole, changing nothing, when one step cannot be done. [`ripple apply --dry-run`](/ripple/reference/cli/#ripple-apply) prints the plan and stops there:
+A **Plan** is the changes that applying would make, worked out before any of them is made. [`ripple apply`](/ripple/reference/cli/#ripple-apply) checks the whole plan first and refuses it whole, changing nothing, when one step cannot be done. [`ripple apply --dry-run`](/ripple/reference/cli/#--dry-run) prints the plan and stops there:
 
 ```text
 register coordinator and write its configuration to /home/ada/team/.ripple/coordinator.mcp.json
@@ -56,7 +56,7 @@ install the ripple skill <version> at /home/ada/.agents/skills/ripple/SKILL.md
 
 ### Drift
 
-**Drift** is an agent that is active at the daemon but that the configuration file does not declare, such as one registered by hand or deleted from the file. [`ripple apply`](/ripple/reference/cli/#ripple-apply) never removes it on its own. It reports each one, and removes them only with [`--prune`](/ripple/reference/cli/#ripple-apply):
+**Drift** is an agent that is active at the daemon but that the configuration file does not declare, such as one registered by hand or deleted from the file. [`ripple apply`](/ripple/reference/cli/#ripple-apply) never removes it on its own. It reports each one, and removes them only with [`--prune`](/ripple/reference/cli/#--prune):
 
 ```text
 builder-old is active on the daemon but not declared in ripple.toml: ripple apply --prune removes it.

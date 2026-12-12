@@ -23,7 +23,7 @@ It assumes Claude Code 2.1.224 or later, whose sessions each listen on an inbox 
 ripple serve --wake claude-code
 ```
 
-[`--wake`](/ripple/reference/cli/#ripple-serve) takes one value: `herdr` or, since 0.5.0, `claude-code`. With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon) instead, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes the helper of step 2 for you.
+[`--wake`](/ripple/reference/cli/#--wake) takes one value: `herdr` or, since 0.5.0, `claude-code`. With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon) instead, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes the helper of step 2 for you.
 
 ## 2. Tell Ripple where each session listens
 

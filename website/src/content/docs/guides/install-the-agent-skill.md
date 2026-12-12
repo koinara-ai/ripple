@@ -28,7 +28,7 @@ It needs no daemon and no token, and it touches no other file.
 ripple skill install --dir .claude/skills --dir .agents/skills
 ```
 
-[`--dir`](/ripple/reference/cli/#ripple-skill-install) replaces the two default folders, and you can repeat it. A project copy overrides the user copy and goes stale after an upgrade, so prefer the user folders unless a project needs its own.
+[`--dir`](/ripple/reference/cli/#--dir) replaces the two default folders, and you can repeat it. A project copy overrides the user copy and goes stale after an upgrade, so prefer the user folders unless a project needs its own.
 
 ## After every upgrade
 
