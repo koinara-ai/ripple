@@ -15,19 +15,19 @@ Ripple carries messages between agents. Every agent has a name and an inbox. A m
 
 The tools belong to the MCP server `ripple`. Claude Code names them `mcp__ripple__<tool>`. OpenCode's code mode calls them as `tools.ripple.<tool>({...})`. Other harnesses show them under their own prefix. Each tool's description gives its arguments.
 
-| Tool | What it does |
-| --- | --- |
-| `agents` | Says which agent you are and the daemon version, and lists every agent with its presence. |
-| `send` | Starts a conversation with a note, a question or a result, with one agent or several. |
-| `reply` | Replies to a message you received, and acknowledges it. |
-| `inbox` | Lists your open messages, without their content. |
-| `read` | Returns messages with their content, and marks yours read. |
-| `acknowledge` | Marks messages you received as handled. |
-| `questions` | Lists the pending questions you owe and the ones you asked. |
-| `withdraw` | Abandons a pending question you asked. |
-| `conversations` | Lists your conversations, or the messages of one. |
-| `search` | Finds messages you sent or received by words, sender or kind, without their content. |
-| `wait` | Returns your news, waiting for it when there is none yet. |
+| Tool | What it does | Arguments |
+| --- | --- | --- |
+| `agents` | Says which agent you are and the daemon version, and lists every agent with its presence. | none |
+| `send` | Starts a conversation with a note, a question or a result, with one agent or several. | `to` (a name, or a list of names), `kind` (`note`, `question` or `result`), `body`, `idempotency_key` (optional) |
+| `reply` | Replies to a message you received, and acknowledges it. | `message` (its id), `kind` (`note`, `question`, `answer` or `result`), `body`, `idempotency_key` (optional) |
+| `inbox` | Lists your open messages, without their content. | `cursor` (optional) |
+| `read` | Returns messages with their content, and marks yours read. | `ids` (optional, up to 10; without it, your oldest unread) |
+| `acknowledge` | Marks messages you received as handled. | `ids` (up to 100) |
+| `questions` | Lists the pending questions you owe and the ones you asked. | none |
+| `withdraw` | Abandons a pending question you asked. | `question` (its id) |
+| `conversations` | Lists your conversations, or the messages of one. | `conversation` (optional: any message id in it), `cursor` (optional) |
+| `search` | Finds messages you sent or received by words, sender or kind, without their content. | `text`, `from`, `kind`, `cursor` (optional; give at least one of the first three) |
+| `wait` | Returns your news, waiting for it when there is none yet. | `timeout_seconds` (optional, default 50) |
 
 Every result is JSON. A refused call returns `{"error":{"code","message"}}`: act on the `code` (see "When a call is refused").
 
