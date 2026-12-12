@@ -5,14 +5,9 @@ import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/Sqlit
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { AcknowledgeToolHandler } from '@/messaging/infrastructure/mcp/AcknowledgeToolHandler';
-import { AgentsToolHandler } from '@/messaging/infrastructure/mcp/AgentsToolHandler';
-import { ConversationsToolHandler } from '@/messaging/infrastructure/mcp/ConversationsToolHandler';
-import { InboxToolHandler } from '@/messaging/infrastructure/mcp/InboxToolHandler';
-import type { McpTools } from '@/messaging/infrastructure/mcp/McpEndpoint';
-import { QuestionsToolHandler } from '@/messaging/infrastructure/mcp/QuestionsToolHandler';
+import { callTool, type McpTool } from '@/messaging/infrastructure/mcp/McpTool';
 import { ReadToolHandler } from '@/messaging/infrastructure/mcp/ReadToolHandler';
 import { ReplyToolHandler } from '@/messaging/infrastructure/mcp/ReplyToolHandler';
-import { SearchToolHandler } from '@/messaging/infrastructure/mcp/SearchToolHandler';
 import { SendToolHandler } from '@/messaging/infrastructure/mcp/SendToolHandler';
 import { WaitToolHandler } from '@/messaging/infrastructure/mcp/WaitToolHandler';
 import { WithdrawToolHandler } from '@/messaging/infrastructure/mcp/WithdrawToolHandler';
@@ -22,6 +17,7 @@ import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 import { SqliteTransaction } from '@/shared/infrastructure/sqlite/SqliteTransaction';
+import { connectInProcess, startInProcessDaemon } from '@/shared/tests/integration/inProcessDaemon';
 
 // Issue #271: an operator's removal or rotation can commit between the authentication of an /mcp
 // request and its tool's transaction. The write tools run over a transaction that commits that
@@ -47,7 +43,7 @@ const createStore = async () => {
     notifier: { notify: mock() },
   };
   const useCases = MessagingFactory.createUseCases({ ...ports, transaction });
-  const tools: Pick<McpTools, WriteTool> = {
+  const tools: Record<WriteTool, McpTool> = {
     send: new SendToolHandler(useCases.sendMessage),
     reply: new ReplyToolHandler(useCases.replyToMessage),
     read: new ReadToolHandler(useCases.readMessages),
@@ -78,7 +74,7 @@ const call = (
   args: Record<string, unknown>,
   token: string,
 ): Promise<CallToolResult> =>
-  store.tools[tool].handle('builder-1', args, { token, abort: new AbortController().signal });
+  callTool(store.tools[tool], 'builder-1', args, { token, abort: new AbortController().signal });
 
 // A call the arrangement makes, with the agent's current token: the id of the message it stored.
 const arrangeAs = async (
@@ -87,7 +83,7 @@ const arrangeAs = async (
   tool: 'send' | 'reply',
   args: Record<string, unknown>,
 ): Promise<string> => {
-  const result = await store.tools[tool].handle(agent, args, {
+  const result = await callTool(store.tools[tool], agent, args, {
     token: store.tokens[agent],
     abort: new AbortController().signal,
   });
@@ -341,28 +337,17 @@ describe('The same calls with the token a rotation gave', () => {
   });
 });
 
-// Each handler's class carries the definition McpEndpoint registers, read-only hint included.
-type ToolClass = { definition: { annotations: { readOnlyHint: boolean } } };
-
-const toolClasses = {
-  agents: AgentsToolHandler,
-  send: SendToolHandler,
-  reply: ReplyToolHandler,
-  inbox: InboxToolHandler,
-  read: ReadToolHandler,
-  acknowledge: AcknowledgeToolHandler,
-  questions: QuestionsToolHandler,
-  withdraw: WithdrawToolHandler,
-  conversations: ConversationsToolHandler,
-  search: SearchToolHandler,
-  wait: WaitToolHandler,
-} satisfies Record<keyof McpTools, ToolClass>;
-
+// The read-only hint each tool advertises, as an agent lists the tools.
 describe('The table of write tools', () => {
-  it('has a row for every tool that is not read-only', () => {
-    const writeTools = Object.entries(toolClasses)
-      .filter(([, toolClass]) => !toolClass.definition.annotations.readOnlyHint)
-      .map(([name]) => name);
+  it('has a row for every tool that is not read-only', async () => {
+    const daemon = await startInProcessDaemon();
+    const client = await connectInProcess(daemon, await daemon.addAgent('builder-1'));
+    const { tools } = await client.listTools();
+    await client.close();
+    await daemon.stop();
+    const writeTools = tools
+      .filter((tool) => !tool.annotations?.readOnlyHint)
+      .map((tool) => tool.name);
 
     expect(writeTools.filter((tool) => !rows.some((row) => row.tool === tool))).toEqual([]);
     expect(writeTools).toContain('send');

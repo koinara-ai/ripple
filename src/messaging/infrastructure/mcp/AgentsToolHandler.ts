@@ -1,12 +1,11 @@
-import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
-import { refuseUnknownArguments } from './toolArguments';
-import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
+import type { McpTool } from './McpTool';
+import { toolSchema } from './toolResults';
 
 // The `agents` tool: who the caller is, the daemon's version, and every agent with its presence
 // (ADRs 0014, 0019 and 0023).
-export class AgentsToolHandler {
-  static readonly definition = {
+export class AgentsToolHandler implements McpTool {
+  readonly definition = {
     title: 'Agents',
     description:
       "Says which Ripple agent you are and the daemon version, and lists every agent with its status (active or removed) and presence: last_seen_at, when it last called Ripple, to within a minute (left out if it never has), and waiting, whether it is in a wait now. now is the daemon's time.",
@@ -41,13 +40,8 @@ export class AgentsToolHandler {
     private readonly version: string,
   ) {}
 
-  async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
-    try {
-      refuseUnknownArguments(args, []);
-      const { now, agents } = await this.listAgents.execute();
-      return toolSuccess({ you: caller, version: this.version, now, agents });
-    } catch (error) {
-      return toolRefusal(error);
-    }
+  async handle(caller: string): Promise<Record<string, unknown>> {
+    const { now, agents } = await this.listAgents.execute();
+    return { you: caller, version: this.version, now, agents };
   }
 }

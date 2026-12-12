@@ -1,0 +1,102 @@
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import type { Client } from '@modelcontextprotocol/client';
+import type { JsonSchemaType } from '@modelcontextprotocol/server';
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/server/validators/ajv';
+import { successOf } from '@/messaging/tests/e2e/toolCalls';
+import {
+  connectInProcess,
+  type InProcessDaemon,
+  startInProcessDaemon,
+} from '@/shared/tests/integration/inProcessDaemon';
+
+// Issue #278: every tool's success result, as an agent receives it, against the output schema the
+// tool advertises. Output schemas leave objects open (ADR 0017), so the check closes every object
+// first: a result field the schema does not declare then fails here.
+const closed = (schema: unknown): unknown => {
+  if (Array.isArray(schema)) {
+    return schema.map(closed);
+  }
+  if (typeof schema !== 'object' || schema === null) {
+    return schema;
+  }
+  const entries = Object.entries(schema).map(([key, value]) => [
+    key,
+    key === 'properties'
+      ? Object.fromEntries(Object.entries(value).map(([name, child]) => [name, closed(child)]))
+      : closed(value),
+  ]);
+  return {
+    ...Object.fromEntries(entries),
+    ...('properties' in schema ? { additionalProperties: false } : {}),
+  };
+};
+
+const validator = new AjvJsonSchemaValidator();
+
+describe('Every tool result, checked in-process against its advertised output schema', () => {
+  let daemon: InProcessDaemon;
+  let coordinator: Client;
+  let builder: Client;
+  let outputSchemas: Map<string, JsonSchemaType>;
+  const checked = new Set<string>();
+
+  beforeAll(async () => {
+    daemon = await startInProcessDaemon();
+    coordinator = await connectInProcess(daemon, await daemon.addAgent('coordinator'));
+    builder = await connectInProcess(daemon, await daemon.addAgent('builder-1'));
+    await daemon.addAgent('reviewer');
+    const { tools } = await coordinator.listTools();
+    outputSchemas = new Map(
+      tools.map((tool) => [tool.name, closed(tool.outputSchema) as JsonSchemaType]),
+    );
+  });
+
+  afterAll(async () => {
+    await coordinator.close();
+    await builder.close();
+    await daemon.stop();
+  });
+
+  const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
+    const result = successOf(await client.callTool({ name, arguments: args }));
+    const schema = outputSchemas.get(name);
+    expect(schema).toBeDefined();
+    const check = validator.getValidator(schema ?? {})(result);
+    expect({ tool: name, error: check.errorMessage }).toEqual({ tool: name, error: undefined });
+    checked.add(name);
+    return result;
+  };
+
+  it('holds for every result of a conversation that uses every tool', async () => {
+    await call(builder, 'agents');
+    const question = await call(coordinator, 'send', {
+      to: 'builder-1',
+      kind: 'question',
+      body: 'Which parser?',
+      idempotency_key: 'which-parser',
+    });
+    await call(coordinator, 'send', {
+      to: ['builder-1', 'reviewer'],
+      kind: 'note',
+      body: 'Build the parser.',
+    });
+    const inbox = await call(builder, 'inbox');
+    await call(builder, 'read', { ids: [question.id] });
+    await call(builder, 'read');
+    await call(builder, 'reply', { message: question.id, kind: 'answer', body: 'The PEG one.' });
+    const note = Object(inbox).messages.find(
+      (message: { kind: string }) => message.kind === 'note',
+    );
+    await call(builder, 'acknowledge', { ids: [note.id] });
+    await call(coordinator, 'wait', { timeout_seconds: 0, acknowledge: true });
+    await call(coordinator, 'questions');
+    const open = await call(coordinator, 'send', { to: 'reviewer', kind: 'question', body: 'OK?' });
+    await call(coordinator, 'questions');
+    await call(coordinator, 'withdraw', { question: open.id });
+    await call(coordinator, 'conversations');
+    await call(coordinator, 'conversations', { conversation: question.conversation });
+    await call(coordinator, 'search', { text: 'parser' });
+
+    expect([...checked].sort()).toEqual([...outputSchemas.keys()].sort());
+  });
+});

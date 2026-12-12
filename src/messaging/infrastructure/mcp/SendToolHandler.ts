@@ -1,18 +1,14 @@
-import type { CallToolResult, JsonSchemaType } from '@modelcontextprotocol/server';
+import type { JsonSchemaType } from '@modelcontextprotocol/server';
 import type { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { recipientLimit } from '@/messaging/domain/value-objects/Addresses';
 import { bodyLimit } from '@/messaging/domain/value-objects/Body';
 import { idempotencyKeyFormat } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { firstMessageKinds } from '@/messaging/domain/value-objects/Kind';
+import type { McpTool } from './McpTool';
 import { receiptSchema } from './messageSchemas';
 import type { ToolCall } from './ToolCall';
-import {
-  readOptionalText,
-  readText,
-  readTextOrTextList,
-  refuseUnknownArguments,
-} from './toolArguments';
-import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
+import { readOptionalText, readText, readTextOrTextList } from './toolArguments';
+import { toolSchema } from './toolResults';
 
 // A send to one name answers its receipt; a send to a list answers `receipts`. One object root
 // carries both, and `anyOf` of `required` says which fields a result always has (ADR 0026).
@@ -28,8 +24,8 @@ const sendResultSchema: JsonSchemaType = {
 // The `send` tool: starts a conversation with a note, a question or a result (ADR 0014). The
 // sender is the agent whose token signed the request, never an argument (ADR 0002). `to` names one
 // agent or several, and the result follows its form (ADR 0026).
-export class SendToolHandler {
-  static readonly definition = {
+export class SendToolHandler implements McpTool {
+  readonly definition = {
     title: 'Send',
     description:
       'Starts a conversation: sends a note, a question or a result to one agent or several. The receipt means the message is stored, not that the agent read it. To answer or reply to a message you received, use reply.',
@@ -80,24 +76,19 @@ export class SendToolHandler {
     caller: string,
     args: Record<string, unknown>,
     call: ToolCall,
-  ): Promise<CallToolResult> {
-    try {
-      refuseUnknownArguments(args, ['to', 'kind', 'body', 'idempotency_key']);
-      const to = readTextOrTextList(args, 'to');
-      const request = {
-        sender: caller,
-        token: call.token,
-        to: [to].flat(),
-        kind: readText(args, 'kind'),
-        body: readText(args, 'body'),
-      };
-      const receipts = await readOptionalText(args, 'idempotency_key').fold(
-        () => this.sendMessage.execute(request),
-        (idempotencyKey) => this.sendMessage.execute({ ...request, idempotencyKey }),
-      );
-      return toolSuccess(typeof to === 'string' ? receipts[0] : { receipts });
-    } catch (error) {
-      return toolRefusal(error);
-    }
+  ): Promise<Record<string, unknown>> {
+    const to = readTextOrTextList(args, 'to');
+    const request = {
+      sender: caller,
+      token: call.token,
+      to: [to].flat(),
+      kind: readText(args, 'kind'),
+      body: readText(args, 'body'),
+    };
+    const receipts = await readOptionalText(args, 'idempotency_key').fold(
+      () => this.sendMessage.execute(request),
+      (idempotencyKey) => this.sendMessage.execute({ ...request, idempotencyKey }),
+    );
+    return typeof to === 'string' ? receipts[0] : { receipts };
   }
 }

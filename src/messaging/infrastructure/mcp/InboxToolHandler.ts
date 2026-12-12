@@ -1,14 +1,14 @@
-import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
+import type { McpTool } from './McpTool';
 import { messageSummarySchema } from './messageSchemas';
-import { readOptionalText, refuseUnknownArguments } from './toolArguments';
-import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
+import { readOptionalText } from './toolArguments';
+import { toolSchema } from './toolResults';
 
 // The `inbox` tool: the caller's open messages, oldest first, without content. It changes nothing
 // (ADRs 0004 and 0014).
-export class InboxToolHandler {
-  static readonly definition = {
+export class InboxToolHandler implements McpTool {
+  readonly definition = {
     title: 'Inbox',
     description:
       'Lists your open messages, oldest first, without their content: up to 100, with open counting them all and next_cursor when more follow. Changes nothing. Use read for the content.',
@@ -37,16 +37,11 @@ export class InboxToolHandler {
 
   constructor(private readonly listInbox: ListInboxUseCase) {}
 
-  async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
-    try {
-      refuseUnknownArguments(args, ['cursor']);
-      const inbox = await readOptionalText(args, 'cursor').fold(
-        () => this.listInbox.execute(caller),
-        (cursor) => this.listInbox.execute(caller, cursor),
-      );
-      return toolSuccess(inbox);
-    } catch (error) {
-      return toolRefusal(error);
-    }
+  async handle(caller: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const inbox = await readOptionalText(args, 'cursor').fold(
+      () => this.listInbox.execute(caller),
+      (cursor) => this.listInbox.execute(caller, cursor),
+    );
+    return inbox;
   }
 }

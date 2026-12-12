@@ -1,17 +1,17 @@
-import type { CallToolResult } from '@modelcontextprotocol/server';
 import {
   type AcknowledgeMessagesUseCase,
   acknowledgementLimit,
 } from '@/messaging/application/AcknowledgeMessagesUseCase';
 import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
+import type { McpTool } from './McpTool';
 import type { ToolCall } from './ToolCall';
-import { readTextList, refuseUnknownArguments } from './toolArguments';
-import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
+import { readTextList } from './toolArguments';
+import { toolSchema } from './toolResults';
 
 // The `acknowledge` tool: the caller says it has handled messages it received, which then leave
 // its inbox. All or nothing, and acknowledging again changes nothing (ADRs 0004 and 0014).
-export class AcknowledgeToolHandler {
-  static readonly definition = {
+export class AcknowledgeToolHandler implements McpTool {
+  readonly definition = {
     title: 'Acknowledge',
     description:
       'Marks messages you received as handled, so they leave your inbox. Acknowledge a message once you have acted on it; reply acknowledges the message it replies to. If one id is not a message you received, nothing is acknowledged. Acknowledging again changes nothing.',
@@ -49,14 +49,9 @@ export class AcknowledgeToolHandler {
     caller: string,
     args: Record<string, unknown>,
     call: ToolCall,
-  ): Promise<CallToolResult> {
-    try {
-      refuseUnknownArguments(args, ['ids']);
-      const ids = readTextList(args, 'ids');
-      await this.acknowledgeMessages.execute(caller, call.token, ids);
-      return toolSuccess({ acknowledged: ids });
-    } catch (error) {
-      return toolRefusal(error);
-    }
+  ): Promise<Record<string, unknown>> {
+    const ids = readTextList(args, 'ids');
+    await this.acknowledgeMessages.execute(caller, call.token, ids);
+    return { acknowledged: ids };
   }
 }

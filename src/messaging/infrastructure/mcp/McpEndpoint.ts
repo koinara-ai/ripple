@@ -1,56 +1,8 @@
-import {
-  type AuthInfo,
-  type CallToolResult,
-  createMcpHandler,
-  McpServer,
-} from '@modelcontextprotocol/server';
-import { AcknowledgeToolHandler } from './AcknowledgeToolHandler';
-import { AgentsToolHandler } from './AgentsToolHandler';
-import { ConversationsToolHandler } from './ConversationsToolHandler';
-import { InboxToolHandler } from './InboxToolHandler';
-import { QuestionsToolHandler } from './QuestionsToolHandler';
-import { ReadToolHandler } from './ReadToolHandler';
-import { ReplyToolHandler } from './ReplyToolHandler';
-import { SearchToolHandler } from './SearchToolHandler';
-import { SendToolHandler } from './SendToolHandler';
-import type { ToolCall } from './ToolCall';
-import type { toolSchema } from './toolResults';
-import { WaitToolHandler } from './WaitToolHandler';
-import { WithdrawToolHandler } from './WithdrawToolHandler';
+import { type AuthInfo, createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { callTool, type McpTool } from './McpTool';
 
-type ToolHandler = {
-  handle(caller: string, args: Record<string, unknown>, call: ToolCall): Promise<CallToolResult>;
-};
-
-// Every Ripple tool advertises raw JSON Schemas and its hints (ADRs 0014 and 0017).
-type ToolDefinition = {
-  title: string;
-  description: string;
-  inputSchema: ReturnType<typeof toolSchema>;
-  outputSchema: ReturnType<typeof toolSchema>;
-  annotations: {
-    readOnlyHint: boolean;
-    destructiveHint?: boolean;
-    idempotentHint?: boolean;
-    openWorldHint: boolean;
-  };
-};
-
-type ToolRegistration = { name: string; definition: ToolDefinition; tool: ToolHandler };
-
-export type McpTools = {
-  agents: AgentsToolHandler;
-  send: SendToolHandler;
-  reply: ReplyToolHandler;
-  inbox: InboxToolHandler;
-  read: ReadToolHandler;
-  acknowledge: AcknowledgeToolHandler;
-  questions: QuestionsToolHandler;
-  withdraw: WithdrawToolHandler;
-  conversations: ConversationsToolHandler;
-  search: SearchToolHandler;
-  wait: WaitToolHandler;
-};
+// Every agent tool by its name, in the order tools/list advertises them.
+export type McpTools = Record<string, McpTool>;
 
 // The agents' interface: MCP over Streamable HTTP, stateless, for both protocol eras (ADR 0003).
 // The daemon authenticates the request first and passes the agent name in as the client id.
@@ -96,35 +48,10 @@ export class McpEndpoint {
         ].join('\n'),
       },
     );
-    const registrations: ToolRegistration[] = [
-      { name: 'agents', definition: AgentsToolHandler.definition, tool: this.tools.agents },
-      { name: 'send', definition: SendToolHandler.definition, tool: this.tools.send },
-      { name: 'reply', definition: ReplyToolHandler.definition, tool: this.tools.reply },
-      { name: 'inbox', definition: InboxToolHandler.definition, tool: this.tools.inbox },
-      { name: 'read', definition: ReadToolHandler.definition, tool: this.tools.read },
-      {
-        name: 'acknowledge',
-        definition: AcknowledgeToolHandler.definition,
-        tool: this.tools.acknowledge,
-      },
-      {
-        name: 'questions',
-        definition: QuestionsToolHandler.definition,
-        tool: this.tools.questions,
-      },
-      { name: 'withdraw', definition: WithdrawToolHandler.definition, tool: this.tools.withdraw },
-      {
-        name: 'conversations',
-        definition: ConversationsToolHandler.definition,
-        tool: this.tools.conversations,
-      },
-      { name: 'search', definition: SearchToolHandler.definition, tool: this.tools.search },
-      { name: 'wait', definition: WaitToolHandler.definition, tool: this.tools.wait },
-    ];
-    for (const { name, definition, tool } of registrations) {
-      server.registerTool(name, definition, (args, context) => {
+    for (const [name, tool] of Object.entries(this.tools)) {
+      server.registerTool(name, tool.definition, (args, context) => {
         const authInfo = this.authenticated(context.http?.authInfo);
-        return tool.handle(authInfo.clientId, args, {
+        return callTool(tool, authInfo.clientId, args, {
           token: authInfo.token,
           abort: context.mcpReq.signal,
         });

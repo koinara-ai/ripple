@@ -1,15 +1,15 @@
-import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
 import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
+import type { McpTool } from './McpTool';
 import { messageSummarySchema } from './messageSchemas';
 import type { ToolCall } from './ToolCall';
-import { readText, refuseUnknownArguments } from './toolArguments';
-import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
+import { readText } from './toolArguments';
+import { toolSchema } from './toolResults';
 
 // The `withdraw` tool: the asker abandons its pending question, and an answer to it is refused
 // from then on. Withdrawing again changes nothing (ADRs 0006 and 0014).
-export class WithdrawToolHandler {
-  static readonly definition = {
+export class WithdrawToolHandler implements McpTool {
+  readonly definition = {
     title: 'Withdraw',
     description:
       'Withdraws a pending question you asked, when you no longer need its answer: the question becomes abandoned, and an answer to it is refused. A question already answered cannot be withdrawn. Withdrawing again changes nothing.',
@@ -44,17 +44,12 @@ export class WithdrawToolHandler {
     caller: string,
     args: Record<string, unknown>,
     call: ToolCall,
-  ): Promise<CallToolResult> {
-    try {
-      refuseUnknownArguments(args, ['question']);
-      const question = await this.withdrawQuestion.execute(
-        caller,
-        call.token,
-        readText(args, 'question'),
-      );
-      return toolSuccess({ question });
-    } catch (error) {
-      return toolRefusal(error);
-    }
+  ): Promise<Record<string, unknown>> {
+    const question = await this.withdrawQuestion.execute(
+      caller,
+      call.token,
+      readText(args, 'question'),
+    );
+    return { question };
   }
 }

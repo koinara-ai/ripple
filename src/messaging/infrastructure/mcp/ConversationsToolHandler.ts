@@ -1,19 +1,19 @@
-import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { ConversationListDto } from '@/messaging/application/ConversationListDto';
 import type { ConversationMessagesDto } from '@/messaging/application/ConversationMessagesDto';
 import type { ListConversationMessagesUseCase } from '@/messaging/application/ListConversationMessagesUseCase';
 import type { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
 import { messageIdFormat } from '@/messaging/domain/value-objects/MessageId';
 import type { Maybe } from '@/shared/domain/Maybe';
+import type { McpTool } from './McpTool';
 import { conversationEntrySchema, messageSummarySchema } from './messageSchemas';
-import { readOptionalText, refuseUnknownArguments } from './toolArguments';
-import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
+import { readOptionalText } from './toolArguments';
+import { toolSchema } from './toolResults';
 
 // The `conversations` tool: the caller's conversations by latest activity or, given one, its
 // messages without content. It changes nothing (ADR 0014). One tool for both, so a model never
 // confuses two names one letter apart.
-export class ConversationsToolHandler {
-  static readonly definition = {
+export class ConversationsToolHandler implements McpTool {
+  readonly definition = {
     title: 'Conversations',
     description:
       'Lists your conversations, latest activity first: up to 50, each with the other agent, its first and latest messages, how many it holds, how many of them are open for you, and whether one is a result. Given a conversation (the id of any message in it), lists its messages oldest first without their content: up to 100. next_cursor is there when more follow. Changes nothing.',
@@ -51,20 +51,15 @@ export class ConversationsToolHandler {
     private readonly listConversationMessages: ListConversationMessagesUseCase,
   ) {}
 
-  async handle(caller: string, args: Record<string, unknown>): Promise<CallToolResult> {
-    try {
-      refuseUnknownArguments(args, ['conversation', 'cursor']);
-      const cursor = readOptionalText(args, 'cursor');
-      const listed = await readOptionalText(args, 'conversation').fold<
-        Promise<Record<string, unknown>>
-      >(
-        () => this.listAll(caller, cursor),
-        (conversation) => this.listOne(caller, conversation, cursor),
-      );
-      return toolSuccess(listed);
-    } catch (error) {
-      return toolRefusal(error);
-    }
+  async handle(caller: string, args: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const cursor = readOptionalText(args, 'cursor');
+    const listed = await readOptionalText(args, 'conversation').fold<
+      Promise<Record<string, unknown>>
+    >(
+      () => this.listAll(caller, cursor),
+      (conversation) => this.listOne(caller, conversation, cursor),
+    );
+    return listed;
   }
 
   private listAll(caller: string, cursor: Maybe<string>): Promise<ConversationListDto> {
