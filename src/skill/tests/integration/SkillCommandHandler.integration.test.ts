@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
+import { FileSkillCopies } from '@/skill/infrastructure/adapters/FileSkillCopies';
 import { SkillCommandHandler } from '@/skill/infrastructure/cli/SkillCommandHandler';
 import { skillText } from '@/skill/infrastructure/skillText';
+
+const expectedRefusal = (): never => {
+  throw new Error('The install succeeded where it should have been refused.');
+};
 
 describe('The skill command handler', () => {
   let home: string;
@@ -17,7 +23,7 @@ describe('The skill command handler', () => {
   });
 
   it('installs the embedded skill for every harness under the home directory by default', async () => {
-    const handler = new SkillCommandHandler('1.2.3', home);
+    const handler = new SkillCommandHandler('1.2.3', home, new FileSkillCopies(skillText));
 
     const output = await handler.install([]);
 
@@ -40,7 +46,9 @@ describe('The skill command handler', () => {
     await mkdir(join(directory, 'ripple'), { recursive: true });
     await writeFile(join(directory, 'ripple', 'notes.txt'), 'kept');
 
-    await new SkillCommandHandler('1.2.3', home).install([directory]);
+    await new SkillCommandHandler('1.2.3', home, new FileSkillCopies(skillText)).install([
+      directory,
+    ]);
 
     expect(await readFile(join(directory, 'ripple', 'SKILL.md'), 'utf8')).toBe(skillText);
     expect((await readdir(join(directory, 'ripple'))).toSorted()).toEqual([
@@ -50,49 +58,57 @@ describe('The skill command handler', () => {
     expect(await readdir(home)).toEqual(['project']);
   });
 
-  it('replaces an older copy with a new file, never rewriting it in place', async () => {
-    const path = join(home, 'skills', 'ripple', 'SKILL.md');
-    await mkdir(join(home, 'skills', 'ripple'), { recursive: true });
-    await writeFile(path, 'an older skill');
-    const olderFile = (await stat(path)).ino;
-
-    await new SkillCommandHandler('1.2.3', home).install([join(home, 'skills')]);
-
-    expect(await readFile(path, 'utf8')).toBe(skillText);
-    expect((await stat(path)).ino).not.toBe(olderFile);
-  });
-
   it('refuses a skill directory it cannot write, naming the path and leaving no temporary file', async () => {
     const blocked = join(home, 'blocked');
     await writeFile(blocked, 'a file, not a directory');
 
-    const install = new SkillCommandHandler('1.2.3', home).install([blocked]);
+    const failure = await new SkillCommandHandler('1.2.3', home, new FileSkillCopies(skillText))
+      .install([blocked])
+      .then(expectedRefusal, (error: CommandFailure) => error);
 
-    await expect(install).rejects.toMatchObject({
-      exitCode: 1,
-      message: expect.stringContaining(
-        `Cannot install the ripple skill at ${join(blocked, 'ripple', 'SKILL.md')}`,
-      ),
-    });
+    expect(failure).toBeInstanceOf(CommandFailure);
+    expect(failure).toMatchObject({ exitCode: 1 });
+    expect(failure.message).toStartWith(
+      `Cannot install the ripple skill at ${join(blocked, 'ripple', 'SKILL.md')}: `,
+    );
+    expect(failure.message).toEndWith('.');
+    expect(failure.message).not.toContain('Already installed');
     expect(await readdir(home)).toEqual(['blocked']);
   });
 
   it('names the copies it already installed when a later directory fails', async () => {
-    const written = join(home, 'good');
+    const written = [join(home, 'first'), join(home, 'second')];
     const blocked = join(home, 'blocked');
     await writeFile(blocked, 'a file, not a directory');
 
-    const install = new SkillCommandHandler('1.2.3', home).install([written, blocked]);
+    const failure = await new SkillCommandHandler('1.2.3', home, new FileSkillCopies(skillText))
+      .install([...written, blocked])
+      .then(expectedRefusal, (error: CommandFailure) => error);
+
+    const copies = written.map((folder) => join(folder, 'ripple', 'SKILL.md'));
+    expect(failure.message).toEndWith(`. Already installed at ${copies.join(', ')}.`);
+  });
+
+  it('refuses to write through a link planted at its temporary path', async () => {
+    const copy = join(home, 'shared', 'ripple', 'SKILL.md');
+    await mkdir(join(home, 'shared', 'ripple'), { recursive: true });
+    await writeFile(join(home, 'victim.txt'), 'kept');
+    await symlink(join(home, 'victim.txt'), `${copy}.planted.tmp`);
+    const skillCopies = new FileSkillCopies(skillText, (target) => `${target}.planted.tmp`);
+
+    const install = new SkillCommandHandler('1.2.3', home, skillCopies).install([
+      join(home, 'shared'),
+    ]);
 
     await expect(install).rejects.toMatchObject({
-      message: expect.stringContaining(
-        `Already installed at ${join(written, 'ripple', 'SKILL.md')}.`,
-      ),
+      message: expect.stringContaining(`Cannot install the ripple skill at ${copy}`),
     });
+    expect(await readFile(join(home, 'victim.txt'), 'utf8')).toBe('kept');
+    expect((await lstat(`${copy}.planted.tmp`)).isSymbolicLink()).toBe(true);
   });
 
   it('prints the embedded skill as it is', () => {
-    const handler = new SkillCommandHandler('1.2.3', home);
+    const handler = new SkillCommandHandler('1.2.3', home, new FileSkillCopies(skillText));
 
     const output = handler.print();
 

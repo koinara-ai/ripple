@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { dirname } from 'node:path';
-import { temporaryPathFor } from '@/configuration/infrastructure/temporaryPath';
+import { temporaryPathFor } from '@/shared/infrastructure/temporaryPath';
 
 const target = '/work/.ripple/coordinator.mcp.json';
 

@@ -29,7 +29,10 @@ export type ParsedConfiguration =
   | { kind: 'valid'; configuration: Configuration }
   | { kind: 'invalid'; errors: ConfigurationError[] };
 
-type Location = { directory: string; homeDirectory: string };
+// The home directory, and the skill folders that "user" names: the skill module owns those.
+export type Home = { homeDirectory: string; userSkillFolders: string[] };
+
+type Location = Home & { directory: string };
 
 // The shape the schema guarantees once a file passes it.
 type ValidFile = {
@@ -55,14 +58,9 @@ const namesFolder = (path: string): boolean =>
 const resolveFilePath = (path: string, location: Location): string =>
   `${resolvePath(path, location)}${namesFolder(path) ? sep : ''}`;
 
-// "user" names the two folders that `ripple skill install` writes by default (ADR 0007).
+// "user" names the folders that `ripple skill install` writes by default (ADR 0007).
 const skillFoldersOf = (entry: string, location: Location): string[] =>
-  entry === 'user'
-    ? [
-        resolve(location.homeDirectory, '.agents', 'skills'),
-        resolve(location.homeDirectory, '.claude', 'skills'),
-      ]
-    : [resolvePath(entry, location)];
+  entry === 'user' ? location.userSkillFolders : [resolvePath(entry, location)];
 
 const configurationOf = (file: ValidFile, location: Location): Configuration => ({
   daemon: {

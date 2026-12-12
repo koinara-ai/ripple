@@ -16,13 +16,13 @@ import type { DeclaredAgent } from '@/configuration/domain/value-objects/Declare
 import type { Harness } from '@/configuration/domain/value-objects/Harness';
 import type { HarnessConfigurationState } from '@/configuration/domain/value-objects/HarnessConfigurationState';
 import { collapseSeparators } from '@/configuration/infrastructure/collapseSeparators';
+import { Maybe } from '@/shared/domain/Maybe';
+import type { Wake } from '@/shared/infrastructure/daemon/daemonSettings';
 import {
   removeOwnTemporaryFile,
   type TemporaryPathOf,
   temporaryPathFor,
-} from '@/configuration/infrastructure/temporaryPath';
-import { Maybe } from '@/shared/domain/Maybe';
-import type { Wake } from '@/shared/infrastructure/daemon/daemonSettings';
+} from '@/shared/infrastructure/temporaryPath';
 
 type Table = Record<string, unknown>;
 

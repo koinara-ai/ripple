@@ -9,7 +9,6 @@ import type { Problem } from '@/configuration/domain/value-objects/Problem';
 import type { Step } from '@/configuration/domain/value-objects/Step';
 import { ApplyRecord, type Ending } from '@/configuration/infrastructure/cli/ApplyRecord';
 import type { Configuration } from '@/configuration/infrastructure/file/parseConfiguration';
-import { skillCopyPath } from '@/configuration/infrastructure/skillCopyPath';
 import {
   CommandFailure,
   type CommandOutput,
@@ -17,7 +16,12 @@ import {
   stopSignals,
 } from '@/shared/infrastructure/cli/CommandFailure';
 
-type Wording = { configurationPath: string; version: string };
+// skillCopyPath: where a skill folder holds its copy, as the skill module lays it out.
+type Wording = {
+  configurationPath: string;
+  version: string;
+  skillCopyPath: (folder: string) => string;
+};
 
 // The run's own options, from the command line.
 export type ApplyOptions = { rotations: readonly string[]; drift: DriftHandling };
@@ -171,7 +175,7 @@ export class ApplyCommandHandler {
       case 'rewrite':
         return `Updated ${step.agent.harnessConfiguration} for ${step.agent.name}.`;
       case 'install':
-        return `Installed the ripple skill ${this.wording.version} at ${skillCopyPath(step.folder)}.`;
+        return `Installed the ripple skill ${this.wording.version} at ${this.wording.skillCopyPath(step.folder)}.`;
       case 'remove':
         return `Removed ${step.name}.`;
     }
@@ -186,7 +190,7 @@ export class ApplyCommandHandler {
       case 'rewrite':
         return `update ${step.agent.harnessConfiguration} for ${step.agent.name}`;
       case 'install':
-        return `install the ripple skill ${this.wording.version} at ${skillCopyPath(step.folder)}`;
+        return `install the ripple skill ${this.wording.version} at ${this.wording.skillCopyPath(step.folder)}`;
       case 'remove':
         return `remove ${step.name}`;
     }

@@ -4,6 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ConfigCommandHandler } from '@/configuration/infrastructure/cli/ConfigCommandHandler';
 
+const home = {
+  homeDirectory: '/home/ada',
+  userSkillFolders: ['/home/ada/.agents/skills', '/home/ada/.claude/skills'],
+};
+
 describe('ripple config check', () => {
   let folder: string;
 
@@ -19,7 +24,7 @@ describe('ripple config check', () => {
     const path = join(folder, 'ripple.toml');
     await writeFile(path, 'version = 1\n');
 
-    const output = await new ConfigCommandHandler('/home/ada').check(path);
+    const output = await new ConfigCommandHandler(home).check(path);
 
     expect(output).toEqual({ stdout: `${path} is valid.\n`, stderr: '' });
   });
@@ -28,7 +33,7 @@ describe('ripple config check', () => {
     const path = join(folder, 'ripple.toml');
     await writeFile(path, 'version = 1\n[[agent]]\nname = "Builder"\n');
 
-    const checking = new ConfigCommandHandler('/home/ada').check(path);
+    const checking = new ConfigCommandHandler(home).check(path);
 
     await expect(checking).rejects.toMatchObject({
       exitCode: 1,

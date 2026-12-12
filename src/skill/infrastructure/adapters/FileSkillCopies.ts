@@ -1,28 +1,42 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import type { SkillCopies } from '@/configuration/application/ports/SkillCopies';
-import { skillCopyPath } from '@/configuration/infrastructure/skillCopyPath';
 import {
   removeOwnTemporaryFile,
   type TemporaryPathOf,
   temporaryPathFor,
-} from '@/configuration/infrastructure/temporaryPath';
+} from '@/shared/infrastructure/temporaryPath';
 
-// The copies of the skill embedded in this binary (ADR 0007), in the skill folders the
-// configuration file names (ADR 0024). A copy is replaced whole, as `ripple skill install` does.
+// The copies of the skill embedded in this binary (ADR 0007): `ripple skill install` writes them,
+// and `ripple apply` keeps the ones its configuration file names current (ADR 0024).
 export class FileSkillCopies implements SkillCopies {
   constructor(
     private readonly skillText: string,
     private readonly temporaryPathOf: TemporaryPathOf = temporaryPathFor,
   ) {}
 
+  static pathOf(folder: string): string {
+    return join(folder, 'ripple', 'SKILL.md');
+  }
+
+  // The folders that reach every surveyed harness: `skill install` with no --dir, and "user" in
+  // the configuration file.
+  static userFolders(homeDirectory: string): string[] {
+    return [
+      resolve(homeDirectory, '.agents', 'skills'),
+      resolve(homeDirectory, '.claude', 'skills'),
+    ];
+  }
+
   async isCurrent(folder: string): Promise<boolean> {
-    const copy = await readFile(skillCopyPath(folder), 'utf8').catch(() => '');
-    return copy === this.skillText;
+    return readFile(FileSkillCopies.pathOf(folder), 'utf8').then(
+      (copy) => copy === this.skillText,
+      () => false,
+    );
   }
 
   async install(folder: string): Promise<void> {
-    const path = skillCopyPath(folder);
+    const path = FileSkillCopies.pathOf(folder);
     const temporaryPath = this.temporaryPathOf(path);
     try {
       await mkdir(dirname(path), { recursive: true });

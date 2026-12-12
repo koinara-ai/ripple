@@ -5,12 +5,11 @@ import { ApplyConfigurationUseCase } from '@/configuration/application/ApplyConf
 import { ConfigurationPlanningService } from '@/configuration/application/ConfigurationPlanningService';
 import { PlanConfigurationUseCase } from '@/configuration/application/PlanConfigurationUseCase';
 import { FileHarnessConfigurations } from '@/configuration/infrastructure/adapters/FileHarnessConfigurations';
-import { FileSkillCopies } from '@/configuration/infrastructure/adapters/FileSkillCopies';
 import { OperatorAgentRegistry } from '@/configuration/infrastructure/adapters/OperatorAgentRegistry';
 import { ApplyCommandHandler } from '@/configuration/infrastructure/cli/ApplyCommandHandler';
 import { ConfigCommandHandler } from '@/configuration/infrastructure/cli/ConfigCommandHandler';
 import { ConfigurationFile } from '@/configuration/infrastructure/file/ConfigurationFile';
-import type { Configuration } from '@/configuration/infrastructure/file/parseConfiguration';
+import type { Configuration, Home } from '@/configuration/infrastructure/file/parseConfiguration';
 import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
 import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
@@ -65,6 +64,7 @@ import { WaitToolHandler } from '@/messaging/infrastructure/mcp/WaitToolHandler'
 import { WithdrawToolHandler } from '@/messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '@/messaging/infrastructure/operator/OperatorController';
 import type { Maybe } from '@/shared/domain/Maybe';
+import { FileSkillCopies } from '@/skill/infrastructure/adapters/FileSkillCopies';
 import { SkillCommandHandler } from '@/skill/infrastructure/cli/SkillCommandHandler';
 import { skillText } from '@/skill/infrastructure/skillText';
 import { DaemonClient } from './cli/DaemonClient';
@@ -300,17 +300,26 @@ export class Factory {
     return new ApplyCommandHandler(
       new PlanConfigurationUseCase(planning),
       new ApplyConfigurationUseCase(planning, agentRegistry, harnessConfigurations, skillCopies),
-      { configurationPath: settings.configurationPath, version: settings.version },
+      {
+        configurationPath: settings.configurationPath,
+        version: settings.version,
+        skillCopyPath: FileSkillCopies.pathOf,
+      },
     );
   }
 
   // `ripple apply` and `ripple serve --config` need the file before they can build anything else.
   static readConfiguration(path: string, homeDirectory: string): Promise<Configuration> {
-    return ConfigurationFile.read(path, homeDirectory);
+    return ConfigurationFile.read(path, Factory.homeOf(homeDirectory));
   }
 
   static createConfigCommandHandler(homeDirectory: string): ConfigCommandHandler {
-    return new ConfigCommandHandler(homeDirectory);
+    return new ConfigCommandHandler(Factory.homeOf(homeDirectory));
+  }
+
+  // The configuration file's "user" names the skill folders the skill module installs by default.
+  private static homeOf(homeDirectory: string): Home {
+    return { homeDirectory, userSkillFolders: FileSkillCopies.userFolders(homeDirectory) };
   }
 
   // The watch asks the daemon for new messages once a second (ADR 0029).
@@ -323,6 +332,6 @@ export class Factory {
   }
 
   static createSkillCommandHandler(version: string, homeDirectory: string): SkillCommandHandler {
-    return new SkillCommandHandler(version, homeDirectory);
+    return new SkillCommandHandler(version, homeDirectory, new FileSkillCopies(skillText));
   }
 }

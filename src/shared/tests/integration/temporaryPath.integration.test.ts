@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { removeOwnTemporaryFile } from '@/configuration/infrastructure/temporaryPath';
+import { removeOwnTemporaryFile } from '@/shared/infrastructure/temporaryPath';
 
 const failureWithCode = (code: string) => Object.assign(new Error(code), { code });
 

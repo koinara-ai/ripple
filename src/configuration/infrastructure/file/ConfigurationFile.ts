@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import {
   type Configuration,
+  type Home,
   parseConfiguration,
 } from '@/configuration/infrastructure/file/parseConfiguration';
 import { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
@@ -10,7 +11,7 @@ import { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
 // `ripple serve --config` read it the same way, and refuse it with every error as
 // <path>:<line>: <message>, the form editors and terminals link to.
 export class ConfigurationFile {
-  static async read(path: string, homeDirectory: string): Promise<Configuration> {
+  static async read(path: string, home: Home): Promise<Configuration> {
     const source = await readFile(path, 'utf8').catch((error: unknown) => {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         throw new CommandFailure(
@@ -24,8 +25,8 @@ export class ConfigurationFile {
       );
     });
     const parsed = parseConfiguration(source, {
+      ...home,
       directory: dirname(resolve(path)),
-      homeDirectory,
     });
     if (parsed.kind === 'invalid') {
       const lines = parsed.errors.map((error) => `${path}:${error.line}: ${error.message}`);

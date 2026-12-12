@@ -3,7 +3,11 @@ import { parseConfiguration } from '@/configuration/infrastructure/file/parseCon
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Maybe } from '@/shared/domain/Maybe';
 
-const location = { directory: '/work/team', homeDirectory: '/home/ada' };
+const location = {
+  directory: '/work/team',
+  homeDirectory: '/home/ada',
+  userSkillFolders: ['/home/ada/.agents/skills', '/home/ada/.claude/skills'],
+};
 
 const lines = (...text: string[]) => `${text.join('\n')}\n`;
 

@@ -106,7 +106,11 @@ const handlerFor = (world: World = {}) => {
   const handler = new ApplyCommandHandler(
     new PlanConfigurationUseCase(planning),
     new ApplyConfigurationUseCase(planning, agentRegistry, harnessConfigurations, skillCopies),
-    { configurationPath: 'ripple.toml', version: '1.2.3' },
+    {
+      configurationPath: 'ripple.toml',
+      version: '1.2.3',
+      skillCopyPath: (folder) => `${folder}/ripple/SKILL.md`,
+    },
   );
   return { handler, agentRegistry, harnessConfigurations, skillCopies };
 };

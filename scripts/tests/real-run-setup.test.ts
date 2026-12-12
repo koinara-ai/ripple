@@ -16,7 +16,11 @@ import {
 const layout = { runDirectory: '/runs/r1', workspace: '/runs/r1/workspace' };
 
 const parsedAgents = (text: string) => {
-  const parsed = parseConfiguration(text, { directory: '/runs/r1', homeDirectory: '/home/ada' });
+  const parsed = parseConfiguration(text, {
+    directory: '/runs/r1',
+    homeDirectory: '/home/ada',
+    userSkillFolders: [],
+  });
   if (parsed.kind !== 'valid') {
     throw new Error(JSON.stringify(parsed.errors));
   }

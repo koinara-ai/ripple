@@ -218,6 +218,25 @@ describe('Configuration as code', () => {
       expect(await exists(join(folder, 'skills'))).toBe(false);
     });
 
+    it('plans the skill in the user skill folders under HOME for "user"', async () => {
+      await writeFile(
+        configurationPath,
+        ['version = 1', '[skill]', 'install = ["user"]'].join('\n'),
+      );
+
+      const dryRun = await apply('--dry-run');
+
+      expect(dryRun).toEqual({
+        stdout: [
+          `install the ripple skill ${version} at ${join(folder, '.agents', 'skills', 'ripple', 'SKILL.md')}`,
+          `install the ripple skill ${version} at ${join(folder, '.claude', 'skills', 'ripple', 'SKILL.md')}`,
+          '',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+      });
+    });
+
     it('registers the agents and writes their Claude Code and OpenCode configurations', async () => {
       const claudeCode = join(folder, '.ripple', 'coordinator.mcp.json');
       const openCode = join(folder, 'app', 'opencode.json');

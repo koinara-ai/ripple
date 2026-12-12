@@ -62,13 +62,13 @@ src/
 │   │   └── ports/             # AgentRegistry, HarnessConfigurations, SkillCopies, ApplyProgress
 │   ├── infrastructure/
 │   │   ├── file/              # ripple.schema.json, TomlDocument, schemaViolations, repeatedDeclarations, parseConfiguration, ConfigurationFile
-│   │   ├── adapters/          # OperatorAgentRegistry, FileHarnessConfigurations, FileSkillCopies
-│   │   ├── cli/               # ripple config check and ripple apply, and ApplyRecord, the apply's progress
-│   │   ├── skillCopyPath.ts   # where ripple skill install --dir puts the skill
-│   │   └── temporaryPath.ts   # the random, exclusive temporary file of a write
+│   │   ├── adapters/          # OperatorAgentRegistry, FileHarnessConfigurations
+│   │   └── cli/               # ripple config check and ripple apply, and ApplyRecord, the apply's progress
 │   └── tests/
 ├── skill/
-│   ├── infrastructure/cli/    # ripple skill install | print
+│   ├── infrastructure/
+│   │   ├── adapters/          # FileSkillCopies: the copy's path, the default folders and the safe write
+│   │   └── cli/               # ripple skill install | print
 │   └── tests/
 └── shared/
     ├── domain/                # DomainError, Maybe, NonEmptyList
@@ -76,6 +76,7 @@ src/
     ├── infrastructure/
     │   ├── factory.ts         # the composition root
     │   ├── SystemClock.ts
+    │   ├── temporaryPath.ts   # the random, exclusive temporary file of a write
     │   ├── sqlite/            # opening the store, migrations.ts, SqliteTransaction
     │   ├── daemon/            # ripple serve: the listener, its Host and Origin checks, its routes, the operator token, startup and stop
     │   └── cli/               # argument parsing, DaemonClient (reads operator.token), exit codes
@@ -83,8 +84,8 @@ src/
 ```
 
 - **`messaging` holds the daemon's business.** Agents and messages share a module because every operation on an agent changes messaging state in the same transaction. Removing an agent abandons its pending questions ([ADR 0006](../adr/0006-only-questions-carry-an-obligation.md)). Rotating its token or removing it ends its waits ([ADR 0008](../adr/0008-agents-learn-of-news-by-waiting.md)). Sending checks that the recipient is an active agent ([ADR 0001](../adr/0001-messages-are-addressed-to-agents.md)). Split into `agents` and `messages`, each module would import the other's repository and ports, and no seam between them varies on its own. The identity seam that can vary later, another credential or a remote daemon, is the `AgentRepository` and the authentication at the daemon's `/mcp` route.
-- **`skill`** has only an infrastructure layer. The skill is a file embedded at build time, and its two commands write it to disk or print it.
-- **`configuration`** holds the declared setup and the plan that brings the daemon in line with it. Its use cases run in the CLI process: they reach the daemon only through the operator API, as `ripple agent` does, and the harness files and skill copies through their own ports. The composition root hands its skill adapter the skill text, so it imports nothing from `skill`.
+- **`skill`** has only an infrastructure layer. The skill is a file embedded at build time, and its two commands write it to disk or print it. `FileSkillCopies` is the one writer of a copy: `ripple skill install` uses it, and it is the adapter of `configuration`'s `SkillCopies` port.
+- **`configuration`** holds the declared setup and the plan that brings the daemon in line with it. Its use cases run in the CLI process: they reach the daemon only through the operator API, as `ripple agent` does, and the harness files and skill copies through their own ports. The composition root hands it `skill`'s `FileSkillCopies` as its `SkillCopies` adapter, with the copy's path and the default skill folders, so it imports nothing from `skill`.
 - **`shared`** holds the scaffolding every module uses and the infrastructure of the process: the composition root, the store, the daemon and the command-line plumbing.
 - **Layers** sit directly under each module, where the Biome overrides check the direction of imports ([ADR 0010](../adr/0010-bun-is-the-whole-toolchain.md)). The domain and application layers import no package and no Bun API ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
 - **The composition root** is `src/shared/infrastructure/factory.ts`. `src/main.ts` stays thin: it picks the command and asks the factory for what that command needs. The daemon's object graph (SQLite repositories, `SqliteTransaction`, `SystemClock`, `InProcessNewsSignal`, and `SilentNotifier`, or the notifier of the chosen wake path) is built only by `ripple serve`. An operator command builds a `DaemonClient`, and `ripple agent` and `ripple inspect` build nothing else. `ripple config check` builds only the reader of the configuration file. `ripple apply` also builds the `configuration` module: its three adapters (`OperatorAgentRegistry` over the `DaemonClient`, `FileHarnessConfigurations`, `FileSkillCopies`), `ConfigurationPlanningService` and its two use cases.
