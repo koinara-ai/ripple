@@ -20,9 +20,16 @@ const ruleset = JSON.parse(
   await readFile(join(import.meta.dir, '..', '.github', 'rulesets', 'main.json'), 'utf8'),
 );
 const required = requiredChecks(ruleset);
-const head = (await gh(['pr', 'view', pr, '--json', 'headRefOid', '--jq', '.headRefOid'])).trim();
+const view = async (): Promise<{ head: string; mergeable: string }> => {
+  const { headRefOid, mergeable } = JSON.parse(
+    await gh(['pr', 'view', pr, '--json', 'headRefOid,mergeable']),
+  );
+  return { head: headRefOid, mergeable };
+};
 let shown = '';
 for (;;) {
+  // The head is read on every poll: a push during the wait replaces it (#430, #438).
+  const { head } = await view();
   // --slurp gathers every page into one array of pages.
   const pages: { check_runs: CheckRun[] }[] = JSON.parse(
     await gh([
@@ -32,13 +39,13 @@ for (;;) {
       `repos/{owner}/{repo}/commits/${head}/check-runs?per_page=100`,
     ]),
   );
-  const mergeable = (
-    await gh(['pr', 'view', pr, '--json', 'mergeable', '--jq', '.mergeable'])
-  ).trim();
+  // Read after the runs: a head that differs now means the runs fetched are of a replaced head.
+  const after = await view();
   const verdict = requiredChecksVerdict(
     required,
     pages.flatMap((page) => page.check_runs),
-    mergeable,
+    after.mergeable,
+    after.head !== head,
   );
   const line =
     verdict.state === 'passed'

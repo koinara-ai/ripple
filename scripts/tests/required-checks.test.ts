@@ -92,4 +92,32 @@ describe('requiredChecksVerdict', () => {
       checks: ['validate', 'secrets'],
     });
   });
+
+  it('waits for the mutation check of the ruleset until it registers on the head (#438)', () => {
+    const everyCheck = requiredChecks(ruleset);
+    const registered = ['validate', 'secrets', 'conventional'].map((name) => run(name, 'success'));
+    expect(requiredChecksVerdict(everyCheck, registered)).toEqual({
+      state: 'pending',
+      checks: ['mutation'],
+    });
+  });
+
+  it('judges no run while the head moved on: its cancelled runs are superseded (#430)', () => {
+    const cancelled = [run('validate', 'cancelled'), run('secrets', 'cancelled')];
+    expect(requiredChecksVerdict(required, cancelled, 'MERGEABLE', true)).toEqual({
+      state: 'pending',
+      checks: ['validate', 'secrets'],
+    });
+  });
+
+  it('judges a run cancelled on the head that stayed as failed', () => {
+    expect(
+      requiredChecksVerdict(required, [run('validate', 'cancelled')], 'MERGEABLE', false),
+    ).toEqual({ state: 'failed', checks: ['validate'] });
+  });
+
+  it('does not pass on a stale head whose checks all passed', () => {
+    const passed = [run('validate', 'success'), run('secrets', 'success')];
+    expect(requiredChecksVerdict(required, passed, 'MERGEABLE', true).state).toBe('pending');
+  });
 });
