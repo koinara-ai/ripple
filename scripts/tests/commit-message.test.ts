@@ -89,6 +89,24 @@ describe('commitMessageProblems', () => {
 
     expect(problems).toEqual([]);
   });
+  it('refuses a pull request title in the merge header git writes', () => {
+    const title = 'Merge whatever I want, Capitalised.';
+
+    const problems = commitMessageProblems(title, { title: true });
+
+    expect(problems).toEqual([
+      'the header must read <type>(<scope>): <description>, as in "feat(cli): add inspect"',
+    ]);
+  });
+  it('refuses a pull request title in the revert header git writes', () => {
+    const title = 'Revert "feat: add search"';
+
+    const problems = commitMessageProblems(title, { title: true });
+
+    expect(problems).toEqual([
+      'the header must read <type>(<scope>): <description>, as in "feat(cli): add inspect"',
+    ]);
+  });
   it('accepts a fixup commit while autosquash is allowed', () => {
     const message = 'fixup! feat: add registration endpoint';
 

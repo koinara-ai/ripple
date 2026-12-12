@@ -102,7 +102,12 @@ const productProblems = (lines: string[], files: readonly string[] | undefined):
   ];
 };
 
-type Options = { allowAutosquash?: boolean; files?: readonly string[] | undefined };
+// A pull request title becomes the squashed header on main, which release-please must parse.
+type Options = {
+  allowAutosquash?: boolean;
+  files?: readonly string[] | undefined;
+  title?: boolean;
+};
 
 export const commitMessageProblems = (message: string, options: Options = {}): string[] => {
   const autosquash = autosquashPrefix.exec(message);
@@ -114,7 +119,7 @@ export const commitMessageProblems = (message: string, options: Options = {}): s
   }
   const lines = message.split('\n').filter((line) => !line.startsWith('#'));
   const headerLine = lines[0] ?? '';
-  if (gitWrittenHeader.test(headerLine)) {
+  if (!options.title && gitWrittenHeader.test(headerLine)) {
     return [];
   }
   return [

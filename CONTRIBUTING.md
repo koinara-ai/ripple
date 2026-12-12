@@ -113,7 +113,7 @@ fix(messaging): refuse a second answer
 refactor(mcp): extract the wait handler
 ```
 
-Merge commits and the reverts git writes (`Revert "…"`) are exempt. `fixup!` and `squash!` commits pass the local hook, but fold them with `git rebase --autosquash` before you open the pull request.
+Merge commits and the reverts git writes (`Revert "…"`) are exempt, but a pull request title is not: title a revert `revert: <header>`. `fixup!` and `squash!` commits pass the local hook, but fold them with `git rebase --autosquash` before you open the pull request.
 
 ## Secrets and personal data
 

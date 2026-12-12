@@ -191,6 +191,17 @@ describe('The commit check', () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(`title "feat: add label script"\n${productHint}\n`);
   });
+  it('refuses a title in the revert header git writes', async () => {
+    git('switch', '--quiet', '--create', 'pull-request');
+    await commitChange(productFile, 'revert: feat(messaging): add a reply');
+
+    const result = check('--title', 'Revert "feat: add search"', '--diff', 'main...pull-request');
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain(
+      'title "Revert "feat: add search""\n  - the header must read <type>(<scope>): <description>',
+    );
+  });
   it('counts a file moved out of src/ as a product change', async () => {
     await commitChange(productFile, 'feat(messaging): add a reply');
     await stageMoveOutOfSrc();

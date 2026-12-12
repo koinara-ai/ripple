@@ -71,7 +71,9 @@ const check = async ([mode, value, option, range]: string[]): Promise<Checked[]>
   }
   if (mode === '--title' && value !== undefined && option === '--diff' && range) {
     const files = pathsIn(await git(['diff', ...changedPathsOptions, range]));
-    return [{ label: `title "${value}"`, problems: commitMessageProblems(value, { files }) }];
+    return [
+      { label: `title "${value}"`, problems: commitMessageProblems(value, { files, title: true }) },
+    ];
   }
   console.error(
     'usage: bun scripts/check-commits.ts --file <path> [--amend] | --range <a>..<b> | --title <text> --diff <base>...<head>',
