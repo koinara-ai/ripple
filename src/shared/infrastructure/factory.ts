@@ -106,10 +106,11 @@ const wakeThrough = (
     }
     case 'claude-code': {
       const hints = new ClaudeCodeHints();
+      const notifier = new ClaudeCodeNotifier(hints, new SocketClaudeCodeInbox(), countNews);
       return {
-        notifier: new ClaudeCodeNotifier(hints, new SocketClaudeCodeInbox(), countNews),
+        notifier,
         recordHint: (agentName, headers) => hints.record(agentName, headers),
-        close: () => undefined,
+        close: () => notifier.close(),
       };
     }
   }

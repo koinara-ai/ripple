@@ -57,6 +57,7 @@ Claude Code runs the helper when the session starts and when it reconnects, and 
 - It posts only to an absolute path that is a socket, not a symlink, owned by the OS user that runs the daemon.
 - It posts as another session would, never with the session's own messaging token. Claude Code shows the pointer to the model as a message from another session, and the [ripple skill](/ripple/guides/install-the-agent-skill/) tells the agent to call `wait` and nothing else.
 - If the post fails, Ripple logs each new cause once per agent on the daemon's stderr and carries on. A cause that returns after a successful wake is logged again. Messages are never affected: the next `wait` finds them.
+- Since 0.6.2. A stop ends every post in flight at once, and logs no failure for it: see [`ripple serve`](/ripple/reference/cli/#ripple-serve).
 
 ## Sessions that skip permission prompts
 

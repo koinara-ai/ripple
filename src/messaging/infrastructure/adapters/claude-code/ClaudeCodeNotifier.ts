@@ -11,6 +11,7 @@ import type { ClaudeCodeInbox } from './ClaudeCodeInbox';
 export class ClaudeCodeNotifier implements Notifier {
   // The last failure logged for each agent, so a session that is gone fills no log.
   private readonly lastFailure = new Map<string, string>();
+  private closed = false;
 
   constructor(
     private readonly hints: ClaudeCodeHints,
@@ -23,13 +24,20 @@ export class ClaudeCodeNotifier implements Notifier {
     void this.deliver(agent);
   }
 
+  // Ends every post in flight, as the inbox closes them all: after it, nothing is counted, posted
+  // or logged, so a stop waits on no session and reads no closed store (ADR 0013).
+  close(): void {
+    this.closed = true;
+    this.inbox.close();
+  }
+
   async deliver(agent: AgentName): Promise<void> {
     try {
       await this.post(agent);
       this.lastFailure.delete(agent.value);
     } catch (error) {
       const cause = error instanceof Error ? error.message : String(error);
-      if (this.lastFailure.get(agent.value) !== cause) {
+      if (!this.closed && this.lastFailure.get(agent.value) !== cause) {
         this.lastFailure.set(agent.value, cause);
         this.log(`claude-code wake for ${agent.value} failed: ${cause}`);
       }
@@ -38,11 +46,11 @@ export class ClaudeCodeNotifier implements Notifier {
 
   private async post(agent: AgentName): Promise<void> {
     const socket = this.hints.socketFor(agent.value);
-    if (socket.isNone()) {
+    if (socket.isNone() || this.closed) {
       return;
     }
     const pointer = NewsPointer.textFor(agent, await this.countNews(agent));
-    if (pointer.isNone()) {
+    if (pointer.isNone() || this.closed) {
       return;
     }
     await this.inbox.post(socket.getOrThrow(), pointer.getOrThrow());

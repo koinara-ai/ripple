@@ -14,10 +14,15 @@ import {
 
 let daemon: RunningDaemon | undefined;
 let claude: ScriptedClaudeCodeInbox | undefined;
+// A daemon that does not stop within 2 s is killed, so a failing stop test leaves nothing running.
 afterEach(async () => {
-  await daemon?.stop();
-  if (daemon) {
-    await removeDataDirectory(daemon.dataDirectory);
+  const running = daemon;
+  daemon = undefined;
+  if (running && (await Promise.race([running.stop(), Bun.sleep(2_000)])) === undefined) {
+    running.kill();
+  }
+  if (running) {
+    await removeDataDirectory(running.dataDirectory);
   }
   claude?.stop();
 });
@@ -66,5 +71,24 @@ describe('Waking an idle agent through its Claude Code inbox', () => {
     await Bun.sleep(1000);
 
     expect(claude.connections()).toBe(0);
+  });
+  it('stops at once after posting to an inbox that never reads, and logs no failure', async () => {
+    claude = await startScriptedClaudeCodeInbox({ reads: false, closes: false });
+    const coordinator = await startAgents(['--wake', 'claude-code'], claude.path);
+    const running = daemon as RunningDaemon;
+    await coordinator.callTool({
+      name: 'send',
+      arguments: { to: 'builder', kind: 'note', body: 'Build the parser.' },
+    });
+    await settle(() => claude?.connections() === 1);
+    expect(claude.connections()).toBe(1);
+
+    const exited = await Promise.race([
+      running.stop(),
+      Bun.sleep(1_000).then(() => 'still running'),
+    ]);
+
+    expect(exited).toBe(0);
+    expect(running.log()).not.toContain('claude-code wake for builder failed');
   });
 });

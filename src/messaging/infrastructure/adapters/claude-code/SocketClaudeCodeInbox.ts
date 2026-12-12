@@ -13,6 +13,9 @@ type Options = { owner?: number; timeoutMs?: number };
 export class SocketClaudeCodeInbox implements ClaudeCodeInbox {
   private readonly owner: number;
   private readonly timeoutMs: number;
+  // How to fail each post in flight, so that close() can end them all.
+  private readonly openPosts = new Set<(error: Error) => void>();
+  private closed = false;
 
   // Windows has no getuid, and its inbox needs the auth line Ripple never sends, so -1, a user
   // that owns nothing, refuses every socket there.
@@ -35,7 +38,18 @@ export class SocketClaudeCodeInbox implements ClaudeCodeInbox {
     if (entry.uid !== this.owner) {
       throw new Error(`refused ${socket}: it is not owned by user ${this.owner}`);
     }
+    // After the checks, so a close while they ran still connects to nothing.
+    if (this.closed) {
+      throw new Error('the inbox is closed');
+    }
     await this.send(socket, text);
+  }
+
+  close(): void {
+    this.closed = true;
+    for (const fail of [...this.openPosts]) {
+      fail(new Error('the inbox is closed'));
+    }
   }
 
   // Succeeds once the whole line is written and the connection ended: it never waits for Claude
@@ -47,12 +61,18 @@ export class SocketClaudeCodeInbox implements ClaudeCodeInbox {
     const { promise, resolve, reject } = Promise.withResolvers<void>();
     let connection: Socket | undefined;
     let written = 0;
-    const timer = setTimeout(() => {
-      reject(new Error(`timed out after ${this.timeoutMs} ms`));
-      // Stryker disable next-line OptionalChaining: only a connect still pending at the timeout leaves it unset, and no test can hold one pending
+    const fail = (error: Error) => {
+      settle(error);
+      // Stryker disable next-line OptionalChaining: only a connect still pending at the timeout or the close leaves it unset, and no test can hold one pending
       connection?.terminate();
-    }, this.timeoutMs);
+    };
+    const timer = setTimeout(
+      () => fail(new Error(`timed out after ${this.timeoutMs} ms`)),
+      this.timeoutMs,
+    );
     const settle = (error?: Error) => {
+      // Stryker disable next-line CallExpression: it only keeps the set from growing; close() would then fail a settled promise and end an ended socket, which changes nothing (hand mutant: the inbox's integration tests pass)
+      this.openPosts.delete(fail);
       // Stryker disable next-line CallExpression: a late timer rejects a settled promise and ends an ended socket, which changes nothing
       clearTimeout(timer);
       if (error) {
@@ -69,11 +89,18 @@ export class SocketClaudeCodeInbox implements ClaudeCodeInbox {
         settle();
       }
     };
+    this.openPosts.add(fail);
     Bun.connect({
       unix: socket,
       socket: {
-        open(opened) {
+        open: (opened) => {
           connection = opened;
+          // Stryker disable all: only a connect still pending at the timeout or the close gets here, and no test can hold one pending
+          if (!this.openPosts.has(fail)) {
+            opened.terminate();
+            return;
+          }
+          // Stryker restore all
           flush(opened);
         },
         drain: flush,

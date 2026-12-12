@@ -96,6 +96,38 @@ describe('The Claude Code inbox socket', () => {
 
     expect(claude.openConnections()).toBe(0);
   });
+  it('fails a post in flight at once when it closes, and drops its connection', async () => {
+    claude = await startScriptedClaudeCodeInbox({ reads: false, probes: true });
+    const inbox = new SocketClaudeCodeInbox({ timeoutMs: 5000 });
+    const posting = inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024));
+    await waitFor(() => claude?.openConnections() === 1);
+
+    inbox.close();
+
+    await expect(posting).rejects.toThrow('the inbox is closed');
+    await waitFor(() => claude?.openConnections() === 0);
+    expect(claude.openConnections()).toBe(0);
+  });
+  it('fails a post after it closed at once, and connects to nothing', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const inbox = new SocketClaudeCodeInbox();
+    inbox.close();
+
+    const posting = inbox.post(claude.path, 'text');
+
+    await expect(posting).rejects.toThrow('the inbox is closed');
+    expect(claude.connections()).toBe(0);
+  });
+  it('fails a post that was checking its socket when it closed, and connects to nothing', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const inbox = new SocketClaudeCodeInbox();
+
+    const posting = inbox.post(claude.path, 'text');
+    inbox.close();
+
+    await expect(posting).rejects.toThrow('the inbox is closed');
+    expect(claude.connections()).toBe(0);
+  });
   it('refuses a relative path, and connects to nothing', async () => {
     claude = await startScriptedClaudeCodeInbox();
     const inbox = new SocketClaudeCodeInbox();

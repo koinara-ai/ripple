@@ -8,12 +8,16 @@ const builder = AgentName.create('builder');
 
 const recordingInbox = () => {
   const posts: { socket: string; text: string }[] = [];
+  const state = { closed: false };
   const inbox: ClaudeCodeInbox = {
     post: async (socket, text) => {
       posts.push({ socket, text });
     },
+    close: () => {
+      state.closed = true;
+    },
   };
-  return { inbox, posts };
+  return { inbox, posts, state };
 };
 
 const settle = async (condition: () => boolean) => {
@@ -27,6 +31,7 @@ const failingInbox = (cause: () => string) => {
     post: async () => {
       throw new Error(cause());
     },
+    close: () => undefined,
   };
   return inbox;
 };
@@ -182,6 +187,7 @@ describe('The Claude Code notifier', () => {
           throw new Error('connect ECONNREFUSED /tmp/cc-socks/41.sock');
         }
       },
+      close: () => undefined,
     };
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
@@ -210,6 +216,7 @@ describe('The Claude Code notifier', () => {
         started = true;
         return new Promise(() => undefined);
       },
+      close: () => undefined,
     };
     const notifier = new ClaudeCodeNotifier(
       hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
@@ -241,5 +248,100 @@ describe('The Claude Code notifier', () => {
 
     expect(lines).toEqual(['claude-code wake for builder failed: database is locked']);
     expect(claude.posts).toEqual([]);
+  });
+  it('ends every inbox connection when it closes', () => {
+    const claude = recordingInbox();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      claude.inbox,
+      async () => ({ unread: 1, other: 0 }),
+    );
+
+    notifier.close();
+
+    expect(claude.state.closed).toBe(true);
+  });
+  it('counts and posts nothing for news after close', async () => {
+    const claude = recordingInbox();
+    let counted = false;
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      claude.inbox,
+      async () => {
+        counted = true;
+        return { unread: 1, other: 0 };
+      },
+    );
+    notifier.close();
+
+    await notifier.deliver(builder);
+
+    expect(counted).toBe(false);
+    expect(claude.posts).toEqual([]);
+  });
+  it('posts nothing for a count in flight at close', async () => {
+    const lines: string[] = [];
+    const claude = recordingInbox();
+    const counting = Promise.withResolvers<{ unread: number; other: number }>();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      claude.inbox,
+      () => counting.promise,
+      (line) => {
+        lines.push(line);
+      },
+    );
+    const delivering = notifier.deliver(builder);
+    notifier.close();
+    counting.resolve({ unread: 1, other: 0 });
+    await delivering;
+
+    expect(claude.posts).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+  it('logs nothing for a count that fails after close', async () => {
+    const lines: string[] = [];
+    const counting = Promise.withResolvers<{ unread: number; other: number }>();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      recordingInbox().inbox,
+      () => counting.promise,
+      (line) => {
+        lines.push(line);
+      },
+    );
+    const delivering = notifier.deliver(builder);
+    notifier.close();
+    counting.reject(new Error('the database is closed'));
+    await delivering;
+
+    expect(lines).toEqual([]);
+  });
+  it('logs nothing for a post that fails after close', async () => {
+    const lines: string[] = [];
+    const posting = Promise.withResolvers<void>();
+    let started = false;
+    const inbox: ClaudeCodeInbox = {
+      post: () => {
+        started = true;
+        return posting.promise;
+      },
+      close: () => posting.reject(new Error('the inbox is closed')),
+    };
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      inbox,
+      async () => ({ unread: 1, other: 0 }),
+      (line) => {
+        lines.push(line);
+      },
+    );
+    const delivering = notifier.deliver(builder);
+    await settle(() => started);
+
+    notifier.close();
+    await delivering;
+
+    expect(lines).toEqual([]);
   });
 });
