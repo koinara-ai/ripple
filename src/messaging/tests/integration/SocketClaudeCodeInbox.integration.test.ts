@@ -1,0 +1,175 @@
+import { afterEach, describe, expect, it, spyOn } from 'bun:test';
+import { chmodSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { SocketClaudeCodeInbox } from '@/messaging/infrastructure/adapters/claude-code/SocketClaudeCodeInbox';
+import {
+  leaveDeadClaudeCodeInbox,
+  type ScriptedClaudeCodeInbox,
+  startScriptedClaudeCodeInbox,
+} from '@/messaging/tests/fakes/ScriptedClaudeCodeInbox';
+
+let claude: ScriptedClaudeCodeInbox | undefined;
+let dead: Awaited<ReturnType<typeof leaveDeadClaudeCodeInbox>> | undefined;
+afterEach(() => {
+  claude?.stop();
+  dead?.stop();
+});
+
+const waitFor = async (condition: () => boolean) => {
+  for (let attempt = 0; attempt < 200 && !condition(); attempt++) {
+    await Bun.sleep(5);
+  }
+};
+
+describe('The Claude Code inbox socket', () => {
+  it('posts the text as one user message line, with no auth line', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const inbox = new SocketClaudeCodeInbox();
+
+    await inbox.post(claude.path, '<ripple>1 new message for builder.</ripple>');
+    await waitFor(() => claude?.posts.length === 1);
+
+    expect(claude.posts).toEqual([
+      '{"type":"user","message":{"role":"user","content":"<ripple>1 new message for builder.</ripple>"}}\n',
+    ]);
+  });
+  it('posts a line larger than the socket buffer whole', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const inbox = new SocketClaudeCodeInbox();
+    const text = 'x'.repeat(1024 * 1024);
+
+    await inbox.post(claude.path, text);
+    await waitFor(() => claude?.posts.length === 1);
+
+    expect(claude.posts[0]).toBe(
+      `${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`,
+    );
+  });
+  it('succeeds within its timeout when the inbox takes the line but never closes', async () => {
+    claude = await startScriptedClaudeCodeInbox({ closes: false });
+    const inbox = new SocketClaudeCodeInbox({ timeoutMs: 1000 });
+
+    await inbox.post(claude.path, 'text');
+    await waitFor(() => claude?.posts.length === 1);
+
+    expect(claude.posts).toEqual(['{"type":"user","message":{"role":"user","content":"text"}}\n']);
+  });
+  it('closes its own end after a post, when the inbox keeps its side open', async () => {
+    claude = await startScriptedClaudeCodeInbox({ closes: false, probes: true });
+    const inbox = new SocketClaudeCodeInbox({ timeoutMs: 1000 });
+
+    await inbox.post(claude.path, 'text');
+    await waitFor(() => claude?.openConnections() === 0);
+
+    expect(claude.openConnections()).toBe(0);
+  });
+  it('gives up at its timeout when the inbox never takes the line', async () => {
+    claude = await startScriptedClaudeCodeInbox({ reads: false });
+    const inbox = new SocketClaudeCodeInbox({ timeoutMs: 100 });
+
+    const posting = inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024));
+
+    await expect(posting).rejects.toThrow('timed out after 100 ms');
+  });
+  it('fails at once on a socket that nobody listens on any more', async () => {
+    dead = await leaveDeadClaudeCodeInbox();
+    const inbox = new SocketClaudeCodeInbox({ timeoutMs: 2000 });
+
+    const posting = inbox.post(dead.path, 'text');
+
+    await expect(posting).rejects.toThrow('it accepts no connection');
+  });
+  it('fails when the inbox closes before it took the whole line', async () => {
+    claude = await startScriptedClaudeCodeInbox({ drops: true });
+    const inbox = new SocketClaudeCodeInbox({ timeoutMs: 2000 });
+
+    const posting = inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024));
+
+    await expect(posting).rejects.toThrow('the inbox closed before it took the line');
+  });
+  it('drops the connection when it gives up', async () => {
+    claude = await startScriptedClaudeCodeInbox({ reads: false, probes: true });
+    const inbox = new SocketClaudeCodeInbox({ timeoutMs: 100 });
+
+    await inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024)).catch(() => undefined);
+    await waitFor(() => claude?.openConnections() === 0);
+
+    expect(claude.openConnections()).toBe(0);
+  });
+  it('refuses a relative path, and connects to nothing', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const inbox = new SocketClaudeCodeInbox();
+
+    const posting = inbox.post(relative(process.cwd(), claude.path), 'text');
+
+    await expect(posting).rejects.toThrow('is not an absolute path');
+    expect(claude.connections()).toBe(0);
+  });
+  it('refuses a symlink to a socket, and connects to nothing', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const link = join(claude.directory, 'link.sock');
+    symlinkSync(claude.path, link);
+    const inbox = new SocketClaudeCodeInbox();
+
+    const posting = inbox.post(link, 'text');
+
+    await expect(posting).rejects.toThrow('is not a socket');
+    expect(claude.connections()).toBe(0);
+  });
+  it('refuses a regular file', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const file = join(claude.directory, 'file.sock');
+    writeFileSync(file, '');
+    const inbox = new SocketClaudeCodeInbox();
+
+    const posting = inbox.post(file, 'text');
+
+    await expect(posting).rejects.toThrow('is not a socket');
+  });
+  it('refuses a path where nothing is', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const inbox = new SocketClaudeCodeInbox();
+
+    const posting = inbox.post(join(claude.directory, 'gone.sock'), 'text');
+
+    await expect(posting).rejects.toThrow('nothing is there');
+  });
+  it('refuses a socket owned by another user, and connects to nothing', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const inbox = new SocketClaudeCodeInbox({ owner: process.getuid?.() === 0 ? 1 : 0 });
+
+    const posting = inbox.post(claude.path, 'text');
+
+    await expect(posting).rejects.toThrow('is not owned by');
+    expect(claude.connections()).toBe(0);
+  });
+  it('passes on a failure to look at the path other than a missing one', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const file = join(claude.directory, 'file');
+    writeFileSync(file, '');
+    const inbox = new SocketClaudeCodeInbox();
+
+    const posting = inbox.post(join(file, 'inbox.sock'), 'text');
+
+    await expect(posting).rejects.toMatchObject({ code: 'ENOTDIR' });
+  });
+  it('passes on a failure to connect other than a refused connection', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    chmodSync(claude.path, 0o000);
+    const inbox = new SocketClaudeCodeInbox();
+
+    const posting = inbox.post(claude.path, 'text');
+
+    await expect(posting).rejects.toMatchObject({ code: 'EACCES' });
+  });
+  it('refuses every socket where the system has no user ids, as Windows has none', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    spyOn(process, 'getuid').mockReturnValueOnce(undefined as unknown as number);
+    const inbox = new SocketClaudeCodeInbox();
+
+    const posting = inbox.post(claude.path, 'text');
+
+    await expect(posting).rejects.toThrow('is not owned by user -1');
+    expect(claude.connections()).toBe(0);
+  });
+});

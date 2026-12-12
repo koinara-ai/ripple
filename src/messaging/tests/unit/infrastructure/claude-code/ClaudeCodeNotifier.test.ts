@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'bun:test';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { ClaudeCodeHints } from '@/messaging/infrastructure/adapters/claude-code/ClaudeCodeHints';
+import type { ClaudeCodeInbox } from '@/messaging/infrastructure/adapters/claude-code/ClaudeCodeInbox';
+import { ClaudeCodeNotifier } from '@/messaging/infrastructure/adapters/claude-code/ClaudeCodeNotifier';
+
+const builder = AgentName.create('builder');
+
+const recordingInbox = () => {
+  const posts: { socket: string; text: string }[] = [];
+  const inbox: ClaudeCodeInbox = {
+    post: async (socket, text) => {
+      posts.push({ socket, text });
+    },
+  };
+  return { inbox, posts };
+};
+
+const settle = async (condition: () => boolean) => {
+  for (let attempt = 0; attempt < 100 && !condition(); attempt++) {
+    await Bun.sleep(1);
+  }
+};
+
+const failingInbox = (cause: () => string) => {
+  const inbox: ClaudeCodeInbox = {
+    post: async () => {
+      throw new Error(cause());
+    },
+  };
+  return inbox;
+};
+
+const hintsWithBuilderAt = (socket: string) => {
+  const hints = new ClaudeCodeHints();
+  hints.record('builder', new Headers({ 'Ripple-Claude-Code-Socket': socket }));
+  return hints;
+};
+
+describe('The Claude Code notifier', () => {
+  it("posts a pointer to the news to the agent's inbox socket", async () => {
+    const claude = recordingInbox();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      claude.inbox,
+      async () => 1,
+    );
+
+    await notifier.deliver(builder);
+
+    expect(claude.posts).toEqual([
+      {
+        socket: '/tmp/cc-socks/41.sock',
+        text: '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
+      },
+    ]);
+  });
+  it('counts every unread message in the pointer', async () => {
+    const claude = recordingInbox();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      claude.inbox,
+      async () => 3,
+    );
+
+    await notifier.deliver(builder);
+
+    expect(claude.posts.map(({ text }) => text)).toEqual([
+      '<ripple>3 new messages for builder. Call the ripple wait tool.</ripple>',
+    ]);
+  });
+  it('posts nothing when a wait has already taken the news', async () => {
+    const claude = recordingInbox();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      claude.inbox,
+      async () => 0,
+    );
+
+    await notifier.deliver(builder);
+
+    expect(claude.posts).toEqual([]);
+  });
+  it('posts nothing for an agent whose session sent no inbox socket', async () => {
+    const claude = recordingInbox();
+    let counted = false;
+    const notifier = new ClaudeCodeNotifier(new ClaudeCodeHints(), claude.inbox, async () => {
+      counted = true;
+      return 2;
+    });
+
+    await notifier.deliver(builder);
+
+    expect(claude.posts).toEqual([]);
+    expect(counted).toBe(false);
+  });
+  it('logs a failed post instead of throwing', async () => {
+    const lines: string[] = [];
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      failingInbox(() => 'connect ENOENT /tmp/cc-socks/41.sock'),
+      async () => 2,
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    await notifier.deliver(builder);
+
+    expect(lines).toEqual([
+      'claude-code wake for builder failed: connect ENOENT /tmp/cc-socks/41.sock',
+    ]);
+  });
+  it('logs the same failure once per agent, and a new cause again', async () => {
+    const lines: string[] = [];
+    let cause = 'connect ENOENT /tmp/cc-socks/41.sock';
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      failingInbox(() => cause),
+      async () => 2,
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    await notifier.deliver(builder);
+    await notifier.deliver(builder);
+    cause = 'timed out after 2000 ms';
+    await notifier.deliver(builder);
+
+    expect(lines).toEqual([
+      'claude-code wake for builder failed: connect ENOENT /tmp/cc-socks/41.sock',
+      'claude-code wake for builder failed: timed out after 2000 ms',
+    ]);
+  });
+  it('logs the same failure of two agents once for each', async () => {
+    const lines: string[] = [];
+    const hints = hintsWithBuilderAt('/tmp/cc-socks/41.sock');
+    hints.record('reviewer', new Headers({ 'Ripple-Claude-Code-Socket': '/tmp/cc-socks/42.sock' }));
+    const notifier = new ClaudeCodeNotifier(
+      hints,
+      failingInbox(() => 'timed out after 2000 ms'),
+      async () => 2,
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    await notifier.deliver(builder);
+    await notifier.deliver(AgentName.create('reviewer'));
+
+    expect(lines).toEqual([
+      'claude-code wake for builder failed: timed out after 2000 ms',
+      'claude-code wake for reviewer failed: timed out after 2000 ms',
+    ]);
+  });
+  it('logs a failure again after a post has succeeded in between', async () => {
+    const lines: string[] = [];
+    let reachable = false;
+    const flaky: ClaudeCodeInbox = {
+      post: async () => {
+        if (!reachable) {
+          throw new Error('connect ECONNREFUSED /tmp/cc-socks/41.sock');
+        }
+      },
+    };
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      flaky,
+      async () => 2,
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    await notifier.deliver(builder);
+    reachable = true;
+    await notifier.deliver(builder);
+    reachable = false;
+    await notifier.deliver(builder);
+
+    expect(lines).toEqual([
+      'claude-code wake for builder failed: connect ECONNREFUSED /tmp/cc-socks/41.sock',
+      'claude-code wake for builder failed: connect ECONNREFUSED /tmp/cc-socks/41.sock',
+    ]);
+  });
+  it('starts the post in the background when notified', async () => {
+    let started = false;
+    const hanging: ClaudeCodeInbox = {
+      post: () => {
+        started = true;
+        return new Promise(() => undefined);
+      },
+    };
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      hanging,
+      async () => 1,
+    );
+
+    notifier.notify(builder);
+    await settle(() => started);
+
+    expect(started).toBe(true);
+  });
+  it('logs a failure to count the news, and never throws from notify', async () => {
+    const lines: string[] = [];
+    const claude = recordingInbox();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/tmp/cc-socks/41.sock'),
+      claude.inbox,
+      async () => {
+        throw new Error('database is locked');
+      },
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    notifier.notify(builder);
+    await settle(() => lines.length === 1);
+
+    expect(lines).toEqual(['claude-code wake for builder failed: database is locked']);
+    expect(claude.posts).toEqual([]);
+  });
+});

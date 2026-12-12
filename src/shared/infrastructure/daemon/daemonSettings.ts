@@ -8,8 +8,12 @@ const highestPort = 65535;
 
 type Environment = Record<string, string | undefined>;
 
-// How the daemon wakes an idle agent (ADR 0022).
-export type Wake = 'herdr';
+// How the daemon wakes an idle agent: through Herdr (ADR 0022) or through the Claude Code session's
+// inbox socket (ADR 0028).
+export const wakes = ['herdr', 'claude-code'] as const;
+export type Wake = (typeof wakes)[number];
+
+export const isWake = (value: string): value is Wake => wakes.some((wake) => wake === value);
 
 // The daemon's settings that a configuration file may hold (ADR 0024).
 export type DaemonSettings = {

@@ -1,0 +1,49 @@
+import type { Notifier } from '@/messaging/application/ports/Notifier';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { NewsPointer } from '@/messaging/infrastructure/adapters/NewsPointer';
+import type { ClaudeCodeHints } from './ClaudeCodeHints';
+import type { ClaudeCodeInbox } from './ClaudeCodeInbox';
+
+// Wakes an agent whose session runs in Claude Code by posting a pointer to its news to the
+// session's inbox socket (ADR 0028). Claude Code starts a turn with it when the session is idle and
+// hands it over between tool calls when it is not, so the adapter tracks no state of the session.
+export class ClaudeCodeNotifier implements Notifier {
+  // The last failure logged for each agent, so a session that is gone fills no log.
+  private readonly lastFailure = new Map<string, string>();
+
+  constructor(
+    private readonly hints: ClaudeCodeHints,
+    private readonly inbox: ClaudeCodeInbox,
+    private readonly countUnread: (agent: AgentName) => Promise<number>,
+    private readonly log: (line: string) => void = console.error,
+  ) {}
+
+  notify(agent: AgentName): void {
+    void this.deliver(agent);
+  }
+
+  async deliver(agent: AgentName): Promise<void> {
+    try {
+      await this.post(agent);
+      this.lastFailure.delete(agent.value);
+    } catch (error) {
+      const cause = error instanceof Error ? error.message : String(error);
+      if (this.lastFailure.get(agent.value) !== cause) {
+        this.lastFailure.set(agent.value, cause);
+        this.log(`claude-code wake for ${agent.value} failed: ${cause}`);
+      }
+    }
+  }
+
+  private async post(agent: AgentName): Promise<void> {
+    const socket = this.hints.socketFor(agent.value);
+    if (socket.isNone()) {
+      return;
+    }
+    const unread = await this.countUnread(agent);
+    if (unread === 0) {
+      return;
+    }
+    await this.inbox.post(socket.getOrThrow(), NewsPointer.textFor(agent, unread));
+  }
+}

@@ -259,6 +259,27 @@ describe('The harness configurations on disk', () => {
     expect(state).toEqual(readableAt('opencode.json', Maybe.some('rpl_token'), false));
   });
 
+  it('finds a Claude Code configuration it wrote with the inbox socket helper current', async () => {
+    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('claude-code'));
+    const agent = agentIn('claude-code', '.mcp.json');
+    await configurations.write(agent, 'rpl_token');
+
+    const state = await configurations.inspect(agent);
+
+    expect(state).toEqual(readableAt('.mcp.json', Maybe.some('rpl_token'), true));
+  });
+
+  it('finds a Claude Code entry without the inbox socket helper outdated when the daemon wakes through Claude Code', async () => {
+    const agent = agentIn('claude-code', '.mcp.json');
+    await new FileHarnessConfigurations(mcpUrl).write(agent, 'rpl_token');
+
+    const state = await new FileHarnessConfigurations(mcpUrl, Maybe.some('claude-code')).inspect(
+      agent,
+    );
+
+    expect(state).toEqual(readableAt('.mcp.json', Maybe.some('rpl_token'), false));
+  });
+
   it('finds no token in a file without a ripple entry', async () => {
     await writeFile(join(folder, '.mcp.json'), '{ "mcpServers": { "docs": { "type": "http" } } }');
 
@@ -502,6 +523,38 @@ describe('The harness configurations on disk', () => {
       Authorization: 'Bearer rpl_c',
       'Ripple-Herdr-Pane': `\${HERDR_PANE_ID:-}`,
       'Ripple-Herdr-Socket': `\${HERDR_SOCKET_PATH:-}`,
+    });
+  });
+
+  it('adds the inbox socket helper to a Claude Code configuration when the daemon wakes through Claude Code', async () => {
+    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('claude-code'));
+
+    await configurations.write(agentIn('claude-code', '.mcp.json'), 'rpl_a');
+
+    expect((await readJson('.mcp.json')).mcpServers.ripple).toEqual({
+      type: 'http',
+      url: mcpUrl,
+      headers: { Authorization: 'Bearer rpl_a' },
+      headersHelper:
+        'printf \'{"Ripple-Claude-Code-Socket":"%s"}\' "$CLAUDE_CODE_MESSAGING_SOCKET"',
+    });
+  });
+
+  it('adds nothing to OpenCode and OMP configurations when the daemon wakes through Claude Code', async () => {
+    const configurations = new FileHarnessConfigurations(mcpUrl, Maybe.some('claude-code'));
+
+    await configurations.write(agentIn('opencode', 'opencode.json'), 'rpl_b');
+    await configurations.write(agentIn('omp', '.omp/mcp.json'), 'rpl_c');
+
+    expect((await readJson('opencode.json')).mcp.servers.ripple).toEqual({
+      type: 'remote',
+      url: mcpUrl,
+      headers: { Authorization: 'Bearer rpl_b' },
+    });
+    expect((await readJson('.omp/mcp.json')).mcpServers.ripple).toEqual({
+      type: 'http',
+      url: mcpUrl,
+      headers: { Authorization: 'Bearer rpl_c' },
     });
   });
 });

@@ -13,7 +13,11 @@ The [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs
 
 ## In the next release
 
-Merged into `main` and not released: nothing.
+Merged into `main` and not released:
+
+- **Waking idle agents through Claude Code.** With `ripple serve --wake claude-code` and no Herdr, a coordinator and a builder in two interactive Claude Code sessions completed the whole flow with no prompt after the first: Ripple posted a pointer to each session's inbox socket whenever news arrived after it had ended its turn ([the Claude Code wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/claude-code-wake)). See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
+
+The agent skill teaches this, so run `ripple skill install` again after upgrading.
 
 ## Verified harnesses
 
@@ -59,7 +63,6 @@ The agent skill teaches these, so run `ripple skill install` again after upgradi
 
 Each of these is an open issue, and none is promised for a release:
 
-- [Wake Claude Code through its cross-session inbox](https://github.com/ivanzamarro/ripple/issues/106), one more wake path beside Herdr.
 - [Wake agents outside Herdr: OpenCode and OMP](https://github.com/ivanzamarro/ripple/issues/179).
 - [Verify more harnesses with a recorded real run](https://github.com/ivanzamarro/ripple/issues/180).
 - [A Ripple plugin for Claude Code and OMP](https://github.com/ivanzamarro/ripple/issues/141), so one install brings the skill and the MCP entry.

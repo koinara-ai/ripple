@@ -14,6 +14,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { startScriptedClaudeCodeInbox } from '@/messaging/tests/fakes/ScriptedClaudeCodeInbox';
 import { startScriptedHerdr } from '@/messaging/tests/fakes/ScriptedHerdr';
 import {
   connectAgent,
@@ -649,6 +650,40 @@ describe('Configuration as code', () => {
       await daemon.stop();
       await removeDataDirectory(daemon.dataDirectory);
       herdr.stop();
+    }
+  });
+
+  it.each([
+    ['the file says so', 'claude-code', []],
+    ['--wake says so over the file', 'herdr', ['--wake', 'claude-code']],
+  ])('wakes idle agents through Claude Code when %s', async (_, fileWake, options) => {
+    const claude = await startScriptedClaudeCodeInbox();
+    const path = join(folder, 'ripple.toml');
+    await writeFile(path, `version = 1\n[daemon]\nwake = "${fileWake}"\n`);
+    const daemon = await startDaemon(undefined, { args: ['--config', path, ...options] });
+    try {
+      const register = async (name: string) =>
+        (await ripple(['agent', 'add', name], operatorEnvironment(daemon))).stdout.trim();
+      const coordinator = await connectAgent(daemon, await register('coordinator'), 'modern');
+      await connectAgent(daemon, await register('builder'), 'modern', {
+        'Ripple-Claude-Code-Socket': claude.path,
+      });
+
+      await coordinator.callTool({
+        name: 'send',
+        arguments: { to: 'builder', kind: 'note', body: 'Build the parser.' },
+      });
+      for (let attempt = 0; attempt < 400 && claude.posts.length === 0; attempt++) {
+        await Bun.sleep(5);
+      }
+
+      expect(claude.posts).toEqual([
+        '{"type":"user","message":{"role":"user","content":"<ripple>1 new message for builder. Call the ripple wait tool.</ripple>"}}\n',
+      ]);
+    } finally {
+      await daemon.stop();
+      await removeDataDirectory(daemon.dataDirectory);
+      claude.stop();
     }
   });
 

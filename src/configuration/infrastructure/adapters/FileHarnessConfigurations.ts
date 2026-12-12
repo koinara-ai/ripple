@@ -57,6 +57,9 @@ const formats: Record<Harness, HarnessFormat> = {
   omp: claudeCodeFormat,
 };
 
+const claudeCodeSocketHelper =
+  'printf \'{"Ripple-Claude-Code-Socket":"%s"}\' "$CLAUDE_CODE_MESSAGING_SOCKET"';
+
 const withValueAt = (table: Table, [key, ...rest]: string[], value: unknown): Table => {
   if (key === undefined) {
     return table;
@@ -317,7 +320,7 @@ export class FileHarnessConfigurations implements HarnessConfigurations {
     const token = tokenIn(entry);
     const current = token.fold(
       () => false,
-      (held) => Bun.deepEquals(entry, this.entryFor(format, held)),
+      (held) => Bun.deepEquals(entry, this.entryFor(agent.harness, held)),
     );
     return {
       kind: 'readable',
@@ -337,24 +340,44 @@ export class FileHarnessConfigurations implements HarnessConfigurations {
     if (existing.kind === 'unreadable') {
       throw new Error(`Cannot write ${agent.harnessConfiguration}: ${existing.reason}.`);
     }
-    const content = withValueAt(existing.table, format.entryPath, this.entryFor(format, token));
+    const content = withValueAt(
+      existing.table,
+      format.entryPath,
+      this.entryFor(agent.harness, token),
+    );
     await writePrivately(realPath, content, this.temporaryPathOf);
   }
 
   // With Herdr waking, every session reports its pane through two headers that its harness
-  // fills from the pane's environment (ADR 0022).
-  private entryFor(format: HarnessFormat, token: string): Table {
-    const herdrHeaders = this.wake.fold(
-      () => ({}),
-      () => ({
-        'Ripple-Herdr-Pane': format.environmentVariable('HERDR_PANE_ID'),
-        'Ripple-Herdr-Socket': format.environmentVariable('HERDR_SOCKET_PATH'),
-      }),
-    );
-    return {
+  // fills from the pane's environment (ADR 0022). With Claude Code waking, a Claude Code session
+  // reports its inbox socket through a headersHelper, the one place that sees it (ADR 0028);
+  // OpenCode and OMP have no inbox to report.
+  private entryFor(harness: Harness, token: string): Table {
+    const format = formats[harness];
+    const entry = {
       type: format.serverType,
       url: this.mcpUrl,
-      headers: { Authorization: `Bearer ${token}`, ...herdrHeaders },
+      headers: { Authorization: `Bearer ${token}` },
     };
+    return this.wake.fold<Table>(
+      () => entry,
+      (wake) => {
+        switch (wake) {
+          case 'herdr':
+            return {
+              ...entry,
+              headers: {
+                ...entry.headers,
+                'Ripple-Herdr-Pane': format.environmentVariable('HERDR_PANE_ID'),
+                'Ripple-Herdr-Socket': format.environmentVariable('HERDR_SOCKET_PATH'),
+              },
+            };
+          case 'claude-code':
+            return harness === 'claude-code'
+              ? { ...entry, headersHelper: claudeCodeSocketHelper }
+              : entry;
+        }
+      },
+    );
   }
 }

@@ -1,5 +1,6 @@
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { NewsPointer } from '@/messaging/infrastructure/adapters/NewsPointer';
 import type { HerdrClient, HerdrStatus } from './HerdrClient';
 import type { HerdrHint, HerdrHints } from './HerdrHints';
 
@@ -85,9 +86,6 @@ export class HerdrNotifier implements Notifier {
     if (unread === 0) {
       return;
     }
-    await this.client.prompt(
-      hint,
-      `<ripple>${unread} new ${unread === 1 ? 'message' : 'messages'} for ${agent.value}. Call the ripple wait tool.</ripple>`,
-    );
+    await this.client.prompt(hint, NewsPointer.textFor(agent, unread));
   }
 }

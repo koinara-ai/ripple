@@ -14,7 +14,7 @@ This page ties Ripple's decision records together for whoever builds it. It cove
  │          │                                         │                         │
  │          └─────────── messaging use cases ─────────┘                         │
  │                                 │                                            │
- │  repositories · Transaction · Clock · NewsSignal · Notifier (silent, Herdr)  │
+ │  repositories · Transaction · Clock · NewsSignal · Notifier (--wake)         │
  │                                 │                                            │
  │              ripple.db: SQLite in WAL mode, held exclusively                 │
  └──────────────────────────────────────────────────────────────────────────────┘
@@ -31,7 +31,7 @@ This page ties Ripple's decision records together for whoever builds it. It cove
 - **The CLI** is the same binary run with an operator command. It is an HTTP client of the daemon and never opens the store ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)). It proves that it speaks for the operator with the operator token, which it reads from the data directory ([ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md)).
 - **The skill** is embedded in the binary. `ripple skill install` writes it to the harnesses' skill folders and needs no daemon ([ADR 0007](../adr/0007-the-agent-skill-ships-inside-the-binary.md)).
 - **The configuration file**, `ripple.toml`, declares the daemon's settings, the agents with their harness configurations, and the skill folders. `ripple apply` is an operator client of `/operator/` that registers the agents, writes each harness configuration and installs the skill, and `ripple serve --config` takes the daemon's settings from it ([ADR 0024](../adr/0024-a-ripple-toml-declares-the-setup-and-ripple-apply-converges-to-it.md)).
-- **Notifier adapters** run inside the daemon, behind the `Notifier` port. By default the port is bound to `SilentNotifier`, which does nothing ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)); `ripple serve --wake herdr`, or `wake = "herdr"` under `[daemon]` with `ripple serve --config`, binds `HerdrNotifier`, which wakes an idle agent in its Herdr pane ([ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)).
+- **Notifier adapters** run inside the daemon, behind the `Notifier` port. By default the port is bound to `SilentNotifier`, which does nothing ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). `ripple serve --wake herdr`, or `wake = "herdr"` under `[daemon]` with `ripple serve --config`, binds `HerdrNotifier`, which wakes an idle agent in its Herdr pane ([ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)). `claude-code` in either place binds `ClaudeCodeNotifier`, which posts the pointer to the inbox socket of the agent's Claude Code session ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)). Both learn where the agent lives from headers its MCP requests carry, kept in memory as delivery hints.
 
 ## Modules
 
@@ -47,7 +47,9 @@ src/
 │   ├── application/           # the use cases, NewsAnnouncementService, AgentLookupService, MessageLookupService, MessageMapper, ConversationMapper
 │   │   └── ports/             # NewsSignal, Notifier
 │   ├── infrastructure/
-│   │   ├── adapters/          # SqliteAgentRepository, SqliteMessageRepository, InProcessNewsSignal, SilentNotifier, herdr/ (HerdrNotifier)
+│   │   ├── adapters/          # SqliteAgentRepository, SqliteMessageRepository, InProcessNewsSignal, SilentNotifier, NewsPointer;
+│   │   │                      # herdr/ and claude-code/: each wake path's notifier, hints, and socket client with its
+│   │   │                      # interface (HerdrClient, ClaudeCodeInbox)
 │   │   ├── mcp/               # McpEndpoint, and one handler per tool
 │   │   ├── operator/          # OperatorController: the /operator/ routes, behind the operator token
 │   │   └── cli/               # ripple agent and ripple inspect, as clients of the operator API
@@ -85,7 +87,7 @@ src/
 - **`configuration`** holds the declared setup and the plan that brings the daemon in line with it. Its use cases run in the CLI process: they reach the daemon only through the operator API, as `ripple agent` does, and the harness files and skill copies through their own ports. The composition root hands its skill adapter the skill text, so it imports nothing from `skill`.
 - **`shared`** holds the scaffolding every module uses and the infrastructure of the process: the composition root, the store, the daemon and the command-line plumbing.
 - **Layers** sit directly under each module, where the Biome overrides check the direction of imports ([ADR 0010](../adr/0010-bun-is-the-whole-toolchain.md)). The domain and application layers import no package and no Bun API ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
-- **The composition root** is `src/shared/infrastructure/factory.ts`. `src/main.ts` stays thin: it picks the command and asks the factory for what that command needs. The daemon's object graph (SQLite repositories, `SqliteTransaction`, `SystemClock`, `InProcessNewsSignal`, and `SilentNotifier`, or `HerdrNotifier` with Herdr waking) is built only by `ripple serve`. An operator command builds a `DaemonClient`, and `ripple agent` and `ripple inspect` build nothing else. `ripple config check` builds only the reader of the configuration file. `ripple apply` also builds the `configuration` module: its three adapters (`OperatorAgentRegistry` over the `DaemonClient`, `FileHarnessConfigurations`, `FileSkillCopies`), `ConfigurationPlanningService` and its two use cases.
+- **The composition root** is `src/shared/infrastructure/factory.ts`. `src/main.ts` stays thin: it picks the command and asks the factory for what that command needs. The daemon's object graph (SQLite repositories, `SqliteTransaction`, `SystemClock`, `InProcessNewsSignal`, and `SilentNotifier`, or the notifier of the chosen wake path) is built only by `ripple serve`. An operator command builds a `DaemonClient`, and `ripple agent` and `ripple inspect` build nothing else. `ripple config check` builds only the reader of the configuration file. `ripple apply` also builds the `configuration` module: its three adapters (`OperatorAgentRegistry` over the `DaemonClient`, `FileHarnessConfigurations`, `FileSkillCopies`), `ConfigurationPlanningService` and its two use cases.
 
 ## Use cases and ports
 
@@ -113,7 +115,7 @@ Each use case has one `execute`. The tools call theirs from the MCP endpoint, an
 | `ShowMessageUseCase` | `ripple inspect message` |
 | `PlanConfigurationUseCase` | `ripple apply --dry-run`: reads the daemon's agents, the harness configurations and the skill copies, and plans, through `ConfigurationPlanningService` (ADR 0024) |
 | `ApplyConfigurationUseCase` | `ripple apply`: plans the same way, refuses a plan with a problem before any change, then runs the steps in order and reports each through `ApplyProgress` |
-| `CountNewsUseCase` | nothing: it is not built. `HerdrNotifier`, the one notifier adapter that needs news counts, gets them from a function the composition root builds over `MessageRepository.countUnreadMessages` ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md), [ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)). |
+| `CountNewsUseCase` | the Herdr and Claude Code notifiers: the unread count their pointer announces, read in a transaction of its own ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). |
 
 Every use case:
 
@@ -131,7 +133,7 @@ The authorization rules live in the use cases: an agent reads, acknowledges, wit
 | `Transaction` | `shared/application/ports` | `run(work)` runs one work at a time, commits when it resolves and rolls back when it rejects. | `SqliteTransaction`; a stub that runs the work in use-case tests |
 | `Clock` | `shared/application/ports` | `now()` | `SystemClock`; a stub in tests |
 | `NewsSignal` | `messaging/application/ports` | `raise(agents)`; `next(agent, deadline, abort)`, which resolves on a raise for that agent, at the deadline, or on the abort; `isWaiting(agent)`. It carries no data ([ADR 0008](../adr/0008-agents-learn-of-news-by-waiting.md)). | `InProcessNewsSignal`, which does no I/O, so the tests of `WaitForNewsUseCase` use it as it is |
-| `Notifier` | `messaging/application/ports` | `notify(agent)` returns at once and never fails the use case ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). | `SilentNotifier`, `HerdrNotifier` |
+| `Notifier` | `messaging/application/ports` | `notify(agent)` returns at once and never fails the use case ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). | `SilentNotifier`, `HerdrNotifier` ([ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)), `ClaudeCodeNotifier` ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)) |
 | `AgentRegistry` | `configuration/application/ports` | `list()`, `register(name)` and `rotate(name)`, which return the new token, and `remove(name)` | `OperatorAgentRegistry`, over `DaemonClient` |
 | `HarnessConfigurations` | `configuration/application/ports` | `inspect(agent)`: the token its file holds, whether the file is exactly what apply writes, whether its user may write the folder it goes in, and the real file it resolves to; or why it cannot be read. `write(agent, token)`, through a link to the file it leads to | `FileHarnessConfigurations`, one format per harness value |
 | `SkillCopies` | `configuration/application/ports` | `isCurrent(folder)`, `install(folder)` | `FileSkillCopies` |
@@ -163,7 +165,7 @@ The rules behind these commands are in [ADR 0013](../adr/0013-the-cli-is-a-clien
 
 | Command | What it does | Reaches |
 | --- | --- | --- |
-| `ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]` | Runs the daemon in the foreground until SIGINT or SIGTERM. With `--config`, takes its settings from the file's `[daemon]`. | the store |
+| `ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr\|claude-code]` | Runs the daemon in the foreground until SIGINT or SIGTERM. With `--config`, takes its settings from the file's `[daemon]`. `--wake` chooses how an idle agent is woken: through Herdr ([ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)) or through its Claude Code inbox socket ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)). | the store |
 | `ripple agent add <name>` | Registers an agent and prints its token alone on stdout. | the daemon |
 | `ripple agent rotate <name>` | Prints a new token. The old one stops working at once. | the daemon |
 | `ripple agent remove <name>` | Revokes the token and abandons the agent's pending questions. Its messages are kept. | the daemon |
@@ -189,7 +191,7 @@ No command acts as an agent in this version. A later one for a hook or a backgro
 4. The `send` handler refuses an unknown argument or one of the wrong type with `invalid_argument`, naming it. It gives a single name in `to` as the list of that name, and calls `SendMessageUseCase` with the authenticated agent as sender ([ADR 0026](../adr/0026-one-send-stores-one-message-per-recipient.md)).
 5. The use case judges the values against the rules in [Wire format](#wire-format) before any transaction, refusing the first that fails: the list of addresses (`Addresses`: 1 to 20, each named once), the kind (one that starts a conversation), the body and the idempotency key. Then, in one `Transaction.run`, it looks up the sender's idempotency key. A replay rebuilds the earlier `Send` from its first message and the messages sent with it, which judges the repeat, and returns their receipts ([ADR 0005](../adr/0005-retries-are-recognised-by-an-idempotency-key.md)). Otherwise every address is judged for `@`, then every recipient must be an active agent, in the order of `to`, and then other than the sender. `Send.create` makes one message per recipient, and they are saved and numbered in the order of `to`. The first one keeps the idempotency key, and every later one records the first in `sent_with`. One failure rolls back the whole send.
 6. The commit returns with `synchronous = FULL`. Only now has the send succeeded ([ADR 0004](../adr/0004-messages-stay-open-until-acknowledged.md)).
-7. `NewsAnnouncementService` raises the signal for every recipient, and every live wait of a recipient reads the store again. For each one that had no live wait, `Notifier.notify` runs: `SilentNotifier`, the default, does nothing, and `HerdrNotifier`, with Herdr waking, wakes the agent in its Herdr pane (ADR 0022).
+7. `NewsAnnouncementService` raises the signal for every recipient, and every live wait of a recipient reads the store again. For each one that had no live wait, `Notifier.notify` runs: `SilentNotifier`, the default, does nothing; `HerdrNotifier`, with Herdr waking, wakes the agent in its Herdr pane (ADR 0022); and `ClaudeCodeNotifier`, with Claude Code waking, posts to its session's inbox socket (ADR 0028).
 8. The handler returns the receipt, or `{"receipts": [...]}` for a list `to`, as the tool's structured content, and the SDK adds the same JSON as text. A `DomainError` becomes a tool error whose text is `{"error":{"code","message"}}` ([ADR 0017](../adr/0017-tool-results-are-json-and-refusals-carry-stable-codes.md)).
 
 ### `wait`
@@ -466,7 +468,7 @@ Not built: relaying messages between daemons, daemon identities, federated names
 - **Use cases:** on the in-memory repositories, with stubs or spies for `Clock`, `Transaction`, `Notifier` and, except in the wait tests, `NewsSignal`.
 - **SQLite adapters:** the repositories, the migrations and `SqliteTransaction`, against a real file in a temporary directory.
 - **End to end:** `ripple serve` runs as a child process on port 0 with a temporary data directory. The CLI commands run as child processes against it, with `RIPPLE_DATA_DIR` and `RIPPLE_PORT` set. MCP SDK clients call the tools in the 2026-07-28 era and in an `initialize`-era client pinned to 2025-06-18 ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
-- **Configuration as code, end to end:** `ripple config check` names the line of every error; `ripple apply --dry-run` against a running daemon changes nothing; `ripple apply` writes real Claude Code and OpenCode configurations at mode `0600` whose tokens open `/mcp` as their agents, and a second run changes nothing; drift, `--prune`, `--rotate` and a removed name; `ripple serve --config` with its flags winning, and waking through a scripted Herdr. A test keeps the site's reference page to one entry per key of the schema.
+- **Configuration as code, end to end:** `ripple config check` names the line of every error; `ripple apply --dry-run` against a running daemon changes nothing; `ripple apply` writes real Claude Code and OpenCode configurations at mode `0600` whose tokens open `/mcp` as their agents, and a second run changes nothing; drift, `--prune`, `--rotate` and a removed name; `ripple serve --config` with its flags winning, and waking through a scripted Herdr and a scripted Claude Code inbox. A test keeps the site's reference page to one entry per key of the schema.
 - **Security, end to end:** a foreign `Host` and any `Origin` get `403`; `/mcp` without a token, with a wrong one, or with the operator token gets `401`; `/operator/` with an agent token gets `401`; `operator.token` is `0600` while the daemon runs and gone after it stops; and on Linux and macOS `ripple serve` refuses a data directory with mode `0755`.
 - **Wire, end to end:** every tool result that a test produces matches its tool's `outputSchema`, and its text block is the same JSON; each refusal code in the catalogue is produced by one test, in both protocol eras; `timeout_seconds: 900` and an unknown argument get `invalid_argument`; a body of 20,001 characters gets `body_too_long`; a `read` of ten messages of 20,000 characters stays within 50,000 characters and returns at least one; and an operator request with another `Ripple-Version` gets `409 version_mismatch` and changes nothing.
 
@@ -499,5 +501,6 @@ Not built: relaying messages between daemons, daemon identities, federated names
 - [0025](../adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) Teams check messages with hooks when they are sent and when they arrive.
 - [0026](../adr/0026-one-send-stores-one-message-per-recipient.md) One send to several agents stores one message for each.
 - [0027](../adr/0027-agents-search-their-own-messages-without-content.md) Agents search their own messages, without content.
+- [0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md) Claude Code wakes an idle agent through its inbox socket.
 - [0030](../adr/0030-one-claude-format-plugin-for-claude-code-and-omp.md) One plugin in Claude Code's format serves Claude Code and OMP.
 - [0036](../adr/0036-mutation-testing-runs-strykerjs-on-buns-test-runner.md) Mutation testing runs StrykerJS on Bun's test runner.

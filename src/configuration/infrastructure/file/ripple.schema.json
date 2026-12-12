@@ -28,8 +28,8 @@
           "minLength": 1
         },
         "wake": {
-          "description": "herdr: the daemon wakes idle agents in their Herdr panes, and ripple apply adds the two Herdr headers to every harness configuration.",
-          "enum": ["herdr"]
+          "description": "herdr: the daemon wakes idle agents in their Herdr panes, and ripple apply adds the two Herdr headers to every harness configuration. claude-code: the daemon wakes idle Claude Code agents through their session's inbox socket, and ripple apply adds the headersHelper that reports it to every Claude Code configuration.",
+          "enum": ["herdr", "claude-code"]
         }
       }
     },

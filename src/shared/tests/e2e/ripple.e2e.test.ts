@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { version } from '../../../../package.json' with { type: 'json' };
 
@@ -52,7 +54,9 @@ describe('ripple', () => {
     const result = await runRipple(args);
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain('serve [--config <path>] [--port <n>] [--data-dir <path>]');
+    expect(result.stdout).toContain(
+      'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]',
+    );
     expect(result.stdout).toContain('config check [--config <path>]');
     expect(result.stdout).toContain('apply [--config <path>] [--dry-run] [--prune]');
     expect(result.stdout).toContain('agent add <name>');
@@ -63,24 +67,28 @@ describe('ripple', () => {
   });
 
   it('exits with a usage error for malformed agent and serve commands', async () => {
+    const neverCreated = join(tmpdir(), `ripple-e2e-unused-${crypto.randomUUID()}`);
     const malformed = [
       ['agent', 'add'],
       ['agent', 'rename', 'x'],
       ['agent', 'add', 'a', 'b'],
       ['serve', '--bogus'],
       ['serve', '--port', 'http'],
+      ['serve', '--port', '0', '--data-dir', neverCreated, '--wake', 'tmux'],
     ];
 
     const results = await Promise.all(malformed.map((args) => runRipple(args)));
 
-    expect(results.map((result) => result.exitCode)).toEqual([2, 2, 2, 2, 2]);
+    expect(results.map((result) => result.exitCode)).toEqual([2, 2, 2, 2, 2, 2]);
     expect(results.map((result) => result.stderr.split('\n')[0])).toEqual([
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
-      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]',
+      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]',
       '"http" is not a port: use a number from 0 to 65535',
+      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]',
     ]);
+    expect(existsSync(neverCreated)).toBe(false);
   });
 
   it('names the usage of the agent subcommand given, or of all of them for an unknown one', async () => {

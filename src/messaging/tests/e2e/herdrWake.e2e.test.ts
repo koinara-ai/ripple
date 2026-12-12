@@ -4,6 +4,7 @@ import {
   connectAgent,
   operatorEnvironment,
   type RunningDaemon,
+  removeDataDirectory,
   runRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
@@ -12,6 +13,9 @@ let daemon: RunningDaemon | undefined;
 let herdr: ScriptedHerdr | undefined;
 afterEach(async () => {
   await daemon?.stop();
+  if (daemon) {
+    await removeDataDirectory(daemon.dataDirectory);
+  }
   herdr?.stop();
 });
 
@@ -50,13 +54,5 @@ describe('Waking an idle agent through Herdr', () => {
       target: 'w1:p2',
       text: '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>',
     });
-  });
-  it('refuses a wake path it does not know, with a usage error', async () => {
-    const result = await runRipple(['serve', '--port', '0', '--wake', 'tmux']);
-
-    expect(result.exitCode).toBe(2);
-    expect(result.stderr.split('\n')[0]).toBe(
-      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]',
-    );
   });
 });

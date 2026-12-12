@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { Maybe } from '@/shared/domain/Maybe';
 import {
   type DaemonSettings,
+  isWake,
   resolveDataDirectory,
   resolvePort,
 } from '@/shared/infrastructure/daemon/daemonSettings';
@@ -17,7 +18,7 @@ import { CommandFailure, type CommandOutput, type ExitCode } from './CommandFail
 const usage = `usage: ripple <command>
 
 Commands:
-  serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]
+  serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]
                                            run the daemon in the foreground
   agent add <name>                         register an agent and print its token
   agent rotate <name>                      print a new token; the old one stops working
@@ -85,7 +86,7 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
     }
   })();
   const wakeValue = parsed.values.wake;
-  if (wakeValue !== undefined && wakeValue !== 'herdr') {
+  if (wakeValue !== undefined && !isWake(wakeValue)) {
     throw usageFailure(serveUsage);
   }
   const wakeOption = Maybe.fromNullable(wakeValue);
@@ -102,7 +103,7 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       port,
       version,
       createRequestHandler: (store, operatorToken) =>
-        Factory.createDaemonRequestHandler(store, operatorToken, version, wake.isSome()),
+        Factory.createDaemonRequestHandler(store, operatorToken, version, wake),
     });
   } catch (error) {
     throw new CommandFailure(error instanceof Error ? error.message : String(error), 1);
@@ -110,7 +111,8 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
   return { stdout: '', stderr: '' };
 };
 
-const serveUsage = 'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr]';
+const serveUsage =
+  'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]';
 
 const agentUsage = new Map([
   ['add', 'agent add <name>'],

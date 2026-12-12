@@ -499,7 +499,7 @@ Each differentiator is tested against the sources and marked **HOLDS**, **PARTIA
   - how access to the socket is controlled, which the pages I read do not document;
   - the detailed pages (agent automation, supported `--kind` list) come from the repo's `docs/next` tree, which may run ahead of the live 0.9.5 docs. The live socket API page does confirm `agent.prompt`, `agent.wait` ("server-owned and event-driven") and "Event history is not durable" ([herdr-sock-live]).
 - **Claude Code:**
-  - the wire format a non-Claude process must use to post into a session's inbox socket. The page documents only the auth line and that "a script or hook" may post ([cc-xs]);
+  - the wire format a non-Claude process must use to post into a session's inbox socket. The page documents only the auth line and that "a script or hook" may post ([cc-xs]). Measured since, on 2.1.345: one line `{"type":"user","message":{"role":"user","content":"<text>"}}`, then a half-close, with no auth line on macOS ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md), `docs/evidence/claude-code-wake/`);
   - whether non-child posts are delivered under default settings, which depends on the inbound rules.
 - **Orca:**
   - whether `--wait` and wake delivery are event-driven or polling inside the runtime;

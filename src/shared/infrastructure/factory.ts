@@ -15,6 +15,7 @@ import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeM
 import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
+import { CountNewsUseCase } from '@/messaging/application/CountNewsUseCase';
 import { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
 import { ListConversationMessagesUseCase } from '@/messaging/application/ListConversationMessagesUseCase';
 import { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
@@ -23,6 +24,7 @@ import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCa
 import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsAnnouncementService } from '@/messaging/application/NewsAnnouncementService';
+import type { Notifier } from '@/messaging/application/ports/Notifier';
 import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
@@ -32,6 +34,10 @@ import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
 import { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
 import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
 import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { ClaudeCodeHints } from '@/messaging/infrastructure/adapters/claude-code/ClaudeCodeHints';
+import { ClaudeCodeNotifier } from '@/messaging/infrastructure/adapters/claude-code/ClaudeCodeNotifier';
+import { SocketClaudeCodeInbox } from '@/messaging/infrastructure/adapters/claude-code/SocketClaudeCodeInbox';
 import { HerdrHints } from '@/messaging/infrastructure/adapters/herdr/HerdrHints';
 import { HerdrNotifier } from '@/messaging/infrastructure/adapters/herdr/HerdrNotifier';
 import { SocketHerdrClient } from '@/messaging/infrastructure/adapters/herdr/SocketHerdrClient';
@@ -68,6 +74,35 @@ import { SqliteTransaction } from './sqlite/SqliteTransaction';
 const defaultHerdrSocket = () =>
   process.env.HERDR_SOCKET_PATH ?? join(homedir(), '.config', 'herdr', 'herdr.sock');
 
+type WakeWiring = { notifier: Notifier; recordHint: (agentName: string, headers: Headers) => void };
+
+// Each wake path's notifier and the hints it reads, which the agents' MCP requests report.
+const wakeThrough = (
+  wake: Wake,
+  countUnread: (agent: AgentName) => Promise<number>,
+): WakeWiring => {
+  switch (wake) {
+    case 'herdr': {
+      const hints = new HerdrHints();
+      return {
+        notifier: new HerdrNotifier(
+          hints,
+          new SocketHerdrClient(defaultHerdrSocket()),
+          countUnread,
+        ),
+        recordHint: (agentName, headers) => hints.record(agentName, headers),
+      };
+    }
+    case 'claude-code': {
+      const hints = new ClaudeCodeHints();
+      return {
+        notifier: new ClaudeCodeNotifier(hints, new SocketClaudeCodeInbox(), countUnread),
+        recordHint: (agentName, headers) => hints.record(agentName, headers),
+      };
+    }
+  }
+};
+
 // The composition root. `ripple serve` builds the daemon's graph once; an operator command builds
 // only a client of the daemon (ADR 0013).
 export class Factory {
@@ -75,7 +110,7 @@ export class Factory {
     store: Database,
     operatorToken: OperatorToken,
     version: string,
-    wakeThroughHerdr = false,
+    wake: Maybe<Wake>,
   ): DaemonRequestHandler {
     const agentRepository = new SqliteAgentRepository(store);
     const messageRepository = new SqliteMessageRepository(store);
@@ -93,13 +128,13 @@ export class Factory {
     const newsSignal = new InProcessNewsSignal(clock);
     // ADR 0022: with Herdr waking (--wake herdr, or wake = "herdr" under [daemon] with ripple
     // serve --config), each agent's MCP requests report its pane, and the Herdr notifier types a
-    // pointer into it when news arrives while the agent is idle.
-    const herdrHints = new HerdrHints();
-    const notifier = wakeThroughHerdr
-      ? new HerdrNotifier(herdrHints, new SocketHerdrClient(defaultHerdrSocket()), (agent) =>
-          messageRepository.countUnreadMessages(agent),
-        )
-      : new SilentNotifier();
+    // pointer into it when news arrives while the agent is idle. ADR 0028: with Claude Code waking,
+    // they report the session's inbox socket, and the Claude Code notifier posts the pointer there.
+    const countNews = new CountNewsUseCase(messageRepository, transaction);
+    const { notifier, recordHint } = wake.fold<WakeWiring>(
+      () => ({ notifier: new SilentNotifier(), recordHint: () => undefined }),
+      (wake) => wakeThrough(wake, (agent) => countNews.execute(agent.toPrimitives())),
+    );
     const newsAnnouncement = new NewsAnnouncementService(newsSignal, notifier);
     const listAgents = new ListAgentsUseCase(agentRepository, newsSignal, transaction, clock);
     const listInbox = new ListInboxUseCase(
@@ -186,9 +221,7 @@ export class Factory {
       authenticateAgent: (token) => authenticateAgent.execute(token),
       markAgentSeen: (agentName) => markAgentSeen.execute(agentName),
       serveMcp: (request, agentName, token) => {
-        if (wakeThroughHerdr) {
-          herdrHints.record(agentName, request.headers);
-        }
+        recordHint(agentName, request.headers);
         return mcpEndpoint.handle(request, agentName, token);
       },
       serveOperator: (request) => operatorController.handle(request),

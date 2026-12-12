@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { Maybe } from '@/shared/domain/Maybe';
-import { resolveDataDirectory, resolvePort } from '@/shared/infrastructure/daemon/daemonSettings';
+import {
+  isWake,
+  resolveDataDirectory,
+  resolvePort,
+} from '@/shared/infrastructure/daemon/daemonSettings';
 
 const unix = { platform: 'linux' as const, homeDirectory: '/home/ada' };
 
@@ -146,5 +150,15 @@ describe('Resolving the port', () => {
     for (const refusal of refusals) {
       expect(refusal).toThrow('is not a port');
     }
+  });
+});
+
+describe('Telling a wake path', () => {
+  it.each(['herdr', 'claude-code'])('accepts %p', (value) => {
+    expect(isWake(value)).toBe(true);
+  });
+
+  it.each(['tmux', 'herdr-x', '', 'Herdr'])('refuses %p', (value) => {
+    expect(isWake(value)).toBe(false);
   });
 });

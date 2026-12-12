@@ -1,0 +1,70 @@
+import { afterEach, describe, expect, it } from 'bun:test';
+import {
+  type ScriptedClaudeCodeInbox,
+  startScriptedClaudeCodeInbox,
+} from '@/messaging/tests/fakes/ScriptedClaudeCodeInbox';
+import {
+  connectAgent,
+  operatorEnvironment,
+  type RunningDaemon,
+  removeDataDirectory,
+  runRipple,
+  startDaemon,
+} from '@/shared/tests/e2e/daemonProcess';
+
+let daemon: RunningDaemon | undefined;
+let claude: ScriptedClaudeCodeInbox | undefined;
+afterEach(async () => {
+  await daemon?.stop();
+  if (daemon) {
+    await removeDataDirectory(daemon.dataDirectory);
+  }
+  claude?.stop();
+});
+
+const settle = async (condition: () => boolean) => {
+  for (let attempt = 0; attempt < 400 && !condition(); attempt++) {
+    await Bun.sleep(5);
+  }
+};
+
+const startAgents = async (args: string[], socket: string) => {
+  daemon = await startDaemon(undefined, { args });
+  const running = daemon;
+  const register = async (name: string) =>
+    (await runRipple(['agent', 'add', name], operatorEnvironment(running))).stdout.trim();
+  const coordinator = await connectAgent(running, await register('coordinator'), 'modern');
+  await connectAgent(running, await register('builder'), 'modern', {
+    'Ripple-Claude-Code-Socket': socket,
+  });
+  return coordinator;
+};
+
+describe('Waking an idle agent through its Claude Code inbox', () => {
+  it('posts a pointer to the inbox socket of the agent when news arrives for it', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const coordinator = await startAgents(['--wake', 'claude-code'], claude.path);
+
+    await coordinator.callTool({
+      name: 'send',
+      arguments: { to: 'builder', kind: 'note', body: 'Build the parser.' },
+    });
+    await settle(() => claude?.posts.length === 1);
+
+    expect(claude.posts).toEqual([
+      '{"type":"user","message":{"role":"user","content":"<ripple>1 new message for builder. Call the ripple wait tool.</ripple>"}}\n',
+    ]);
+  });
+  it('ignores the inbox socket and posts nothing without --wake claude-code', async () => {
+    claude = await startScriptedClaudeCodeInbox();
+    const coordinator = await startAgents([], claude.path);
+
+    await coordinator.callTool({
+      name: 'send',
+      arguments: { to: 'builder', kind: 'note', body: 'Build the parser.' },
+    });
+    await Bun.sleep(1000);
+
+    expect(claude.connections()).toBe(0);
+  });
+});
