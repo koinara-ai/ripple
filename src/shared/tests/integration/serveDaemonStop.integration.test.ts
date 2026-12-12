@@ -38,10 +38,10 @@ describe('A daemon told to stop', () => {
       await Bun.sleep(150);
       return removeFrom.apply(this, args);
     });
-    const port = 40000 + Math.floor(Math.random() * 20000);
+    // Port 0: a random port in the ephemeral range collides with some test's client socket (#461).
     const stopped = serveDaemon({
       dataDirectory: directory,
-      port,
+      port: 0,
       version: 'test',
       createRequestHandler: () =>
         new DaemonRequestHandler({
@@ -55,6 +55,8 @@ describe('A daemon told to stop', () => {
     while (!(await Bun.file(OperatorToken.pathIn(directory)).exists())) {
       await Bun.sleep(5);
     }
+    const token = await Bun.file(OperatorToken.pathIn(directory)).text();
+    const port = OperatorToken.parseFile(token).port.getOrThrow();
 
     process.emit('SIGTERM');
     while (await accepts(port)) {
