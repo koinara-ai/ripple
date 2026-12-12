@@ -3,6 +3,7 @@ import { chmod, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Maybe } from '@/shared/domain/Maybe';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
+import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { version } from '../../../../package.json' with { type: 'json' };
 import {
   connectAgent,
@@ -68,8 +69,11 @@ describe('The daemon', () => {
 
   it('refuses a host that is not loopback and any request with an origin, and logs each refusal', async () => {
     const [foreignHost, withOrigin] = await Promise.all([
-      fetch(daemon.mcpUrl, { method: 'POST', headers: { host: 'evil.example.com' } }),
-      fetch(daemon.mcpUrl, { method: 'POST', headers: { origin: 'http://127.0.0.1:3000' } }),
+      fetchDirectly(daemon.mcpUrl, { method: 'POST', headers: { host: 'evil.example.com' } }),
+      fetchDirectly(daemon.mcpUrl, {
+        method: 'POST',
+        headers: { origin: 'http://127.0.0.1:3000' },
+      }),
     ]);
 
     expect([foreignHost.status, withOrigin.status]).toEqual([403, 403]);
@@ -87,7 +91,7 @@ describe('The daemon', () => {
 
   it('refuses /mcp without a token, with a wrong one and with the operator token, never logging a token', async () => {
     const calls = [undefined, `rpl_${'A'.repeat(43)}`, operatorToken].map((token) =>
-      fetch(daemon.mcpUrl, {
+      fetchDirectly(daemon.mcpUrl, {
         method: 'POST',
         headers: token === undefined ? {} : { authorization: `Bearer ${token}` },
         body: '{}',
@@ -107,7 +111,7 @@ describe('The daemon', () => {
   });
 
   it('refuses /operator/ with an agent token, before any version is stamped', async () => {
-    const response = await fetch(operatorUrl(daemon, '/operator/agents'), {
+    const response = await fetchDirectly(operatorUrl(daemon, '/operator/agents'), {
       headers: { authorization: `Bearer ${agentToken}`, 'ripple-version': version },
     });
 
@@ -119,7 +123,7 @@ describe('The daemon', () => {
   });
 
   it('refuses an operator request from another version, stamps its own and changes nothing', async () => {
-    const response = await fetch(operatorUrl(daemon, '/operator/agents'), {
+    const response = await fetchDirectly(operatorUrl(daemon, '/operator/agents'), {
       method: 'POST',
       headers: {
         authorization: `Bearer ${operatorToken}`,
@@ -139,7 +143,7 @@ describe('The daemon', () => {
   });
 
   it('refuses an operator request without a version as a version mismatch', async () => {
-    const response = await fetch(operatorUrl(daemon, '/operator/agents'), {
+    const response = await fetchDirectly(operatorUrl(daemon, '/operator/agents'), {
       method: 'POST',
       headers: { authorization: `Bearer ${operatorToken}`, 'content-type': 'application/json' },
       body: JSON.stringify({ name: 'versionless' }),
@@ -153,7 +157,7 @@ describe('The daemon', () => {
   });
 
   it('answers an operator route it does not have with route_unknown', async () => {
-    const response = await fetch(operatorUrl(daemon, '/operator/teleport'), {
+    const response = await fetchDirectly(operatorUrl(daemon, '/operator/teleport'), {
       method: 'POST',
       headers: { authorization: `Bearer ${operatorToken}`, 'ripple-version': version },
     });
@@ -273,7 +277,7 @@ const startStandIn = (relayTo?: RunningDaemon) => {
         return Response.json({});
       }
       const { pathname, search } = new URL(request.url);
-      return fetch(`http://127.0.0.1:${relayTo.port}${pathname}${search}`, {
+      return fetchDirectly(`http://127.0.0.1:${relayTo.port}${pathname}${search}`, {
         method: request.method,
         headers: request.headers,
         body: request.body,

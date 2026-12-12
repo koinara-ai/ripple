@@ -1,0 +1,20 @@
+// Bun's fetch honours proxy variables even for 127.0.0.1, reuses connections and can print each
+// request: a request with headers, which may carry a token, connects directly and prints nothing.
+// shortcut: it sees only a literal fetch(url, { ... }) call; a prebuilt init or globalThis.fetch escapes it, so widen it when one appears.
+language js
+
+or {
+  `fetch($url, $init)` where {
+    $init <: contains `headers`,
+    or {
+      not $init <: contains `proxy: false`,
+      not $init <: contains `keepalive: false`,
+      not $init <: contains `verbose: false`
+    },
+    register_diagnostic(span=$init, message="A fetch that sends headers connects directly: give it proxy: false, keepalive: false and verbose: false.")
+  },
+  `new StreamableHTTPClientTransport($url, $options)` where {
+    not $options <: contains `fetch`,
+    register_diagnostic(span=$options, message="An MCP transport connects directly: give it a fetch that sets proxy: false, keepalive: false and verbose: false.")
+  }
+}

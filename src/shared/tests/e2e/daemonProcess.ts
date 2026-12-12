@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { version } from '../../../../package.json' with { type: 'json' };
+import { fetchDirectly } from './fetchDirectly';
 
 // End-to-end support: the real binary entry point as child processes, and real MCP SDK clients.
 
@@ -204,7 +205,7 @@ export const callOperatorApi = async (
   const { token: operatorToken } = OperatorToken.parseFile(
     await readFile(join(daemon.dataDirectory, 'operator.token'), 'utf8'),
   );
-  const response = await fetch(daemon.mcpUrl.replace('/mcp', path), {
+  const response = await fetchDirectly(daemon.mcpUrl.replace('/mcp', path), {
     method,
     headers: { authorization: `Bearer ${operatorToken}`, 'ripple-version': version },
   });
@@ -224,6 +225,7 @@ export const connectAgent = async (
       : { supportedProtocolVersions: ['2025-06-18'] },
   );
   const transport = new StreamableHTTPClientTransport(new URL(daemon.mcpUrl), {
+    fetch: fetchDirectly,
     requestInit: { headers: { authorization: `Bearer ${token}`, ...headers } },
   });
   await client.connect(transport);

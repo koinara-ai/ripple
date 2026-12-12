@@ -10,11 +10,12 @@ import {
   runRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
+import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { timestampFormat } from './toolCalls';
 
 // What /mcp answers a token before any tool runs.
 const mcpAnswerTo = async (daemon: RunningDaemon, token: string) => {
-  const response = await fetch(daemon.mcpUrl, {
+  const response = await fetchDirectly(daemon.mcpUrl, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}` },
     body: '{}',

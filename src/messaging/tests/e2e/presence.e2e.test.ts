@@ -12,6 +12,7 @@ import {
   runRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
+import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { successOf, timestampFormat } from './toolCalls';
 
 describe('Telling whether an agent is there (ADR 0023)', () => {
@@ -157,7 +158,7 @@ describe('Telling whether an agent is there (ADR 0023)', () => {
     await runRipple(['agent', 'remove', 'refused-removed'], operatorEnvironment(daemon));
     const browsedToken = await register('refused-browsed');
     const presentToMcp = async (token: string, headers: Record<string, string> = {}) => {
-      const response = await fetch(daemon.mcpUrl, {
+      const response = await fetchDirectly(daemon.mcpUrl, {
         method: 'POST',
         headers: { authorization: `Bearer ${token}`, ...headers },
         body: '{}',

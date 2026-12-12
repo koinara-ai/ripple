@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { harnessEnvironment } from '../harness-environment';
 import { endGroup, sessionGraceMilliseconds } from '../headless-harnesses';
 import { track } from './children';
@@ -96,6 +97,7 @@ const listConversationMessageIds = async (url: string, token: string) => {
   const client = new Client({ name: 'ripple-load-test-evidence', version: '0.0.0' });
   await client.connect(
     new StreamableHTTPClientTransport(new URL(url), {
+      fetch: fetchDirectly,
       requestInit: { headers: { authorization: `Bearer ${token}` } },
     }),
   );

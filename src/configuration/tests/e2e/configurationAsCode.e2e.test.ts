@@ -25,6 +25,7 @@ import {
   spawnRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
+import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { skillText } from '@/skill/infrastructure/skillText';
 import { version } from '../../../../package.json' with { type: 'json' };
 
@@ -81,7 +82,7 @@ const feedPipe = async (
 
 const statusOf = async (daemon: RunningDaemon, token: string) =>
   (
-    await fetch(daemon.mcpUrl, {
+    await fetchDirectly(daemon.mcpUrl, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}` },
       body: '{}',

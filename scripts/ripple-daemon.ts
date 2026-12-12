@@ -1,6 +1,7 @@
 // A real `ripple serve` for the scripts that run real harness sessions against it (the real run and
 // the skill evals): starting it on a free port, and calling its MCP tools as an agent.
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import type { LiveProcesses } from './live-processes';
 
 export const rippleEnvironment = (dataDirectory: string, port: number) => ({
@@ -89,6 +90,7 @@ export const connect = async (url: string, token: string) => {
   const client = new Client({ name: 'ripple-scripts', version: '0' });
   await client.connect(
     new StreamableHTTPClientTransport(new URL(url), {
+      fetch: fetchDirectly,
       requestInit: { headers: { authorization: `Bearer ${token}` } },
     }),
   );

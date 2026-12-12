@@ -1,4 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import {
   type CallOutcome,
   cancelledByItsSignal,
@@ -71,6 +72,7 @@ const connectClient = async (url: string, token: string, era: Era) => {
   );
   await client.connect(
     new StreamableHTTPClientTransport(new URL(url), {
+      fetch: fetchDirectly,
       requestInit: { headers: { authorization: `Bearer ${token}` } },
     }),
   );
