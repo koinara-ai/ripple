@@ -40,7 +40,7 @@ This handover is still open, though the last session read it: the new session ta
 
 ### Read
 
-A message is **Read** once Ripple has returned its content to its recipient, through [`read`](/ripple/reference/tools/#read) or a [wait](/ripple/learn/waiting-and-waking/#wait). Its `state` turns from `unread` to `read`. Reading is not handling: a read message is still an open message, because a session can read a message and end before it acts on it.
+A message is **Read** once Ripple has returned its content to its recipient, through [`read`](/ripple/reference/tools/#read) or a [wait](/ripple/learn/waiting-and-waking/#wait). Its [`state`](/ripple/reference/tools/#inbox) turns from `unread` to `read`. Reading is not handling: a read message is still an open message, because a session can read a message and end before it acts on it.
 
 ### Acknowledge
 

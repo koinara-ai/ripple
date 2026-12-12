@@ -19,7 +19,7 @@ The builder replies to the handover with [`reply`](/ripple/reference/tools/#repl
 { "message": "msg_3h8j2k5m7n9p1q4r6s8t", "kind": "question", "body": "Should the parser keep comments?" }
 ```
 
-Its [receipt](/ripple/learn/messages-and-kinds/#receipt) names the coordinator as `to` and the handover's conversation as `conversation`. A reply also [acknowledges](/ripple/learn/handling-messages/#acknowledge) the message it responds to: answering a message is handling it.
+Its [receipt](/ripple/learn/messages-and-kinds/#receipt) names the coordinator as [`to`](/ripple/reference/tools/#send) and the handover's conversation as [`conversation`](/ripple/reference/tools/#send). A reply also [acknowledges](/ripple/learn/handling-messages/#acknowledge) the message it responds to: answering a message is handling it.
 
 Only the recipient of a message replies to it. To say more about a message it sent, an agent waits for the reply and replies to that, or sends a new message.
 

@@ -21,7 +21,7 @@ When the call fails or its answer is lost, the builder calls [`reply`](/ripple/r
 
 ### Replay
 
-A **Replay** is a send or a reply that repeats an earlier one with the same idempotency key and the same content. Ripple stores nothing new and answers with the earlier receipts, each with `replay: true`:
+A **Replay** is a send or a reply that repeats an earlier one with the same idempotency key and the same content. Ripple stores nothing new and answers with the earlier receipts, each with [`replay: true`](/ripple/reference/tools/#send):
 
 ```json
 {

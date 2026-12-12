@@ -31,7 +31,7 @@ Left to other tools: starting the workers, their worktrees, and noticing a worke
 
 Also called parallelization, scatter-gather or map-reduce. One lead sends the same kind of work to several workers, then combines their results, for example a review of one pull request from several angles.
 
-1. The lead sends each worker its `note`. Since 0.3.0, when every worker gets the same note, one [`send`](/ripple/reference/tools/#send) with the workers' names in `to` gives each its own message and conversation, under one idempotency key. Different tasks still take one [`send`](/ripple/reference/tools/#send) each, each with its own key.
+1. The lead sends each worker its `note`. Since 0.3.0, when every worker gets the same note, one [`send`](/ripple/reference/tools/#send) with the workers' names in [`to`](/ripple/reference/tools/#send) gives each its own message and conversation, under one idempotency key. Different tasks still take one [`send`](/ripple/reference/tools/#send) each, each with its own key.
 2. Each worker replies to its note with a `result`, and writes long findings to a file it names.
 3. The lead calls [`wait`](/ripple/reference/tools/#wait) until it holds every result, then writes the synthesis itself.
 
@@ -106,7 +106,7 @@ Left to other tools: merging and CI, and a queue shared by several integrators.
 
 ## Patterns Ripple does not carry
 
-- **A shared task list or task graph.** Ripple has no task records, dependencies or claiming, and a message has one recipient, so workers cannot claim from a pool. Keep the graph in the orchestrator's own task tool, in the issue tracker or in a file, and hand out each ready task as in [Coordinator and workers](#coordinator-and-workers). To see which conversations have a result, list [`conversations`](/ripple/reference/tools/#conversations): an entry's `has_result` is `true` once one of its messages is a `result`.
+- **A shared task list or task graph.** Ripple has no task records, dependencies or claiming, and a message has one recipient, so workers cannot claim from a pool. Keep the graph in the orchestrator's own task tool, in the issue tracker or in a file, and hand out each ready task as in [Coordinator and workers](#coordinator-and-workers). To see which conversations have a result, list [`conversations`](/ripple/reference/tools/#conversations): an entry's [`has_result`](/ripple/reference/tools/#conversations) is `true` once one of its messages is a `result`.
 - **Group chat.** There is no channel, and no speaker selection among several agents.
 - **Control transfer inside one conversation.** Each agent keeps its own session.
 

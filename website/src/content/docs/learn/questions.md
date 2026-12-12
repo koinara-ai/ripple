@@ -32,7 +32,7 @@ A **Pending question** is a [question](/ripple/learn/messages-and-kinds/#questio
 }
 ```
 
-The first [answer](/ripple/learn/messages-and-kinds/#answer) settles a question: its state becomes `answered`, naming the answer, and a second answer is refused. Any other reply, a counter-question included, leaves it pending. Acknowledging a question does not settle it either: it stays owed until it is answered.
+The first [answer](/ripple/learn/messages-and-kinds/#answer) settles a question: its [`state`](/ripple/reference/tools/#inbox) becomes `answered`, naming the answer, and a second answer is refused. Any other reply, a counter-question included, leaves it pending. Acknowledging a question does not settle it either: it stays owed until it is answered.
 
 ## A question that will never be answered
 

@@ -35,7 +35,7 @@ Verified with Claude Code 2.1.345 in [the Claude Code and OpenCode run](https://
 
 Start the session with `claude --mcp-config coordinator.mcp.json`. The tools appear as `mcp__ripple__<tool>`, and Claude Code loads the skill from `~/.claude/skills/ripple/`.
 
-Claude Code cancels an MCP tool call after 60 seconds by default (measured), which is why [`wait`](/ripple/reference/tools/#wait) waits 50 seconds by default. To let an agent wait longer, set `MCP_TOOL_TIMEOUT` (milliseconds) before you start Claude Code, and tell the agent the `timeout_seconds` to use.
+Claude Code cancels an MCP tool call after 60 seconds by default (measured), which is why [`wait`](/ripple/reference/tools/#wait) waits 50 seconds by default. To let an agent wait longer, set `MCP_TOOL_TIMEOUT` (milliseconds) before you start Claude Code, and tell the agent the [`timeout_seconds`](/ripple/reference/tools/#wait) to use.
 
 ## OpenCode
 

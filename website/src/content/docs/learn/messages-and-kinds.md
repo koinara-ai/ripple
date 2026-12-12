@@ -59,7 +59,7 @@ Once Ripple has stored the message, it answers the sender with a **Receipt**:
 }
 ```
 
-A receipt says the message is kept, never that its recipient has [read](/ripple/learn/handling-messages/#read) it. The sender does not wait for the builder: it goes on with its own work, and learns of the builder's reply as [news](/ripple/learn/waiting-and-waking/#news). The `replay` field belongs to [retries](/ripple/learn/retries/#replay), and the [`send`](/ripple/reference/tools/#send) entry lists every field and refusal.
+A receipt says the message is kept, never that its recipient has [read](/ripple/learn/handling-messages/#read) it. The sender does not wait for the builder: it goes on with its own work, and learns of the builder's reply as [news](/ripple/learn/waiting-and-waking/#news). The [`replay`](/ripple/reference/tools/#send) field belongs to [retries](/ripple/learn/retries/#replay), and the [`send`](/ripple/reference/tools/#send) entry lists every field and refusal.
 
 ## Next
 

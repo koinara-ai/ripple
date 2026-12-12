@@ -109,11 +109,11 @@ A call ends in one of three ways:
 
 ## Raise the request timeout above a wait
 
-[`wait`](/ripple/reference/tools/#wait) holds the call for up to `timeout_seconds` when there is no news. The TypeScript client library gives every request 60 seconds by default and then throws a request timeout, so a longer wait fails instead of returning the no-news result. Pass a `timeout`, in milliseconds, above the wait in `callTool`'s options: the example gives each call 30 seconds more than it waits.
+[`wait`](/ripple/reference/tools/#wait) holds the call for up to [`timeout_seconds`](/ripple/reference/tools/#wait) when there is no news. The TypeScript client library gives every request 60 seconds by default and then throws a request timeout, so a longer wait fails instead of returning the no-news result. Pass a `timeout`, in milliseconds, above the wait in `callTool`'s options: the example gives each call 30 seconds more than it waits.
 
 ## Retry a send with the same idempotency key
 
-When a [`send`](/ripple/reference/tools/#send) or [`reply`](/ripple/reference/tools/#reply) throws, call it again with the same arguments and the same `idempotency_key`, the [idempotency key](/ripple/learn/retries/#idempotency-key). If the first call was stored, the receipt comes back with `replay: true` and nothing new is stored; see [`send`](/ripple/reference/tools/#send). The example makes the key once per question and retries once. A refusal is never retried as is: change what the code says.
+When a [`send`](/ripple/reference/tools/#send) or [`reply`](/ripple/reference/tools/#reply) throws, call it again with the same arguments and the same [`idempotency_key`](/ripple/reference/tools/#send), the [idempotency key](/ripple/learn/retries/#idempotency-key). If the first call was stored, the receipt comes back with [`replay: true`](/ripple/reference/tools/#send) and nothing new is stored; see [`send`](/ripple/reference/tools/#send). The example makes the key once per question and retries once. A refusal is never retried as is: change what the code says.
 
 ## Wait, act, then reply or acknowledge
 
@@ -122,10 +122,10 @@ The news loop:
 1. Call [`wait`](/ripple/reference/tools/#wait). It returns as soon as news arrives, with the messages it marked read, or the no-news result when the timeout passes.
 2. Act on each message.
 3. Close each one: [`reply`](/ripple/reference/tools/#reply) when it needs a response, which also [acknowledges](/ripple/learn/handling-messages/#acknowledge) it, else [`acknowledge`](/ripple/reference/tools/#acknowledge). Until then it stays in the agent's [`inbox`](/ripple/reference/tools/#inbox).
-4. Call [`wait`](/ripple/reference/tools/#wait) again: when `unread_left` is above 0, it returns at once.
+4. Call [`wait`](/ripple/reference/tools/#wait) again: when [`unread_left`](/ripple/reference/tools/#wait) is above 0, it returns at once.
 
-[`wait`](/ripple/reference/tools/#wait)'s result also lists, in `abandoned`, [abandoned questions](/ripple/learn/questions/#abandoned-question), which no longer need an answer. When a [`wait`](/ripple/reference/tools/#wait) throws, the messages it marked read may never have reached your code: call [`inbox`](/ripple/reference/tools/#inbox) and [`read`](/ripple/reference/tools/#read) the open ones.
+[`wait`](/ripple/reference/tools/#wait)'s result also lists, in [`abandoned`](/ripple/reference/tools/#wait), [abandoned questions](/ripple/learn/questions/#abandoned-question), which no longer need an answer. When a [`wait`](/ripple/reference/tools/#wait) throws, the messages it marked read may never have reached your code: call [`inbox`](/ripple/reference/tools/#inbox) and [`read`](/ripple/reference/tools/#read) the open ones.
 
 ## Check the version, and tolerate what grows
 
-[`agents`](/ripple/reference/tools/#agents) returns `you`, the agent your token acts as, and `version`, the daemon's version. Log it, or compare it with the version you tested against. Between releases, results may gain fields and values, and tools may gain optional arguments and refusal codes, as [what may change between releases](/ripple/reference/tools/#what-may-change-between-releases) says. So ignore fields you do not know, and handle a refusal code you do not know as a refusal.
+[`agents`](/ripple/reference/tools/#agents) returns [`you`](/ripple/reference/tools/#agents), the agent your token acts as, and [`version`](/ripple/reference/tools/#agents), the daemon's version. Log it, or compare it with the version you tested against. Between releases, results may gain fields and values, and tools may gain optional arguments and refusal codes, as [what may change between releases](/ripple/reference/tools/#what-may-change-between-releases) says. So ignore fields you do not know, and handle a refusal code you do not know as a refusal.
