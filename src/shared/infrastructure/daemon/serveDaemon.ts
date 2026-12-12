@@ -89,8 +89,10 @@ export const serveDaemon = async (settings: ServeSettings): Promise<void> => {
     `ripple ${version} serving http://127.0.0.1:${server.port}/mcp with data in ${dataDirectory}`,
   );
   await waitForStopSignal();
-  const stopped = server.stop();
+  // The token goes first: a request in the gap would find a token, then no listener, and be told
+  // the daemon is unreachable instead of not running (#325).
   await operatorToken.removeFrom(dataDirectory);
+  const stopped = server.stop();
   await handler.close();
   await stopped;
   store.close();
