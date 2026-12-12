@@ -1,6 +1,6 @@
 // The merge gate for any pull request, release PRs included: waits until the checks main's ruleset
 // requires have finished on the pull request's head commit, then exits 0 when they all passed and
-// 1 when one failed (rules in ./required-checks.ts). Read-only; needs `gh` logged in.
+// 1 when one failed or the pull request conflicts with main (rules in ./required-checks.ts). Read-only; needs `gh` logged in.
 //   bun run pr:checks <number> && gh pr merge <number> --squash
 // `gh pr checks` lists no check on a release PR, whose checks are dispatched runs (#319, ADR 0034).
 import { readFile } from 'node:fs/promises';
@@ -42,14 +42,20 @@ for (;;) {
       `repos/{owner}/{repo}/commits/${head}/check-runs?per_page=100`,
     ]),
   );
+  const mergeable = (
+    await gh(['pr', 'view', pr, '--json', 'mergeable', '--jq', '.mergeable'])
+  ).trim();
   const verdict = requiredChecksVerdict(
     required,
     pages.flatMap((page) => page.check_runs),
+    mergeable,
   );
   const line =
     verdict.state === 'passed'
       ? `pull request #${pr}: every required check passed on ${head}`
-      : `pull request #${pr}: ${verdict.state}: ${verdict.checks.join(', ')}`;
+      : verdict.state === 'conflicting'
+        ? `pull request #${pr}: conflicts with main: rebase it on origin/main, then run the gate again`
+        : `pull request #${pr}: ${verdict.state}: ${verdict.checks.join(', ')}`;
   if (line !== shown) {
     console.log(line);
     shown = line;

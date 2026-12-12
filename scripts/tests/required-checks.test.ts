@@ -79,4 +79,17 @@ describe('requiredChecksVerdict', () => {
       ]),
     ).toEqual({ state: 'passed' });
   });
+
+  it('ends at once when the pull request conflicts with main, while checks still run', () => {
+    expect(requiredChecksVerdict(required, [run('validate', null)], 'CONFLICTING')).toEqual({
+      state: 'conflicting',
+    });
+  });
+
+  it.each(['MERGEABLE', 'UNKNOWN'])('keeps waiting while the pull request is %s', (mergeable) => {
+    expect(requiredChecksVerdict(required, [run('validate', null)], mergeable)).toEqual({
+      state: 'pending',
+      checks: ['validate', 'secrets'],
+    });
+  });
 });

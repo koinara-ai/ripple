@@ -15,7 +15,8 @@ export type CheckRun = {
 export type Verdict =
   | { state: 'passed' }
   | { state: 'pending'; checks: string[] }
-  | { state: 'failed'; checks: string[] };
+  | { state: 'failed'; checks: string[] }
+  | { state: 'conflicting' };
 
 type Ruleset = { rules: { type: string; parameters?: { required_status_checks?: unknown } }[] };
 
@@ -29,7 +30,16 @@ export const requiredChecks = (ruleset: Ruleset): RequiredCheck[] =>
 // The conclusions a required check passes with.
 const passing = new Set(['success', 'neutral', 'skipped']);
 
-export const requiredChecksVerdict = (required: RequiredCheck[], runs: CheckRun[]): Verdict => {
+// `mergeable` is the pull request's, as `gh pr view --json mergeable` gives it: a conflict needs a
+// rebase, which reruns every check, so waiting for the current ones is wasted.
+export const requiredChecksVerdict = (
+  required: RequiredCheck[],
+  runs: CheckRun[],
+  mergeable?: string,
+): Verdict => {
+  if (mergeable === 'CONFLICTING') {
+    return { state: 'conflicting' };
+  }
   // A re-run adds a newer run of the same name: only the latest counts.
   const latest = (check: RequiredCheck): CheckRun | undefined =>
     runs
