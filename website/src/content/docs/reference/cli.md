@@ -93,7 +93,7 @@ Takes `herdr`, or since 0.5.0 `claude-code`: the harness whose idle agents the d
 
 ## Refusals
 
-A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`, except [`ripple apply`](#ripple-apply)'s, which prints one line for each reason. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
+A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`, except [`ripple apply`](#ripple-apply)'s, which prints one line for each reason. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.` `ripple inspect search` checks its options first, so with none it gets the message listed below instead.
 
 Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
 
@@ -110,6 +110,12 @@ The other operator commands' refusals, each one line on stderr with exit `1` unl
 - no daemon runs on the data directory, exit `3`: `No Ripple daemon is running on <data dir>. Start it with ripple serve, or set RIPPLE_DATA_DIR to its data directory.`
 - the daemon cannot be reached, exit `3`: `Cannot reach the Ripple daemon at <url>. Start it with ripple serve.`
 - the daemon does not answer, exit `3`: `The Ripple daemon at <url> did not answer within 10 s. Restart ripple serve.` Since 0.6.2. See [Operator requests](/ripple/reference/limits/#operator-requests).
+
+The daemon refuses the arguments of the operator commands with its own messages. The CLI prints each one as the daemon words it, on stderr, with exit `1`:
+- `ripple agent add`: `The name "<name>" is taken. Names are never reissued, even after removal: choose another.`; `"<name>" is not a valid agent name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-".`; and `"<name>" is a reserved name.`, for a reserved name such as `ripple`.
+- `ripple agent rotate`: `<name> was removed, so it cannot get a new token. Register a new name with ripple agent add.`
+- `ripple inspect message` and `ripple inspect conversation`: `id must be a message id: msg_ and 20 characters of 0-9 and a-z, without i, l, o and u.` for an id of another form, and `No message has the id <id>.` for a well-formed id that no message has.
+- `ripple inspect search`: `Give text, from or kind: search needs at least one.` when it gets no option; `No agent is named "<from>". The agents tool and ripple agent list show the names.` for an unknown `--from`; `text must hold at least one character that is not whitespace.` for a blank `--text`; `text has <n> characters, more than the limit of 200.` for a longer one; and `kind must be note, question, answer or result.` for any other `--kind`.
 
 ## `ripple serve`
 
