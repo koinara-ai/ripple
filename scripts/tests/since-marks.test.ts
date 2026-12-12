@@ -91,4 +91,26 @@ describe('sinceMarkProblems', () => {
       'website/src/content/docs/guides/start.md:4: "Since 0.4.4" names neither a released version nor the next one: write Since 0.6.2',
     ]);
   });
+  it('does not count an old mark that an edited line keeps', () => {
+    const diff = [
+      `+++ b/${page}`,
+      '@@ -5 +5 @@',
+      '-The `inspect` command. Since 0.3.0.',
+      '+The [`inspect`](/x) command. Since 0.3.0.',
+    ].join('\n');
+
+    expect(sinceMarkProblems(diff, afterFixes)).toEqual([]);
+  });
+  it('counts a new mark on an edited line that keeps another', () => {
+    const diff = [
+      `+++ b/${page}`,
+      '@@ -5 +5 @@',
+      '-A flag. Since 0.3.0.',
+      '+A flag. Since 0.3.0. A field. Since 0.7.0.',
+    ].join('\n');
+
+    expect(sinceMarkProblems(diff, afterFixes)).toEqual([
+      `${page}:5: "Since 0.7.0" names neither a released version nor the next one: write Since 0.6.2`,
+    ]);
+  });
 });

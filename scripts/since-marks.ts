@@ -49,24 +49,43 @@ const nextVersion = (release: Release): string => {
   return format(latest([bumpedVersion(release), ...releaseVersions]));
 };
 
-// Reads a unified diff, counting the new file's lines from each hunk header.
+const versionsIn = (text: string): string[] =>
+  [...text.matchAll(/Since (\d+\.\d+\.\d+)/g)].map(([, version = '']) => version);
+
+// Takes each removed mark off the added ones once, so an edit that keeps a mark adds nothing.
+const withoutRemoved = (added: string[], removed: string[]): string[] =>
+  added.filter((version) => {
+    const old = removed.indexOf(version);
+    if (old !== -1) {
+      removed.splice(old, 1);
+    }
+    return old === -1;
+  });
+
+// Reads a unified diff, counting the new file's lines from each hunk header. A mark counts only
+// when the change writes it: a mark that a removed line of the same hunk also held is old, so an
+// edit that keeps it (a link added to the line) adds nothing.
 const addedMarks = (diff: string): Mark[] => {
   const marks: Mark[] = [];
   let path = '';
   let line = 0;
+  let removed: string[] = [];
   for (const text of diff.split('\n')) {
     const hunk = /^@@ -\S+ \+(\d+)/.exec(text);
     if (text.startsWith('+++ ')) {
       path = text.slice(4).replace(/^b\//, '');
     } else if (hunk) {
       line = Number(hunk[1]);
+      removed = [];
     } else if (text.startsWith('+')) {
-      for (const [, version = ''] of text.matchAll(/Since (\d+\.\d+\.\d+)/g)) {
+      for (const version of withoutRemoved(versionsIn(text), removed)) {
         marks.push({ path, line, version });
       }
       line++;
     } else if (text.startsWith(' ')) {
       line++;
+    } else if (text.startsWith('-') && !text.startsWith('--- ')) {
+      removed.push(...versionsIn(text));
     }
   }
   return marks;
