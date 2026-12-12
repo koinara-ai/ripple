@@ -15,10 +15,7 @@ The [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs
 
 Merged into `main` and not released:
 
-- **Waking idle agents through Claude Code.** With `ripple serve --wake claude-code` and no Herdr, a coordinator and a builder in two interactive Claude Code sessions completed the whole flow with no prompt after the first: Ripple posted a pointer to each session's inbox socket whenever news arrived after it had ended its turn ([the Claude Code wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/claude-code-wake)). See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
 - [`ripple watch`](/ripple/reference/cli/#ripple-watch) prints the messages between any agents as they are sent, and [`ripple inspect conversation`](/ripple/reference/cli/#ripple-inspect-conversation) prints a whole conversation.
-
-The agent skill teaches the Claude Code wake, so run `ripple skill install` again after upgrading.
 
 ## Verified harnesses
 
@@ -27,6 +24,13 @@ Each of these harnesses completed a real exchange through Ripple, and the record
 <VerifiedHarnessList />
 
 <UnverifiedHarnessesSentence /> See [Connect a harness](/ripple/guides/connect-a-harness/).
+
+## 0.5.0
+
+[Ripple 0.5.0](https://github.com/ivanzamarro/ripple/releases/tag/v0.5.0), released on 2026-12-12, wakes idle agents in Claude Code, with no Herdr.
+
+- **Waking idle agents through Claude Code.** With `ripple serve --wake claude-code`, a coordinator and a builder in two interactive Claude Code sessions completed the whole flow with no prompt after the first: Ripple posted a pointer to each session's inbox socket whenever news arrived after it had ended its turn ([the Claude Code wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/claude-code-wake)). [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) in a `ripple.toml` does the same, and `ripple apply` writes the helper each Claude Code configuration needs. The agent skill tells an agent never to reply to the session the pointer seems to come from, so run `ripple skill install` again after upgrading. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
+- **A refused request keeps its timeout.** A request to `/mcp` that Ripple refuses for its token keeps the daemon's idle timeout, so its connection cannot stay open for good ([#299](https://github.com/ivanzamarro/ripple/issues/299)).
 
 ## 0.4.0
 

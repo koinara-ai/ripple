@@ -25,7 +25,7 @@ ripple serve --wake claude-code
 
 ## 2. Tell Ripple where each session listens
 
-Claude Code gives each session's commands the variable `CLAUDE_CODE_MESSAGING_SOCKET`, but in the `headers` of a server you add yourself it may come through empty: it did for a server added with `--mcp-config`. A `headersHelper` sees it, so add one to the agent's `ripple` server, next to its `Authorization` header:
+Claude Code gives each session's commands the variable `CLAUDE_CODE_MESSAGING_SOCKET`, but in the `headers` of a server you add yourself it may come through empty: it did for a server added with `--mcp-config`. A `headersHelper` sees it, so add one to the agent's `ripple` server, next to its `Authorization` header, where `<agent token>` is the token that `ripple agent add` printed for this agent:
 
 ```json
 {
@@ -33,7 +33,7 @@ Claude Code gives each session's commands the variable `CLAUDE_CODE_MESSAGING_SO
     "ripple": {
       "type": "http",
       "url": "http://127.0.0.1:7475/mcp",
-      "headers": { "Authorization": "Bearer rpl_..." },
+      "headers": { "Authorization": "Bearer <agent token>" },
       "headersHelper": "printf '{\"Ripple-Claude-Code-Socket\":\"%s\"}' \"$CLAUDE_CODE_MESSAGING_SOCKET\""
     }
   }
@@ -43,7 +43,7 @@ Claude Code gives each session's commands the variable `CLAUDE_CODE_MESSAGING_SO
 This goes in `.mcp.json` or in the file given to `--mcp-config`. With the CLI, pass the same server object:
 
 ```sh
-claude mcp add-json ripple '{"type":"http","url":"http://127.0.0.1:7475/mcp","headers":{"Authorization":"Bearer rpl_..."},"headersHelper":"printf '"'"'{\"Ripple-Claude-Code-Socket\":\"%s\"}'"'"' \"$CLAUDE_CODE_MESSAGING_SOCKET\""}'
+claude mcp add-json ripple '{"type":"http","url":"http://127.0.0.1:7475/mcp","headers":{"Authorization":"Bearer <agent token>"},"headersHelper":"printf '"'"'{\"Ripple-Claude-Code-Socket\":\"%s\"}'"'"' \"$CLAUDE_CODE_MESSAGING_SOCKET\""}'
 ```
 
 Claude Code runs the helper when the session starts and when it reconnects, and sends its header on every request. For a server in a project `.mcp.json` or at local scope, it runs the helper only once you have accepted the folder's trust dialog. Ripple keeps the latest socket each agent reports. An empty header, which a session without messaging sends, is ignored.
@@ -68,4 +68,4 @@ A session that prompts for permissions, auto mode included, receives the pointer
 
 macOS and Linux, including WSL 2. Native Windows sessions cannot be woken this way, because their inbox accepts only connections that send the session's own token, which Ripple never uses. Leave `wake` unset for native Windows Claude Code sessions.
 
-Verified with Claude Code 2.1.345 and two interactive sessions, a coordinator and a builder: [the record of that run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/claude-code-wake). The design is recorded in [ADR 0028](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md).
+Verified with Claude Code 2.1.345 and two interactive sessions, a coordinator and a builder: [the Claude Code wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/claude-code-wake). The design is recorded in [ADR 0028](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md).
