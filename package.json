@@ -10,7 +10,7 @@
     "check:staged": "biome check --staged --no-errors-on-unmatched --error-on-warnings",
     "fix": "biome check --write",
     "typecheck": "tsc",
-    "validate": "bun run check && bun run typecheck && bun run labels:check && bun run settings:check && bun run version-lines:check && bun run action-pins:check && bun run configuration-reference:check && bun test && bun run test:scripts",
+    "validate": "bun run check && bun run typecheck && bun run labels:check && bun run settings:check && bun run version-lines:check && bun run action-pins:check && bun run configuration-reference:check && bun test && bun run test:scripts && bun scripts/pre-push-validate.ts record",
     "build": "bun build src/main.ts --compile --minify --sourcemap --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/ripple",
     "release:build": "bun scripts/build-release.ts",
     "real-run": "bun scripts/real-run.ts",

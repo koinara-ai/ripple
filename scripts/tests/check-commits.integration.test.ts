@@ -7,13 +7,19 @@ const script = join(import.meta.dir, '..', 'check-commits.ts');
 const productHint =
   '  - feat, fix, perf and breaking changes must change the product (src/ outside tests, skills/, package.json, bun.lock, .bun-version, tsconfig.json or scripts/build-release.ts): use refactor, test, docs, chore, build or ci, without a breaking mark';
 
-// A scratch repository, cut off from the repository and the git hook that may be running these tests.
+// A scratch repository, cut off from the repository and the git hook that may be running these tests,
+// and, once it exists, pinned to its own folder: a git that loses its folder fails instead of falling
+// back to the real repository.
+let repositoryReady = false;
+const pinned = (): Record<string, string> => ({ GIT_DIR: join(root, '.git'), GIT_WORK_TREE: root });
+
 const isolated = (): Record<string, string> => {
   const inherited = Object.entries(process.env).filter(
     (entry): entry is [string, string] => !entry[0].startsWith('GIT_') && entry[1] !== undefined,
   );
   return {
     ...Object.fromEntries(inherited),
+    ...(repositoryReady ? pinned() : {}),
     GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_AUTHOR_NAME: 'Ada',
@@ -81,11 +87,13 @@ const checkInHook = async (
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'ripple-commits-'));
   git('init', '--quiet', '--initial-branch=main');
+  repositoryReady = true;
   await stage('README.md');
   git('commit', '--quiet', '--message', 'docs: start');
 });
 
 afterEach(async () => {
+  repositoryReady = false;
   await rm(root, { recursive: true, force: true });
 });
 

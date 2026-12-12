@@ -3,14 +3,23 @@ set -e
 # Every commit this push sends is scanned before it leaves this machine (issues #62 and #135). Local
 # refs it does not send, such as work-in-progress checkpoints, are not: CI scans the whole history,
 # and `bun run secrets:scan` scans every local ref on demand.
-bun scripts/scan-secrets.ts pushed "$1"
-# The full validate output is kept, so a failure that does not repeat can still be read (issue #94).
-# One validate at a time across the host's worktrees (issue #412): several at once exhaust its ports.
+updates="$(cat)"
+printf '%s\n' "$updates" | bun scripts/scan-secrets.ts pushed "$1"
+# A tree a green validate already stamped is not validated again (issue #182): `bun run validate` stamps
+# the tree of a clean checkout when it passes, and this hook's own run does the same.
+if printf '%s\n' "$updates" | bun scripts/pre-push-validate.ts check; then
+  echo "pre-push: every commit pushed has a tree that passed validate; skipping it" >&2
+  exit 0
+fi
+# The full validate output is kept, in this worktree's own git directory, so a failure that does not
+# repeat can still be read (issues #94 and #182). One validate at a time across the host's worktrees
+# (issue #412): several at once exhaust its ports. Validate runs without the hook's GIT_* variables.
 common="$(git rev-parse --git-common-dir)"
-log="$common/ripple-validate.log"
-if ! sh scripts/host-lock.sh "$common/ripple-validate.lock" sh -c 'bun run validate > "$0" 2>&1' "$log"; then
+log="$(git rev-parse --git-dir)/ripple-validate.log"
+if ! sh scripts/host-lock.sh "$common/ripple-validate.lock" sh scripts/without-git-env.sh sh -c 'bun run validate > "$0" 2>&1' "$log"; then
   cat "$log"
+  bun scripts/pre-push-validate.ts report "$log" || true
   echo "pre-push: bun run validate failed; its full output is in $log" >&2
   exit 1
 fi
-grep -E '^ *[0-9]+ (pass|fail)$' "$log" || true
+bun scripts/pre-push-validate.ts report "$log" || true

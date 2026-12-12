@@ -10,13 +10,22 @@ const neverFetched = 'f'.repeat(40);
 const agentToken = ['rpl', 'A'.repeat(43)].join('_');
 const leaked = /leaks found: [1-9]/;
 
-// A scratch repository, cut off from the repository and the git hook that may be running these tests.
+// A scratch repository, cut off from the repository and the git hook that may be running these tests,
+// and, once it exists, pinned to its own folder: a git that loses its folder fails instead of falling
+// back to the real repository.
+let repositoryReady = false;
+const pinned = (): Record<string, string> => ({
+  GIT_DIR: join(root, 'work', '.git'),
+  GIT_WORK_TREE: join(root, 'work'),
+});
+
 const isolated = (): Record<string, string> => {
   const inherited = Object.entries(process.env).filter(
     (entry): entry is [string, string] => !entry[0].startsWith('GIT_') && entry[1] !== undefined,
   );
   return {
     ...Object.fromEntries(inherited),
+    ...(repositoryReady ? pinned() : {}),
     GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_AUTHOR_NAME: 'Ada',
@@ -77,6 +86,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'ripple-scan-secrets-'));
   gitIn(root, 'init', '--quiet', '--bare', 'origin.git');
   gitIn(root, 'init', '--quiet', '--initial-branch=main', 'work');
+  repositoryReady = true;
   git('remote', 'add', 'origin', join(root, 'origin.git'));
   await commitFile('README.md', 'ripple\n');
   git('push', '--quiet', 'origin', 'main');
@@ -84,6 +94,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  repositoryReady = false;
   await rm(root, { recursive: true, force: true });
 });
 
