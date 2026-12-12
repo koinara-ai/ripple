@@ -186,6 +186,34 @@ describe('The pre-push secret scan', () => {
     expect(result.exitCode).toBe(1);
   });
 
+  it('lets an image name with a density suffix through', async () => {
+    await commitFile('README.md', '![logo](logo-dark@2x.png) ![icon](icon@3x.webp)\n');
+
+    const result = scan(['all']);
+
+    expect(result.output).toContain('no leaks found');
+    expect(result.exitCode).toBe(0);
+  });
+
+  it('lets a placeholder address through in any case', async () => {
+    await commitFile('fixture.txt', 'from Ada@Example.com and ADA@EXAMPLE.INVALID\n');
+
+    const result = scan(['all']);
+
+    expect(result.output).toContain('no leaks found');
+    expect(result.exitCode).toBe(0);
+  });
+
+  it('still finds a real email address', async () => {
+    // Built at run time, so this file never holds an address itself.
+    await commitFile('fixture.txt', `write to ${['ada', 'mailbox.org'].join('@')}\n`);
+
+    const result = scan(['all']);
+
+    expect(result.output).toMatch(leaked);
+    expect(result.exitCode).toBe(1);
+  });
+
   it('asks for gitleaks when it is not installed', () => {
     const result = scan(['all'], '', { ...isolated(), PATH: '/nonexistent' });
 

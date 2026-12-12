@@ -50,6 +50,6 @@ description = "An email address other than the project's placeholders"
 regex = '''[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'''
 keywords = ["@"]
 [[rules.allowlists]]
-description = "Commit trailers, placeholders and license notices"
+description = "Commit trailers, placeholders in any case, license notices, and image names with a density suffix (logo@2x.png)"
 regexTarget = "match"
-regexes = ['''^noreply@anthropic\.com$''', '''@example\.(?:invalid|com|org)$''', '''^[A-Za-z0-9._-]+@users\.noreply\.github\.com$''']
+regexes = ['''^noreply@anthropic\.com$''', '''(?i)@example\.(?:invalid|com|org)$''', '''^[A-Za-z0-9._-]+@users\.noreply\.github\.com$''', '''(?i)@\d+x\.(?:png|jpe?g|gif|webp|avif|svg)$''']
