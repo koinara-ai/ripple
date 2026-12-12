@@ -12,7 +12,7 @@ body:
     id: what-happened
     attributes:
       label: What happened
-      description: The steps that reproduce the bug, as commands or tool calls, and what Ripple did.
+      description: The steps that reproduce the bug, as commands or tool calls, and what Ripple did. For a failing test, name its file from the CI log's `##[group]` line.
       placeholder: |
         1. ripple serve
         2. ripple agent add builder

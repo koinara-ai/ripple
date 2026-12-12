@@ -2,6 +2,14 @@
 
 <!-- What changes, shown in the smallest view that makes it clear: a diff sketch, a call tree, a file tree or a diagram. -->
 
+## Decisions
+
+<!-- Each choice made, with the alternatives weighed and why they lost. -->
+
+## TDD
+
+<!-- The test-first log: each case, RED, GREEN and REFACTOR. -->
+
 ## Evidence
 
 <!-- Before and after: the test that failed and now passes, command output, or a screenshot for a visual change. -->
