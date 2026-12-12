@@ -23,24 +23,31 @@ export type ProtocolEra = 'modern' | 'legacy';
 
 export const createDataDirectory = () => mkdtemp(join(tmpdir(), 'ripple-e2e-'));
 
-export const runRipple = async (
+// A `ripple` command still running, so a test can signal it, and its result once it ends.
+export const spawnRipple = (
   args: string[],
   environment: Record<string, string> = {},
   workingDirectory?: string,
-): Promise<CommandResult> => {
+) => {
   const child = Bun.spawn([process.execPath, entryPoint, ...args], {
     stdout: 'pipe',
     stderr: 'pipe',
     env: { ...process.env, ...environment },
     ...(workingDirectory === undefined ? {} : { cwd: workingDirectory }),
   });
-  const [stdout, stderr, exitCode] = await Promise.all([
+  const result: Promise<CommandResult> = Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
     child.exited,
-  ]);
-  return { stdout, stderr, exitCode };
+  ]).then(([stdout, stderr, exitCode]) => ({ stdout, stderr, exitCode }));
+  return { child, result };
 };
+
+export const runRipple = (
+  args: string[],
+  environment: Record<string, string> = {},
+  workingDirectory?: string,
+): Promise<CommandResult> => spawnRipple(args, environment, workingDirectory).result;
 
 // Resolves once the stream has ended, or its reader was cancelled, and all of its text has been
 // handed over.

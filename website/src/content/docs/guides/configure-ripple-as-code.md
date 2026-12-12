@@ -134,7 +134,9 @@ Edit `ripple.toml`, run `ripple apply --dry-run` to see what will change, then `
 | `ripple apply cannot write <path> for builder-1: its user may not write the folder it goes in` | The folder of the configuration, or the nearest one that exists, is read-only | Fix the folder's permissions, or declare another path |
 | `builder-1 and coordinator would share one harness configuration` | Two paths lead to one file, through a symbolic link | Declare another `mcp_config` for one of them |
 
-If a step fails halfway, `ripple apply` stops, lists the steps it did, and names the one that failed. Fix the cause and run it again. When the daemon had already registered the agent or rotated its token, but its configuration could not be written, the new token is lost, and after a rotation the old one no longer works either: `ripple apply` says so and asks for `ripple apply --rotate <name>`, which gives the agent a new token. A configuration that is a symbolic link keeps its link: `ripple apply` writes the file it leads to, and makes that file private.
+If a step fails halfway, `ripple apply` stops, lists the steps it did, and names the one that failed. Fix the cause and run it again. When a registration or a rotation may have lost the agent's token, `ripple apply` says so and asks for `ripple apply --rotate <name>`, where `<name>` is the agent of that step, which gives it a new token: see [a lost token in ripple apply](/ripple/reference/cli/#ripple-apply). A configuration that is a symbolic link keeps its link: `ripple apply` writes the file it leads to, and makes that file private.
+
+To stop a run on Linux or macOS, press Ctrl+C or send it SIGTERM. Since 0.6.0, `ripple apply` finishes the step under way, then stops before the next one and says how to finish the rest: see [an interrupted ripple apply](/ripple/reference/cli/#ripple-apply).
 
 ## The complete result
 

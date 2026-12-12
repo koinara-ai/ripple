@@ -12,6 +12,7 @@ import type { AgentStep, Step } from '@/configuration/domain/value-objects/Step'
 // each step runs after the one before it, so a new agent's configuration is written before the
 // next agent is registered, and a new or rotated token goes from the daemon straight into the
 // agent's harness configuration. A step that fails stops the run, with every earlier step done.
+// An interruption lets the step under way finish, then stops the run before the next one.
 export class ApplyConfigurationUseCase {
   constructor(
     private readonly planning: ConfigurationPlanningService,
@@ -20,20 +21,31 @@ export class ApplyConfigurationUseCase {
     private readonly skillCopies: SkillCopies,
   ) {}
 
-  async execute(request: ConfigurationRequest, progress: ApplyProgress): Promise<void> {
+  async execute(
+    request: ConfigurationRequest,
+    progress: ApplyProgress,
+    interruption: AbortSignal,
+  ): Promise<void> {
     const plan = await this.planning.plan(request);
     if (plan.problems.length > 0) {
       progress.refused(plan.problems);
       return;
     }
-    await this.runInOrder(plan, progress);
+    await this.runInOrder(plan, progress, interruption);
   }
 
   // Each step once the one before it is done, then the drift, or the step the run stopped at.
-  private async runInOrder(plan: Plan, progress: ApplyProgress): Promise<void> {
+  private async runInOrder(
+    plan: Plan,
+    progress: ApplyProgress,
+    interruption: AbortSignal,
+  ): Promise<void> {
     try {
       await plan.steps.reduce(async (previous, step) => {
         await previous;
+        if (interruption.aborted) {
+          throw new StepStopped({ kind: 'interrupted', step, reason: interruption.reason });
+        }
         await this.run(step);
         progress.applied(step);
       }, Promise.resolve());
@@ -58,9 +70,9 @@ export class ApplyConfigurationUseCase {
   private async perform(step: Step): Promise<void> {
     switch (step.kind) {
       case 'register':
-        return this.writeIssued(step, await this.agentRegistry.register(step.agent.name));
+        return this.writeIssued(step, () => this.agentRegistry.register(step.agent.name));
       case 'rotate':
-        return this.writeIssued(step, await this.agentRegistry.rotate(step.agent.name));
+        return this.writeIssued(step, () => this.agentRegistry.rotate(step.agent.name));
       case 'rewrite':
         return this.rewrite(step);
       case 'install':
@@ -70,11 +82,12 @@ export class ApplyConfigurationUseCase {
     }
   }
 
-  // Once the daemon has issued a token, the old one is revoked: a write that fails loses the
-  // agent's only token, and only a rotation gives it another.
-  private async writeIssued(step: AgentStep, token: string): Promise<void> {
+  // Once the daemon is asked for a token, the old one may already be revoked: a request whose
+  // answer is lost, or a write that fails, may lose the agent's only token, and only a rotation
+  // gives it another.
+  private async writeIssued(step: AgentStep, issue: () => Promise<string>): Promise<void> {
     try {
-      await this.harnessConfigurations.write(step.agent, token);
+      await this.harnessConfigurations.write(step.agent, await issue());
     } catch (error) {
       throw new StepStopped({ kind: 'tokenLost', step, error });
     }

@@ -51,8 +51,11 @@ const split = (request: ConfigurationRequest) =>
 const planWith = (handler: ApplyCommandHandler, request: ConfigurationRequest) =>
   handler.plan(...split(request));
 
-const applyWith = (handler: ApplyCommandHandler, request: ConfigurationRequest) =>
-  handler.apply(...split(request));
+const applyWith = (
+  handler: ApplyCommandHandler,
+  request: ConfigurationRequest,
+  interruption = new AbortController().signal,
+) => handler.apply(...split(request), interruption);
 
 const heldBy = (agent: DeclaredAgent, token: Maybe<string>): HarnessConfigurationState => ({
   kind: 'readable',
@@ -315,7 +318,7 @@ describe('ripple apply', () => {
       message: [
         'Registered coordinator and wrote its configuration to /work/.ripple/coordinator.mcp.json.',
         'ripple apply stopped at "install the ripple skill 1.2.3 at /home/ada/.agents/skills/ripple/SKILL.md": EACCES: permission denied',
-        'Fix it, then run ripple apply again.',
+        'Fix it, then run ripple apply again with the same options, leaving out --rotate for each agent registered or rotated above.',
       ].join('\n'),
     });
     expect(agentRegistry.remove).not.toHaveBeenCalled();
@@ -337,8 +340,8 @@ describe('ripple apply', () => {
       message: [
         'Registered coordinator and wrote its configuration to /work/.ripple/coordinator.mcp.json.',
         'ripple apply stopped at "register builder-1 and write its configuration to /app/opencode.json": EACCES: permission denied',
-        'The daemon registered builder-1, but its new token was lost.',
-        'Fix it, then run ripple apply --rotate builder-1.',
+        'The daemon may have registered builder-1 with a token that never reached its configuration.',
+        'Fix it, then run ripple apply again with the same options and --rotate builder-1, leaving out --rotate for each agent registered or rotated above.',
       ].join('\n'),
     });
     expect(agentRegistry.register).not.toHaveBeenCalledWith('reviewer');
@@ -363,8 +366,51 @@ describe('ripple apply', () => {
       exitCode: 1,
       message: [
         'ripple apply stopped at "rotate the token of coordinator and write it to /work/.ripple/coordinator.mcp.json": EACCES: permission denied',
-        'The daemon issued coordinator a new token, which was lost, and its old token no longer works.',
-        'Fix it, then run ripple apply --rotate coordinator.',
+        'The daemon may have given coordinator a new token that never reached its configuration, and then its old token no longer works.',
+        'Fix it, then run ripple apply again with the same options and --rotate coordinator, leaving out --rotate for each agent registered or rotated above.',
+      ].join('\n'),
+    });
+  });
+
+  it('asks for a rotation when a registration request fails', async () => {
+    const { handler, agentRegistry } = handlerFor();
+    agentRegistry.register.mockImplementation(() =>
+      Promise.reject(new Error('The daemon closed the connection.')),
+    );
+
+    const applying = applyWith(handler, { ...nothingDeclared, agents: [builder] });
+
+    await expect(applying).rejects.toMatchObject({
+      exitCode: 1,
+      message: [
+        'ripple apply stopped at "register builder-1 and write its configuration to /app/opencode.json": The daemon closed the connection.',
+        'The daemon may have registered builder-1 with a token that never reached its configuration.',
+        'Fix it, then run ripple apply again with the same options and --rotate builder-1, leaving out --rotate for each agent registered or rotated above.',
+      ].join('\n'),
+    });
+  });
+
+  it('asks for a rotation when a rotation request fails, keeping its exit code', async () => {
+    const { handler, agentRegistry } = handlerFor({
+      registered: [{ name: 'coordinator', status: 'active' }],
+      token: Maybe.some('rpl_old'),
+    });
+    agentRegistry.rotate.mockImplementation(() =>
+      Promise.reject(new CommandFailure('Cannot reach the Ripple daemon at 127.0.0.1:7777.', 3)),
+    );
+
+    const applying = applyWith(handler, {
+      ...nothingDeclared,
+      agents: [coordinator],
+      rotations: ['coordinator'],
+    });
+
+    await expect(applying).rejects.toMatchObject({
+      exitCode: 3,
+      message: [
+        'ripple apply stopped at "rotate the token of coordinator and write it to /work/.ripple/coordinator.mcp.json": Cannot reach the Ripple daemon at 127.0.0.1:7777.',
+        'The daemon may have given coordinator a new token that never reached its configuration, and then its old token no longer works.',
+        'Fix it, then run ripple apply again with the same options and --rotate coordinator, leaving out --rotate for each agent registered or rotated above.',
       ].join('\n'),
     });
   });
@@ -384,7 +430,7 @@ describe('ripple apply', () => {
       exitCode: 1,
       message: [
         'ripple apply stopped at "update /work/.ripple/coordinator.mcp.json for coordinator": the file no longer holds a token for coordinator.',
-        'Run ripple apply --rotate coordinator to give it a new one.',
+        'Run ripple apply again with the same options and --rotate coordinator to give it a new one, leaving out --rotate for each agent registered or rotated above.',
       ].join('\n'),
     });
     expect(harnessConfigurations.write).not.toHaveBeenCalled();
@@ -407,10 +453,63 @@ describe('ripple apply', () => {
       exitCode: 1,
       message: [
         'ripple apply stopped at "update /work/.ripple/coordinator.mcp.json for coordinator": ripple apply cannot use /work/.ripple/coordinator.mcp.json: it is not a JSON object.',
-        'Fix the file or move it away, then run ripple apply again.',
+        'Fix the file or move it away, then run ripple apply again with the same options, leaving out --rotate for each agent registered or rotated above.',
       ].join('\n'),
     });
     expect(harnessConfigurations.write).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['SIGINT', 130],
+    ['SIGTERM', 143],
+  ])('stops before the next step when interrupted by %s, exiting %d', async (signal, exitCode) => {
+    const { handler, agentRegistry } = handlerFor({
+      registered: [
+        { name: 'coordinator', status: 'active' },
+        { name: 'builder-1', status: 'active' },
+      ],
+      token: Maybe.some('rpl_old'),
+      current: true,
+    });
+    const interruption = new AbortController();
+    agentRegistry.rotate.mockImplementationOnce(() => {
+      interruption.abort(signal);
+      return Promise.resolve('rpl_rotated');
+    });
+
+    const applying = applyWith(
+      handler,
+      {
+        ...nothingDeclared,
+        agents: [coordinator, builder],
+        rotations: ['coordinator', 'builder-1'],
+      },
+      interruption.signal,
+    );
+
+    await expect(applying).rejects.toMatchObject({
+      exitCode,
+      message: [
+        'Rotated the token of coordinator and wrote it to /work/.ripple/coordinator.mcp.json.',
+        `ripple apply stopped at "rotate the token of builder-1 and write it to /app/opencode.json": interrupted by ${signal}.`,
+        'Run ripple apply again with the same options to finish, leaving out --rotate for each agent registered or rotated above.',
+      ].join('\n'),
+    });
+    expect(agentRegistry.rotate).not.toHaveBeenCalledWith('builder-1');
+  });
+
+  it('exits 1 when interrupted for a reason that is no signal it knows', async () => {
+    const { handler } = handlerFor();
+    const interruption = new AbortController();
+    interruption.abort('SIGUSR1');
+
+    const applying = applyWith(
+      handler,
+      { ...nothingDeclared, agents: [coordinator] },
+      interruption.signal,
+    );
+
+    await expect(applying).rejects.toMatchObject({ exitCode: 1 });
   });
 
   it('keeps the words and exit code of a failure before the plan', async () => {
@@ -425,12 +524,14 @@ describe('ripple apply', () => {
   });
 
   it('keeps the exit code of a step that fails as a command', async () => {
-    const { handler, agentRegistry } = handlerFor();
-    agentRegistry.register.mockImplementation(() =>
+    const { handler, agentRegistry } = handlerFor({
+      registered: [{ name: 'stray', status: 'active' }],
+    });
+    agentRegistry.remove.mockImplementation(() =>
       Promise.reject(new CommandFailure('Cannot reach the Ripple daemon.', 3)),
     );
 
-    const applying = applyWith(handler, { ...nothingDeclared, agents: [coordinator] });
+    const applying = applyWith(handler, { ...nothingDeclared, drift: 'removed' });
 
     await expect(applying).rejects.toMatchObject({ exitCode: 3 });
   });

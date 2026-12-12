@@ -73,11 +73,14 @@ const active = (name: string): RegisteredAgent => ({ name, status: 'active' });
 
 const failure = new Error('EACCES: permission denied');
 
+// A run nobody interrupts.
+const going = new AbortController().signal;
+
 describe('Applying a configuration file', () => {
   it('registers an agent, then writes its configuration with the new token', async () => {
     const { agentRegistry, harnessConfigurations, progress, useCase } = createUseCase();
 
-    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress);
+    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, going);
 
     expect(agentRegistry.register).toHaveBeenCalledWith('builder-1');
     expect(harnessConfigurations.write).toHaveBeenCalledWith(builder, 'rpl_new');
@@ -92,6 +95,7 @@ describe('Applying a configuration file', () => {
     await useCase.execute(
       { ...nothingDeclared, agents: [builder], rotations: ['builder-1'] },
       progress,
+      going,
     );
 
     expect(agentRegistry.rotate).toHaveBeenCalledWith('builder-1');
@@ -104,7 +108,7 @@ describe('Applying a configuration file', () => {
       configuration: holding(builder, Maybe.some('rpl_old')),
     });
 
-    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress);
+    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, going);
 
     expect(harnessConfigurations.write).toHaveBeenCalledWith(builder, 'rpl_old');
     expect(agentRegistry.rotate).not.toHaveBeenCalled();
@@ -116,6 +120,7 @@ describe('Applying a configuration file', () => {
     await useCase.execute(
       { ...nothingDeclared, skillFolders: ['/home/ada/.agents/skills'] },
       progress,
+      going,
     );
 
     expect(skillCopies.install).toHaveBeenCalledWith('/home/ada/.agents/skills');
@@ -124,7 +129,7 @@ describe('Applying a configuration file', () => {
   it('removes an undeclared agent when the drift is removed', async () => {
     const { agentRegistry, progress, useCase } = createUseCase({ registered: [active('stray')] });
 
-    await useCase.execute({ ...nothingDeclared, drift: 'removed' }, progress);
+    await useCase.execute({ ...nothingDeclared, drift: 'removed' }, progress, going);
 
     expect(agentRegistry.remove).toHaveBeenCalledWith('stray');
   });
@@ -135,6 +140,7 @@ describe('Applying a configuration file', () => {
     await useCase.execute(
       { ...nothingDeclared, agents: [builder], skillFolders: ['/home/ada/.agents/skills'] },
       progress,
+      going,
     );
 
     expect(progress.applied.mock.calls).toEqual([
@@ -158,6 +164,7 @@ describe('Applying a configuration file', () => {
         drift: 'removed',
       },
       progress,
+      going,
     );
 
     expect(progress.refused).toHaveBeenCalledWith([{ kind: 'removed', agent: builder }]);
@@ -183,6 +190,7 @@ describe('Applying a configuration file', () => {
         drift: 'removed',
       },
       progress,
+      going,
     );
 
     expect(progress.applied.mock.calls).toEqual([[{ kind: 'register', agent: builder }]]);
@@ -195,17 +203,18 @@ describe('Applying a configuration file', () => {
     expect(progress.finished).not.toHaveBeenCalled();
   });
 
-  it('writes no configuration when the daemon refuses the registration', async () => {
+  // The use case cannot tell a refusal from an answer lost after a commit, so it never trusts one.
+  it('says a new token may be lost when a registration fails', async () => {
     const { agentRegistry, harnessConfigurations, progress, useCase } = createUseCase();
-    const refusal = new Error('The name "builder-1" is taken.');
-    agentRegistry.register.mockImplementation(() => Promise.reject(refusal));
+    const lost = new Error('The daemon closed the connection.');
+    agentRegistry.register.mockImplementation(() => Promise.reject(lost));
 
-    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress);
+    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, going);
 
     expect(progress.stopped).toHaveBeenCalledWith({
-      kind: 'failed',
+      kind: 'tokenLost',
       step: { kind: 'register', agent: builder },
-      error: refusal,
+      error: lost,
     });
     expect(harnessConfigurations.write).not.toHaveBeenCalled();
     expect(progress.applied).not.toHaveBeenCalled();
@@ -215,7 +224,7 @@ describe('Applying a configuration file', () => {
     const { harnessConfigurations, progress, useCase } = createUseCase();
     harnessConfigurations.write.mockImplementation(() => Promise.reject(failure));
 
-    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress);
+    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, going);
 
     expect(progress.stopped).toHaveBeenCalledWith({
       kind: 'tokenLost',
@@ -233,6 +242,7 @@ describe('Applying a configuration file', () => {
     await useCase.execute(
       { ...nothingDeclared, agents: [builder], rotations: ['builder-1'] },
       progress,
+      going,
     );
 
     expect(progress.stopped).toHaveBeenCalledWith({
@@ -250,7 +260,7 @@ describe('Applying a configuration file', () => {
       .mockImplementationOnce(() => Promise.resolve(holding(builder, Maybe.some('rpl_old'))))
       .mockImplementationOnce(() => Promise.resolve(holding(builder, Maybe.none())));
 
-    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress);
+    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, going);
 
     expect(progress.stopped).toHaveBeenCalledWith({
       kind: 'tokenGone',
@@ -269,7 +279,7 @@ describe('Applying a configuration file', () => {
         Promise.resolve({ kind: 'unreadable', reason: 'it is not a JSON object' }),
       );
 
-    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress);
+    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, going);
 
     expect(progress.stopped).toHaveBeenCalledWith({
       kind: 'unreadable',
@@ -286,7 +296,7 @@ describe('Applying a configuration file', () => {
     });
     harnessConfigurations.write.mockImplementation(() => Promise.reject(failure));
 
-    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress);
+    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, going);
 
     expect(progress.stopped).toHaveBeenCalledWith({
       kind: 'failed',
@@ -295,24 +305,121 @@ describe('Applying a configuration file', () => {
     });
   });
 
-  it('writes no configuration when the daemon refuses the rotation', async () => {
-    const { agentRegistry, harnessConfigurations, progress, useCase } = createUseCase({
+  it('says a new token may be lost when a rotation request fails', async () => {
+    const { agentRegistry, harnessConfigurations, skillCopies, progress, useCase } = createUseCase({
       registered: [active('builder-1')],
     });
-    const refusal = new Error('The daemon refused the rotation.');
-    agentRegistry.rotate.mockImplementation(() => Promise.reject(refusal));
+    const lost = new Error('The daemon closed the connection.');
+    agentRegistry.rotate.mockImplementation(() => Promise.reject(lost));
+
+    await useCase.execute(
+      {
+        ...nothingDeclared,
+        agents: [builder],
+        skillFolders: ['/home/ada/.agents/skills'],
+        rotations: ['builder-1'],
+      },
+      progress,
+      going,
+    );
+
+    expect(agentRegistry.rotate).toHaveBeenCalledWith('builder-1');
+    expect(progress.stopped).toHaveBeenCalledWith({
+      kind: 'tokenLost',
+      step: { kind: 'rotate', agent: builder },
+      error: lost,
+    });
+    expect(harnessConfigurations.write).not.toHaveBeenCalled();
+    expect(skillCopies.install).not.toHaveBeenCalled();
+  });
+
+  it('runs no step when interrupted before the first', async () => {
+    const { agentRegistry, harnessConfigurations, progress, useCase } = createUseCase();
+    const interruption = new AbortController();
+    interruption.abort('SIGTERM');
+
+    await useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, interruption.signal);
+
+    expect(progress.stopped).toHaveBeenCalledWith({
+      kind: 'interrupted',
+      step: { kind: 'register', agent: builder },
+      reason: 'SIGTERM',
+    });
+    expect(agentRegistry.register).not.toHaveBeenCalled();
+    expect(harnessConfigurations.write).not.toHaveBeenCalled();
+    expect(progress.finished).not.toHaveBeenCalled();
+  });
+
+  it('finishes the step under way when interrupted, then starts no other', async () => {
+    const { agentRegistry, skillCopies, progress, useCase } = createUseCase({
+      registered: [active('builder-1')],
+    });
+    const interruption = new AbortController();
+    agentRegistry.rotate.mockImplementation(() => {
+      interruption.abort('SIGINT');
+      return Promise.resolve('rpl_rotated');
+    });
+
+    await useCase.execute(
+      {
+        ...nothingDeclared,
+        agents: [builder],
+        skillFolders: ['/home/ada/.agents/skills'],
+        rotations: ['builder-1'],
+      },
+      progress,
+      interruption.signal,
+    );
+
+    expect(progress.applied.mock.calls).toEqual([[{ kind: 'rotate', agent: builder }]]);
+    expect(progress.stopped).toHaveBeenCalledWith({
+      kind: 'interrupted',
+      step: { kind: 'install', folder: '/home/ada/.agents/skills' },
+      reason: 'SIGINT',
+    });
+    expect(skillCopies.install).not.toHaveBeenCalled();
+  });
+
+  it('stops at a step that fails during an interruption for its failure, not the interruption', async () => {
+    const { agentRegistry, progress, useCase } = createUseCase({
+      registered: [active('builder-1')],
+    });
+    const interruption = new AbortController();
+    const lost = new Error('The daemon closed the connection.');
+    agentRegistry.rotate.mockImplementation(() => {
+      interruption.abort('SIGINT');
+      return Promise.reject(lost);
+    });
 
     await useCase.execute(
       { ...nothingDeclared, agents: [builder], rotations: ['builder-1'] },
       progress,
+      interruption.signal,
     );
 
     expect(progress.stopped).toHaveBeenCalledWith({
-      kind: 'failed',
+      kind: 'tokenLost',
       step: { kind: 'rotate', agent: builder },
-      error: refusal,
+      error: lost,
     });
-    expect(harnessConfigurations.write).not.toHaveBeenCalled();
+  });
+
+  it('finishes with its drift when interrupted during the last step', async () => {
+    const { skillCopies, progress, useCase } = createUseCase({ registered: [active('stray')] });
+    const interruption = new AbortController();
+    skillCopies.install.mockImplementation(() => {
+      interruption.abort('SIGTERM');
+      return Promise.resolve();
+    });
+
+    await useCase.execute(
+      { ...nothingDeclared, skillFolders: ['/home/ada/.agents/skills'] },
+      progress,
+      interruption.signal,
+    );
+
+    expect(progress.finished).toHaveBeenCalledWith(['stray']);
+    expect(progress.stopped).not.toHaveBeenCalled();
   });
 
   it('lets a failure of its progress through', async () => {
@@ -322,7 +429,7 @@ describe('Applying a configuration file', () => {
       throw broken;
     });
 
-    const applying = useCase.execute({ ...nothingDeclared, agents: [builder] }, progress);
+    const applying = useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, going);
 
     await expect(applying).rejects.toBe(broken);
     expect(progress.finished).not.toHaveBeenCalled();
@@ -333,7 +440,7 @@ describe('Applying a configuration file', () => {
     const unreachable = new Error('Cannot reach the Ripple daemon.');
     agentRegistry.list.mockImplementation(() => Promise.reject(unreachable));
 
-    const applying = useCase.execute({ ...nothingDeclared, agents: [builder] }, progress);
+    const applying = useCase.execute({ ...nothingDeclared, agents: [builder] }, progress, going);
 
     await expect(applying).rejects.toBe(unreachable);
     expect(harnessConfigurations.write).not.toHaveBeenCalled();

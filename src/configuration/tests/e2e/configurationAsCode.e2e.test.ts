@@ -22,6 +22,7 @@ import {
   type RunningDaemon,
   removeDataDirectory,
   runRipple,
+  spawnRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { skillText } from '@/skill/infrastructure/skillText';
@@ -156,8 +157,28 @@ describe('Configuration as code', () => {
   describe('against a running daemon', () => {
     let daemon: RunningDaemon;
     let configurationPath: string;
-    const apply = (...args: string[]) =>
-      ripple(['apply', '--config', configurationPath, ...args], operatorEnvironment(daemon));
+    // Every apply a test starts, ended after it whatever it asserted.
+    const started: ReturnType<typeof spawnRipple>[] = [];
+    const startApply = (...args: string[]) => {
+      const command = spawnRipple(['apply', '--config', configurationPath, ...args], {
+        HOME: folder,
+        ...operatorEnvironment(daemon),
+      });
+      started.push(command);
+      return command;
+    };
+    // The result of an apply, or after 1.5 s one that says it still runs: an apply blocked on a
+    // named pipe then fails its assertion, within Bun's 5 s timeout.
+    const settled = (command: ReturnType<typeof spawnRipple>) =>
+      Promise.race([
+        command.result,
+        Bun.sleep(1_500).then(() => ({
+          stdout: '',
+          stderr: 'still running after 1.5 s',
+          exitCode: -1,
+        })),
+      ]);
+    const apply = (...args: string[]) => settled(startApply(...args));
 
     beforeEach(async () => {
       daemon = await startDaemon();
@@ -166,6 +187,10 @@ describe('Configuration as code', () => {
     });
 
     afterEach(async () => {
+      for (const command of started.splice(0)) {
+        command.child.kill('SIGKILL');
+        await command.result;
+      }
       await daemon.stop();
       await removeDataDirectory(daemon.dataDirectory);
     });
@@ -306,8 +331,8 @@ describe('Configuration as code', () => {
       expect(stopped.exitCode).toBe(1);
       expect(stopped.stderr).toEndWith(
         [
-          'The daemon issued coordinator a new token, which was lost, and its old token no longer works.',
-          'Fix it, then run ripple apply --rotate coordinator.',
+          'The daemon may have given coordinator a new token that never reached its configuration, and then its old token no longer works.',
+          'Fix it, then run ripple apply again with the same options and --rotate coordinator, leaving out --rotate for each agent registered or rotated above.',
           '',
         ].join('\n'),
       );
@@ -321,6 +346,97 @@ describe('Configuration as code', () => {
         exitCode: 0,
       });
       expect(you).toBe('coordinator');
+    });
+
+    // Starts `apply --rotate coordinator --rotate builder-1` with coordinator's configuration a
+    // named pipe, and sends the signal twice once the daemon committed coordinator's rotation,
+    // while the write of its token waits on the pipe. Then it answers the pipe.
+    const rotateBothSignalled = async (signal: NodeJS.Signals) => {
+      const claudeCode = join(folder, '.ripple', 'coordinator.mcp.json');
+      const openCode = join(folder, 'app', 'opencode.json');
+      await apply();
+      const written = await readFile(claudeCode, 'utf8');
+      const oldToken = await tokenInClaudeCode(claudeCode);
+      const builderToken = tokenOf(
+        (await readJson(openCode)).mcp.servers.ripple.headers.Authorization,
+      );
+      await rm(claudeCode);
+      Bun.spawnSync(['mkfifo', claudeCode]);
+      const rotating = startApply('--rotate', 'coordinator', '--rotate', 'builder-1');
+      await Promise.race([feedPipe(claudeCode, written), rotating.result]);
+      await untilRefused(daemon, oldToken).catch(async (error: unknown) => {
+        throw new Error(`${error}; ripple apply said: ${(await settled(rotating)).stderr}`);
+      });
+      rotating.child.kill(signal);
+      // The second signal must come after the first was handled, which only time tells here:
+      // the guard depends on 200 ms being enough for that.
+      await Bun.sleep(200);
+      rotating.child.kill(signal);
+      await Promise.race([feedPipe(claudeCode, written), rotating.result]);
+      return { claudeCode, openCode, oldToken, builderToken, ended: await settled(rotating) };
+    };
+
+    // Never throws, so a refused token shows in the assertions rather than as an error before them.
+    const agentOf = (token: string) => whoIs(daemon, token).catch(() => 'refused');
+
+    it.each([
+      ['SIGINT', 130],
+      ['SIGTERM', 143],
+    ] as const)(
+      'finishes a rotation under way when interrupted twice by %s, stops, exiting %d, and the advice finishes the run',
+      async (signal, exitCode) => {
+        const { claudeCode, openCode, oldToken, builderToken, ended } =
+          await rotateBothSignalled(signal);
+        const oldTokenStatus = await statusOf(daemon, oldToken);
+        const coordinatorToken = await tokenInClaudeCode(claudeCode);
+        const you = await agentOf(coordinatorToken);
+        const builder = await agentOf(builderToken);
+        const dryRun = await apply('--dry-run');
+        const finished = await apply('--rotate', 'builder-1');
+        const stillYou = await agentOf(coordinatorToken);
+
+        expect(ended).toEqual({
+          stdout: '',
+          stderr: [
+            `Rotated the token of coordinator and wrote it to ${claudeCode}.`,
+            `ripple apply stopped at "rotate the token of builder-1 and write it to ${openCode}": interrupted by ${signal}.`,
+            'Run ripple apply again with the same options to finish, leaving out --rotate for each agent registered or rotated above.',
+            '',
+          ].join('\n'),
+          exitCode,
+        });
+        expect(oldTokenStatus).toBe(401);
+        expect(you).toBe('coordinator');
+        expect(builder).toBe('builder-1');
+        expect(dryRun).toEqual({ stdout: 'Nothing to change.\n', stderr: '', exitCode: 0 });
+        expect(finished).toEqual({
+          stdout: `Rotated the token of builder-1 and wrote it to ${openCode}.\n`,
+          stderr: '',
+          exitCode: 0,
+        });
+        expect(stillYou).toBe('coordinator');
+      },
+    );
+
+    it('finishes every step when SIGHUP arrives, as under nohup', async () => {
+      const { claudeCode, openCode, builderToken, ended } = await rotateBothSignalled('SIGHUP');
+      const yous = await Promise.all([
+        agentOf(await tokenInClaudeCode(claudeCode)),
+        agentOf(tokenOf((await readJson(openCode)).mcp.servers.ripple.headers.Authorization)),
+      ]);
+      const oldBuilderStatus = await statusOf(daemon, builderToken);
+
+      expect(ended).toEqual({
+        stdout: [
+          `Rotated the token of coordinator and wrote it to ${claudeCode}.`,
+          `Rotated the token of builder-1 and wrote it to ${openCode}.`,
+          '',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+      });
+      expect(yous).toEqual(['coordinator', 'builder-1']);
+      expect(oldBuilderStatus).toBe(401);
     });
 
     it('refuses a configuration in a folder it cannot write before registering its agent', async () => {

@@ -116,14 +116,14 @@ Each use case has one `execute`. The tools call theirs from the MCP endpoint, an
 | `ShowConversationUseCase` | `ripple inspect conversation` |
 | `ListMessagesUseCase` | `ripple watch` |
 | `PlanConfigurationUseCase` | `ripple apply --dry-run`: reads the daemon's agents, the harness configurations and the skill copies, and plans, through `ConfigurationPlanningService` (ADR 0024) |
-| `ApplyConfigurationUseCase` | `ripple apply`: plans the same way, refuses a plan with a problem before any change, then runs the steps in order and reports each through `ApplyProgress` |
+| `ApplyConfigurationUseCase` | `ripple apply`: plans the same way, refuses a plan with a problem before any change, then runs the steps in order and reports each through `ApplyProgress`, stopping before the next step once its `AbortSignal` is aborted |
 | `CountNewsUseCase` | the Herdr and Claude Code notifiers: the unread count their pointer announces, read in a transaction of its own ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). |
 
 Every use case:
 
 - does all its store work in one `Transaction.run`, and checks every rule before its first write ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md));
 - takes primitives and returns primitives or plain data, never an entity;
-- refuses with a `DomainError` that carries a stable code from the catalogue in [Wire format](#wire-format), with that code's detail fields. The use cases of `configuration` are the exception, since they run in the CLI and nothing they refuse crosses the wire: in a real apply, `ApplyConfigurationUseCase` reports a refused plan with all its `Problem`s, each finished step, and the step a run stopped at (`failed`, `tokenLost`, `tokenGone` or `unreadable`) through the `ApplyProgress` port, which `ApplyCommandHandler` only words. In a dry run, `PlanConfigurationUseCase` returns the plan with its problems, and the handler refuses a dry run that has any, the way a handler translates a `DomainError` (ADR 0024);
+- refuses with a `DomainError` that carries a stable code from the catalogue in [Wire format](#wire-format), with that code's detail fields. The use cases of `configuration` are the exception, since they run in the CLI and nothing they refuse crosses the wire: in a real apply, `ApplyConfigurationUseCase` reports a refused plan with all its `Problem`s, each finished step, and the step a run stopped at (`failed`, `tokenLost`, `tokenGone`, `unreadable` or `interrupted`) through the `ApplyProgress` port, which `ApplyCommandHandler` only words. In a dry run, `PlanConfigurationUseCase` returns the plan with its problems, and the handler refuses a dry run that has any, the way a handler translates a `DomainError` (ADR 0024);
 - gives news, if it gives any, only after its commit, through `NewsAnnouncementService.announce(agents)`. The service raises `NewsSignal` for those agents and calls `Notifier.notify` for each one that had no live wait ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Send announces to every recipient, reply to its recipient, withdraw to the question's recipient, and remove to the other agent of each question it abandons. A replay stores nothing and a withdrawal of a question already abandoned changes nothing, so neither is news. Rotating a token or removing an agent also raises the signal for that agent, to end its waits. That is not news, so nobody is notified.
 
 The authorization rules live in the use cases: an agent reads, acknowledges, withdraws and lists only what it may (ADRs [0004](../adr/0004-messages-stay-open-until-acknowledged.md) and [0006](../adr/0006-only-questions-carry-an-obligation.md)). An adapter decides only whose request it is. The MCP endpoint passes the authenticated agent. An operator route passes the agent or message the operator named, or nothing at all: the operator reads every message and conversation ([Operator API](#operator-api)).
@@ -163,7 +163,7 @@ The MCP server instructions only point to the skill ([ADR 0007](../adr/0007-the-
 
 ## Commands
 
-The rules behind these commands are in [ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md). Exit codes: 0 done, 1 refused or failed, 2 usage error, 3 daemon unreachable.
+The rules behind these commands are in [ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md). Exit codes: 0 done, 1 refused or failed, 2 usage error, 3 daemon unreachable, and 130 or 143 for a `ripple apply` that SIGINT or SIGTERM interrupted (ADR 0024).
 
 | Command | What it does | Reaches |
 | --- | --- | --- |
@@ -420,7 +420,7 @@ The CLI sends `Authorization: Bearer <operator token>` ([ADR 0016](../adr/0016-t
 
 ### CLI output
 
-Results go to stdout and everything else to stderr. Exit codes stay those of [ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md): 0 done, 1 refused or failed, 2 usage error, 3 daemon unreachable.
+Results go to stdout and everything else to stderr. Exit codes stay those of [ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md): 0 done, 1 refused or failed, 2 usage error, 3 daemon unreachable, and 130 or 143 for a `ripple apply` that SIGINT or SIGTERM interrupted.
 
 | Command | stdout | stderr |
 | --- | --- | --- |
@@ -436,7 +436,7 @@ Results go to stdout and everything else to stderr. Exit codes stay those of [AD
 | `ripple watch` | the last ten messages, then each batch of new ones as it arrives, in the entry format of `inspect conversation` | `Watching the messages of the Ripple daemon at http://127.0.0.1:<port>. Stop with Ctrl-C.` once the first request succeeded |
 | `ripple config check [--config <path>]` | `<path> is valid.` | one `<path>:<line>: <message>` line per error, in line order, exit 1 |
 | `ripple apply ... --dry-run` | one line per step of the plan, in the present tense, then one line per drifting agent; `Nothing to change.` when there is no step | a refusal, as below |
-| `ripple apply ...` | one line per step done, in the past tense, then one line per drifting agent; `Nothing to change.` when there is no step | a refusal, as below; or, when a step fails, one line per step done, the step it stopped at with the reason, and what to run next |
+| `ripple apply ...` | one line per step done, in the past tense, then one line per drifting agent; `Nothing to change.` when there is no step | a refusal, as below; or, when a step fails or a signal stops the run, one line per step done, the step it stopped at with the reason, and what to run next |
 
 - **Refusals:** one line on stderr, exit 1. `ripple apply` is the exception: it refuses a whole plan with one line per problem, then `ripple apply changed nothing.` ([ADR 0024](../adr/0024-a-ripple-toml-declares-the-setup-and-ripple-apply-converges-to-it.md)). For a refusal of the daemon, the line is its `message`. The CLI writes its own words for:
   - `version_mismatch`: `This ripple is <client>, but the daemon at <url> runs <daemon>. Restart the daemon with this binary: stop ripple serve, then start it again.` ([ADR 0019](../adr/0019-versions-are-checked-where-they-meet-and-the-wire-only-grows.md));
@@ -476,7 +476,7 @@ Not built: relaying messages between daemons, daemon identities, federated names
 - **Use cases:** on the in-memory repositories, with stubs or spies for `Clock`, `Transaction`, `Notifier` and, except in the wait tests, `NewsSignal`.
 - **SQLite adapters:** the repositories, the migrations and `SqliteTransaction`, against a real file in a temporary directory.
 - **End to end:** `ripple serve` runs as a child process on port 0 with a temporary data directory. The CLI commands run as child processes against it, with `RIPPLE_DATA_DIR` and `RIPPLE_PORT` set. MCP SDK clients call the tools in the 2026-07-28 era and in an `initialize`-era client pinned to 2025-06-18 ([ADR 0003](../adr/0003-typescript-compiled-with-bun.md)).
-- **Configuration as code, end to end:** `ripple config check` names the line of every error; `ripple apply --dry-run` against a running daemon changes nothing; `ripple apply` writes real Claude Code and OpenCode configurations at mode `0600` whose tokens open `/mcp` as their agents, and a second run changes nothing; drift, `--prune`, `--rotate` and a removed name; `ripple serve --config` with its flags winning, and waking through a scripted Herdr and a scripted Claude Code inbox. A test keeps the site's reference page to one entry per key of the schema.
+- **Configuration as code, end to end:** `ripple config check` names the line of every error; `ripple apply --dry-run` against a running daemon changes nothing; `ripple apply` writes real Claude Code and OpenCode configurations at mode `0600` whose tokens open `/mcp` as their agents, and a second run changes nothing; drift, `--prune`, `--rotate` and a removed name; `ripple serve --config` with its flags winning, and waking through a scripted Herdr and a scripted Claude Code inbox; a rotation whose write waits while SIGINT or SIGTERM arrives finishes, then the run stops, and SIGHUP lets it finish every step. A test keeps the site's reference page to one entry per key of the schema.
 - **Security, end to end:** a foreign `Host` and any `Origin` get `403`; `/mcp` without a token, with a wrong one, or with the operator token gets `401`; `/operator/` with an agent token gets `401`; `operator.token` is `0600` while the daemon runs and gone after it stops; and on Linux and macOS `ripple serve` refuses a data directory with mode `0755`.
 - **Wire, end to end:** every tool result that a test produces matches its tool's `outputSchema`, and its text block is the same JSON; each refusal code in the catalogue is produced by one test, in both protocol eras; `timeout_seconds: 900` and an unknown argument get `invalid_argument`; a body of 20,001 characters gets `body_too_long`; a `read` of ten messages of 20,000 characters stays within 50,000 characters and returns at least one; and an operator request with another `Ripple-Version` gets `409 version_mismatch` and changes nothing.
 

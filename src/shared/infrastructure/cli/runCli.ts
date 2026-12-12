@@ -10,11 +10,12 @@ import {
 import { serveDaemon } from '@/shared/infrastructure/daemon/serveDaemon';
 import { Factory } from '@/shared/infrastructure/factory';
 import { version } from '../../../../package.json' with { type: 'json' };
-import { CommandFailure, type CommandOutput, type ExitCode } from './CommandFailure';
+import { CommandFailure, type CommandOutput, type ExitCode, stopSignals } from './CommandFailure';
 import { stopForWriteError } from './stopForWriteError';
 
 // Reads the command line and runs one command. Results go to stdout, everything else to stderr,
-// and the exit code follows ADR 0013: 0 done, 1 refused or failed, 2 usage error, 3 daemon unreachable.
+// and the exit code follows ADR 0013: 0 done, 1 refused or failed, 2 usage error, 3 daemon unreachable,
+// and 128 plus the signal's number for an apply that SIGINT or SIGTERM interrupted (ADR 0024).
 
 const usage = `usage: ripple <command>
 
@@ -277,9 +278,33 @@ const apply = async (args: string[]): Promise<CommandOutput> => {
     rotations: parsed.values.rotate ?? [],
     drift: parsed.values.prune ? 'removed' : 'reported',
   } as const;
-  return parsed.values['dry-run']
-    ? handler.plan(configuration, options)
-    : handler.apply(configuration, options);
+  if (parsed.values['dry-run']) {
+    return handler.plan(configuration, options);
+  }
+  return runStoppingOnSignal((interruption) => handler.apply(configuration, options, interruption));
+};
+
+// Runs an apply that a stop signal interrupts at its next step, so a token the daemon issued still
+// reaches its file. The listeners stay for the whole run, so a second signal changes nothing.
+// SIGHUP is ignored, so a closed terminal or nohup lets the run finish every step.
+// shortcut: a daemon that never answers holds apply until Bun's fetch gives up (about 6 minutes), a configuration file that never opens until SIGKILL; a request timeout in DaemonClient is the upgrade.
+const runStoppingOnSignal = async (
+  run: (interruption: AbortSignal) => Promise<CommandOutput>,
+): Promise<CommandOutput> => {
+  const interruption = new AbortController();
+  const interrupt = (signal: NodeJS.Signals) => interruption.abort(signal);
+  for (const signal of stopSignals.keys()) {
+    process.on(signal, interrupt);
+  }
+  // Never removed: removing it restores SIGHUP's default action, not nohup's inherited ignore.
+  process.on('SIGHUP', () => undefined);
+  try {
+    return await run(interruption.signal);
+  } finally {
+    for (const signal of stopSignals.keys()) {
+      process.off(signal, interrupt);
+    }
+  }
 };
 
 // The watch writes each batch as it arrives, and runs until SIGINT or SIGTERM: those handlers are

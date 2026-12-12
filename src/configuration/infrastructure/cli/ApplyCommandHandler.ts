@@ -10,7 +10,12 @@ import type { Step } from '@/configuration/domain/value-objects/Step';
 import { ApplyRecord, type Ending } from '@/configuration/infrastructure/cli/ApplyRecord';
 import type { Configuration } from '@/configuration/infrastructure/file/parseConfiguration';
 import { skillCopyPath } from '@/configuration/infrastructure/skillCopyPath';
-import { CommandFailure, type CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
+import {
+  CommandFailure,
+  type CommandOutput,
+  type ExitCode,
+  stopSignals,
+} from '@/shared/infrastructure/cli/CommandFailure';
 
 type Wording = { configurationPath: string; version: string };
 
@@ -23,8 +28,17 @@ const requestOf = (configuration: Configuration, options: ApplyOptions): Configu
   ...options,
 });
 
+const keepingNewTokens = ', leaving out --rotate for each agent registered or rotated above.';
+
 const reasonOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+const exitCodeOf = (failure: StepFailure): ExitCode => {
+  if (failure.kind === 'interrupted') {
+    return [...stopSignals].find(([signal]) => signal === failure.reason)?.[1] ?? 1;
+  }
+  return 'error' in failure && failure.error instanceof CommandFailure ? failure.error.exitCode : 1;
+};
 
 // `ripple apply [--dry-run]` (ADR 0024): words the plan, or what the apply did, for the operator.
 export class ApplyCommandHandler {
@@ -45,9 +59,13 @@ export class ApplyCommandHandler {
     );
   }
 
-  async apply(configuration: Configuration, options: ApplyOptions): Promise<CommandOutput> {
+  async apply(
+    configuration: Configuration,
+    options: ApplyOptions,
+    interruption: AbortSignal,
+  ): Promise<CommandOutput> {
     const record = new ApplyRecord();
-    await this.applyConfiguration.execute(requestOf(configuration, options), record);
+    await this.applyConfiguration.execute(requestOf(configuration, options), record, interruption);
     return this.outcomeOf(record.ending(), record.stepsDone());
   }
 
@@ -69,36 +87,44 @@ export class ApplyCommandHandler {
   // except for a token the daemon issued that never reached its file.
   private stopOf(failure: StepFailure, applied: readonly Step[]): CommandFailure {
     const lines = [...applied.map((step) => this.describeDone(step)), ...this.explainStop(failure)];
-    const exitCode =
-      'error' in failure && failure.error instanceof CommandFailure ? failure.error.exitCode : 1;
-    return new CommandFailure(lines.join('\n'), exitCode);
+    return new CommandFailure(lines.join('\n'), exitCodeOf(failure));
   }
 
+  // Every stop's advice keeps the run's options, without rotating again an agent it already gave a
+  // new token.
   private explainStop(failure: StepFailure): string[] {
     const stoppedAt = `ripple apply stopped at "${this.describePlanned(failure.step)}"`;
     switch (failure.kind) {
       case 'failed':
-        return [`${stoppedAt}: ${reasonOf(failure.error)}`, 'Fix it, then run ripple apply again.'];
+        return [
+          `${stoppedAt}: ${reasonOf(failure.error)}`,
+          `Fix it, then run ripple apply again with the same options${keepingNewTokens}`,
+        ];
       case 'tokenLost': {
         const { name } = failure.step.agent;
         return [
           `${stoppedAt}: ${reasonOf(failure.error)}`,
           failure.step.kind === 'register'
-            ? `The daemon registered ${name}, but its new token was lost.`
-            : `The daemon issued ${name} a new token, which was lost, and its old token no longer works.`,
-          `Fix it, then run ripple apply --rotate ${name}.`,
+            ? `The daemon may have registered ${name} with a token that never reached its configuration.`
+            : `The daemon may have given ${name} a new token that never reached its configuration, and then its old token no longer works.`,
+          `Fix it, then run ripple apply again with the same options and --rotate ${name}${keepingNewTokens}`,
         ];
       }
       case 'unreadable':
         return [
           `${stoppedAt}: ripple apply cannot use ${failure.step.agent.harnessConfiguration}: ${failure.reason}.`,
-          'Fix the file or move it away, then run ripple apply again.',
+          `Fix the file or move it away, then run ripple apply again with the same options${keepingNewTokens}`,
+        ];
+      case 'interrupted':
+        return [
+          `${stoppedAt}: interrupted by ${String(failure.reason)}.`,
+          `Run ripple apply again with the same options to finish${keepingNewTokens}`,
         ];
       case 'tokenGone': {
         const { name } = failure.step.agent;
         return [
           `${stoppedAt}: the file no longer holds a token for ${name}.`,
-          `Run ripple apply --rotate ${name} to give it a new one.`,
+          `Run ripple apply again with the same options and --rotate ${name} to give it a new one${keepingNewTokens}`,
         ];
       }
     }
