@@ -19,4 +19,5 @@
 - The ruleset is applied only after the history rewrite of issue #139: its non-fast-forward rule would refuse that rewrite's force-push.
 - Check-run names are a contract. Renaming the `validate` or `secrets` job of CI, or the `conventional` job of Commits, blocks every merge until `.github/rulesets/main.json` and the live ruleset follow.
 - A `workflow_dispatch` trigger works only once it is on the default branch, so the dispatch can first be proven by the release PR that follows the change.
+- The dispatched check runs are not in the release PR's status rollup, so `gh pr checks` lists none on it. The merge gate for every pull request, release PRs included, is `bun run pr:checks <n>`: it waits for the ruleset's required checks on the head commit, read from `.github/rulesets/main.json`, and fails when one fails.
 - This decision replaces the release-pr job's own validation and its `validate (release PR)` status, which issue #69 added.

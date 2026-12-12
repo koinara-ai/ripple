@@ -27,7 +27,8 @@
     "secrets:scan": "bun scripts/scan-secrets.ts all",
     "test:scripts": "bun test ./scripts",
     "mutation": "bun --bun stryker run",
-    "mutation:changed": "bun scripts/mutation-changed.ts"
+    "mutation:changed": "bun scripts/mutation-changed.ts",
+    "pr:checks": "bun scripts/pr-checks.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
