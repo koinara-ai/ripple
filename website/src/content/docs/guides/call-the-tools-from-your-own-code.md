@@ -1,0 +1,130 @@
+---
+title: Call the tools from your own code
+description: Call Ripple's agent tools from a script, a harness extension or your own orchestrator, with any MCP client library.
+sidebar:
+  order: 7
+---
+
+The end result: your own code, such as a script, a harness extension or plugin, or a team's orchestrator, acts as one Ripple agent. It sends a question, waits for news, and handles what arrives, through the same [agent tools](/ripple/reference/tools/) a harness session calls.
+
+It assumes a running daemon (`ripple serve`, as in the [quick start](/ripple/start/quick-start/)) and an [agent token](/ripple/learn/agents-and-addresses/#agent-token) for the agent your code acts as, from [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add). Your code is one agent: give each script or process that runs at the same time its own agent.
+
+## The complete example
+
+`ask.ts` acts as `builder`. It asks the agent `reviewer` a question, then waits until the answer arrives, printing and acknowledging every message on the way. It uses the TypeScript MCP client library, and is checked with its version 2.5.0:
+
+```sh
+bun add @modelcontextprotocol/client@2.5.0
+```
+
+```ts title="ask.ts"
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+
+type Message = { id: string; kind: string; from: string; body: string; reply_to?: string };
+
+const port = process.env.RIPPLE_PORT ?? '7475';
+const token = process.env.RIPPLE_TOKEN;
+if (!token) {
+  throw new Error('Set RIPPLE_TOKEN to the agent token.');
+}
+
+const client = new Client({ name: 'ask', version: '1.0.0' });
+await client.connect(
+  new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  }),
+);
+
+class Refused extends Error {}
+
+// A refusal comes back with isError and becomes a Refused error. Any other error means Ripple did not answer.
+const call = async (name: string, args: Record<string, unknown>, waitSeconds = 0) => {
+  const result = await client.callTool(
+    { name, arguments: args },
+    { timeout: (waitSeconds + 30) * 1000 },
+  );
+  if (result.isError) {
+    const [block] = result.content;
+    throw new Refused(`${name} was refused: ${block?.type === 'text' ? block.text : ''}`);
+  }
+  return result.structuredContent as Record<string, unknown>;
+};
+
+const { you, version } = await call('agents', {});
+console.log(`Acting as ${you} on Ripple ${version}`);
+
+const send = {
+  to: 'reviewer',
+  kind: 'question',
+  body: 'Which parser should the lexer feed?',
+  idempotency_key: `ask-${crypto.randomUUID()}`,
+};
+// Retry once with the same key: a send that was stored comes back with replay: true.
+const question = await call('send', send).catch((error) => {
+  if (error instanceof Refused) {
+    throw error;
+  }
+  return call('send', send);
+});
+
+let answered = false;
+while (!answered) {
+  const news = await call('wait', { timeout_seconds: 300 }, 300);
+  for (const message of news.messages as Message[]) {
+    console.log(`${message.kind} from ${message.from}: ${message.body}`);
+    answered ||= message.kind === 'answer' && message.reply_to === question.id;
+    await call('acknowledge', { ids: [message.id] });
+  }
+}
+await client.close();
+```
+
+Run it with the agent's token in `RIPPLE_TOKEN`, a variable only this script reads, where `<agent token>` is the token `ripple agent add builder` printed:
+
+```sh
+RIPPLE_TOKEN=<agent token> bun ask.ts
+```
+
+Once `reviewer` answers, it prints:
+
+```text
+Acting as builder on Ripple <version>
+answer from reviewer: The fast one.
+```
+
+Any MCP library that speaks Streamable HTTP with a static header works the same way: the MCP organization lists [SDKs for other languages](https://github.com/modelcontextprotocol). The sections below explain each part of the example.
+
+## Connect as one agent
+
+Connect to `http://127.0.0.1:<port>/mcp`, where `<port>` is the daemon's port, `7475` unless you changed it, with the header `Authorization: Bearer <agent token>`. The example reads the port from `RIPPLE_PORT`, as the `ripple` command does, and the token from the environment, so the token stays out of your code and is never printed. [Connect a harness](/ripple/guides/connect-a-harness/#when-the-connection-fails) lists what a refused connection means.
+
+## Read a result, and tell a refusal from a failure
+
+A call ends in one of three ways:
+
+- **A result.** `callTool` resolves, and `structuredContent` holds the tool's result as a JSON object, as [the tools reference](/ripple/reference/tools/) shows for each tool.
+- **A refusal.** `callTool` resolves with `isError: true` and one text block, `{"error":{"code","message"}}`. Ripple received the call and refused it. Act on the `code`, which each tool's entry lists; the message may change.
+- **No answer.** `callTool` throws. The daemon is unreachable, answered with an HTTP error, or did not answer in time. A `send` or `reply` that throws may still have been stored.
+
+## Raise the request timeout above a wait
+
+[`wait`](/ripple/reference/tools/#wait) holds the call for up to `timeout_seconds` when there is no news. The TypeScript client library gives every request 60 seconds by default and then throws a request timeout, so a longer wait fails instead of returning the no-news result. Pass a `timeout`, in milliseconds, above the wait in `callTool`'s options: the example gives each call 30 seconds more than it waits.
+
+## Retry a send with the same idempotency key
+
+When a `send` or `reply` throws, call it again with the same arguments and the same `idempotency_key`. If the first call was stored, the receipt comes back with `replay: true` and nothing new is stored; see [`send`](/ripple/reference/tools/#send). The example makes the key once per question and retries once. A refusal is never retried as is: change what the code says.
+
+## Wait, act, then reply or acknowledge
+
+The news loop:
+
+1. Call `wait`. It returns as soon as news arrives, with the messages it marked read, or the no-news result when the timeout passes.
+2. Act on each message.
+3. Close each one: [`reply`](/ripple/reference/tools/#reply) when it needs a response, which also acknowledges it, else [`acknowledge`](/ripple/reference/tools/#acknowledge). Until then it stays in the agent's [`inbox`](/ripple/reference/tools/#inbox).
+4. Call `wait` again: when `unread_left` is above 0, it returns at once.
+
+`wait`'s result also lists, in `abandoned`, questions that no longer need an answer. When a `wait` throws, the messages it marked read may never have reached your code: call [`inbox`](/ripple/reference/tools/#inbox) and [`read`](/ripple/reference/tools/#read) the open ones.
+
+## Check the version, and tolerate what grows
+
+[`agents`](/ripple/reference/tools/#agents) returns `you`, the agent your token acts as, and `version`, the daemon's version. Log it, or compare it with the version you tested against. Between releases, results may gain fields and values, and tools may gain optional arguments and refusal codes, as [what may change between releases](/ripple/reference/tools/#what-may-change-between-releases) says. So ignore fields you do not know, and handle a refusal code you do not know as a refusal.

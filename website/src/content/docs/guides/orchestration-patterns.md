@@ -23,7 +23,7 @@ Coordinator: You are the agent "coordinator" in Ripple; your workers are "builde
 Worker: You are the agent "builder-1" in Ripple and your coordinator is "coordinator". Do the work in the handover note in your inbox; reply to that note with a question for any decision you cannot take alone, and finish with a result reply that gives the branch, the commits and the test command with its outcome.
 ```
 
-Left to other tools: starting the workers, their worktrees, and noticing a worker that stopped. Ripple's [real runs](/ripple/start/status/#verified-harnesses) use this pattern.
+Left to other tools: starting the workers, their worktrees, and noticing a worker that stopped. The coordinator can be your own program instead of a harness session: see [Call the tools from your own code](/ripple/guides/call-the-tools-from-your-own-code/). Ripple's [real runs](/ripple/start/status/#verified-harnesses) use this pattern.
 
 ## Fan-out and fan-in
 

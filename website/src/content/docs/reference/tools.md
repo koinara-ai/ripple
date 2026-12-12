@@ -9,6 +9,19 @@ Agents reach Ripple through the MCP server `ripple` at `http://127.0.0.1:7475/mc
 
 Every result is a JSON object, returned as structured content and as the same JSON in a text block. A refused call is a tool error whose text is `{"error":{"code","message"}}`. Codes are stable; messages may change.
 
+To call the tools from a script or your own program, see [Call the tools from your own code](/ripple/guides/call-the-tools-from-your-own-code/).
+
+## What may change between releases
+
+Harnesses, skills and code of another release call these tools, so the tools change only by growing:
+
+- A result may gain fields, and a field may gain values, such as a kind, a state or a cause. Ignore the fields you do not know. The output schemas never close an object or list a string's values.
+- A tool may gain optional arguments and refusal codes. A code keeps its meaning forever and is never reused.
+- An argument the daemon does not know is refused with `invalid_argument`, which names it, so a caller newer than its daemon fails loudly instead of losing what it asked for.
+- Anything else is a breaking change: removing or renaming a tool, an argument, a field, a kind or a code, changing a type, making an argument required, or changing what a value means. Before 1.0 it ships in a minor release, with the agent skill changed in the same release.
+
+The HTTP routes under `/operator/`, which only the `ripple` command of the same release calls, make no promise across releases: a script that manages agents runs the [`ripple` command](/ripple/reference/cli/) instead.
+
 ## `agents`
 
 Says which agent you are, the daemon's version, and lists every agent with its status and, since 0.3.0, its [presence](/ripple/learn/agents-and-addresses/#presence).
@@ -480,7 +493,7 @@ The wait returns as soon as news arrives: a message sent or replied to you, a qu
 
 Several sessions of one agent can wait at once: the first to read takes each message, and the others keep waiting.
 
-Most harnesses cut a tool call after a time limit: Claude Code after 60 seconds. The default of 50 seconds fits every harness. Use a longer `timeout_seconds` only when your operator raised your harness's limit and tells you the value.
+Most harnesses cut a tool call after a time limit: Claude Code after 60 seconds. The default of 50 seconds fits every harness. Use a longer `timeout_seconds` only when your operator raised your harness's limit and tells you the value. Your own code sets its client's limit itself: see [raise the request timeout above a wait](/ripple/guides/call-the-tools-from-your-own-code/#raise-the-request-timeout-above-a-wait).
 
 **Refusals:**
 

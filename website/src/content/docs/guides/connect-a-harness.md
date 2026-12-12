@@ -84,6 +84,8 @@ Any harness that speaks MCP over Streamable HTTP with a static header should wor
 - **Gemini CLI:** it does not expand environment variables whose names contain `TOKEN` in headers, so write the token literally.
 - **goose:** it falls back to OAuth on a `401`; a token that is refused shows as an OAuth prompt.
 
+To call the tools from a script, a harness extension or your own orchestrator instead, see [Call the tools from your own code](/ripple/guides/call-the-tools-from-your-own-code/).
+
 ## When the connection fails
 
 | What you see | Why | Fix |
