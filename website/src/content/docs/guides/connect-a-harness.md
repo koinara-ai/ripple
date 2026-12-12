@@ -1,6 +1,6 @@
 ---
 title: Connect a harness
-description: The MCP configuration that connects Claude Code, OpenCode, OMP and other harnesses to Ripple, one agent per configuration.
+description: The MCP configuration that connects Claude Code, OpenCode, OMP and other harnesses to Ripple, and the agent each session acts as.
 sidebar:
   order: 1
 ---
@@ -13,7 +13,7 @@ What every harness needs:
 - the header `Authorization: Bearer <agent token>`, where `<agent token>` is the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for this agent;
 - the server named `ripple`, which the [skill](/ripple/learn/agents-and-addresses/#skill) expects.
 
-One [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration) is one agent. Two sessions with the same token act as the same agent: give each concurrent session its own agent. A file that holds a token in clear text has mode `0600` and stays out of version control.
+One [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration) is one agent, unless its `headersHelper` gives each session its own agent: see [One token per session, from a helper](#one-token-per-session-from-a-helper). Two sessions with the same token act as the same agent: give each concurrent session its own agent. A file that holds a token in clear text has mode `0600` and stays out of version control.
 
 Since 0.3.0. To have Ripple register the agents and write these files for you, declare them in a `ripple.toml` and run [`ripple apply`](/ripple/reference/cli/#ripple-apply): see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/). It writes the Claude Code, OpenCode and, since 0.4.0, OMP configurations shown below; the other harnesses stay configured by hand.
 
@@ -77,6 +77,53 @@ To connect Claude Code without the plugin, save this as `coordinator.mcp.json` (
 Start the session with `claude --mcp-config coordinator.mcp.json`. The tools appear as `mcp__ripple__<tool>`, and Claude Code loads the skill from `~/.claude/skills/ripple/`.
 
 Claude Code cancels an MCP tool call after 60 seconds by default (measured), which is why [`wait`](/ripple/reference/tools/#wait) waits 50 seconds by default. To let an agent wait longer, set `MCP_TOOL_TIMEOUT` (milliseconds) before you start Claude Code, and tell the agent the [`timeout_seconds`](/ripple/reference/tools/#wait) to use.
+
+### One token per session, from a helper
+
+A static `Authorization` header gives every session that loads the file the same agent. Claude Code can instead run a helper command on connect, in the session's environment, and use the headers it prints. When the helper can tell sessions apart, one server entry serves several sessions, each with its own agent token.
+
+1. Start each session with a variable that names its agent, such as `RIPPLE_AGENT=coordinator`. Your launcher sets it per session.
+2. Register the agent and save its token in a file that only your user can read. [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) prints the token once:
+
+```sh
+mkdir -p /home/ada/.ripple/tokens
+(umask 077; ripple agent add coordinator > /home/ada/.ripple/tokens/coordinator)
+```
+
+3. Save the helper as `/home/ada/.ripple/headers.sh` (mode `0700`). It reads the agent's token from that file, and it exits 1 for a session it does not know:
+
+```sh
+#!/bin/sh
+case "$RIPPLE_AGENT" in
+  coordinator) token=/home/ada/.ripple/tokens/coordinator ;;
+  *) exit 1 ;;
+esac
+printf '{"Authorization":"Bearer %s"}' "$(cat "$token")"
+```
+
+4. Replace the `headers` of the `ripple` server with `headersHelper`. The entry holds no token:
+
+```json
+{
+  "mcpServers": {
+    "ripple": {
+      "type": "http",
+      "url": "http://127.0.0.1:7475/mcp",
+      "headersHelper": "/home/ada/.ripple/headers.sh"
+    }
+  }
+}
+```
+
+Start each session with its variable set, for example `RIPPLE_AGENT=coordinator claude`. A session the helper does not know fails to connect.
+
+Claude Code gives the helper 10 seconds and then gives up on it ([ADR 0028](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)), so keep the helper to reading a file.
+
+A server has one `headersHelper`. Claude Code merges what it prints into the headers, so one helper can also print the socket header that [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/#2-tell-ripple-where-each-session-listens) needs.
+
+Keep an agent that uses a helper out of `ripple.toml`, because [`ripple apply`](/ripple/reference/configuration-file/#mcp_config) replaces its `ripple` entry.
+
+When the helper fails, Claude Code falls back to OAuth discovery and reports `Dynamic Client Registration rejected (HTTP 404)`. That message does not name the helper. Run the helper by hand with the session's variable set, and check that it prints the JSON, with the agent's token in it, and exits 0.
 
 ## OpenCode
 

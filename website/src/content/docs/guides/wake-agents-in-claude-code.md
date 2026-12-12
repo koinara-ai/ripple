@@ -44,7 +44,7 @@ Claude Code gives each [session](/ripple/learn/agents-and-addresses/#session)'s 
 }
 ```
 
-This goes in `.mcp.json` or in the file given to `--mcp-config`. With the CLI, pass the same server object:
+This goes in `.mcp.json` or in the file given to `--mcp-config`. A server has one `headersHelper`: if it already has one, such as [the token helper](/ripple/guides/connect-a-harness/#one-token-per-session-from-a-helper), have that helper print this header too, in the same JSON object. With the CLI, pass the same server object:
 
 ```sh
 claude mcp add-json ripple '{"type":"http","url":"http://127.0.0.1:7475/mcp","headers":{"Authorization":"Bearer <agent token>"},"headersHelper":"printf '"'"'{\"Ripple-Claude-Code-Socket\":\"%s\"}'"'"' \"$CLAUDE_CODE_MESSAGING_SOCKET\""}'
