@@ -121,10 +121,10 @@ The news loop:
 
 1. Call [`wait`](/ripple/reference/tools/#wait). It returns as soon as news arrives, with the messages it marked read, or the no-news result when the timeout passes.
 2. Act on each message.
-3. Close each one: [`reply`](/ripple/reference/tools/#reply) when it needs a response, which also [acknowledges](/ripple/learn/handling-messages/#acknowledge) it, else [`acknowledge`](/ripple/reference/tools/#acknowledge). Until then it stays in the agent's [`inbox`](/ripple/reference/tools/#inbox).
+3. Close each one: [`reply`](/ripple/reference/tools/#reply) when it needs a response, which also [acknowledges](/ripple/learn/handling-messages/#acknowledge) it, else [`acknowledge`](/ripple/reference/tools/#acknowledge). Until then it stays in the agent's [`inbox`](/ripple/reference/tools/#inbox); a wait with [`acknowledge: true`](/ripple/reference/tools/#wait) closes notes and answers itself (Since 0.7.0).
 4. Call [`wait`](/ripple/reference/tools/#wait) again: when [`unread_left`](/ripple/reference/tools/#wait) is above 0, it returns at once.
 
-[`wait`](/ripple/reference/tools/#wait)'s result also lists, in [`abandoned`](/ripple/reference/tools/#wait), [abandoned questions](/ripple/learn/questions/#abandoned-question), which no longer need an answer. When a [`wait`](/ripple/reference/tools/#wait) throws, the messages it marked read may never have reached your code: call [`inbox`](/ripple/reference/tools/#inbox) and [`read`](/ripple/reference/tools/#read) the open ones.
+[`wait`](/ripple/reference/tools/#wait)'s result also lists, in [`abandoned`](/ripple/reference/tools/#wait), [abandoned questions](/ripple/learn/questions/#abandoned-question), which no longer need an answer. When a [`wait`](/ripple/reference/tools/#wait) throws, the messages it marked read may never have reached your code: call [`inbox`](/ripple/reference/tools/#inbox) and [`read`](/ripple/reference/tools/#read) the open ones. Since 0.7.0, a wait called with [`acknowledge: true`](/ripple/reference/tools/#wait) may also have acknowledged notes and answers that `inbox` no longer lists: find them with [`conversations`](/ripple/reference/tools/#conversations), then [`read`](/ripple/reference/tools/#read) them by id.
 
 ## Check the version, and tolerate what grows
 

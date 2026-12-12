@@ -292,6 +292,10 @@ export class Message {
     return this.envelope.kind.isResult();
   }
 
+  isNoteOrAnswer(): boolean {
+    return this.envelope.kind.isNoteOrAnswer();
+  }
+
   // An open message is one in its recipient's inbox that it has not acknowledged (ADR 0004).
   isOpenFor(agent: AgentName): boolean {
     return agent.equals(this.envelope.recipient) && this.handling.state !== 'acknowledged';

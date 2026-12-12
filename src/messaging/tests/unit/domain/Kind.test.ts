@@ -49,6 +49,14 @@ describe('Kind', () => {
     expect(questions).toEqual([false, true, false]);
   });
 
+  it('tells whether it is a note or an answer', () => {
+    const kinds = ['note', 'question', 'answer', 'result'].map((value) => Kind.create(value));
+
+    const notesOrAnswers = kinds.map((kind) => kind.isNoteOrAnswer());
+
+    expect(notesOrAnswers).toEqual([true, false, true, false]);
+  });
+
   it('names any of the four kinds for a reply or a search', () => {
     const values = ['note', 'question', 'answer', 'result'];
 

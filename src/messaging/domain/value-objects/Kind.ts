@@ -66,6 +66,11 @@ export class Kind {
     return this.value === 'result';
   }
 
+  // The kinds a wait with acknowledge closes on return; questions and results stay open (ADR 0008).
+  isNoteOrAnswer(): boolean {
+    return this.value === 'note' || this.value === 'answer';
+  }
+
   toPrimitives(): KindName {
     return this.value;
   }

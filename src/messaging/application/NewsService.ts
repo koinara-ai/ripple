@@ -3,6 +3,7 @@ import type { MessageRepository } from '@/messaging/domain/repositories/MessageR
 import {
   type Batch,
   batchLimit,
+  type MessageSize,
   resultLimit,
   takeBatch,
 } from '@/messaging/domain/services/unreadBatch';
@@ -29,6 +30,13 @@ export type CommittedChanges = {
 const sizeInResult = (message: Message): number =>
   JSON.stringify(MessageMapper.toMessage(message)).length + 1;
 
+// A take that acknowledges sizes a note or an answer in the state its result carries,
+// acknowledged, 6 characters longer than unread.
+const sizeAcknowledgedInResult = (message: Message): number =>
+  message.isNoteOrAnswer()
+    ? JSON.stringify({ ...MessageMapper.toMessage(message), state: 'acknowledged' }).length + 1
+    : sizeInResult(message);
+
 // News is what an agent has not been told yet (ADR 0008). This service finds it, counts it, takes
 // it for a wait, fits and marks read's batch inside the caller's transaction, and tells it after a
 // commit.
@@ -50,9 +58,29 @@ export class NewsService {
 
   // Wait's result (ADR 0008): every untold abandonment, and a batch of unread messages within the
   // budget, the batch marked read and the abandonments told; none when the agent has no news. A
-  // take marks what it returns, in the same transaction (ADR 0008): the one command here that
-  // answers.
-  async take(waiter: AgentName): Promise<Maybe<NewsDto>> {
+  // take marks what it returns, in the same transaction (ADR 0008): the two takes are the only
+  // commands here that answer.
+  take(waiter: AgentName): Promise<Maybe<NewsDto>> {
+    return this.takeMarking(waiter, sizeInResult, async () => {});
+  }
+
+  // The same take, which also acknowledges the notes and answers it returns (ADR 0008, amended).
+  // Questions and results stay open.
+  takeAcknowledging(waiter: AgentName): Promise<Maybe<NewsDto>> {
+    return this.takeMarking(waiter, sizeAcknowledgedInResult, async (taken) => {
+      const acknowledgedAt = this.clock.now();
+      for (const message of taken.filter((each) => each.isNoteOrAnswer())) {
+        message.acknowledgeBy(waiter, acknowledgedAt);
+        await this.messageRepository.save(message);
+      }
+    });
+  }
+
+  private async takeMarking(
+    waiter: AgentName,
+    sizeOf: MessageSize,
+    afterReading: (taken: Message[]) => Promise<void>,
+  ): Promise<Maybe<NewsDto>> {
     const { abandoned, unread } = await this.find(waiter);
     if (unread.length === 0 && abandoned.length === 0) {
       return Maybe.none();
@@ -62,8 +90,9 @@ export class NewsService {
       abandoned: abandoned.map(MessageMapper.toSummary),
       unread_left: Number.MAX_SAFE_INTEGER,
     };
-    const { taken } = this.batchWithin(unread, frame);
+    const { taken } = this.batchWithin(unread, frame, sizeOf);
     await this.markRead(waiter, taken);
+    await afterReading(taken);
     const toldAt = this.clock.now();
     for (const question of abandoned) {
       question.tellAbandonmentTo(waiter, toldAt);
@@ -79,8 +108,8 @@ export class NewsService {
   // The batch of the candidates that fits in a result beside the frame. The budget is measured on
   // the result's text, its compact JSON (ADR 0017): the frame is the result with no messages and
   // every other field at its largest, so the whole result stays within the limit.
-  batchWithin(candidates: Message[], frame: object): Batch {
-    return takeBatch(candidates, resultLimit - JSON.stringify(frame).length, sizeInResult);
+  batchWithin(candidates: Message[], frame: object, sizeOf: MessageSize = sizeInResult): Batch {
+    return takeBatch(candidates, resultLimit - JSON.stringify(frame).length, sizeOf);
   }
 
   // Marks read the messages addressed to the reader, in the caller's transaction; a message it

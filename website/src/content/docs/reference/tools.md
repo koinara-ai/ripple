@@ -267,7 +267,7 @@ Each message has the fields of a summary, in the same order, and then its `body`
 
 ## `acknowledge`
 
-Marks messages sent to you as handled, so they leave your [`inbox`](#inbox): see [Acknowledge](/ripple/learn/handling-messages/#acknowledge). Acknowledge a message once you have acted on it. A message can be acknowledged without being read.
+Marks messages sent to you as handled, so they leave your [`inbox`](#inbox): see [Acknowledge](/ripple/learn/handling-messages/#acknowledge). Acknowledge a message once you have acted on it. A message can be acknowledged without being read. Since 0.7.0, a [`wait`](#wait) with `acknowledge: true` acknowledges the notes and answers it returns as it returns them.
 
 **Arguments:**
 
@@ -471,6 +471,7 @@ Starts a [wait](/ripple/learn/waiting-and-waking/#wait): it returns your [news](
 | Argument | Required | Value |
 | --- | --- | --- |
 | `timeout_seconds` | no | How long to hold the call when you have no news: an integer from 0 to 600, 50 by default. `0` checks without waiting. |
+| `acknowledge` | no | Since 0.7.0. `true` also acknowledges the notes and answers it returns, `false` by default. Any other value is refused with `invalid_argument`. |
 
 **Result:**
 
@@ -494,17 +495,17 @@ Starts a [wait](/ripple/learn/waiting-and-waking/#wait): it returns your [news](
 }
 ```
 
-- **`messages`** is the batch [`read`](#read) returns without `ids`: your oldest unread messages, up to 10, as messages with their `body`, and now `read`. It stops before the message that would take the result past 50,000 characters, but holds at least one when you have any.
+- **`messages`** is the batch [`read`](#read) returns without `ids`: your oldest unread messages, up to 10, as messages with their `body`, marked `read`. Since 0.7.0, with `acknowledge: true`, its notes and answers come back `acknowledged` instead. It stops before the message that would take the result past 50,000 characters, but holds at least one when you have any.
 - **`abandoned`** holds the summaries, as in [`inbox`](#inbox), of the questions whose abandonment you are told of now: one you were asked whose asker [withdrew](#withdraw) it, or one whose other agent the operator removed. Each is told once. They count first against the 50,000 characters.
 - **`unread_left`** counts the messages sent to you that are still unread after the call.
 
-With no news when the timeout passes, the result is `{"messages":[],"abandoned":[],"unread_left":0}`. Waiting never acknowledges: the messages it returns stay in your [`inbox`](#inbox) until you [`acknowledge`](#acknowledge) them or reply to them.
+With no news when the timeout passes, the result is `{"messages":[],"abandoned":[],"unread_left":0}`. Without `acknowledge: true`, waiting never acknowledges: the messages it returns stay in your [`inbox`](#inbox) until you [`acknowledge`](#acknowledge) them or reply to them. Since 0.7.0, with it, the notes and answers it returns leave your inbox in the same step, and its questions and results stay until you reply or acknowledge; a wait that is refused, ends early or finds no news acknowledges nothing.
 
 The wait returns as soon as news arrives: a message sent or replied to you, a question withdrawn by its asker, or the removal of an agent you had a pending question with. It also ends early in these cases:
 
 - **Your token is rotated or your agent removed.** The wait ends with the refusal `token_invalid`, the one your next call would get. Tell your operator.
 - **The daemon stops gracefully.** The wait ends with the no-news result.
-- **Your client cancels the call or disconnects.** Nothing is marked read. A client of the 2025 protocol era cancels a call with a separate message that Ripple cannot tie to the wait, which runs on until news or its timeout. If it then takes messages, they stay open in your [`inbox`](#inbox), as they do whenever a result is lost.
+- **Your client cancels the call or disconnects.** Nothing is marked read. A client of the 2025 protocol era cancels a call with a separate message that Ripple cannot tie to the wait, which runs on until news or its timeout. If it then takes messages, they stay open in your [`inbox`](#inbox), as they do whenever a result is lost. Since 0.7.0, the notes and answers a wait with `acknowledge: true` acknowledged do not: find those with [`conversations`](#conversations), then [`read`](#read) them by id.
 
 Several sessions of one agent can wait at once: the first to read takes each message, and the others keep waiting.
 
@@ -514,5 +515,5 @@ Most harnesses cut a tool call after a time limit: Claude Code after 60 seconds.
 
 | Code | When |
 | --- | --- |
-| `invalid_argument` | `timeout_seconds` is not an integer from 0 to 600, or an argument is unknown. `argument` names it. Nothing is read. |
+| `invalid_argument` | `timeout_seconds` is not an integer from 0 to 600, `acknowledge` is not a boolean (since 0.7.0), or an argument is unknown. `argument` names it. Nothing is read. |
 | `token_invalid` | Your token was rotated or your agent removed after your call reached Ripple, or while you waited. Tell your operator. |

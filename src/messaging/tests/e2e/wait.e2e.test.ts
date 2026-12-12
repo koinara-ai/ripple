@@ -241,6 +241,34 @@ describe('Waiting for news', () => {
   });
 
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
+    it(`acknowledges the notes it returns when asked to, and leaves the questions open, in the ${era} protocol era`, async () => {
+      const [coordinator, builder] = [`${era}-ack-sender`, `${era}-ack-waiter`];
+      const { sending, waiting } = await connectPair(era, coordinator, builder);
+      const note = await send(sending, builder, 'note', 'Build the parser.');
+      const question = await send(sending, builder, 'question', 'Which lexer?');
+
+      const news = successOf(
+        await waiting.callTool({
+          name: 'wait',
+          arguments: { timeout_seconds: 0, acknowledge: true },
+        }),
+      );
+
+      expect(news).toMatchObject({
+        messages: [
+          { id: note.id, state: 'acknowledged' },
+          { id: question.id, state: 'read' },
+        ],
+      });
+      expect(successOf(await waiting.callTool({ name: 'inbox', arguments: {} }))).toMatchObject({
+        messages: [{ id: question.id, state: 'read' }],
+        open: 1,
+      });
+      await Promise.all([sending.close(), waiting.close()]);
+    });
+  }
+
+  for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`refuses a timeout outside 0 to 600 and an unknown argument, reading nothing, in the ${era} protocol era`, async () => {
       const [coordinator, builder] = [`${era}-refused-sender`, `${era}-refused-waiter`];
       const { sending, waiting } = await connectPair(era, coordinator, builder);
@@ -253,6 +281,9 @@ describe('Waiting for news', () => {
           { timeout_seconds: 1.5 },
           { timeout_seconds: '50' },
           { timeout: 5 },
+          { acknowledge: 'yes' },
+          { acknowledge: 1 },
+          { acknowledge: null },
         ].map(async (args) => refusalOf(await waiting.callTool({ name: 'wait', arguments: args }))),
       );
 
@@ -268,9 +299,14 @@ describe('Waiting for news', () => {
         { code: 'invalid_argument', message: expect.any(String), argument: 'timeout_seconds' },
         {
           code: 'invalid_argument',
-          message: 'Unknown argument "timeout". This tool takes timeout_seconds.',
+          message: 'Unknown argument "timeout". This tool takes timeout_seconds, acknowledge.',
           argument: 'timeout',
         },
+        ...Array.from({ length: 3 }, () => ({
+          code: 'invalid_argument',
+          message: 'acknowledge must be a boolean.',
+          argument: 'acknowledge',
+        })),
       ]);
       expect(successOf(await waiting.callTool({ name: 'inbox', arguments: {} }))).toMatchObject({
         messages: [{ id: note.id, state: 'unread' }],
@@ -290,6 +326,7 @@ describe('Waiting for news', () => {
           type: 'object',
           properties: {
             timeout_seconds: { type: 'integer', minimum: 0, maximum: 600, default: 50 },
+            acknowledge: { type: 'boolean', default: false, description: expect.any(String) },
           },
           additionalProperties: false,
         },

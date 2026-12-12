@@ -1,0 +1,96 @@
+import { Database } from 'bun:sqlite';
+import { describe, expect, it } from 'bun:test';
+import { AgentLookupService } from '@/messaging/application/AgentLookupService';
+import { NewsService } from '@/messaging/application/NewsService';
+import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import { Message } from '@/messaging/domain/entities/Message';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { Body } from '@/messaging/domain/value-objects/Body';
+import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
+import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
+import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
+import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
+import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
+import { Maybe } from '@/shared/domain/Maybe';
+import { migrations } from '@/shared/infrastructure/sqlite/migrations';
+import { SqliteTransaction } from '@/shared/infrastructure/sqlite/SqliteTransaction';
+
+const now = new Date('2026-12-12T09:30:00.000Z');
+const builder = AgentName.create('builder-1');
+
+// A wait that acknowledges, over the real store and its transaction. The store is wrapped in a
+// fake whose n-th save fails, so a take that fails halfway shows what the rollback undoes.
+const createStore = async () => {
+  const database = new Database(':memory:', { strict: true });
+  for (const migration of migrations) {
+    database.run(migration);
+  }
+  const agentRepository = new SqliteAgentRepository(database);
+  const messageRepository = new FakeFailingMessageRepository(new SqliteMessageRepository(database));
+  const clock = new FixedClock(now);
+  for (const name of ['coordinator', 'builder-1']) {
+    await agentRepository.save(Agent.register(AgentName.create(name), tokenHashOf(name)));
+  }
+  const send = async (body: string) =>
+    messageRepository.save(
+      Message.send({
+        sender: AgentName.create('coordinator'),
+        recipient: builder,
+        kind: Kind.create('note'),
+        body: Body.create(body),
+        sentAt: now,
+        idempotencyKey: Maybe.none(),
+      }),
+    );
+  const waitForNews = new WaitForNewsUseCase(
+    new AgentLookupService(agentRepository),
+    new NewsService(messageRepository, new QuietNewsSignal(), new SilentNotifier(), clock),
+    new SqliteTransaction(database),
+    clock,
+  );
+  const wait = () =>
+    waitForNews.execute(
+      { waiter: 'builder-1', token: tokenOf('builder-1'), timeoutSeconds: 0, acknowledge: true },
+      new AbortController().signal,
+    );
+  return { messageRepository, send, wait };
+};
+
+describe('A wait that acknowledges, on the store', () => {
+  it('commits the notes it returns as acknowledged, so the inbox no longer lists them', async () => {
+    const { messageRepository, send, wait } = await createStore();
+    await send('Build the parser.');
+
+    const news = await wait();
+
+    expect(news.messages.map((message) => message.state)).toEqual(['acknowledged']);
+    expect(await messageRepository.countOpenMessages(builder)).toBe(0);
+    expect(await messageRepository.countUnreadMessages(builder)).toBe(0);
+  });
+
+  // Two notes take four saves: each marked read, then each acknowledged.
+  for (const [nth, step] of [
+    [1, 'marks the first note read'],
+    [2, 'marks the second note read'],
+    [3, 'acknowledges the first note'],
+    [4, 'acknowledges the second note'],
+  ] as const) {
+    it(`reads and acknowledges nothing when the save that ${step} fails`, async () => {
+      const { messageRepository, send, wait } = await createStore();
+      await send('Build the parser.');
+      await send('Then the lexer.');
+      const failure = new Error('The disk is full');
+      messageRepository.failSave(nth, failure);
+
+      const waiting = wait();
+
+      await expect(waiting).rejects.toBe(failure);
+      expect(await messageRepository.countUnreadMessages(builder)).toBe(2);
+      expect(await messageRepository.countOpenMessages(builder)).toBe(2);
+    });
+  }
+});

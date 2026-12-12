@@ -4,4 +4,6 @@ export type WaitForNewsRequest = {
   waiter: string;
   token: string;
   timeoutSeconds?: number;
+  // Also acknowledge the notes and answers it returns (ADR 0008's amendment).
+  acknowledge?: boolean;
 };

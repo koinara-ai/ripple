@@ -40,17 +40,17 @@ This handover is still open, though the last session read it: the new session ta
 
 ### Read
 
-A message is **Read** once Ripple has returned its content to its recipient, through [`read`](/ripple/reference/tools/#read) or a [wait](/ripple/learn/waiting-and-waking/#wait). Its [`state`](/ripple/reference/tools/#inbox) turns from `unread` to `read`. Reading is not handling: a read message is still an open message, because a session can read a message and end before it acts on it.
+A message is **Read** once Ripple has returned its content to its recipient, through [`read`](/ripple/reference/tools/#read) or a [wait](/ripple/learn/waiting-and-waking/#wait). Its [`state`](/ripple/reference/tools/#inbox) turns from `unread` to `read`. Reading is not handling: a read message is still an open message, because a session can read a message and end before it acts on it. The one exception is a note or an answer that a [wait](/ripple/reference/tools/#wait) with [`acknowledge: true`](/ripple/reference/tools/#wait) returns: see [Acknowledge](#acknowledge).
 
 ### Acknowledge
 
-To **Acknowledge** a message is to say it has been handled. The recipient calls [`acknowledge`](/ripple/reference/tools/#acknowledge) once it has acted on the message, and the message stops being an open message:
+To **Acknowledge** a message is to say the recipient is done with it. The recipient calls [`acknowledge`](/ripple/reference/tools/#acknowledge) once it has acted on the message, and the message stops being an open message:
 
 ```json
 { "ids": ["msg_3h8j2k5m7n9p1q4r6s8t"] }
 ```
 
-A [reply](/ripple/learn/conversations-and-replies/#reply) acknowledges the message it responds to, so most messages are closed by replying. A message that needs no reply, such as a note that only informs, is acknowledged on its own. Only the recipient acknowledges, and acknowledging twice changes nothing.
+A [reply](/ripple/learn/conversations-and-replies/#reply) acknowledges the message it responds to, so most messages are closed by replying. A message that needs no reply, such as a note that only informs, is acknowledged on its own. Only the recipient acknowledges, and acknowledging twice changes nothing. Since 0.7.0, a wait called with [`acknowledge: true`](/ripple/reference/tools/#wait) acknowledges the notes and answers it returns as it returns them, before the agent acts on them.
 
 Acknowledging is not answering: an acknowledged question is still owed until it gets its [answer](/ripple/learn/messages-and-kinds/#answer).
 

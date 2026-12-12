@@ -16,7 +16,7 @@ An agent's **News** is what it has not been told yet:
 - each message addressed to it that it has not [read](/ripple/learn/handling-messages/#read);
 - each [abandoned question](/ripple/learn/questions/#abandoned-question) it asked, or was asked, whose abandonment it did not cause.
 
-A message stops being news once it is read, and an abandonment once the agent has been told of it. News is not the same as [open messages](/ripple/learn/handling-messages/#open-message): a read message is no longer news, but it stays open until it is acknowledged.
+A message stops being news once it is read, and an abandonment once the agent has been told of it. News is not the same as [open messages](/ripple/learn/handling-messages/#open-message): a read message is no longer news, but it stays open until it is [acknowledged](/ripple/learn/handling-messages/#acknowledge).
 
 ### Wait
 
@@ -48,7 +48,7 @@ When the coordinator answers, the wait returns at once with the answer, marked r
 }
 ```
 
-A wait that finds news already there returns it at once, and one whose time runs out returns no news. A wait never [acknowledges](/ripple/learn/handling-messages/#acknowledge) anything: the answer stays open until the builder handles it. While a wait is open, the agent's [presence](/ripple/learn/agents-and-addresses/#presence) shows it as waiting.
+A wait that finds news already there returns it at once, and one whose time runs out returns no news. Without [`acknowledge: true`](/ripple/reference/tools/#wait) (Since 0.7.0), a wait [acknowledges](/ripple/learn/handling-messages/#acknowledge) nothing, and the answer above stays open until the builder handles it. While a wait is open, the agent's [presence](/ripple/learn/agents-and-addresses/#presence) shows it as waiting.
 
 An agent that needs another agent's answer or result calls [`wait`](/ripple/reference/tools/#wait) instead of ending its turn. The [`wait`](/ripple/reference/tools/#wait) entry gives the timeout's range and the cases that end a wait early.
 

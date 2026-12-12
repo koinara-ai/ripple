@@ -6,16 +6,17 @@ import {
 } from '@/messaging/domain/value-objects/WaitTimeout';
 import { messageSchema, messageSummarySchema } from './messageSchemas';
 import type { ToolCall } from './ToolCall';
-import { readOptionalNumber, refuseUnknownArguments } from './toolArguments';
+import { readOptionalBoolean, readOptionalNumber, refuseUnknownArguments } from './toolArguments';
 import { toolRefusal, toolSchema, toolSuccess } from './toolResults';
 
 // The `wait` tool: the caller's news, held until some arrives or the timeout passes. The messages
-// it returns become read, and it never acknowledges (ADRs 0008 and 0014).
+// it returns become read; with acknowledge, its notes and answers are acknowledged too (ADRs 0008
+// and 0014, amended).
 export class WaitToolHandler {
   static readonly definition = {
     title: 'Wait',
     description:
-      'Returns your news: your oldest unread messages, as read returns them and now read, the abandoned questions you have not been told about yet, and how many unread messages are left. When you have none, holds the call until news arrives or timeout_seconds pass, then returns empty lists. 0 checks without waiting. Waiting never acknowledges.',
+      'Returns your news: your oldest unread messages, as read returns them and now read, the abandoned questions you have not been told about yet, and how many unread messages are left. When you have none, holds the call until news arrives or timeout_seconds pass, then returns empty lists. 0 checks without waiting. With acknowledge true, also acknowledges the notes and answers it returns; questions and results stay open until you reply or acknowledge.',
     inputSchema: toolSchema({
       type: 'object',
       properties: {
@@ -25,6 +26,11 @@ export class WaitToolHandler {
           maximum: longestWaitSeconds,
           default: defaultWaitSeconds,
           description: `How long to wait for news when there is none, in seconds. ${defaultWaitSeconds} by default.`,
+        },
+        acknowledge: {
+          type: 'boolean',
+          default: false,
+          description: 'true also acknowledges the notes and answers returned.',
         },
       },
       additionalProperties: false,
@@ -49,8 +55,9 @@ export class WaitToolHandler {
     call: ToolCall,
   ): Promise<CallToolResult> {
     try {
-      refuseUnknownArguments(args, ['timeout_seconds']);
+      refuseUnknownArguments(args, ['timeout_seconds', 'acknowledge']);
       const timeoutSeconds = readOptionalNumber(args, 'timeout_seconds');
+      const acknowledge = readOptionalBoolean(args, 'acknowledge');
       const news = await this.waitForNews.execute(
         {
           waiter: caller,
@@ -58,6 +65,10 @@ export class WaitToolHandler {
           ...timeoutSeconds.fold(
             () => ({}),
             (seconds) => ({ timeoutSeconds: seconds }),
+          ),
+          ...acknowledge.fold(
+            () => ({}),
+            (value) => ({ acknowledge: value }),
           ),
         },
         call.abort,

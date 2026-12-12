@@ -32,11 +32,11 @@ const createUseCase = async (signalClock = new FixedClock(now)) => {
   for (const name of ['coordinator', 'builder-1']) {
     await agentRepository.save(Agent.register(AgentName.create(name), tokenHashOf(name)));
   }
-  const deliver = async (body: string) => {
+  const deliver = async (body: string, kind = 'note') => {
     const message = Message.send({
       sender: AgentName.create('coordinator'),
       recipient: builderName,
-      kind: Kind.create('note'),
+      kind: Kind.create(kind),
       body: Body.create(body),
       sentAt: now,
       idempotencyKey: Maybe.none(),
@@ -44,6 +44,29 @@ const createUseCase = async (signalClock = new FixedClock(now)) => {
     await messageRepository.save(message);
     news.afterCommit({ sent: [message] });
     return { id: message.id.value };
+  };
+  // The coordinator's answer to the builder's own question.
+  const deliverAnswer = async (body: string) => {
+    const question = Message.send({
+      sender: builderName,
+      recipient: AgentName.create('coordinator'),
+      kind: Kind.create('question'),
+      body: Body.create('Which parser?'),
+      sentAt: now,
+      idempotencyKey: Maybe.none(),
+    });
+    const answer = question.reply({
+      replier: AgentName.create('coordinator'),
+      kind: Kind.create('answer'),
+      body: Body.create(body),
+      sentAt: now,
+      idempotencyKey: Maybe.none(),
+    });
+    question.settleBy(answer);
+    await messageRepository.save(question);
+    await messageRepository.save(answer);
+    news.afterCommit({ sent: [answer] });
+    return { id: answer.id.value };
   };
   const revoke = async (change: (builder: Agent) => void) => {
     const builder = (await agentRepository.findByName(builderName)).getOrThrow();
@@ -57,6 +80,7 @@ const createUseCase = async (signalClock = new FixedClock(now)) => {
     newsSignal,
     tokens: { builder: tokenOf('builder-1') },
     deliver,
+    deliverAnswer,
     rotateToken: () => revoke((builder) => builder.rotateToken(tokenHashOf('builder-1-rotated'))),
     remove: () => revoke((builder) => builder.remove()),
     waitForNews: new WaitForNewsUseCase(
@@ -90,6 +114,104 @@ describe('Waiting for news', () => {
     );
 
     expect(news).toMatchObject({ messages: [{ id: sent.id, state: 'read' }] });
+  });
+
+  it('acknowledges a note it returns when asked to, so it leaves the inbox', async () => {
+    const { messageRepository, tokens, deliver, waitForNews } = await createUseCase();
+    const sent = await deliver('Build the parser.');
+
+    const news = await waitForNews.execute(
+      { ...checkOf(tokens.builder), acknowledge: true },
+      stillOpen(),
+    );
+
+    expect(news).toMatchObject({ messages: [{ id: sent.id, state: 'acknowledged' }] });
+    expect(await messageRepository.countOpenMessages(builderName)).toBe(0);
+  });
+
+  it('leaves the questions and results it returns read and open when asked to acknowledge', async () => {
+    const { messageRepository, tokens, deliver, waitForNews } = await createUseCase();
+    const question = await deliver('Which parser?', 'question');
+    const result = await deliver('Parser built.', 'result');
+
+    const news = await waitForNews.execute(
+      { ...checkOf(tokens.builder), acknowledge: true },
+      stillOpen(),
+    );
+
+    expect(news.messages).toMatchObject([
+      { id: question.id, state: 'read', question: { state: 'pending' } },
+      { id: result.id, state: 'read' },
+    ]);
+    expect(await messageRepository.countOpenMessages(builderName)).toBe(2);
+    expect(await messageRepository.findPendingQuestions(builderName)).toHaveLength(1);
+  });
+
+  it('acknowledges an answer it returns when asked to, so it leaves the inbox', async () => {
+    const { messageRepository, tokens, deliverAnswer, waitForNews } = await createUseCase();
+    const answer = await deliverAnswer('The hand-written one.');
+
+    const news = await waitForNews.execute(
+      { ...checkOf(tokens.builder), acknowledge: true },
+      stillOpen(),
+    );
+
+    expect(news).toMatchObject({ messages: [{ id: answer.id, state: 'acknowledged' }] });
+    expect(await messageRepository.countOpenMessages(builderName)).toBe(0);
+  });
+
+  it('acknowledges only the note and the answer of a mixed batch, and leaves the question and the result open', async () => {
+    const { messageRepository, tokens, deliver, deliverAnswer, waitForNews } =
+      await createUseCase();
+    await deliver('Build the parser.');
+    await deliver('Which lexer?', 'question');
+    await deliverAnswer('The hand-written one.');
+    await deliver('Parser built.', 'result');
+
+    const news = await waitForNews.execute(
+      { ...checkOf(tokens.builder), acknowledge: true },
+      stillOpen(),
+    );
+
+    expect(news.messages.map(({ kind, state }) => [kind, state])).toEqual([
+      ['note', 'acknowledged'],
+      ['question', 'read'],
+      ['answer', 'acknowledged'],
+      ['result', 'read'],
+    ]);
+    const open = await messageRepository.findOpenMessages(builderName, Maybe.none(), 10);
+    expect(open.map((message) => message.toPrimitives().kind)).toEqual(['question', 'result']);
+  });
+
+  for (const acknowledge of [undefined, false]) {
+    it(`acknowledges nothing it returns when acknowledge is ${acknowledge}`, async () => {
+      const { messageRepository, tokens, deliver, deliverAnswer, waitForNews } =
+        await createUseCase();
+      await deliver('Build the parser.');
+      await deliverAnswer('The hand-written one.');
+
+      const news = await waitForNews.execute(
+        { ...checkOf(tokens.builder), ...(acknowledge === undefined ? {} : { acknowledge }) },
+        stillOpen(),
+      );
+
+      expect(news.messages.map((message) => message.state)).toEqual(['read', 'read']);
+      expect(await messageRepository.countOpenMessages(builderName)).toBe(2);
+    });
+  }
+
+  it('leaves alone a note read before, which is no news, when asked to acknowledge', async () => {
+    const { messageRepository, tokens, deliver, waitForNews } = await createUseCase();
+    await deliver('Build the parser.');
+    await waitForNews.execute(checkOf(tokens.builder), stillOpen());
+
+    const news = await waitForNews.execute(
+      { ...checkOf(tokens.builder), acknowledge: true },
+      stillOpen(),
+    );
+
+    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(await messageRepository.countOpenMessages(builderName)).toBe(1);
   });
 
   it('answers no news at once when the timeout is 0 and there is none', async () => {
@@ -200,6 +322,61 @@ describe('Waiting for news', () => {
     expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
     expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
   });
+
+  it('leaves a note read earlier read and open when asked to acknowledge and its timeout passes with no news', async () => {
+    const almostOver = new FixedClock(new Date(now.getTime() + 49_990));
+    const { messageRepository, tokens, deliver, waitForNews } = await createUseCase(almostOver);
+    await deliver('Build the parser.');
+    await waitForNews.execute(checkOf(tokens.builder), stillOpen());
+
+    const news = await waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 50, acknowledge: true },
+      stillOpen(),
+    );
+
+    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(await messageRepository.countOpenMessages(builderName)).toBe(1);
+  });
+
+  it('leaves a note unread and open when its client aborts a wait asked to acknowledge before the note arrives', async () => {
+    const { messageRepository, newsSignal, tokens, deliver, waitForNews } = await createUseCase();
+    const client = new AbortController();
+    const waiting = waitForNews.execute(
+      { ...checkOf(tokens.builder), timeoutSeconds: 50, acknowledge: true },
+      client.signal,
+    );
+    await waitFor(() => newsSignal.isWaiting(builderName));
+    client.abort();
+    const news = await waiting;
+
+    await deliver('Build the parser.');
+
+    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
+    expect(await messageRepository.countOpenMessages(builderName)).toBe(1);
+  });
+
+  for (const [change, revoke] of [
+    ['rotated', 'rotateToken'],
+    ['removed', 'remove'],
+  ] as const) {
+    it(`acknowledges nothing when the waiter is ${change} during a wait asked to acknowledge`, async () => {
+      const setup = await createUseCase();
+      const { messageRepository, newsSignal, tokens, deliver, waitForNews } = setup;
+      const waiting = waitForNews.execute(
+        { ...checkOf(tokens.builder), timeoutSeconds: 50, acknowledge: true },
+        stillOpen(),
+      );
+      await waitFor(() => newsSignal.isWaiting(builderName));
+
+      await setup[revoke]();
+      await deliver('Build the parser.');
+
+      await expect(waiting).rejects.toMatchObject({ code: 'token_invalid' });
+      expect(await messageRepository.countOpenMessages(builderName)).toBe(1);
+      expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
+    });
+  }
 
   it("ends with token_invalid when the waiter's token is rotated while it waits", async () => {
     const { newsSignal, tokens, rotateToken, waitForNews } = await createUseCase();

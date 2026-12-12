@@ -123,7 +123,7 @@ Said of a **Message** whose content Ripple has returned to its **Recipient**. A 
 _Avoid_: seen, delivered, consumed
 
 **Acknowledge**:
-What a **Recipient** does to say it has handled a **Message**, which then stops being an **Open message**.
+What a **Recipient** does to say it is done with a **Message**, which then stops being an **Open message**: with `acknowledge`, with a reply, or, for a **Note** or an **Answer**, with a **Wait** that asks to.
 _Avoid_: consume, dismiss, archive, mark done
 
 **Pending question**:
@@ -153,7 +153,7 @@ What an **Agent** has not been told yet: each **Message** addressed to it that i
 _Avoid_: events, updates, activity
 
 **Wait**:
-A request in which an **Agent** asks for its **News** and, when there is none, is held until some arrives or its time runs out. A wait never **Acknowledges** anything.
+A request in which an **Agent** asks for its **News** and, when there is none, is held until some arrives or its time runs out. A wait **Acknowledges** only when its **Agent** asks it to, and then only the **Notes** and **Answers** it returns.
 _Avoid_: poll, listen, subscribe, sleep
 
 **Presence**:

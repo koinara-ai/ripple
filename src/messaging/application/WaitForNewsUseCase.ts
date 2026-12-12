@@ -11,7 +11,13 @@ import type { WaitForNewsRequest } from './WaitForNewsRequest';
 
 const noNews = (): NewsDto => ({ messages: [], abandoned: [], unread_left: 0 });
 
-type Watch = { waiter: AgentName; tokenHash: string; deadline: Date; abort: AbortSignal };
+type Watch = {
+  waiter: AgentName;
+  tokenHash: string;
+  deadline: Date;
+  abort: AbortSignal;
+  take: () => Promise<Maybe<NewsDto>>;
+};
 
 // A wait reads the store, never an event queue: each raise of its signal sends it back to read,
 // and the first wait to commit takes the batch (ADR 0008).
@@ -31,12 +37,17 @@ export class WaitForNewsUseCase {
     // Once the wait returns, its last subscription ends too, so the agent no longer counts as
     // waiting and a later notification can reach it (ADR 0009).
     const done = new AbortController();
+    const waiter = AgentName.create(request.waiter);
     try {
       return await this.waitForNews({
-        waiter: AgentName.create(request.waiter),
+        waiter,
         tokenHash: await AgentToken.create(request.token).hash(),
         deadline: timeout.deadlineFrom(this.clock.now()),
         abort: AbortSignal.any([abort, done.signal]),
+        take: () =>
+          request.acknowledge === true
+            ? this.news.takeAcknowledging(waiter)
+            : this.news.take(waiter),
       });
     } finally {
       done.abort();
@@ -60,6 +71,6 @@ export class WaitForNewsUseCase {
       return Maybe.none();
     }
     await this.agentLookup.checkCaller(watch.waiter, watch.tokenHash);
-    return this.news.take(watch.waiter);
+    return watch.take();
   }
 }

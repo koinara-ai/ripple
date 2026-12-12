@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  readOptionalBoolean,
   readOptionalNumber,
   readOptionalText,
   readOptionalTextList,
@@ -121,6 +122,28 @@ describe('Tool arguments', () => {
       message: 'cursor must be a number.',
       argument: 'cursor',
     });
+  });
+
+  it('read an optional boolean argument, refusing a text, a number or null', () => {
+    const args = { acknowledge: true, off: false, text: 'yes', number: 1, nothing: null };
+
+    const [given, off, missing] = [
+      readOptionalBoolean(args, 'acknowledge'),
+      readOptionalBoolean(args, 'off'),
+      readOptionalBoolean(args, 'other'),
+    ];
+    const refusals = ['text', 'number', 'nothing'].map((name) =>
+      refusalOf(() => readOptionalBoolean(args, name)),
+    );
+
+    expect([given.getOrThrow(), off.getOrThrow(), missing.isNone()]).toEqual([true, false, true]);
+    expect(refusals).toEqual(
+      ['text', 'number', 'nothing'].map((name) => ({
+        code: 'invalid_argument',
+        message: `${name} must be a boolean.`,
+        argument: name,
+      })),
+    );
   });
 
   it('read a text or a list of texts, refusing one that is missing or of another type', () => {

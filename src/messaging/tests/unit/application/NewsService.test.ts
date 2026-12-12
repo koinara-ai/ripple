@@ -321,9 +321,13 @@ describe('News', () => {
 // itself is 22 characters shorter than its frame allows for three messages: unread_left is 0, not
 // 16 digits, each message is read once taken, not unread, and the last one needs no comma.
 describe('News taken within the budget', () => {
-  const notesOf = async (messageRepository: MessageRepository, lengths: number[]) => {
+  const notesOf = async (
+    messageRepository: MessageRepository,
+    lengths: number[],
+    kind = 'note',
+  ) => {
     for (const [position, length] of lengths.entries()) {
-      await sent(messageRepository, { body: String(position).repeat(length) });
+      await sent(messageRepository, { kind, body: String(position).repeat(length) });
     }
   };
 
@@ -370,6 +374,55 @@ describe('News taken within the budget', () => {
 
     expect(taken.messages).toHaveLength(2);
     expect(taken.unread_left).toBe(1);
+  });
+
+  // Acknowledged is 6 characters longer than unread, so each note takes 6 more of the room.
+  it('takes whole, acknowledged, a batch of notes that fills exactly the room the frame leaves', async () => {
+    const { messageRepository, news } = createNews();
+    await notesOf(messageRepository, [16_448, 16_448, 16_449]);
+
+    const taken = (await news.takeAcknowledging(builder)).getOrThrow();
+
+    expect(JSON.stringify(taken).length).toBe(49_984);
+    expect(taken.messages.map((message) => message.state)).toEqual([
+      'acknowledged',
+      'acknowledged',
+      'acknowledged',
+    ]);
+  });
+
+  it('keeps within 50,000 characters, acknowledged, the batch that fills the room as unread', async () => {
+    const { messageRepository, news } = createNews();
+    await notesOf(messageRepository, [16_454, 16_454, 16_455]);
+
+    const taken = (await news.takeAcknowledging(builder)).getOrThrow();
+
+    expect(JSON.stringify(taken).length).toBeLessThanOrEqual(50_000);
+    expect([taken.messages.length, taken.unread_left]).toEqual([2, 1]);
+  });
+
+  // A question and a result stay read, so an acknowledging take sizes them as a plain take does.
+  for (const [kind, lengths] of [
+    ['question', [16_419, 16_419, 16_420]],
+    ['result', [16_452, 16_452, 16_453]],
+  ] as const) {
+    it(`takes whole, read, a batch of ${kind}s that fills exactly the room when acknowledging`, async () => {
+      const { messageRepository, news } = createNews();
+      await notesOf(messageRepository, [...lengths], kind);
+
+      const taken = (await news.takeAcknowledging(builder)).getOrThrow();
+
+      expect(taken.messages.map((message) => message.state)).toEqual(['read', 'read', 'read']);
+    });
+  }
+
+  it('leaves the last note out of an acknowledged batch that passes the room by one', async () => {
+    const { messageRepository, news } = createNews();
+    await notesOf(messageRepository, [16_448, 16_448, 16_450]);
+
+    const taken = (await news.takeAcknowledging(builder)).getOrThrow();
+
+    expect([taken.messages.length, taken.unread_left]).toEqual([2, 1]);
   });
 
   it('counts the abandonments it tells first, and takes whole a batch that fills exactly the room left', async () => {
