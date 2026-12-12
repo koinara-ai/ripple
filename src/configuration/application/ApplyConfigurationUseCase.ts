@@ -1,10 +1,9 @@
+import type { ApplyOutcome, StepFailure } from '@/configuration/application/ApplyOutcome';
 import type { ConfigurationPlanningService } from '@/configuration/application/ConfigurationPlanningService';
 import type { ConfigurationRequest } from '@/configuration/application/ConfigurationRequest';
 import type { AgentRegistry } from '@/configuration/application/ports/AgentRegistry';
-import type { ApplyProgress } from '@/configuration/application/ports/ApplyProgress';
 import type { HarnessConfigurations } from '@/configuration/application/ports/HarnessConfigurations';
 import type { SkillCopies } from '@/configuration/application/ports/SkillCopies';
-import { StepStopped } from '@/configuration/application/StepStopped';
 import type { Plan } from '@/configuration/domain/value-objects/Plan';
 import type { AgentStep, Step } from '@/configuration/domain/value-objects/Step';
 
@@ -21,53 +20,39 @@ export class ApplyConfigurationUseCase {
     private readonly skillCopies: SkillCopies,
   ) {}
 
-  async execute(
-    request: ConfigurationRequest,
-    progress: ApplyProgress,
-    interruption: AbortSignal,
-  ): Promise<void> {
+  async execute(request: ConfigurationRequest, interruption: AbortSignal): Promise<ApplyOutcome> {
     const plan = await this.planning.plan(request);
     if (plan.problems.length > 0) {
-      progress.refused(plan.problems);
-      return;
+      return { kind: 'refused', problems: plan.problems };
     }
-    await this.runInOrder(plan, progress, interruption);
+    return this.runInOrder(plan, interruption);
   }
 
   // Each step once the one before it is done, then the drift, or the step the run stopped at.
-  private async runInOrder(
-    plan: Plan,
-    progress: ApplyProgress,
-    interruption: AbortSignal,
-  ): Promise<void> {
-    try {
-      await plan.steps.reduce(async (previous, step) => {
-        await previous;
-        if (interruption.aborted) {
-          throw new StepStopped({ kind: 'interrupted', step, reason: interruption.reason });
-        }
-        await this.run(step);
-        progress.applied(step);
-      }, Promise.resolve());
-    } catch (error) {
-      if (error instanceof StepStopped) {
-        progress.stopped(error.failure);
-        return;
+  private async runInOrder(plan: Plan, interruption: AbortSignal): Promise<ApplyOutcome> {
+    const applied: Step[] = [];
+    for (const step of plan.steps) {
+      const failure = interruption.aborted
+        ? ({ kind: 'interrupted', step, reason: interruption.reason } satisfies StepFailure)
+        : await this.run(step);
+      if (failure !== undefined) {
+        return { kind: 'stopped', applied, failure };
       }
-      throw error;
+      applied.push(step);
     }
-    progress.finished(plan.drift);
+    return { kind: 'finished', applied, drift: plan.drift };
   }
 
-  private async run(step: Step): Promise<void> {
+  // What stopped the step, if anything: no step throws, whatever its adapter does.
+  private async run(step: Step): Promise<StepFailure | undefined> {
     try {
-      await this.perform(step);
+      return await this.perform(step);
     } catch (error) {
-      throw error instanceof StepStopped ? error : new StepStopped({ kind: 'failed', step, error });
+      return { kind: 'failed', step, error };
     }
   }
 
-  private async perform(step: Step): Promise<void> {
+  private async perform(step: Step): Promise<StepFailure | undefined> {
     switch (step.kind) {
       case 'register':
         return this.writeIssued(step, () => this.agentRegistry.register(step.agent.name));
@@ -76,34 +61,36 @@ export class ApplyConfigurationUseCase {
       case 'rewrite':
         return this.rewrite(step);
       case 'install':
-        return this.skillCopies.install(step.folder);
+        return this.skillCopies.install(step.folder).then(() => undefined);
       case 'remove':
-        return this.agentRegistry.remove(step.name);
+        return this.agentRegistry.remove(step.name).then(() => undefined);
     }
   }
 
   // Once the daemon is asked for a token, the old one may already be revoked: a request whose
   // answer is lost, or a write that fails, may lose the agent's only token, and only a rotation
   // gives it another.
-  private async writeIssued(step: AgentStep, issue: () => Promise<string>): Promise<void> {
+  private async writeIssued(
+    step: AgentStep,
+    issue: () => Promise<string>,
+  ): Promise<StepFailure | undefined> {
     try {
       await this.harnessConfigurations.write(step.agent, await issue());
+      return undefined;
     } catch (error) {
-      throw new StepStopped({ kind: 'tokenLost', step, error });
+      return { kind: 'tokenLost', step, error };
     }
   }
 
   // The file is read again, since it may have changed after the plan read it.
-  private async rewrite(step: AgentStep): Promise<void> {
+  private async rewrite(step: AgentStep): Promise<StepFailure | undefined> {
     const state = await this.harnessConfigurations.inspect(step.agent);
     if (state.kind === 'unreadable') {
-      throw new StepStopped({ kind: 'unreadable', step, reason: state.reason });
+      return { kind: 'unreadable', step, reason: state.reason };
     }
-    await state.token.fold(
-      () => {
-        throw new StepStopped({ kind: 'tokenGone', step });
-      },
-      (held) => this.harnessConfigurations.write(step.agent, held),
+    return state.token.fold<Promise<StepFailure | undefined>>(
+      () => Promise.resolve({ kind: 'tokenGone', step }),
+      (held) => this.harnessConfigurations.write(step.agent, held).then(() => undefined),
     );
   }
 }

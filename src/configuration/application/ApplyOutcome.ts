@@ -13,11 +13,14 @@ export type StepFailure =
   | { readonly kind: 'unreadable'; readonly step: AgentStep; readonly reason: string }
   | { readonly kind: 'interrupted'; readonly step: Step; readonly reason: unknown };
 
-// What an apply tells whoever runs it (ADR 0024): that it refused the plan and why, or each step
-// once it is done, then either the step it stopped at or the drift it left.
-export interface ApplyProgress {
-  refused(problems: readonly Problem[]): void;
-  applied(step: Step): void;
-  stopped(failure: StepFailure): void;
-  finished(drift: readonly string[]): void;
-}
+// How an apply ended (ADR 0024): the plan was refused with all its problems, before any change; or
+// the run stopped at a failure with the steps `applied` before it; or every step is done, with the
+// drift the plan left.
+export type ApplyOutcome =
+  | { readonly kind: 'refused'; readonly problems: readonly Problem[] }
+  | { readonly kind: 'stopped'; readonly applied: readonly Step[]; readonly failure: StepFailure }
+  | {
+      readonly kind: 'finished';
+      readonly applied: readonly Step[];
+      readonly drift: readonly string[];
+    };

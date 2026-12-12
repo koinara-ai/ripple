@@ -1,13 +1,12 @@
 import type { ApplyConfigurationUseCase } from '@/configuration/application/ApplyConfigurationUseCase';
+import type { ApplyOutcome, StepFailure } from '@/configuration/application/ApplyOutcome';
 import type {
   ConfigurationRequest,
   DriftHandling,
 } from '@/configuration/application/ConfigurationRequest';
 import type { PlanConfigurationUseCase } from '@/configuration/application/PlanConfigurationUseCase';
-import type { StepFailure } from '@/configuration/application/ports/ApplyProgress';
 import type { Problem } from '@/configuration/domain/value-objects/Problem';
 import type { Step } from '@/configuration/domain/value-objects/Step';
-import { ApplyRecord, type Ending } from '@/configuration/infrastructure/cli/ApplyRecord';
 import type { Configuration } from '@/configuration/infrastructure/file/parseConfiguration';
 import {
   CommandFailure,
@@ -68,21 +67,23 @@ export class ApplyCommandHandler {
     options: ApplyOptions,
     interruption: AbortSignal,
   ): Promise<CommandOutput> {
-    const record = new ApplyRecord();
-    await this.applyConfiguration.execute(requestOf(configuration, options), record, interruption);
-    return this.outcomeOf(record.ending(), record.stepsDone());
+    const outcome = await this.applyConfiguration.execute(
+      requestOf(configuration, options),
+      interruption,
+    );
+    return this.outcomeOf(outcome);
   }
 
-  private outcomeOf(ending: Ending, applied: readonly Step[]): CommandOutput {
-    switch (ending.kind) {
+  private outcomeOf(outcome: ApplyOutcome): CommandOutput {
+    switch (outcome.kind) {
       case 'refused':
-        throw this.refusalOf(ending.problems);
+        throw this.refusalOf(outcome.problems);
       case 'stopped':
-        throw this.stopOf(ending.failure, applied);
+        throw this.stopOf(outcome.failure, outcome.applied);
       case 'finished':
         return this.report(
-          applied.map((step) => this.describeDone(step)),
-          ending.drift,
+          outcome.applied.map((step) => this.describeDone(step)),
+          outcome.drift,
         );
     }
   }

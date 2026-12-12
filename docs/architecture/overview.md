@@ -58,11 +58,11 @@ src/
 │   │   ├── value-objects/     # DeclaredAgent, Harness, RegisteredAgent, HarnessConfigurationState, Step, Problem, Plan
 │   │   └── services/          # plan.ts: what an apply changes; sameFile.ts: when two paths name one file
 │   ├── application/           # PlanConfigurationUseCase, ApplyConfigurationUseCase, ConfigurationPlanningService
-│   │   └── ports/             # AgentRegistry, HarnessConfigurations, WakeEntries, SkillCopies, ApplyProgress
+│   │   └── ports/             # AgentRegistry, HarnessConfigurations, WakeEntries, SkillCopies
 │   ├── infrastructure/
 │   │   ├── file/              # ripple.schema.json, TomlDocument, schemaViolations, repeatedDeclarations, parseConfiguration, ConfigurationFile
 │   │   ├── adapters/          # OperatorAgentRegistry, FileHarnessConfigurations
-│   │   └── cli/               # ripple config check and ripple apply, and ApplyRecord, the apply's progress
+│   │   └── cli/               # ripple config check and ripple apply
 │   └── tests/
 ├── wake/                      # one folder per way to wake an idle agent
 │   ├── infrastructure/
@@ -127,14 +127,14 @@ Each use case has one `execute`. The tools call theirs from the MCP endpoint, an
 | `ShowConversationUseCase` | `ripple inspect conversation` |
 | `ListMessagesUseCase` | `ripple watch` |
 | `PlanConfigurationUseCase` | `ripple apply --dry-run`: reads the daemon's agents, the harness configurations and the skill copies, and plans, through `ConfigurationPlanningService` (ADR 0024) |
-| `ApplyConfigurationUseCase` | `ripple apply`: plans the same way, refuses a plan with a problem before any change, then runs the steps in order and reports each through `ApplyProgress`, stopping before the next step once its `AbortSignal` is aborted |
+| `ApplyConfigurationUseCase` | `ripple apply`: plans the same way, refuses a plan with a problem before any change, then runs the steps in order and returns its `ApplyOutcome`, stopping before the next step once its `AbortSignal` is aborted |
 | `CountNewsUseCase` | the Herdr and Claude Code notifiers: the news `NewsService` counts as two numbers, never summed, the unread messages and the other news (the untold abandonments), in a transaction of its own. Their pointer announces the unread count, or only news when nothing is unread, and nothing with no news ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). |
 
 Every use case:
 
 - does all its store work in one `Transaction.run`, and checks every rule before its first write ([ADR 0012](../adr/0012-the-daemon-is-the-only-process-that-opens-the-store.md));
 - takes primitives and returns primitives or plain data, never an entity;
-- refuses with a `DomainError` that carries a stable code from the catalogue in [Wire format](#wire-format), with that code's detail fields. The use cases of `configuration` are the exception, since they run in the CLI and nothing they refuse crosses the wire: in a real apply, `ApplyConfigurationUseCase` reports a refused plan with all its `Problem`s, each finished step, and the step a run stopped at (`failed`, `tokenLost`, `tokenGone`, `unreadable` or `interrupted`) through the `ApplyProgress` port, which `ApplyCommandHandler` only words. In a dry run, `PlanConfigurationUseCase` returns the plan with its problems, and the handler refuses a dry run that has any, the way a handler translates a `DomainError` (ADR 0024);
+- refuses with a `DomainError` that carries a stable code from the catalogue in [Wire format](#wire-format), with that code's detail fields. The use cases of `configuration` are the exception, since they run in the CLI and nothing they refuse crosses the wire: in a real apply, `ApplyConfigurationUseCase` returns an `ApplyOutcome`: a refused plan with all its `Problem`s, or each finished step with the drift, or the steps done and the failure a run stopped at (`failed`, `tokenLost`, `tokenGone`, `unreadable` or `interrupted`), which `ApplyCommandHandler` only words. In a dry run, `PlanConfigurationUseCase` returns the plan with its problems, and the handler refuses a dry run that has any, the way a handler translates a `DomainError` (ADR 0024);
 - reports what its commit changed, if it can be news, only after the commit, through `NewsService.afterCommit(changes)`: the messages it stored (`sent`), the questions it abandoned (`abandoned`) and the agents whose token it revoked (`revoked`). The use case never decides who is told: `NewsService` does. It tells the recipient of each message, and for each abandoned question the agent that did not cause the abandonment (`Message.abandonmentNewsFor`). It raises `NewsSignal` for the agents told and the agents revoked, and calls `Notifier.notify` for each agent told that had no live wait ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Send reports the messages it stored, reply its reply, withdraw the question it abandoned, remove the questions it abandoned and the removed agent, and rotate the agent. A replay stores nothing and a withdrawal of a question already abandoned changes nothing, so neither reports anything. A revoked agent's waits check its token again; that is not news, so it is never notified. Inside the caller's transaction, `NewsService` also finds, takes and marks news for `wait`, and counts it for the notifiers. For `read`, which finds its candidates itself, it only fits the batch to the budget and marks it read.
 
 The authorization rules live in the use cases: an agent reads, acknowledges, withdraws and lists only what it may (ADRs [0004](../adr/0004-messages-stay-open-until-acknowledged.md) and [0006](../adr/0006-only-questions-carry-an-obligation.md)). An adapter decides only whose request it is. The MCP endpoint passes the authenticated agent and the token the call came with. The handler of each tool that writes hands that token to its use case, which checks it again inside its transaction. An operator route passes the agent or message the operator named, or nothing at all: the operator reads every message and conversation ([Operator API](#operator-api)).
@@ -151,7 +151,6 @@ The authorization rules live in the use cases: an agent reads, acknowledges, wit
 | `HarnessConfigurations` | `configuration/application/ports` | `inspect(agent)`: the token its file holds, whether the file is exactly what apply writes, whether its user may write the folder it goes in, and the real file it resolves to; or why it cannot be read. `write(agent, token)`, through a link to the file it leads to | `FileHarnessConfigurations`, one format per harness value |
 | `WakeEntries` | `configuration/application/ports` | `additionsFor(harness)`: the headers a wake kind adds to the harness's `ripple` entry, each named with the environment variable the harness fills it from, and its other keys. Several kinds' additions merge, each keeping its headers | each kind of `wake`: `herdrWake`, `claudeCodeWake` |
 | `SkillCopies` | `configuration/application/ports` | `isCurrent(folder)`, `install(folder)` | `FileSkillCopies` |
-| `ApplyProgress` | `configuration/application/ports` | `refused(problems)`; or `applied(step)` once each step is done, then `stopped(failure)` or `finished(drift)` | `ApplyRecord`, which `ApplyCommandHandler` passes and words once the run ends |
 
 ## Agent tools
 
