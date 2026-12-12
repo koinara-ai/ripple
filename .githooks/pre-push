@@ -5,8 +5,10 @@ set -e
 # and `bun run secrets:scan` scans every local ref on demand.
 bun scripts/scan-secrets.ts pushed "$1"
 # The full validate output is kept, so a failure that does not repeat can still be read (issue #94).
-log="$(git rev-parse --git-common-dir)/ripple-validate.log"
-if ! bun run validate > "$log" 2>&1; then
+# One validate at a time across the host's worktrees (issue #412): several at once exhaust its ports.
+common="$(git rev-parse --git-common-dir)"
+log="$common/ripple-validate.log"
+if ! sh scripts/host-lock.sh "$common/ripple-validate.lock" sh -c 'bun run validate > "$0" 2>&1' "$log"; then
   cat "$log"
   echo "pre-push: bun run validate failed; its full output is in $log" >&2
   exit 1

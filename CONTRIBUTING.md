@@ -14,7 +14,7 @@ Bun, at the version in `.bun-version`, is the whole toolchain. The hooks in `.gi
 | --- | --- |
 | `pre-commit` | gitleaks on the staged changes, Biome on the staged files, `tsc` |
 | `commit-msg` | the commit message check below |
-| `pre-push` | gitleaks on the commits the push sends, `bun run validate` |
+| `pre-push` | gitleaks on the commits the push sends, `bun run validate`, one run at a time across the clone's worktrees |
 | `post-merge` | `bun install` when a pull changed a lockfile |
 
 CI runs the same checks on every pull request. Never bypass a hook: fix what it reports.
