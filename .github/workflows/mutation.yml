@@ -27,9 +27,11 @@ concurrency:
   group: mutation-${{ github.ref }}
   cancel-in-progress: true
 
+# While the repository is private, this job runs on the self-hosted runner that the CI_RUNNER
+# variable names, else on GitHub's; on a public repository the workflow never selects it (ADR 0010).
 jobs:
   mutation:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     # The whole of src/ took 2 min 14 s on 4 local workers.
     timeout-minutes: 20
     steps:

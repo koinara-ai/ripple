@@ -16,9 +16,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# While the repository is private, a push to main runs neither job. Its pull request's run checked
+# the change, and a break that two pull requests make together shows on the next pull request's run
+# and in the release build, which validates main before it builds (ADR 0034). No one outside the
+# repository can load the README's CI badge, which the push run feeds, while it is private.
+# While the repository is private, these jobs run on the self-hosted runner that the CI_RUNNER
+# variable names, else on GitHub's; on a public repository the workflow never selects it (ADR 0010).
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'push' || !github.event.repository.private
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -34,7 +41,8 @@ jobs:
       - run: ./dist/ripple skill print | cmp - skills/ripple/SKILL.md
 
   secrets:
-    runs-on: ubuntu-latest
+    if: github.event_name != 'push' || !github.event.repository.private
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
         with:

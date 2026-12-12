@@ -31,9 +31,12 @@ concurrency:
   group: docs-${{ github.ref }}
   cancel-in-progress: true
 
+# While the repository is private, build runs on the self-hosted runner that the CI_RUNNER variable
+# names, else on GitHub's; on a public repository the workflow never selects it. deploy runs only on
+# GitHub's (ADR 0010).
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: website
