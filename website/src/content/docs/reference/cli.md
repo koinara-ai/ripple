@@ -13,7 +13,7 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 | --- | --- |
 | `0` | Done. |
 | `1` | [Refused](/ripple/learn/retries/#refusal) or failed. The reason is on stderr. |
-| `2` | Usage error. |
+| `2` | Usage error. When the parser refuses an option or an argument, stderr names the problem, such as `Unknown option '--bogus'`, then the command's `usage:` line. Since 0.6.2, `serve`, `config check`, `apply` and `skill install` name it too. |
 | `3` | No daemon could be reached. Since 0.6.2, also one that does not answer in time: [Operator requests](/ripple/reference/limits/#operator-requests). |
 | `130`, `143` | Since 0.6.0, on Linux and macOS. SIGINT (`130`) or SIGTERM (`143`) [interrupted `ripple apply`](#ripple-apply): 128 plus the signal's number. |
 

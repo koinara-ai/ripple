@@ -44,6 +44,12 @@ Commands:
 const usageFailure = (commandUsage: string) =>
   new CommandFailure(`usage: ripple ${commandUsage}`, 2);
 
+// Keeps parseArgs' reason (an unknown option, a missing value) before the usage line.
+const optionsFailure = (error: unknown, commandUsage: string) => {
+  const reason = error instanceof Error ? `${error.message}\n` : '';
+  return new CommandFailure(`${reason}usage: ripple ${commandUsage}`, 2);
+};
+
 const dataDirectoryFrom = (option: Maybe<string>, configured: Maybe<string>) =>
   resolveDataDirectory({
     option,
@@ -85,8 +91,8 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
         },
         strict: true,
       });
-    } catch {
-      throw usageFailure(serveUsage);
+    } catch (error) {
+      throw optionsFailure(error, serveUsage);
     }
   })();
   const wakeValue = parsed.values.wake;
@@ -189,8 +195,7 @@ const inspectSearch = (args: string[]): Promise<CommandOutput> => {
       });
     } catch (error) {
       // Words of a message may start with a dash: parseArgs' reason says to write --text=-1.
-      const reason = error instanceof Error ? `${error.message}\n` : '';
-      throw new CommandFailure(`${reason}usage: ripple ${inspectSearchUsage}`, 2);
+      throw optionsFailure(error, inspectSearchUsage);
     }
   })();
   const [agent, ...extra] = parsed.positionals;
@@ -231,8 +236,8 @@ const config = (args: string[]): Promise<CommandOutput> => {
   const parsed = (() => {
     try {
       return parseArgs({ args: rest, options: configurationFileOption, strict: true });
-    } catch {
-      throw usageFailure(configUsage);
+    } catch (error) {
+      throw optionsFailure(error, configUsage);
     }
   })();
   if (subcommand !== 'check') {
@@ -258,8 +263,8 @@ const apply = async (args: string[]): Promise<CommandOutput> => {
         },
         strict: true,
       });
-    } catch {
-      throw usageFailure(applyUsage);
+    } catch (error) {
+      throw optionsFailure(error, applyUsage);
     }
   })();
   const configurationPath = parsed.values.config ?? defaultConfigurationFile;
@@ -366,8 +371,8 @@ const runSkillCommand = (args: string[]): Promise<CommandOutput> => {
         options: { dir: { type: 'string', multiple: true } },
         strict: true,
       });
-    } catch {
-      throw failSkillUsage(subcommand);
+    } catch (error) {
+      throw optionsFailure(error, skillUsage.get('install') ?? '');
     }
   })();
   return handler.install(parsed.values.dir ?? []);
@@ -410,6 +415,8 @@ export const runCli = async (args: string[]): Promise<ExitCode> => {
       process.stderr.write(`${error.message}\n`);
       return error.exitCode;
     }
-    throw error;
+    // A bug is a failure of the command, not a stack trace for the user.
+    process.stderr.write(`ripple: ${error instanceof Error ? error.message : String(error)}\n`);
+    return 1;
   }
 };

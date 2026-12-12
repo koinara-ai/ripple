@@ -249,6 +249,18 @@ describe('An operator command without a daemon', () => {
     await removeDataDirectory(directory);
   });
 
+  it('exits 1 with the plain reason when the data directory is a file', async () => {
+    const directory = await createDataDirectory();
+    const file = join(directory, 'a-file');
+    await Bun.write(file, '');
+
+    const added = await runRipple(['agent', 'list'], { RIPPLE_DATA_DIR: file });
+
+    expect(added.exitCode).toBe(1);
+    expect(added.stderr).toMatch(/^Cannot read \S+operator\.token: ENOTDIR/);
+    await removeDataDirectory(directory);
+  });
+
   it('exits 3 when the daemon left a token behind but nothing answers at the port', async () => {
     const directory = await createDataDirectory();
     await Bun.write(operatorTokenPath(directory), `rpo_${'A'.repeat(43)}\n1\n`);

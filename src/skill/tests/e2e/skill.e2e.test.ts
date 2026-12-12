@@ -85,13 +85,18 @@ describe('ripple skill', () => {
     const results = await Promise.all(malformed.map((args) => runRipple(args, noDaemon)));
 
     const both = 'usage: ripple skill install [--dir <path>]...\n       ripple skill print\n';
+    const install = 'usage: ripple skill install [--dir <path>]...\n';
     expect(results).toEqual([
       { stdout: '', stderr: both, exitCode: 2 },
       { stdout: '', stderr: both, exitCode: 2 },
       { stdout: '', stderr: 'usage: ripple skill print\n', exitCode: 2 },
-      { stdout: '', stderr: 'usage: ripple skill install [--dir <path>]...\n', exitCode: 2 },
-      { stdout: '', stderr: 'usage: ripple skill install [--dir <path>]...\n', exitCode: 2 },
-      { stdout: '', stderr: 'usage: ripple skill install [--dir <path>]...\n', exitCode: 2 },
+      { stdout: '', stderr: `Unknown option '--bogus'\n${install}`, exitCode: 2 },
+      {
+        stdout: '',
+        stderr: `Unexpected argument 'extra'. This command does not take positional arguments\n${install}`,
+        exitCode: 2,
+      },
+      { stdout: '', stderr: `Option '--dir <value>' argument missing\n${install}`, exitCode: 2 },
     ]);
   });
 });

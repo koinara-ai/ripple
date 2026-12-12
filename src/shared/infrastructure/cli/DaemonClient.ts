@@ -288,7 +288,10 @@ export class DaemonClient {
           3,
         );
       }
-      throw new CommandFailure(`Cannot read ${path}: ${String(error)}`, 1);
+      throw new CommandFailure(
+        `Cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`,
+        1,
+      );
     }
   }
 

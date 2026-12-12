@@ -867,12 +867,17 @@ describe('Configuration as code', () => {
       ].map((args) => ripple(args)),
     );
 
+    const check = 'usage: ripple config check [--config <path>]\n';
+    const apply =
+      'usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n';
+    const positional = (name: string) =>
+      `Unexpected argument '${name}'. This command does not take positional arguments\n`;
     expect(results.map(({ exitCode, stderr }) => [exitCode, stderr])).toEqual([
-      [2, 'usage: ripple config check [--config <path>]\n'],
-      [2, 'usage: ripple config check [--config <path>]\n'],
-      [2, 'usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n'],
-      [2, 'usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n'],
-      [2, 'usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n'],
+      [2, check],
+      [2, positional('ripple.toml') + check],
+      [2, `Unknown option '--bogus'\n${apply}`],
+      [2, positional('ripple.toml') + apply],
+      [2, `Option '--rotate <value>' argument missing\n${apply}`],
     ]);
   });
 });

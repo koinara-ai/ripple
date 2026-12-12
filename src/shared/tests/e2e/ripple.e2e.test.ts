@@ -88,7 +88,7 @@ describe('ripple', () => {
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
-      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]',
+      "Unknown option '--bogus'",
       '"http" is not a port: use a number from 0 to 65535',
       'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]',
     ]);
@@ -102,11 +102,16 @@ describe('ripple', () => {
     ]);
 
     expect(results).toEqual([
-      { stdout: '', stderr: 'usage: ripple config check [--config <path>]\n', exitCode: 2 },
       {
         stdout: '',
         stderr:
-          'usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n',
+          "Unexpected argument 'extra'. This command does not take positional arguments\nusage: ripple config check [--config <path>]\n",
+        exitCode: 2,
+      },
+      {
+        stdout: '',
+        stderr:
+          "Unexpected argument 'extra'. This command does not take positional arguments\nusage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...\n",
         exitCode: 2,
       },
     ]);
@@ -196,5 +201,25 @@ describe('ripple', () => {
       true,
     ]);
     expect(results[0]?.stderr).toContain('--text=-XYZ');
+  });
+
+  it('says why serve, config check, apply and skill install cannot read their options, before the usage', async () => {
+    const malformed = [
+      ['serve', '--port'],
+      ['config', 'check', '--bogus'],
+      ['apply', '--bogus'],
+      ['skill', 'install', '--bogus'],
+    ];
+
+    const results = await Promise.all(malformed.map((args) => runRipple(args)));
+
+    expect(results.map((result) => result.exitCode)).toEqual([2, 2, 2, 2]);
+    expect(results.map((result) => result.stderr.split('\n').length)).toEqual([3, 3, 3, 3]);
+    expect(results.map((result) => result.stderr.split('\n')[0])).toEqual([
+      "Option '--port <value>' argument missing",
+      "Unknown option '--bogus'",
+      "Unknown option '--bogus'",
+      "Unknown option '--bogus'",
+    ]);
   });
 });
