@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'bun:test';
-import { changedPaths, filesToMutate, gitCommands, strykerCommand } from '../mutation-changed';
+import {
+  changedLines,
+  changedPaths,
+  filesToMutate,
+  gitCommands,
+  strykerCommand,
+  survivorsOnChangedLines,
+} from '../mutation-changed';
 
 const everyFileExists = (): boolean => true;
 
@@ -78,19 +85,16 @@ describe('The files a changed-files mutation run mutates', () => {
 });
 
 describe('The Stryker command of a changed-files run', () => {
-  it('is none when there is nothing to mutate', () => {
-    expect(strykerCommand([])).toBe('nothing');
-  });
-
   it("runs bun run mutation on the config's files for the whole of src/", () => {
-    expect(strykerCommand('all')).toEqual(['bun', 'run', 'mutation']);
+    expect(strykerCommand('all', 'no-break.json')).toEqual(['bun', 'run', 'mutation']);
   });
 
-  it('names one changed file in --mutate', () => {
-    expect(strykerCommand(['src/shared/domain/Maybe.ts'])).toEqual([
+  it('names one changed file in --mutate, under the config without a break threshold', () => {
+    expect(strykerCommand(['src/shared/domain/Maybe.ts'], 'no-break.json')).toEqual([
       'bun',
       'run',
       'mutation',
+      'no-break.json',
       '--mutate',
       'src/shared/domain/Maybe.ts',
     ]);
@@ -99,10 +103,11 @@ describe('The Stryker command of a changed-files run', () => {
   it('names the changed files in one comma-separated --mutate', () => {
     const files = ['src/shared/domain/Maybe.ts', 'src/messaging/domain/entities/Message.ts'];
 
-    expect(strykerCommand(files)).toEqual([
+    expect(strykerCommand(files, 'no-break.json')).toEqual([
       'bun',
       'run',
       'mutation',
+      'no-break.json',
       '--mutate',
       'src/shared/domain/Maybe.ts,src/messaging/domain/entities/Message.ts',
     ]);
@@ -157,6 +162,18 @@ describe('The git commands of a changed-files run', () => {
     ]);
   });
 
+  it("list one file's changed lines since that point, with no context lines", () => {
+    expect(gitCommands.fileDiff('abc123', 'src/shared/domain/Maybe.ts')).toEqual([
+      'git',
+      'diff',
+      '-U0',
+      '--no-renames',
+      'abc123',
+      '--',
+      'src/shared/domain/Maybe.ts',
+    ]);
+  });
+
   it('list the untracked files git does not ignore, whole', () => {
     expect(gitCommands.untracked).toEqual([
       'git',
@@ -165,5 +182,84 @@ describe('The git commands of a changed-files run', () => {
       '--exclude-standard',
       '-z',
     ]);
+  });
+});
+
+describe('The lines a file diff adds or changes', () => {
+  it('are the one line of a hunk with no count', () => {
+    expect(changedLines('@@ -3 +3 @@ const a = 1;\n-old\n+new\n')).toEqual(new Set([3]));
+  });
+
+  it('are every line of a hunk with a count', () => {
+    expect(changedLines('@@ -9,0 +10,3 @@\n+a\n+b\n+c\n')).toEqual(new Set([10, 11, 12]));
+  });
+
+  it('are none for a hunk that only deletes', () => {
+    expect(changedLines('@@ -5,2 +4,0 @@\n-a\n-b\n')).toEqual(new Set());
+  });
+
+  it('are the lines of every hunk', () => {
+    expect(changedLines('@@ -1 +1 @@\n-a\n+b\n@@ -20,0 +21,2 @@\n+c\n+d\n')).toEqual(
+      new Set([1, 21, 22]),
+    );
+  });
+
+  it('are the whole file when the diff has no hunk, as for an untracked file', () => {
+    expect(changedLines('')).toBe('all');
+  });
+});
+
+describe('The survivors on the changed lines', () => {
+  const file = 'src/shared/domain/Maybe.ts';
+  const mutant = (status: string, line: number, endLine = line) => ({
+    status,
+    mutatorName: 'ConditionalExpression',
+    location: { start: { line }, end: { line: endLine } },
+  });
+  const report = (...mutants: ReturnType<typeof mutant>[]) => ({ files: { [file]: { mutants } } });
+
+  it('name a survivor on a changed line', () => {
+    expect(
+      survivorsOnChangedLines(report(mutant('Survived', 7)), { [file]: new Set([7]) }),
+    ).toEqual([`${file}:7 Survived ConditionalExpression`]);
+  });
+
+  it('name a mutant no test reaches on a changed line', () => {
+    expect(
+      survivorsOnChangedLines(report(mutant('NoCoverage', 7)), { [file]: new Set([7]) }),
+    ).toEqual([`${file}:7 NoCoverage ConditionalExpression`]);
+  });
+
+  it('name a survivor whose mutant spans a changed line, as an emptied block does', () => {
+    expect(
+      survivorsOnChangedLines(report(mutant('Survived', 5, 9)), { [file]: new Set([7]) }),
+    ).toEqual([`${file}:5 Survived ConditionalExpression`]);
+  });
+
+  it('leave out a killed mutant on a changed line', () => {
+    expect(survivorsOnChangedLines(report(mutant('Killed', 7)), { [file]: new Set([7]) })).toEqual(
+      [],
+    );
+  });
+
+  it('leave out a survivor on a line the change did not touch', () => {
+    expect(
+      survivorsOnChangedLines(report(mutant('Survived', 8)), { [file]: new Set([7]) }),
+    ).toEqual([]);
+  });
+
+  it('name every survivor of a file changed whole', () => {
+    expect(
+      survivorsOnChangedLines(report(mutant('Survived', 3), mutant('Survived', 40)), {
+        [file]: 'all',
+      }),
+    ).toEqual([
+      `${file}:3 Survived ConditionalExpression`,
+      `${file}:40 Survived ConditionalExpression`,
+    ]);
+  });
+
+  it('leave out a file the change did not touch', () => {
+    expect(survivorsOnChangedLines(report(mutant('Survived', 7)), {})).toEqual([]);
   });
 });

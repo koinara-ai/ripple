@@ -1,23 +1,14 @@
 name: Mutation
 
-# Separate from CI, so validate never waits for it. It runs the whole of src/, so the threshold
-# judges the whole score, on every pull request that can change it and on every merge to main that
-# can, so main itself is scored too. The paths are mutationSetup in scripts/mutation-changed.ts
-# without the script, which decides only the local run. main's ruleset requires the mutation check,
-# so every pull request starts it, and the scope step ends the run green when none of them changed.
+# Separate from CI, so validate never waits for it. On a pull request it mutates only the src/
+# files the pull request changes, and fails on a survivor on a changed line; a change to the setup
+# (mutationSetup in scripts/mutation-changed.ts) mutates the whole of src/ instead. Started by hand,
+# as the release workflow does on every release PR, it mutates the whole of src/, judged by
+# thresholds.break, so each release scores main once (ADR 0036). main's ruleset requires the
+# mutation check, so every pull request starts it, and the scope step ends the run green when the
+# pull request changes neither src/ nor the setup.
 on:
   pull_request:
-  push:
-    branches: [main]
-    paths:
-      - "src/**"
-      - stryker.config.json
-      - .github/workflows/mutation.yml
-      - package.json
-      - bun.lock
-      - bunfig.toml
-      - .bun-version
-      - tsconfig.json
   workflow_dispatch:
 
 permissions:
@@ -45,7 +36,7 @@ jobs:
           mutate=true
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             changed=$(git diff --name-only HEAD^1 HEAD)
-            grep -qE '^(src/|(stryker\.config\.json|\.github/workflows/mutation\.yml|package\.json|bun\.lock|bunfig\.toml|\.bun-version|tsconfig\.json)$)' <<<"$changed" || mutate=false
+            grep -qE '^(src/|(stryker\.config\.json|scripts/mutation-changed\.ts|\.github/workflows/mutation\.yml|package\.json|bun\.lock|bunfig\.toml|\.bun-version|tsconfig\.json)$)' <<<"$changed" || mutate=false
           fi
           echo "mutate=$mutate" >> "$GITHUB_OUTPUT"
       - if: steps.scope.outputs.mutate == 'true'
@@ -54,8 +45,14 @@ jobs:
           bun-version-file: .bun-version
       - if: steps.scope.outputs.mutate == 'true'
         run: bun install --frozen-lockfile
+      # HEAD^1, the merge commit's base, is where the pull request's changed lines start.
       - if: steps.scope.outputs.mutate == 'true'
-        run: bun run mutation
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            bun run mutation:changed HEAD^1
+          else
+            bun run mutation
+          fi
       - if: always() && steps.scope.outputs.mutate == 'true'
         uses: actions/upload-artifact@v7
         with:

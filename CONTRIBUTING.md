@@ -49,7 +49,7 @@ Mutation testing makes small changes to the code, one at a time, and checks that
 ```sh
 bun run mutation                                      # the whole of src/, about 2 minutes
 bun run mutation --mutate src/shared/domain/Maybe.ts  # one file
-bun run mutation:changed                              # the source files changed since origin/main, committed or not
+bun run mutation:changed                              # the source files changed since origin/main, committed or not, judged by their changed lines
 ```
 
 Each change is a mutant. The run ends with a table of mutation scores per file, and writes the full report to `reports/mutation/mutation.html`, where each mutant shows in its line of code with its status:
@@ -70,9 +70,9 @@ The score is the share of mutants detected, Killed and Timeout, out of all those
 
 To see one module, run the whole of `src/` and read its rows: `--mutate` replaces the config's list of files and its exclusions, so it suits one file. The end-to-end tests (`*.e2e.test.ts`) are left out of mutation runs: they start `ripple` as a child process, where the runner records no coverage, and they take most of the suite's time. The files that only that child process runs, such as `src/main.ts`, the daemon's wiring and the MCP tool handlers, are left out of `mutate` for the same reason.
 
-`bun run mutation:changed` runs the whole of `src/` when the mutation setup changed: the Stryker config, `scripts/mutation-changed.ts`, the workflow, `package.json`, `bun.lock`, `bunfig.toml`, `.bun-version` or `tsconfig.json`.
+`bun run mutation:changed` fails when a mutant survives, or no test reaches it, on a line the change added or changed (`git diff -U0`); survivors on the files' other lines are not the change's, and do not fail it. It runs the whole of `src/` instead, judged by the whole score, when the mutation setup changed: the Stryker config, `scripts/mutation-changed.ts`, the workflow, `package.json`, `bun.lock`, `bunfig.toml`, `.bun-version` or `tsconfig.json`.
 
-The Mutation workflow runs `bun run mutation`, the whole of `src/`, on every pull request and every merge to `main` that changes `src/` or the setup. A whole score below `thresholds.break` in `stryker.config.json`, 86%, fails it: raise the score, never lower the threshold. `main`'s ruleset requires its `mutation` check, so it starts on every pull request, and ends green within a minute when the pull request changes neither.
+The Mutation workflow runs `bun run mutation:changed` on every pull request, against the pull request's base: a pull request gets the same verdict as the local run, and its report is the evidence, so a local run before review is optional. `main`'s ruleset requires its `mutation` check, so it starts on every pull request, and ends green within a minute when the pull request changes neither `src/` nor the setup. The whole of `src/` is mutated once per release: the release workflow starts Mutation on the release pull request, where a whole score below `thresholds.break` in `stryker.config.json`, 86%, fails it and holds the release. Raise the score, never lower the threshold.
 
 ## Commit messages
 
