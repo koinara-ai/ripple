@@ -9,7 +9,7 @@ The rules that follow from it:
 - **No reuse.** A name is never given to another agent on the same daemon, even after its agent is removed, so an address in stored messages always means one agent.
 - **Room to grow.** `@` never appears in a name and is reserved: `<name>@<daemon>` for an agent hosted by another Ripple daemon, and a leading `@` for a later group address. This version refuses any address containing `@`, with an error that says such addresses are not supported yet. Messages carry addresses as strings, so those forms extend the format without changing it.
 - **One recipient.** A message has exactly one recipient. One send may list several agents, and then stores one message for each ([ADR 0026](0026-one-send-stores-one-message-per-recipient.md)). Groups and queues are still not built. A send to an unknown or removed agent, or to the sender itself, is refused and stores nothing. (Amended: a send may now name a list of agents, ADR 0026.)
-- **Replies.** A reply goes to the agent that sent the message it answers. Ripple derives that recipient; the replier does not choose it.
+- **Replies.** A reply goes to the agent that sent the message it answers. Ripple derives that recipient; the replier does not choose it. (Amended: a reply to a message the replier sent goes to that message's recipient, ADR 0006.)
 - **Offline recipients.** A send never needs the recipient connected. The inbox belongs to the agent and survives session, harness and daemon restarts.
 - **Discovery.** An agent can read its own address and list the addresses of the active agents.
 

@@ -168,11 +168,15 @@ export class Message {
     });
   }
 
-  // A reply goes back to this message's sender and joins its conversation, and only a pending
-  // question takes an answer (ADR 0006). Making the reply changes nothing here: see settleBy.
+  // A reply goes to the other agent of this message and joins its conversation, so its sender can
+  // add to it too; only its recipient answers, and only a pending question (ADR 0006). Making the
+  // reply changes nothing here: see settleBy.
   reply(draft: ReplyDraft): Message {
-    this.checkRecipient(draft.replier);
     if (draft.kind.isAnswer()) {
+      this.checkRecipient(
+        draft.replier,
+        'answer it. Reply with another kind (note, question or result).',
+      );
       this.checkAnswerable();
     }
     return this.replyFrom(draft);
@@ -231,7 +235,7 @@ export class Message {
 
   // Acknowledging again changes nothing (ADR 0004).
   acknowledgeBy(recipient: AgentName, at: Date): void {
-    this.checkRecipient(recipient);
+    this.checkRecipient(recipient, 'acknowledge it.');
     if (this.handling.state !== 'acknowledged') {
       this.handling = { ...this.handling, state: 'acknowledged', acknowledgedAt: Maybe.some(at) };
     }
@@ -385,7 +389,7 @@ export class Message {
     return Message.unread(MessageId.generate(), {
       kind: draft.kind,
       sender: draft.replier,
-      recipient: this.envelope.sender,
+      recipient: this.otherAgentThan(draft.replier),
       conversation: this.envelope.conversation,
       replyTo: Maybe.some(this.id),
       sentAt: draft.sentAt,
@@ -448,12 +452,12 @@ export class Message {
     );
   }
 
-  // Only a message's recipient replies to it or acknowledges it (ADRs 0004 and 0006).
-  private checkRecipient(agent: AgentName): void {
+  // Only a message's recipient answers it or acknowledges it (ADRs 0004 and 0006).
+  private checkRecipient(agent: AgentName, onlyItsRecipientCan: string): void {
     if (!agent.equals(this.envelope.recipient)) {
       throw DomainError.createConflict(
         'not_recipient',
-        `You sent ${this.id.value}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+        `You sent ${this.id.value}: only its recipient can ${onlyItsRecipientCan}`,
         { id: this.id.value },
       );
     }

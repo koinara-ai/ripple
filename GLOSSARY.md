@@ -89,7 +89,7 @@ A **Message** that reports the outcome of work, with its evidence.
 _Avoid_: report, completion, done
 
 **Reply**:
-A **Message** that responds to another **Message** its **Sender** received. It goes back to the **Sender** of that other **Message** and joins its **Conversation**.
+A **Message** that responds to another **Message** its **Sender** sent or received. It goes to the other **Agent** of that **Message** and joins its **Conversation**.
 _Avoid_: response
 
 **Conversation**:

@@ -15,14 +15,14 @@ export class ReplyToolHandler {
   static readonly definition = {
     title: 'Reply',
     description:
-      'Replies to a message you received: the reply goes to its sender, in its conversation, and acknowledges the message. Use kind answer to answer a question. The receipt means the reply is stored, not that the agent read it.',
+      'Replies to a message in its conversation: to one you received, the reply goes to its sender and acknowledges it; to one you sent, it goes on to its recipient. Use kind answer to answer a question you received. The receipt means the reply is stored, not that the agent read it.',
     inputSchema: toolSchema({
       type: 'object',
       properties: {
         message: {
           type: 'string',
           pattern: messageIdFormat.source,
-          description: 'The id of the message you received and reply to.',
+          description: 'The id of the message you sent or received and reply to.',
         },
         kind: {
           type: 'string',

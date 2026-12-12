@@ -78,6 +78,30 @@ describe('Replying and following conversations', () => {
     });
   }
 
+  it('replies to a message sent, on to its recipient in its conversation, leaving it open', async () => {
+    const [coordinator, builder] = ['adding-sender', 'added-to'];
+    const { sending, receiving } = await connectPair('modern', coordinator, builder);
+    const handover = await send(sending, builder);
+
+    const receipt = successOf(
+      await sending.callTool({
+        name: 'reply',
+        arguments: { message: handover.id, kind: 'note', body: 'One more thing.' },
+      }),
+    );
+    const inbox = successOf(await receiving.callTool({ name: 'inbox', arguments: {} }));
+
+    expect(receipt).toMatchObject({ conversation: handover.id, to: builder, replay: false });
+    expect(inbox).toMatchObject({
+      messages: [
+        { id: handover.id, state: 'unread' },
+        { id: receipt.id, from: coordinator, conversation: handover.id, reply_to: handover.id },
+      ],
+      open: 2,
+    });
+    await Promise.all([sending.close(), receiving.close()]);
+  });
+
   for (const era of ['modern', 'legacy'] satisfies ProtocolEra[]) {
     it(`refuses each reply it cannot serve with its code, changing nothing, in the ${era} protocol era`, async () => {
       const [coordinator, builder, retired, other] = [
@@ -98,7 +122,7 @@ describe('Replying and following conversations', () => {
       const reply = { message: handover.id, kind: 'note', body: 'On it.' };
       const calls = [
         { ...reply, message: elsewhere.id },
-        { ...reply, message: own.id },
+        { ...reply, kind: 'answer', message: own.id },
         { ...reply, kind: 'answer' },
         { ...reply, message: fromRetired.id },
         { ...reply, kind: 'task' },
@@ -121,7 +145,7 @@ describe('Replying and following conversations', () => {
         },
         {
           code: 'not_recipient',
-          message: `You sent ${own.id}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+          message: `You sent ${own.id}: only its recipient can answer it. Reply with another kind (note, question or result).`,
           id: own.id,
         },
         {

@@ -251,7 +251,7 @@ describe('Message', () => {
     expect(acknowledge).toThrow(
       expect.objectContaining({
         code: 'not_recipient',
-        message: `You sent ${message.id.value}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+        message: `You sent ${message.id.value}: only its recipient can acknowledge it.`,
         details: { id: message.id.value },
       }),
     );
@@ -321,13 +321,30 @@ describe('Message', () => {
     });
   });
 
-  it('refuses a reply by its own sender', () => {
+  it('sends a reply by its own sender to its recipient, in its conversation', () => {
     const note = sendFromCoordinator('note');
 
-    const reply = () => note.reply(replyOf('coordinator', 'note'));
+    const reply = note.reply(replyOf('coordinator', 'result'));
 
-    expect(reply).toThrow(
-      expect.objectContaining({ code: 'not_recipient', details: { id: note.id.value } }),
+    expect(reply.toPrimitives()).toMatchObject({
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: note.id.toPrimitives(),
+      replyTo: note.id.toPrimitives(),
+    });
+  });
+
+  it('refuses an answer by its own sender, even to its own question', () => {
+    const question = sendFromCoordinator('question');
+
+    const answer = () => question.reply(replyOf('coordinator', 'answer'));
+
+    expect(answer).toThrow(
+      expect.objectContaining({
+        code: 'not_recipient',
+        message: `You sent ${question.id.value}: only its recipient can answer it. Reply with another kind (note, question or result).`,
+        details: { id: question.id.value },
+      }),
     );
   });
 

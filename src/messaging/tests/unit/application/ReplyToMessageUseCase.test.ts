@@ -219,23 +219,48 @@ describe('Replying to a message', () => {
     expect(await openCount(messageRepository, 'coordinator')).toBe(0);
   });
 
-  it('refuses a reply to a message the replier sent, storing nothing', async () => {
+  it('sends a reply to a message the replier sent to its recipient, leaving it open', async () => {
     const { messageRepository, sendMessage, replyToMessage } = createUseCases();
     const handover = await sendOne(sendMessage, fromCoordinator);
 
-    const reply = replyToMessage.execute({
+    const receipt = await replyToMessage.execute({
       ...fromBuilder,
       replier: 'coordinator',
       token: tokenOf('coordinator'),
       message: handover.id,
     });
 
-    await expect(reply).rejects.toMatchObject({
+    expect(await findStored(messageRepository, receipt.id)).toMatchObject({
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: handover.id,
+      replyTo: handover.id,
+    });
+    expect(await openCount(messageRepository, 'builder-1')).toBe(2);
+    expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
+  });
+
+  it('refuses an answer to a question the replier asked, storing nothing', async () => {
+    const { messageRepository, sendMessage, replyToMessage } = createUseCases();
+    const question = await sendOne(sendMessage, { ...fromCoordinator, kind: 'question' });
+
+    const answer = replyToMessage.execute({
+      ...fromBuilder,
+      kind: 'answer',
+      replier: 'coordinator',
+      token: tokenOf('coordinator'),
+      message: question.id,
+    });
+
+    await expect(answer).rejects.toMatchObject({
       code: 'not_recipient',
-      details: { id: handover.id },
+      details: { id: question.id },
     });
     expect(await openCount(messageRepository, 'builder-1')).toBe(1);
-    expect(await findStored(messageRepository, handover.id)).toMatchObject({ state: 'unread' });
+    expect(await findStored(messageRepository, question.id)).toMatchObject({
+      state: 'unread',
+      question: { state: 'pending' },
+    });
   });
 
   it('refuses an answer to a message that is not a question, storing nothing', async () => {

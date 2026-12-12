@@ -63,4 +63,4 @@ A receipt says the message is kept, never that its recipient has [read](/ripple/
 
 ## Next
 
-[Conversations and replies](/ripple/learn/conversations-and-replies/) shows how a reply goes back to its sender and keeps a task's messages together.
+[Conversations and replies](/ripple/learn/conversations-and-replies/) shows how a reply goes back to the other agent of its message and keeps a task's messages together.

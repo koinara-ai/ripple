@@ -21,7 +21,7 @@ If you have this skill but no `ripple` tools, the server did not connect: tell y
 | --- | --- | --- |
 | `agents` | Says which agent you are and the daemon version, and lists every agent with its presence. | none |
 | `send` | Starts a conversation with a note, a question or a result, with one agent or several. | `to` (a name, or a list of names), `kind` (`note`, `question` or `result`), `body`, `idempotency_key` (optional) |
-| `reply` | Replies to a message you received, and acknowledges it. | `message` (its id), `kind` (`note`, `question`, `answer` or `result`), `body`, `idempotency_key` (optional) |
+| `reply` | Replies to a message you sent or received, in its conversation. A reply to one you received also acknowledges it. | `message` (its id), `kind` (`note`, `question`, `answer` or `result`), `body`, `idempotency_key` (optional) |
 | `inbox` | Lists your open messages, without their content. | `cursor` (optional) |
 | `read` | Returns messages with their content, and marks yours read. | `ids` (optional, up to 10; without it, your oldest unread) |
 | `acknowledge` | Marks messages you received as handled. | `ids` (up to 100) |
@@ -46,7 +46,7 @@ Do this before anything else. Do not end your turn while an open message is unex
 
 1. Get its content with `read`, passing its id in `ids` (up to 10 ids at once), or take it from a `wait` result. `read` without ids returns only messages nobody has read yet.
 2. Act on it.
-3. Close it: `reply` if it needs a response (a reply also acknowledges it), else `acknowledge` it. One whose `state` is already `acknowledged` is closed. If your session restarts or compacts before you act on such a note or answer, `inbox` no longer lists it: find it with `conversations`, then `read` it by id.
+3. Close it: `reply` if it needs a response (a reply to a message you received also acknowledges it), else `acknowledge` it. One whose `state` is already `acknowledged` is closed. If your session restarts or compacts before you act on such a note or answer, `inbox` no longer lists it: find it with `conversations`, then `read` it by id.
 
 A message you see again keeps its id. Before you redo work, check whether you already handled that id. Acknowledging never answers a question and sends the sender nothing: it only clears your inbox.
 
@@ -72,7 +72,7 @@ To send the same message to several agents, give `send` a list of names in `to`,
 - When several workers get the same note, such as a change they all must know about, send it once with a list in `to`. Different tasks still take one `send` each.
 - Then wait for news (see "Waiting for news"). Answer questions as they arrive.
 - When the `result` arrives, check its evidence before you accept it, then reply or acknowledge.
-- If a result is missing long after you expected it, ask about it: `reply` with a `question` to the latest message you received in that conversation, or, if you received none, `send` a `question` that names the handover note's id. Or tell your operator.
+- If a result is missing long after you expected it, ask about it: `reply` with a `question` to the latest message in that conversation, whoever sent it. Or tell your operator.
 
 ## Doing work you were handed
 
@@ -141,7 +141,7 @@ When a wait fails:
 | `recipient_removed` | That agent will never read it. Give up on it and tell whoever depends on it, or your operator. |
 | `recipient_self` | Send to the agent you meant. |
 | `message_unknown` | Check the id against `inbox` or `conversations`. |
-| `not_recipient` | You sent that message: to respond, send a new message; to acknowledge, leave that id out. |
+| `not_recipient` | You sent that message, so you cannot answer it: reply with another kind, which goes to its recipient. To acknowledge it, leave that id out. |
 | `not_sender` | Only its asker can withdraw it. Answer it instead. |
 | `not_a_question` | From `reply`: reply with another kind. From `withdraw`: there is nothing to withdraw. |
 | `question_answered` | It is settled: read the answer it names, and neither answer nor withdraw it. |

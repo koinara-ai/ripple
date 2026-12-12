@@ -197,7 +197,7 @@ describe('Reading and acknowledging messages', () => {
         },
         {
           code: 'not_recipient',
-          message: `You sent ${sentByMe.id}: only its recipient can reply to it or acknowledge it. Send a new message instead.`,
+          message: `You sent ${sentByMe.id}: only its recipient can acknowledge it.`,
           id: sentByMe.id,
         },
       ]);

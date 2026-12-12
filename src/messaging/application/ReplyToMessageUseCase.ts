@@ -19,8 +19,9 @@ import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
 
 type Stored = { receipt: ReceiptDto; sent: Message[] };
 
-// A reply goes to the sender of the message it replies to, joins its conversation and acknowledges
-// it, all in one transaction (ADRs 0004 and 0006). Every rule is checked before the first save.
+// A reply goes to the other agent of the message it replies to, joins its conversation and acknowledges
+// it when the replier received it, all in one transaction (ADRs 0004 and 0006). Every rule is checked
+// before the first save.
 export class ReplyToMessageUseCase {
   constructor(
     private readonly agentLookup: AgentLookupService,
@@ -70,7 +71,9 @@ export class ReplyToMessageUseCase {
       });
       const recipient = await this.agentRepository.findByName(original.otherAgentThan(replier));
       recipient.getOrThrow().checkReceivesMessages();
-      original.acknowledgeBy(replier, now);
+      if (original.isAddressedTo(replier)) {
+        original.acknowledgeBy(replier, now);
+      }
       original.settleBy(reply);
       await this.messageRepository.save(reply);
       await this.messageRepository.save(original);

@@ -50,7 +50,7 @@ To **Acknowledge** a message is to say the recipient is done with it. The recipi
 { "ids": ["msg_3h8j2k5m7n9p1q4r6s8t"] }
 ```
 
-A [reply](/ripple/learn/conversations-and-replies/#reply) acknowledges the message it responds to, so most messages are closed by replying. A message that needs no reply, such as a note that only informs, is acknowledged on its own. Only the recipient acknowledges, and acknowledging twice changes nothing. Since 0.7.0, a wait called with [`acknowledge: true`](/ripple/reference/tools/#wait) acknowledges the notes and answers it returns as it returns them, before the agent acts on them.
+A [reply](/ripple/learn/conversations-and-replies/#reply) to a message you received acknowledges it, so most messages are closed by replying. A message that needs no reply, such as a note that only informs, is acknowledged on its own. Only the recipient acknowledges, and acknowledging twice changes nothing. Since 0.7.0, a wait called with [`acknowledge: true`](/ripple/reference/tools/#wait) acknowledges the notes and answers it returns as it returns them, before the agent acts on them.
 
 Acknowledging is not answering: an acknowledged question is still owed until it gets its [answer](/ripple/learn/messages-and-kinds/#answer).
 

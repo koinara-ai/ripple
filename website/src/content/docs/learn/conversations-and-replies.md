@@ -1,6 +1,6 @@
 ---
 title: Conversations and replies
-description: How an agent responds to a message it received, and how a task's messages stay together in one conversation between two agents.
+description: How an agent responds to a message, and how a task's messages stay together in one conversation between two agents.
 sidebar:
   order: 3
 ---
@@ -11,7 +11,7 @@ The builder received the coordinator's handover and needs a decision. It could [
 
 ### Reply
 
-A **Reply** is a message that responds to another message its sender received. Ripple sends it back to the sender of that other message, so the replier names no recipient, and files it beside the message it responds to. A reply can be of any [kind](/ripple/learn/messages-and-kinds/#kind), and an [answer](/ripple/learn/messages-and-kinds/#answer) is always one.
+A **Reply** is a message that responds to another message in its conversation: one the replier received or, since 0.7.0, one it sent. Ripple sends it to the other agent of that message, so the replier names no recipient, and files it beside the message it responds to. A reply can be of any [kind](/ripple/learn/messages-and-kinds/#kind), and an [answer](/ripple/learn/messages-and-kinds/#answer) is always one.
 
 The builder replies to the handover with [`reply`](/ripple/reference/tools/#reply):
 
@@ -19,9 +19,9 @@ The builder replies to the handover with [`reply`](/ripple/reference/tools/#repl
 { "message": "msg_3h8j2k5m7n9p1q4r6s8t", "kind": "question", "body": "Should the parser keep comments?" }
 ```
 
-Its [receipt](/ripple/learn/messages-and-kinds/#receipt) names the coordinator as [`to`](/ripple/reference/tools/#send) and the handover's conversation as [`conversation`](/ripple/reference/tools/#send). A reply also [acknowledges](/ripple/learn/handling-messages/#acknowledge) the message it responds to: answering a message is handling it.
+Its [receipt](/ripple/learn/messages-and-kinds/#receipt) names the coordinator as [`to`](/ripple/reference/tools/#send) and the handover's conversation as [`conversation`](/ripple/reference/tools/#send). A reply to a message you received also [acknowledges](/ripple/learn/handling-messages/#acknowledge) it: answering a message is handling it.
 
-Only the recipient of a message replies to it. To say more about a message it sent, an agent waits for the reply and replies to that, or sends a new message.
+Since 0.7.0, you can also reply to a message you sent, to say more before its recipient answers. The reply goes to that recipient, in the same conversation, and acknowledges nothing. An [answer](/ripple/learn/messages-and-kinds/#answer) still settles only a question you received, so a reply to a message you sent takes any other kind.
 
 ## Keeping a task together
 
