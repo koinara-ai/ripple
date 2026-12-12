@@ -43,6 +43,21 @@ const hintsWithBuilderAt = (socket: string) => {
 };
 
 describe('The Claude Code notifier', () => {
+  it('reaches an agent whose latest request reported a socket, and no other', () => {
+    const notifier = new ClaudeCodeNotifier(
+      new ClaudeCodeHints(),
+      recordingInbox().inbox,
+      async () => ({ unread: 1, other: 0 }),
+    );
+
+    notifier.recordHint('builder', new Headers({ 'Ripple-Claude-Code-Socket': '/tmp/cc/41.sock' }));
+
+    expect([notifier.reaches(builder), notifier.reaches(AgentName.create('reviewer'))]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it("posts a pointer to the news to the agent's inbox socket", async () => {
     const claude = recordingInbox();
     const notifier = new ClaudeCodeNotifier(

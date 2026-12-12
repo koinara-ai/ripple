@@ -2,7 +2,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { Maybe } from '@/shared/domain/Maybe';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { listen } from '@/shared/infrastructure/daemon/serveDaemon';
 import { Factory } from '@/shared/infrastructure/factory';
@@ -66,7 +65,7 @@ export const startInProcessDaemon = async (
   const dataDirectory = await mkdtemp(join(tmpdir(), 'ripple-in-process-'));
   const store = openStore(':memory:', migrations);
   const operatorToken = OperatorToken.generate();
-  const handler = Factory.createDaemonRequestHandler(store, operatorToken, version, Maybe.none());
+  const handler = Factory.createDaemonRequestHandler(store, operatorToken, version, []);
   const server = listen(
     { handle: (request, bunServer) => bounded(request, () => handler.handle(request, bunServer)) },
     0,

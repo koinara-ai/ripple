@@ -191,6 +191,128 @@ describe('The violations of a JSON Schema', () => {
     expect(checking).toThrow('The schema uses format, which this validator does not check.');
   });
 
+  it('refuses an unknown keyword inside an alternative', () => {
+    const schema = { type: 'object', properties: { wake: { anyOf: [{ format: 'uri' }] } } };
+
+    const checking = () => findSchemaViolations(schema, {});
+
+    expect(checking).toThrow('The schema uses format, which this validator does not check.');
+  });
+
+  describe('alternatives', () => {
+    const oneOrMany = {
+      type: 'object',
+      properties: {
+        wake: {
+          anyOf: [
+            { type: 'string', enum: ['herdr', 'claude-code'] },
+            { type: 'array', items: { type: 'string' }, minItems: 1 },
+          ],
+        },
+      },
+    };
+
+    it.each([
+      ['a string', 'herdr'],
+      ['an array', ['herdr']],
+    ])('accepts a value that one alternative accepts: %s', (_case, wake) => {
+      expect(findSchemaViolations(oneOrMany, { wake })).toEqual([]);
+    });
+
+    it("reports the violations of the alternative of the value's type", () => {
+      const violations = findSchemaViolations(oneOrMany, { wake: 'tmux' });
+
+      expect(violations).toEqual([
+        { path: ['wake'], message: 'wake must be "herdr" or "claude-code".' },
+      ]);
+    });
+
+    it('reports them inside an array too', () => {
+      const violations = findSchemaViolations(oneOrMany, { wake: [1] });
+
+      expect(violations).toEqual([{ path: ['wake', 0], message: 'wake[0] must be a string.' }]);
+    });
+
+    it('accepts a value that a later alternative of the same type accepts', () => {
+      const schema = {
+        type: 'object',
+        properties: {
+          name: {
+            anyOf: [
+              { type: 'string', enum: ['a'] },
+              { type: 'string', minLength: 3 },
+            ],
+          },
+        },
+      };
+
+      expect(findSchemaViolations(schema, { name: 'long' })).toEqual([]);
+    });
+
+    it('reports the violations of an alternative of any type', () => {
+      const schema = {
+        type: 'object',
+        properties: { wake: { anyOf: [{ type: 'array' }, { enum: ['herdr'] }] } },
+      };
+
+      const violations = findSchemaViolations(schema, { wake: 'tmux' });
+
+      expect(violations).toEqual([{ path: ['wake'], message: 'wake must be "herdr".' }]);
+    });
+
+    it("names every alternative's type for a value of none of them", () => {
+      const violations = findSchemaViolations(oneOrMany, { wake: 1 });
+
+      expect(violations).toEqual([
+        { path: ['wake'], message: 'wake must be a string or an array.' },
+      ]);
+    });
+  });
+
+  it('refuses an empty array where one item is the minimum, and checks nothing else for it', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        wake: { type: 'array', minItems: 1 },
+        text: { minItems: 1 },
+        free: { type: 'array' },
+      },
+    };
+
+    const violations = findSchemaViolations(schema, { wake: [], text: '', free: [] });
+
+    expect(violations).toEqual([{ path: ['wake'], message: 'wake must not be empty.' }]);
+  });
+
+  it('says how many items an array needs when the minimum is above one', () => {
+    const schema = { type: 'object', properties: { pair: { type: 'array', minItems: 2 } } };
+
+    const violations = findSchemaViolations(schema, { pair: ['a'] });
+
+    expect(violations).toEqual([{ path: ['pair'], message: 'pair must hold at least 2 items.' }]);
+  });
+
+  it('names the first value an array of unique items repeats', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        wake: { type: 'array', uniqueItems: true },
+        fine: { uniqueItems: true },
+        free: { type: 'array' },
+      },
+    };
+
+    const violations = findSchemaViolations(schema, {
+      wake: ['herdr', 'claude-code', 'claude-code', 'herdr'],
+      fine: ['a', 'b'],
+      free: ['a', 'a'],
+    });
+
+    expect(violations).toEqual([
+      { path: ['wake'], message: 'wake must not repeat "claude-code".' },
+    ]);
+  });
+
   it('reports every violation, not only the first', () => {
     const schema = {
       type: 'object',

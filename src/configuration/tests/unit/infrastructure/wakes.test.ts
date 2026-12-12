@@ -3,11 +3,11 @@ import schema from '@/configuration/infrastructure/file/ripple.schema.json' with
 import { wakes } from '@/shared/infrastructure/daemon/daemonSettings';
 
 // ripple serve wires one wake path per value of `wakes`, so the schema allowing exactly these
-// values means every wake the file accepts is one serve can wire.
+// values, alone or in a list, means every wake the file accepts is one serve can wire.
 describe('The wake paths of the configuration file', () => {
   it('allows every wake path serve can wire, and no other', () => {
-    const allowed = schema.properties.daemon.properties.wake.enum;
+    const [one, list] = schema.properties.daemon.properties.wake.anyOf;
 
-    expect(allowed).toEqual([...wakes]);
+    expect([one?.enum, list?.items?.enum]).toEqual([[...wakes], [...wakes]]);
   });
 });

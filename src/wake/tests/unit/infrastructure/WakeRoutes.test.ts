@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'bun:test';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { WakeRoute } from '@/wake/infrastructure/WakeRoute';
+import { WakeRoutes } from '@/wake/infrastructure/WakeRoutes';
+
+const builder = AgentName.create('builder');
+
+// A route that reaches the agents the test names, and records what it was asked.
+const route = (reached: string[] = []) => {
+  const seen = { notified: [] as string[], hints: [] as string[], closed: 0 };
+  const wakeRoute: WakeRoute = {
+    reaches: (agent) => reached.includes(agent.value),
+    notify: (agent) => {
+      seen.notified.push(agent.value);
+    },
+    recordHint: (agentName, headers) => {
+      seen.hints.push(`${agentName}:${headers.get('X-Hint') ?? ''}`);
+    },
+    close: () => {
+      seen.closed++;
+    },
+  };
+  return { wakeRoute, seen };
+};
+
+describe('The wake routes', () => {
+  it('notifies the one route that reaches the agent, once per notify', () => {
+    const only = route(['builder']);
+    const routes = new WakeRoutes([only.wakeRoute]);
+
+    routes.notify(builder);
+    routes.notify(builder);
+
+    expect(only.seen.notified).toEqual(['builder', 'builder']);
+  });
+
+  it('notifies only the first route, in wake order, of two that reach the agent', () => {
+    const first = route(['builder']);
+    const second = route(['builder']);
+    const routes = new WakeRoutes([first.wakeRoute, second.wakeRoute]);
+
+    routes.notify(builder);
+
+    expect([first.seen.notified, second.seen.notified]).toEqual([['builder'], []]);
+  });
+
+  it('notifies the second route when only it reaches the agent', () => {
+    const first = route(['coordinator']);
+    const second = route(['builder']);
+    const routes = new WakeRoutes([first.wakeRoute, second.wakeRoute]);
+
+    routes.notify(builder);
+
+    expect([first.seen.notified, second.seen.notified]).toEqual([[], ['builder']]);
+  });
+
+  it('notifies nothing when no route reaches the agent', () => {
+    const first = route();
+    const second = route(['coordinator']);
+    const routes = new WakeRoutes([first.wakeRoute, second.wakeRoute]);
+
+    routes.notify(builder);
+
+    expect([first.seen.notified, second.seen.notified]).toEqual([[], []]);
+  });
+
+  it('does nothing over no route at all', () => {
+    const routes = new WakeRoutes([]);
+
+    const using = () => {
+      routes.recordHint('builder', new Headers());
+      routes.notify(builder);
+      routes.close();
+    };
+
+    expect(using).not.toThrow();
+  });
+
+  it('passes every request to every route', () => {
+    const first = route();
+    const second = route();
+    const routes = new WakeRoutes([first.wakeRoute, second.wakeRoute]);
+
+    routes.recordHint('builder', new Headers({ 'X-Hint': 'w1:p2' }));
+
+    expect([first.seen.hints, second.seen.hints]).toEqual([['builder:w1:p2'], ['builder:w1:p2']]);
+  });
+
+  it('closes every route', () => {
+    const first = route(['builder']);
+    const second = route(['builder']);
+    const routes = new WakeRoutes([first.wakeRoute, second.wakeRoute]);
+
+    routes.close();
+
+    expect([first.seen.closed, second.seen.closed]).toEqual([1, 1]);
+  });
+});

@@ -77,15 +77,24 @@ The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, where
 
 ```toml
 [daemon]
-wake = "herdr"
+wake = ["herdr", "claude-code"]
 ```
 
-How the daemon [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent: `herdr` or, since 0.5.0, `claude-code`, as `ripple serve --wake` takes them:
+Since 0.7.0. How the daemon [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent: a list of the values below, in order of precedence. One value works as a list of one, as `wake = "herdr"` does. For each news the daemon wakes the agent through the first value in the list that reaches it, and through no other: see [Wake](/ripple/learn/waiting-and-waking/#wake). The values are `herdr` or, since 0.5.0, `claude-code`, as `ripple serve --wake` takes them:
 
 - `herdr`: the daemon wakes an idle agent in its Herdr pane, and `ripple apply` adds the two Herdr headers to every harness configuration. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
-- `claude-code`: since 0.5.0, the daemon wakes an idle Claude Code agent through its session's inbox socket, and `ripple apply` adds the `headersHelper` that reports the socket to every Claude Code configuration. OpenCode and OMP have no such inbox, so their configurations get nothing extra. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/). Leave `wake` unset for native Windows Claude Code sessions, whose inbox needs a token Ripple never sends; WSL 2 works.
+- `claude-code`: since 0.5.0, the daemon wakes an idle Claude Code agent through its session's inbox socket, and `ripple apply` adds the `headersHelper` that reports the socket to every Claude Code configuration. OpenCode and OMP have no such inbox, so their configurations get nothing extra. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/). Since 0.7.0. Do not list `claude-code` in `wake` for native Windows Claude Code sessions, whose inbox needs a token Ripple never sends; WSL 2 works. See [Platforms](/ripple/guides/wake-agents-in-claude-code/#platforms).
 
 `ripple apply` takes waking only from this key: applied with a file that has no `wake`, it rewrites every harness configuration without those additions, even for a daemon started with `ripple serve --wake`.
+
+Since 0.7.0. `ripple config check` refuses a `wake` that is an empty list, that repeats a value, that names another value, or that has another type:
+
+- `daemon.wake must not be empty.`
+- `daemon.wake must not repeat "herdr".`
+- `daemon.wake must be "herdr" or "claude-code".`, or, for an item of a list, `daemon.wake[<index>] must be "herdr" or "claude-code".`, where `<index>` counts the items from `0`.
+- `daemon.wake must be a string or an array.`
+
+Since 0.7.0. With a list, `ripple apply` adds what every listed value needs to each entry: with `["herdr", "claude-code"]`, a Claude Code entry holds the two Herdr headers and the `headersHelper`, and an OpenCode or OMP entry the two Herdr headers. The order of the list changes no entry.
 
 ## `[[agent]]`
 
@@ -130,7 +139,7 @@ The [harness configuration](/ripple/learn/configuration-as-code/#harness-configu
 
 `ripple apply` replaces the `ripple` entry whole, so a `headers` or `headersHelper` you wrote in that entry does not survive.
 
-The entry is the one [Connect a harness](/ripple/guides/connect-a-harness/) shows for [Claude Code](/ripple/guides/connect-a-harness/#claude-code), [OpenCode](/ripple/guides/connect-a-harness/#opencode) and [OMP](/ripple/guides/connect-a-harness/#omp), with the daemon's URL and the agent's token. With [`wake = "herdr"`](#wake), it also holds the two headers of [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/#2-tell-ripple-which-pane-each-agent-is-in). Since 0.5.0, with [`wake = "claude-code"`](#wake), a Claude Code entry also holds the `headersHelper` of [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/#2-tell-ripple-where-each-session-listens).
+The entry is the one [Connect a harness](/ripple/guides/connect-a-harness/) shows for [Claude Code](/ripple/guides/connect-a-harness/#claude-code), [OpenCode](/ripple/guides/connect-a-harness/#opencode) and [OMP](/ripple/guides/connect-a-harness/#omp), with the daemon's URL and the agent's token. With `herdr` in [`wake`](#wake), it also holds the two headers of [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/#2-tell-ripple-which-pane-each-agent-is-in). Since 0.5.0, with `claude-code` in [`wake`](#wake), a Claude Code entry also holds the `headersHelper` of [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/#2-tell-ripple-where-each-session-listens).
 
 ## `[skill]`
 

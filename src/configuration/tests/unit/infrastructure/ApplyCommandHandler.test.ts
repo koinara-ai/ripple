@@ -40,7 +40,7 @@ const split = (request: ConfigurationRequest) =>
       daemon: {
         port: Maybe.none<number>(),
         dataDirectory: Maybe.none<string>(),
-        wake: Maybe.none<'herdr'>(),
+        wake: [],
       },
       agents: [...request.agents],
       skillFolders: [...request.skillFolders],

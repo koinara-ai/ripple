@@ -50,7 +50,7 @@ describe('Each wake kind, bound', () => {
       new Headers({ 'Ripple-Herdr-Pane': 'w1:p2', 'Ripple-Herdr-Socket': herdr.path }),
     );
 
-    path.notifier.notify(builder);
+    path.notify(builder);
     const scripted = herdr;
     await settle(() => prompts(scripted).length === 1);
     path.close();
@@ -69,7 +69,7 @@ describe('Each wake kind, bound', () => {
     );
 
     path.close();
-    path.notifier.notify(builder);
+    path.notify(builder);
     await Bun.sleep(50);
 
     expect(herdr.connectionsOpened()).toBe(0);
@@ -80,7 +80,7 @@ describe('Each wake kind, bound', () => {
     const path = claudeCodeWake.bind(twoUnread);
     path.recordHint('builder', new Headers({ 'Ripple-Claude-Code-Socket': inbox.path }));
 
-    path.notifier.notify(builder);
+    path.notify(builder);
     const scripted = inbox;
     await settle(() => scripted.posts.length === 1);
     path.close();
@@ -94,7 +94,7 @@ describe('Each wake kind, bound', () => {
     path.recordHint('builder', new Headers({ 'Ripple-Claude-Code-Socket': inbox.path }));
 
     path.close();
-    path.notifier.notify(builder);
+    path.notify(builder);
     await Bun.sleep(50);
 
     expect(inbox.connections()).toBe(0);

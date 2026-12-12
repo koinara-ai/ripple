@@ -131,6 +131,26 @@ const patternViolation: Check = (schema, value, path) =>
     ? [{ path, message: `${formatPath(path)} ${schema.patternErrorMessage}.` }]
     : [];
 
+const shortArrayViolation: Check = (schema, value, path) => {
+  const least = Number(schema.minItems ?? 0);
+  if (!Array.isArray(value) || value.length >= least) {
+    return [];
+  }
+  const need = least === 1 ? 'not be empty' : `hold at least ${least} items`;
+  return [{ path, message: `${formatPath(path)} must ${need}.` }];
+};
+
+// shortcut: === compares scalars only, so two equal tables or arrays never count as a repeat;
+// compare them deeply when a schema puts uniqueItems on items that are not scalars.
+const repeatedItemViolation: Check = (schema, value, path) => {
+  const repeated = Array.isArray(value)
+    ? value.find((item, index) => value.indexOf(item) < index)
+    : undefined;
+  return schema.uniqueItems === true && repeated !== undefined
+    ? [{ path, message: `${formatPath(path)} must not repeat ${JSON.stringify(repeated)}.` }]
+    : [];
+};
+
 const forbiddenConstantViolation: Check = (schema, value, path) => {
   const forbidden = (schema.not ?? {}) as Schema;
   return 'const' in forbidden && value === forbidden.const
@@ -145,6 +165,8 @@ const checks: Check[] = [
   lengthViolation,
   enumerationViolation,
   boundViolations,
+  shortArrayViolation,
+  repeatedItemViolation,
   missingKeys,
   unknownKeys,
   itemViolations,
@@ -171,7 +193,12 @@ const knownKeywords = [
   'minLength',
   'pattern',
   'not',
+  'anyOf',
+  'minItems',
+  'uniqueItems',
 ];
+
+const alternativesOf = (schema: Schema) => (schema.anyOf ?? []) as Schema[];
 
 const refuseUnknownKeywords = (schema: Schema): void => {
   const unknown = Object.keys(schema).find((keyword) => !knownKeywords.includes(keyword));
@@ -187,10 +214,35 @@ const refuseUnknownKeywords = (schema: Schema): void => {
     ...Object.values(propertiesOf(schema)),
     ...(schema.items === undefined ? [] : [schema.items as Schema]),
     ...(schema.not === undefined ? [] : [schema.not as Schema]),
+    ...alternativesOf(schema),
   ];
   for (const subschema of subschemas) {
     refuseUnknownKeywords(subschema);
   }
+};
+
+// A value one alternative accepts has no violation. Otherwise it gets the violations of the first
+// alternative of its type (one with no type is of every type), which say what is wrong with it,
+// or, of none, one naming every type.
+const alternativeViolations: Check = (schema, value, path) => {
+  const alternatives = alternativesOf(schema);
+  if (alternatives.length === 0) {
+    return [];
+  }
+  const checked = alternatives.map((alternative) => ({
+    type: alternative.type,
+    violations: violationsAt(alternative, value, path),
+  }));
+  if (checked.some(({ violations }) => violations.length === 0)) {
+    return [];
+  }
+  const ofItsType = checked.find(({ type }) => type === undefined || hasType(value, type));
+  if (ofItsType !== undefined) {
+    return ofItsType.violations;
+  }
+  // Every alternative has a type here, and refuseUnknownKeywords refuses one typeNames lacks.
+  const types = checked.map(({ type }) => String(typeNames[String(type)]));
+  return [{ path, message: `${formatPath(path)} must be ${joinAsAlternatives(types)}.` }];
 };
 
 // A value of the wrong type gets that one violation: its other checks would only repeat it.
@@ -198,7 +250,7 @@ const violationsAt: Check = (schema, value, path) => {
   if (schema.type !== undefined && !hasType(value, schema.type)) {
     return [{ path, message: `${formatPath(path)} must be ${typeNames[String(schema.type)]}.` }];
   }
-  return checks.flatMap((check) => check(schema, value, path));
+  return [...checks, alternativeViolations].flatMap((check) => check(schema, value, path));
 };
 
 export const findSchemaViolations = (schema: object, value: unknown): SchemaViolation[] => {

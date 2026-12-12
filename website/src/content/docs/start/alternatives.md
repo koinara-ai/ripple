@@ -32,7 +32,7 @@ Three of Ripple's traits are shared: MCP Agent Mail and Gas Town also bind an in
 
 ## Where others are ahead
 
-- **Waking idle agents.** Claude Code, Orca, Herdr, Agent Relay and Gas Town start a new turn for an agent that has stopped. Ripple wakes an agent in a Herdr pane, through [Herdr waking](/ripple/guides/wake-agents-in-herdr/), or, since 0.5.0, in Claude Code through its inbox socket, through [Claude Code waking](/ripple/guides/wake-agents-in-claude-code/), with one path per daemon.
+- **Waking idle agents.** Claude Code, Orca, Herdr, Agent Relay and Gas Town start a new turn for an agent that has stopped. Ripple wakes an agent in a Herdr pane, through [Herdr waking](/ripple/guides/wake-agents-in-herdr/), or, since 0.5.0, in Claude Code through its inbox socket, through [Claude Code waking](/ripple/guides/wake-agents-in-claude-code/). Since 0.7.0, one daemon can run both, and the first path in its order that reaches an agent wakes it ([Wake](/ripple/learn/waiting-and-waking/#wake)).
 - **Several machines.** Claude Code, Orca, Agent Relay and A2A reach agents on other machines. Ripple runs on one.
 - **Knowing an agent's state.** Herdr tells whether an agent is working, blocked or idle, and Claude Code can report when a session goes idle. Since 0.3.0, Ripple shows when an agent was last seen and whether it is waiting, its [presence](/ripple/learn/agents-and-addresses/#presence), but not what its session is doing.
 - **Groups and channels.** MCP Agent Mail has CC and BCC, Orca has groups such as `@idle`, and Agent Relay has channels. Since 0.3.0, a Ripple send can list up to 20 agents, but each gets its own message, and Ripple has no named groups or channels.

@@ -1,8 +1,7 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
@@ -27,7 +26,7 @@ const createStore = async () => {
       transaction: new SqliteTransaction(database),
       clock: new FixedClock(new Date(`2026-12-11T${time}Z`)),
       newsSignal: new QuietNewsSignal(),
-      notifier: new SilentNotifier(),
+      notifier: { notify: mock() },
     }).markAgentSeen.execute('builder-1');
   const changedRows = () =>
     database.query<{ count: number }, []>('select total_changes() as count').get()?.count ?? 0;

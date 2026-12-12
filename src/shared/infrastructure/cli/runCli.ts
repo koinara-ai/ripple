@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { Maybe } from '@/shared/domain/Maybe';
 import {
   type DaemonSettings,
-  isWake,
+  parseWakes,
   resolveDataDirectory,
   resolvePort,
 } from '@/shared/infrastructure/daemon/daemonSettings';
@@ -20,7 +20,7 @@ import { stopForWriteError } from './stopForWriteError';
 const usage = `usage: ripple <command>
 
 Commands:
-  serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]
+  serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]...
                                            run the daemon in the foreground
   agent add <name>                         register an agent and print its token
   agent rotate <name>                      print a new token; the old one stops working
@@ -74,7 +74,7 @@ const defaultConfigurationFile = 'ripple.toml';
 // `ripple serve` reads a configuration file only when --config names one (ADR 0024).
 const daemonSettingsFrom = async (path: Maybe<string>): Promise<DaemonSettings> =>
   path.fold<Promise<DaemonSettings>>(
-    () => Promise.resolve({ port: Maybe.none(), dataDirectory: Maybe.none(), wake: Maybe.none() }),
+    () => Promise.resolve({ port: Maybe.none(), dataDirectory: Maybe.none(), wake: [] }),
     async (file) => (await Factory.readConfiguration(file, homedir())).daemon,
   );
 
@@ -87,7 +87,7 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
           ...configurationFileOption,
           port: { type: 'string' },
           'data-dir': { type: 'string' },
-          wake: { type: 'string' },
+          wake: { type: 'string', multiple: true },
         },
         strict: true,
       });
@@ -95,13 +95,16 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       throw optionsFailure(error, serveUsage);
     }
   })();
-  const wakeValue = parsed.values.wake;
-  if (wakeValue !== undefined && !isWake(wakeValue)) {
-    throw usageFailure(serveUsage);
-  }
-  const wakeOption = Maybe.fromNullable(wakeValue);
+  const wakeOptions = (() => {
+    try {
+      return parseWakes(parsed.values.wake ?? []);
+    } catch (error) {
+      throw optionsFailure(error, serveUsage);
+    }
+  })();
   const configured = await daemonSettingsFrom(Maybe.fromNullable(parsed.values.config));
-  const wake = wakeOption.isSome() ? wakeOption : configured.wake;
+  // --wake replaces the file's whole list, as every flag wins over the file (ADR 0024).
+  const wake = wakeOptions.length > 0 ? wakeOptions : configured.wake;
   const dataDirectory = dataDirectoryFrom(
     Maybe.fromNullable(parsed.values['data-dir']),
     configured.dataDirectory,
@@ -122,7 +125,7 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
 };
 
 const serveUsage =
-  'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]';
+  'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]...';
 
 const agentUsage = new Map([
   ['add', 'agent add <name>'],

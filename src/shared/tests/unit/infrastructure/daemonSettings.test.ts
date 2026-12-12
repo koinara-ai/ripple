@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { Maybe } from '@/shared/domain/Maybe';
 import {
-  isWake,
+  parseWakes,
   resolveDataDirectory,
   resolvePort,
 } from '@/shared/infrastructure/daemon/daemonSettings';
@@ -153,12 +153,31 @@ describe('Resolving the port', () => {
   });
 });
 
-describe('Telling a wake path', () => {
-  it.each(['herdr', 'claude-code'])('accepts %p', (value) => {
-    expect(isWake(value)).toBe(true);
+describe('Reading the --wake flags', () => {
+  it.each<[string[], string[]]>([
+    [[], []],
+    [['herdr'], ['herdr']],
+    [
+      ['herdr', 'claude-code'],
+      ['herdr', 'claude-code'],
+    ],
+    [
+      ['claude-code', 'herdr'],
+      ['claude-code', 'herdr'],
+    ],
+  ])('reads --wake %p as the paths in that order', (options, wakes) => {
+    expect<readonly string[]>(parseWakes(options)).toEqual(wakes);
   });
 
-  it.each(['tmux', 'herdr-x', '', 'Herdr'])('refuses %p', (value) => {
-    expect(isWake(value)).toBe(false);
+  it.each([
+    [['tmux'], '--wake must be "herdr" or "claude-code".'],
+    [['herdr-x'], '--wake must be "herdr" or "claude-code".'],
+    [['Herdr'], '--wake must be "herdr" or "claude-code".'],
+    [[''], '--wake must be "herdr" or "claude-code".'],
+    [['herdr', 'claude-code', 'herdr'], '--wake must not repeat "herdr".'],
+  ])('refuses --wake %p', (options, message) => {
+    const reading = () => parseWakes(options);
+
+    expect(reading).toThrow(message);
   });
 });

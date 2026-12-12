@@ -1,13 +1,13 @@
-import type { Notifier } from '@/messaging/application/ports/Notifier';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { CountNews } from '@/wake/infrastructure/CountNews';
 import { NewsPointer } from '@/wake/infrastructure/NewsPointer';
+import type { WakeRoute } from '@/wake/infrastructure/WakeRoute';
 import type { HerdrClient, HerdrStatus } from './HerdrClient';
 import type { HerdrHint, HerdrHints } from './HerdrHints';
 
 // Wakes an idle agent whose session runs in a Herdr pane by typing a pointer to its news (ADR 0022).
 // Delivery runs in the background and a failure is only logged (ADR 0009).
-export class HerdrNotifier implements Notifier {
+export class HerdrNotifier implements WakeRoute {
   // Agents that got news while their pane was working: woken when Herdr reports the turn over.
   private readonly pending = new Map<string, AgentName>();
   // The last failure logged for each agent, so a Herdr that stays unreachable fills no log.
@@ -24,8 +24,16 @@ export class HerdrNotifier implements Notifier {
     private readonly log: (line: string) => void = console.error,
   ) {}
 
+  reaches(agent: AgentName): boolean {
+    return this.hints.hintFor(agent.value).isSome();
+  }
+
   notify(agent: AgentName): void {
     void this.deliver(agent);
+  }
+
+  recordHint(agentName: string, headers: Headers): void {
+    this.hints.record(agentName, headers);
   }
 
   // Fed by Herdr's status events for a pane.
@@ -36,6 +44,11 @@ export class HerdrNotifier implements Notifier {
     this.watches.get(pane)?.();
     this.watches.delete(pane);
     for (const agent of [...this.pending.values()]) {
+      // An agent whose latest request left Herdr is dropped: its news waits for its next wait or
+      // next news, and is not routed again.
+      if (this.hints.hintFor(agent.value).isNone()) {
+        this.pending.delete(agent.value);
+      }
       // Another report of the same turn may have taken the agent while this one awaited.
       if (this.isInPane(agent, pane) && this.pending.delete(agent.value)) {
         await this.deliver(agent);

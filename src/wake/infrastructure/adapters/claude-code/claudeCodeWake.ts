@@ -13,13 +13,6 @@ export const claudeCodeWake: WakeKind = {
     headersFromEnvironment: {},
     keys: harness === 'claude-code' ? { headersHelper: socketHelper } : {},
   }),
-  bind: (countNews) => {
-    const hints = new ClaudeCodeHints();
-    const notifier = new ClaudeCodeNotifier(hints, new SocketClaudeCodeInbox(), countNews);
-    return {
-      notifier,
-      recordHint: (agentName, headers) => hints.record(agentName, headers),
-      close: () => notifier.close(),
-    };
-  },
+  bind: (countNews) =>
+    new ClaudeCodeNotifier(new ClaudeCodeHints(), new SocketClaudeCodeInbox(), countNews),
 };

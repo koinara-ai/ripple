@@ -9,7 +9,6 @@ import { ConfigCommandHandler } from '@/configuration/infrastructure/cli/ConfigC
 import { ConfigurationFile } from '@/configuration/infrastructure/file/ConfigurationFile';
 import type { Configuration, Home } from '@/configuration/infrastructure/file/parseConfiguration';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
-import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
@@ -29,11 +28,10 @@ import { SendToolHandler } from '@/messaging/infrastructure/mcp/SendToolHandler'
 import { WaitToolHandler } from '@/messaging/infrastructure/mcp/WaitToolHandler';
 import { WithdrawToolHandler } from '@/messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '@/messaging/infrastructure/operator/OperatorController';
-import type { Maybe } from '@/shared/domain/Maybe';
 import { FileSkillCopies } from '@/skill/infrastructure/adapters/FileSkillCopies';
 import { SkillCommandHandler } from '@/skill/infrastructure/cli/SkillCommandHandler';
 import { skillText } from '@/skill/infrastructure/skillText';
-import type { WakePath } from '@/wake/infrastructure/WakeKind';
+import { WakeRoutes } from '@/wake/infrastructure/WakeRoutes';
 import { wakeKinds } from '@/wake/infrastructure/wakeKinds';
 import { DaemonClient } from './cli/DaemonClient';
 import { DaemonRequestHandler } from './daemon/DaemonRequestHandler';
@@ -49,21 +47,19 @@ export class Factory {
     store: Database,
     operatorToken: OperatorToken,
     version: string,
-    wake: Maybe<Wake>,
+    wake: readonly Wake[],
   ): DaemonRequestHandler {
     const clock = new SystemClock();
     const newsSignal = new InProcessNewsSignal(clock);
-    // The wake kind the `wake` value picks (ADRs 0009, 0022, 0028), or none: the agents' MCP
-    // requests report its delivery hints, and its notifier wakes an idle agent when news arrives.
-    // The notifier counts news when it delivers, long after the graph is built, so it can close
-    // over the count use case built from the service that holds the notifier.
-    const { notifier, recordHint, close } = wake.fold<WakePath>(
-      () => ({
-        notifier: new SilentNotifier(),
-        recordHint: () => undefined,
-        close: () => undefined,
-      }),
-      (wake) => wakeKinds[wake].bind((agent) => useCases.countNews.execute(agent.toPrimitives())),
+    // The wake routes the `wake` list binds, in its order (ADRs 0009, 0022, 0028), behind one
+    // notifier: for each news it wakes an idle agent through the first route that reaches it. Every
+    // agent's MCP request reports its delivery hints to every route. The routes count news when
+    // they deliver, long after the graph is built, so they can close over the count use case built
+    // from the service that holds the notifier.
+    const routes = new WakeRoutes(
+      wake.map((each) =>
+        wakeKinds[each].bind((agent) => useCases.countNews.execute(agent.toPrimitives())),
+      ),
     );
     const useCases = MessagingFactory.createUseCases({
       agentRepository: new SqliteAgentRepository(store),
@@ -71,7 +67,7 @@ export class Factory {
       transaction: new SqliteTransaction(store),
       clock,
       newsSignal,
-      notifier,
+      notifier: routes,
     });
     const mcpEndpoint = new McpEndpoint(version, {
       agents: new AgentsToolHandler(useCases.listAgents, version),
@@ -104,13 +100,13 @@ export class Factory {
       authenticateAgent: (token) => useCases.authenticateAgent.execute(token),
       markAgentSeen: (agentName) => useCases.markAgentSeen.execute(agentName),
       serveMcp: (request, agentName, token) => {
-        recordHint(agentName, request.headers);
+        routes.recordHint(agentName, request.headers);
         return mcpEndpoint.handle(request, agentName, token);
       },
       serveOperator: (request) => operatorController.handle(request),
       closeMcp: () => {
         newsSignal.stop();
-        close();
+        routes.close();
         return mcpEndpoint.close();
       },
     });
@@ -138,7 +134,7 @@ export class Factory {
     dataDirectory: string;
     port: number;
     version: string;
-    wake: Maybe<Wake>;
+    wake: readonly Wake[];
     configurationPath: string;
   }): ApplyCommandHandler {
     const agentRegistry = new OperatorAgentRegistry(
@@ -146,10 +142,7 @@ export class Factory {
     );
     const harnessConfigurations = new FileHarnessConfigurations(
       `http://127.0.0.1:${settings.port}/mcp`,
-      settings.wake.fold(
-        () => [],
-        (wake) => [wakeKinds[wake]],
-      ),
+      settings.wake.map((each) => wakeKinds[each]),
     );
     const skillCopies = new FileSkillCopies(skillText);
     const planning = new ConfigurationPlanningService(

@@ -23,7 +23,7 @@ describe('Parsing a configuration file', () => {
     expect(parsed).toEqual({
       kind: 'valid',
       configuration: {
-        daemon: { port: Maybe.none(), dataDirectory: Maybe.none(), wake: Maybe.none() },
+        daemon: { port: Maybe.none(), dataDirectory: Maybe.none(), wake: [] },
         agents: [],
         skillFolders: [],
       },
@@ -267,10 +267,43 @@ describe('Parsing a configuration file', () => {
         daemon: {
           port: Maybe.some(7480),
           dataDirectory: Maybe.some('/home/ada/.local/share/ripple-team'),
-          wake: Maybe.some('herdr'),
+          wake: ['herdr'],
         },
       },
     });
+  });
+
+  // The wake setting's input space: a string is a one-path list (ADR 0024 keeps it valid).
+  it.each([
+    ['"herdr"', ['herdr']],
+    ['"claude-code"', ['claude-code']],
+    ['["herdr", "claude-code"]', ['herdr', 'claude-code']],
+    ['["claude-code", "herdr"]', ['claude-code', 'herdr']],
+  ])('reads wake = %s as the wake paths in that order', (value, wake) => {
+    const parsed = parseConfiguration(
+      lines('version = 1', '[daemon]', `wake = ${value}`),
+      location,
+    );
+
+    expect(parsed).toMatchObject({ kind: 'valid', configuration: { daemon: { wake } } });
+  });
+
+  it.each([
+    ['[]', 'daemon.wake must not be empty.'],
+    ['["herdr", "herdr"]', 'daemon.wake must not repeat "herdr".'],
+    ['"tmux"', 'daemon.wake must be "herdr" or "claude-code".'],
+    ['["tmux"]', 'daemon.wake[0] must be "herdr" or "claude-code".'],
+    ['[""]', 'daemon.wake[0] must be "herdr" or "claude-code".'],
+    ['1', 'daemon.wake must be a string or an array.'],
+    ['[1]', 'daemon.wake[0] must be a string.'],
+    ['{}', 'daemon.wake must be a string or an array.'],
+  ])('refuses wake = %s at its line', (value, message) => {
+    const parsed = parseConfiguration(
+      lines('version = 1', '[daemon]', `wake = ${value}`),
+      location,
+    );
+
+    expect(parsed).toEqual({ kind: 'invalid', errors: [{ line: 3, message }] });
   });
 
   it('refuses a repeated name or harness configuration at the line of the repeat', () => {

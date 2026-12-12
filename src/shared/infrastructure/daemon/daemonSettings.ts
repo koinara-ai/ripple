@@ -8,18 +8,31 @@ const highestPort = 65535;
 
 type Environment = Record<string, string | undefined>;
 
-// How the daemon wakes an idle agent: through Herdr (ADR 0022) or through the Claude Code session's
-// inbox socket (ADR 0028).
+// The ways the daemon can wake an idle agent: through Herdr (ADR 0022) or through the Claude Code
+// session's inbox socket (ADR 0028). The daemon binds a list of them, in order of precedence.
 export const wakes = ['herdr', 'claude-code'] as const;
 export type Wake = (typeof wakes)[number];
 
-export const isWake = (value: string): value is Wake => wakes.some((wake) => wake === value);
+const isWake = (value: string): value is Wake => wakes.some((wake) => wake === value);
+
+// The wake paths that repeated --wake flags give, in their order, refused in the words the
+// configuration file's own refusals use.
+export const parseWakes = (options: readonly string[]): readonly Wake[] =>
+  options.map((option, index) => {
+    if (!isWake(option)) {
+      throw new Error(`--wake must be ${wakes.map((wake) => `"${wake}"`).join(' or ')}.`);
+    }
+    if (options.indexOf(option) < index) {
+      throw new Error(`--wake must not repeat "${option}".`);
+    }
+    return option;
+  });
 
 // The daemon's settings that a configuration file may hold (ADR 0024).
 export type DaemonSettings = {
   readonly port: Maybe<number>;
   readonly dataDirectory: Maybe<string>;
-  readonly wake: Maybe<Wake>;
+  readonly wake: readonly Wake[];
 };
 
 type DataDirectorySources = {

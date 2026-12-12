@@ -164,6 +164,10 @@ _Avoid_: online, liveness, heartbeat, status
 To make an idle **Session** start working again from outside it, so that its **Agent** can act on its **News**. A **Wait** that ends wakes no one, because its **Session** was never idle.
 _Avoid_: nudge, ping, poke
 
+**Wake path**:
+One way the **Daemon** can **Wake** a **Session**, such as through Herdr or through Claude Code's inbox socket, learned from a hint each request of the **Session** carries. The **Daemon** may hold several in order, and for each piece of **News** it wakes the **Agent** through the first one that reaches it, and no other.
+_Avoid_: channel, transport, wake method
+
 **Notification**:
 A hint that an **Agent** has **News**, sent to **Wake** one of its **Sessions**. It is never the **Message** itself, and a **Message** arrives without one.
 _Avoid_: delivery, push, alert

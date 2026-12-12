@@ -71,7 +71,7 @@ describe('The ripple.toml of a real run', () => {
     expect([
       configuration.daemon.port.isNone(),
       configuration.daemon.dataDirectory.isNone(),
-      configuration.daemon.wake.isNone(),
+      configuration.daemon.wake.length === 0,
     ]).toEqual([true, true, true]);
   });
 
@@ -80,7 +80,7 @@ describe('The ripple.toml of a real run', () => {
       composeRippleToml({ ...layout, coordinator: 'omp', wake: 'herdr' }),
     );
 
-    expect(configuration.daemon.wake.getOrThrow()).toBe('herdr');
+    expect(configuration.daemon.wake).toEqual(['herdr']);
   });
 
   it('writes a path holding quotes, a backslash or a control character so it reads back as itself', () => {

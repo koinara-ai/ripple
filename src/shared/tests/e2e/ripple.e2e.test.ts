@@ -55,7 +55,7 @@ describe('ripple', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain(
-      'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]',
+      'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]...',
     );
     expect(result.stdout).toContain('config check [--config <path>]');
     expect(result.stdout).toContain('apply [--config <path>] [--dry-run] [--prune]');
@@ -82,19 +82,26 @@ describe('ripple', () => {
       ['serve', '--bogus'],
       ['serve', '--port', 'http'],
       ['serve', '--port', '0', '--data-dir', neverCreated, '--wake', 'tmux'],
+      ['serve', '--port', '0', '--data-dir', neverCreated, '--wake', ''],
+      ['serve', '--port', '0', '--data-dir', neverCreated, '--wake', 'herdr', '--wake', 'herdr'],
     ];
 
     const results = await Promise.all(malformed.map((args) => runRipple(args)));
 
-    expect(results.map((result) => result.exitCode)).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(results.map((result) => result.exitCode)).toEqual([2, 2, 2, 2, 2, 2, 2, 2]);
     expect(results.map((result) => result.stderr.split('\n')[0])).toEqual([
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
       'usage: ripple agent add <name>',
       "Unknown option '--bogus'",
       '"http" is not a port: use a number from 0 to 65535',
-      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]',
+      '--wake must be "herdr" or "claude-code".',
+      '--wake must be "herdr" or "claude-code".',
+      '--wake must not repeat "herdr".',
     ]);
+    expect(results.at(-1)?.stderr.split('\n')[1]).toBe(
+      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]...',
+    );
     expect(existsSync(neverCreated)).toBe(false);
   });
 

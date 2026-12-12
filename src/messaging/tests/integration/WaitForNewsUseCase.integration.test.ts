@@ -1,11 +1,10 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { Message } from '@/messaging/domain/entities/Message';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
-import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
@@ -50,7 +49,7 @@ const createStore = async () => {
     transaction: new SqliteTransaction(database),
     clock,
     newsSignal: new QuietNewsSignal(),
-    notifier: new SilentNotifier(),
+    notifier: { notify: mock() },
   });
   const wait = () =>
     waitForNews.execute(

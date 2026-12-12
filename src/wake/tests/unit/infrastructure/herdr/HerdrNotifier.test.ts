@@ -61,6 +61,21 @@ const drivenHerdr = (initial: HerdrStatus) => {
 const pointer = '<ripple>1 new message for builder. Call the ripple wait tool.</ripple>';
 
 describe('The Herdr notifier', () => {
+  it('reaches an agent whose latest request reported a pane, and no other', () => {
+    const { client } = drivenHerdr('idle');
+    const notifier = new HerdrNotifier(new HerdrHints(), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
+
+    notifier.recordHint('builder', new Headers({ 'Ripple-Herdr-Pane': 'w1:p2' }));
+
+    expect([notifier.reaches(builder), notifier.reaches(AgentName.create('reviewer'))]).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it('types a pointer to the news into the pane of an idle agent', async () => {
     const { herdr, client } = drivenHerdr('idle');
     const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
@@ -176,6 +191,22 @@ describe('The Herdr notifier', () => {
     expect(herdr.prompts).toEqual([
       '<ripple>2 new messages for builder. Call the ripple wait tool.</ripple>',
     ]);
+  });
+  it("types nothing and keeps nothing pending once a working agent's later request leaves its pane", async () => {
+    const { herdr, client } = drivenHerdr('working');
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 2,
+      other: 0,
+    }));
+    await notifier.deliver(builder);
+
+    notifier.recordHint('builder', new Headers());
+    herdr.status = 'idle';
+    await notifier.statusChanged('w1:p2', 'idle');
+    notifier.recordHint('builder', new Headers({ 'Ripple-Herdr-Pane': 'w1:p2' }));
+    await notifier.statusChanged('w1:p2', 'idle');
+
+    expect(herdr.prompts).toEqual([]);
   });
   it('keeps a working agent pending through a blocked turn, and types once when the pane turns idle', async () => {
     const { herdr, client } = drivenHerdr('working');

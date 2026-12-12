@@ -33,14 +33,19 @@ describe('The Claude Code delivery hints', () => {
 
     expect(hints.socketFor('builder').getOrThrow()).toBe('/tmp/cc-socks/57.sock');
   });
-  it('keeps a socket through requests that send none', () => {
+  // The latest request decides (ADR 0028): a session that has left Claude Code is not reached.
+  it.each([
+    ['an empty socket', { 'Ripple-Claude-Code-Socket': '' }],
+    ['no socket', {}],
+  ])('forgets a socket when a later request sends %s', (_case, headers) => {
     const hints = new ClaudeCodeHints();
     hints.record('builder', request({ 'Ripple-Claude-Code-Socket': '/tmp/cc-socks/41.sock' }));
+    hints.record('coordinator', request({ 'Ripple-Claude-Code-Socket': '/tmp/cc-socks/9.sock' }));
 
-    hints.record('builder', request({ 'Ripple-Claude-Code-Socket': '' }));
-    hints.record('builder', request({}));
+    hints.record('builder', request(headers));
 
-    expect(hints.socketFor('builder').getOrThrow()).toBe('/tmp/cc-socks/41.sock');
+    expect(hints.socketFor('builder').isNone()).toBe(true);
+    expect(hints.socketFor('coordinator').getOrThrow()).toBe('/tmp/cc-socks/9.sock');
   });
   it("keeps each agent's socket apart", () => {
     const hints = new ClaudeCodeHints();

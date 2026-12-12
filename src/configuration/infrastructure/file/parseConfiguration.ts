@@ -36,7 +36,7 @@ type Location = Home & { directory: string };
 
 // The shape the schema guarantees once a file passes it.
 type ValidFile = {
-  daemon?: { port?: number; data_dir?: string; wake?: Wake };
+  daemon?: { port?: number; data_dir?: string; wake?: Wake | Wake[] };
   agent?: { name: string; harness: Harness; mcp_config: string }[];
   skill?: { install: string[] };
 };
@@ -79,7 +79,7 @@ const configurationOf = (file: ValidFile, location: Location): Configuration => 
     dataDirectory: Maybe.fromNullable(file.daemon?.data_dir).map((path) =>
       resolvePath(path, location),
     ),
-    wake: Maybe.fromNullable(file.daemon?.wake),
+    wake: [file.daemon?.wake ?? []].flat(),
   },
   agents: (file.agent ?? []).map((agent) => ({
     name: agent.name,

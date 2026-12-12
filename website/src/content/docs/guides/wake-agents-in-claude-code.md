@@ -23,7 +23,7 @@ It assumes Claude Code 2.1.224 or later, whose sessions each listen on an inbox 
 ripple serve --wake claude-code
 ```
 
-[`--wake`](/ripple/reference/cli/#--wake) takes one value: `herdr` or, since 0.5.0, `claude-code`. With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon) instead, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes the helper of step 2 for you.
+[`--wake`](/ripple/reference/cli/#--wake) takes `herdr` or, since 0.5.0, `claude-code`. Since 0.7.0. It repeats: `ripple serve --wake herdr --wake claude-code` tries Herdr first and Claude Code after it: see [Wake](/ripple/learn/waiting-and-waking/#wake). With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon) instead, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes the helper of step 2 for you. Since 0.7.0. A list such as `wake = ["herdr", "claude-code"]` wakes through both paths, in that order, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes the helper into each Claude Code configuration as well as the Herdr headers.
 
 ## 2. Tell Ripple where each session listens
 
@@ -50,7 +50,7 @@ This goes in `.mcp.json` or in the file given to `--mcp-config`. A server has on
 claude mcp add-json ripple '{"type":"http","url":"http://127.0.0.1:7475/mcp","headers":{"Authorization":"Bearer <agent token>"},"headersHelper":"printf '"'"'{\"Ripple-Claude-Code-Socket\":\"%s\"}'"'"' \"$CLAUDE_CODE_MESSAGING_SOCKET\""}'
 ```
 
-Claude Code runs the helper when the session starts and when it reconnects, and sends its header on every request. For a server in a project `.mcp.json` or at local scope, it runs the helper only once you have accepted the folder's trust dialog. Ripple keeps the latest socket each agent reports. An empty header, which a session without messaging sends, is ignored.
+Claude Code runs the helper when the session starts and when it reconnects, and sends its header on every request. For a server in a project `.mcp.json` or at local scope, it runs the helper only once you have accepted the folder's trust dialog. Ripple keeps the latest socket each agent reports. Since 0.7.0. An empty or absent header clears it: see [Wake](/ripple/learn/waiting-and-waking/#wake).
 
 ## When Ripple posts, and when it does not
 
@@ -72,6 +72,6 @@ A session that prompts for permissions, auto mode included, receives the pointer
 
 ## Platforms
 
-macOS and Linux, including WSL 2. Native Windows sessions cannot be woken this way, because their inbox accepts only connections that send the session's own token, which Ripple never uses. Leave [`wake`](/ripple/reference/configuration-file/#wake) unset for native Windows Claude Code sessions.
+macOS and Linux, including WSL 2. Native Windows sessions cannot be woken this way, because their inbox accepts only connections that send the session's own token, which Ripple never uses. Since 0.7.0. Do not list `claude-code` in [`wake`](/ripple/reference/configuration-file/#wake) for native Windows Claude Code sessions.
 
 Verified with Claude Code 2.1.345 and two interactive sessions, a coordinator and a builder: [the Claude Code wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/claude-code-wake). The design is recorded in [ADR 0028](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md).

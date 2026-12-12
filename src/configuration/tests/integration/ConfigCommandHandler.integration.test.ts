@@ -44,4 +44,21 @@ describe('ripple config check', () => {
       ].join('\n'),
     });
   });
+
+  it('says a file listing two wake paths is valid, and names a repeated one', async () => {
+    const valid = join(folder, 'valid.toml');
+    const repeated = join(folder, 'repeated.toml');
+    await writeFile(valid, 'version = 1\n[daemon]\nwake = ["herdr", "claude-code"]\n');
+    await writeFile(repeated, 'version = 1\n[daemon]\nwake = ["herdr", "herdr"]\n');
+    const handler = new ConfigCommandHandler(home);
+
+    const output = await handler.check(valid);
+    const checking = handler.check(repeated);
+
+    expect(output).toEqual({ stdout: `${valid} is valid.\n`, stderr: '' });
+    await expect(checking).rejects.toMatchObject({
+      exitCode: 1,
+      message: `${repeated}:3: daemon.wake must not repeat "herdr".`,
+    });
+  });
 });

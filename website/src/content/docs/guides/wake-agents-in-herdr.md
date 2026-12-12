@@ -25,9 +25,11 @@ ripple serve --wake herdr
 
 The daemon reaches Herdr through the socket each agent's session reports, set up in step 2. For an agent that reports none, it uses the daemon's own [`HERDR_SOCKET_PATH`](/ripple/reference/cli/#herdr_socket_path), or Herdr's default socket, `~/.config/herdr/herdr.sock`.
 
+Since 0.7.0. To wake through [Claude Code](/ripple/guides/wake-agents-in-claude-code/) as well, repeat the flag: `ripple serve --wake herdr --wake claude-code`. Herdr comes first in that order, and [Wake](/ripple/learn/waiting-and-waking/#wake) says which path wakes an agent.
+
 ## 2. Tell Ripple which pane each agent is in
 
-Herdr gives every pane it starts the variables `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`. Add two headers to the agent's [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration), next to its `Authorization` header, so that its [session](/ripple/learn/agents-and-addresses/#session) reports them to Ripple. An empty header, which a session outside Herdr sends, is ignored. `<agent token>` is the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for this agent.
+Herdr gives every pane it starts the variables `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`. Add two headers to the agent's [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration), next to its `Authorization` header, so that its [session](/ripple/learn/agents-and-addresses/#session) reports them to Ripple. A session outside Herdr sends an empty pane header. Since 0.7.0. An empty or absent pane header clears the agent's pane: see [Wake](/ripple/learn/waiting-and-waking/#wake). `<agent token>` is the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for this agent.
 
 Since 0.7.0. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) for Claude Code and OMP sends both headers already, so a plugin session needs no edit.
 

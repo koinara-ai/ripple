@@ -1,14 +1,14 @@
-import type { Notifier } from '@/messaging/application/ports/Notifier';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { CountNews } from '@/wake/infrastructure/CountNews';
 import { NewsPointer } from '@/wake/infrastructure/NewsPointer';
+import type { WakeRoute } from '@/wake/infrastructure/WakeRoute';
 import type { ClaudeCodeHints } from './ClaudeCodeHints';
 import type { ClaudeCodeInbox } from './ClaudeCodeInbox';
 
 // Wakes an agent whose session runs in Claude Code by posting a pointer to its news to the
 // session's inbox socket (ADR 0028). Claude Code starts a turn with it when the session is idle and
 // hands it over between tool calls when it is not, so the adapter tracks no state of the session.
-export class ClaudeCodeNotifier implements Notifier {
+export class ClaudeCodeNotifier implements WakeRoute {
   // The last failure logged for each agent, so a session that is gone fills no log.
   private readonly lastFailure = new Map<string, string>();
   private closed = false;
@@ -20,8 +20,16 @@ export class ClaudeCodeNotifier implements Notifier {
     private readonly log: (line: string) => void = console.error,
   ) {}
 
+  reaches(agent: AgentName): boolean {
+    return this.hints.socketFor(agent.value).isSome();
+  }
+
   notify(agent: AgentName): void {
     void this.deliver(agent);
+  }
+
+  recordHint(agentName: string, headers: Headers): void {
+    this.hints.record(agentName, headers);
   }
 
   // Ends every post in flight, as the inbox closes them all: after it, nothing is counted, posted

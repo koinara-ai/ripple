@@ -63,6 +63,8 @@ To **Wake** a session is to make it start working again from outside it, so that
 - Since 0.2.0, [`ripple serve --wake herdr`](/ripple/reference/cli/#ripple-serve) wakes an agent that runs in a Herdr pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
 - Since 0.5.0, [`ripple serve --wake claude-code`](/ripple/reference/cli/#ripple-serve) wakes an agent that runs in Claude Code. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
 
+Since 0.7.0. A daemon can wake through both paths at once, in the order its [`wake`](/ripple/reference/configuration-file/#wake) list or its repeated [`--wake`](/ripple/reference/cli/#--wake) flags give. For each news it wakes the agent through the first path in that order that reaches the agent, and through no other, so no agent gets two pointers for one news. A path reaches an agent when the agent's latest request carried that path's header: a Herdr pane for Herdr, a socket for Claude Code. A request whose header is empty or absent clears the agent's hint for that path, so a session that has left Herdr is not woken through its old pane. A path that reaches the agent and then fails is logged, and the next path is not tried: the next [`wait`](/ripple/reference/tools/#wait) finds the news. An agent that no path reaches learns of its news by waiting.
+
 Without waking, an idle agent learns of its news at its next prompt, when it calls [`wait`](/ripple/reference/tools/#wait) or [`inbox`](/ripple/reference/tools/#inbox).
 
 ### Notification

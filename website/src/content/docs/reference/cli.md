@@ -93,7 +93,7 @@ Since 0.4.0. Keeps only the messages whose body contains every word, ignoring ca
 
 ### `--wake`
 
-Takes `herdr`, or since 0.5.0 `claude-code`: the harness whose idle agents the daemon wakes. Only [`ripple serve`](#ripple-serve) takes it, and its section below says what another value gets. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/) and [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
+Takes `herdr`, or since 0.5.0 `claude-code`: a way the daemon wakes an idle agent. Since 0.7.0. It repeats, and the order of the flags is the order of precedence, as [`ripple serve`](#ripple-serve) says. Only [`ripple serve`](#ripple-serve) takes it, and its section below says what another value gets. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/) and [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
 
 ## Refusals
 
@@ -124,7 +124,7 @@ The daemon refuses the arguments of the operator commands with its own messages.
 ## `ripple serve`
 
 ```sh
-ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]
+ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]...
 ```
 
 Runs the [daemon](/ripple/learn/agents-and-addresses/#daemon) in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints one line on stderr, where `<version>` is this binary's version, as [`ripple --version`](#ripple---version) prints it:
@@ -139,8 +139,9 @@ ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local
 - While it runs, `operator.token` in the data directory, the [operator token](/ripple/learn/agents-and-addresses/#operator-token), lets operator commands reach it. Since 0.6.1, the file also names the port the daemon listens on, the free port it took when started with `--port 0`. Operator commands [send nothing to another port](#refusals). The file is deleted when the daemon stops.
 - With `--wake herdr`, it [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
 - Since 0.5.0. With `--wake claude-code`, it wakes an idle agent that runs in Claude Code by posting a pointer to its news to the session's inbox socket. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
-- Any other `--wake` value is a usage error, exit `2`.
-- Since 0.3.0. With `--config <path>`, it takes its port, data directory and waking from the [`[daemon]`](/ripple/reference/configuration-file/#daemon) table of that configuration file. A flag, then an environment variable, still wins over the file. A file with errors stops it with exit `1`, as [`ripple config check`](#ripple-config-check) reports them. Without `--config`, it reads no file.
+- Any other `--wake` value is a usage error, exit `2`, printed with the usage line: `--wake must be "herdr" or "claude-code".` Since 0.7.0. A value given twice is one too: `--wake must not repeat "herdr".`
+- Since 0.7.0. `--wake` repeats: `--wake herdr --wake claude-code` wakes through both, and for each news it wakes the agent through the first of them, in flag order, that reaches it, and through no other. [Wake](/ripple/learn/waiting-and-waking/#wake) says what reaching means. A `--wake` given replaces the whole list of the configuration file, and with none, the file's list applies.
+- Since 0.3.0. With `--config <path>`, it takes its port, data directory and waking from the [`[daemon]`](/ripple/reference/configuration-file/#daemon) table of that configuration file. A flag, then an environment variable, still wins over the file. Since 0.7.0. Its `wake` may list several ways of waking: see [`wake`](/ripple/reference/configuration-file/#wake). A file with errors stops it with exit `1`, as [`ripple config check`](#ripple-config-check) reports them. Without `--config`, it reads no file.
 - It writes one line on stderr for each request it refuses for its `Host`, its `Origin`, its path or its token, `ripple: refused <status> <path> <code>`, such as `ripple: refused 401 /mcp token_invalid`, and never the token or the body. A tool's own refusals write nothing. A request to `/mcp` that fails on its side writes `ripple: a request failed:` and the error. See [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call).
 - On SIGINT or SIGTERM it stops taking requests, ends every agent's [`wait`](/ripple/reference/tools/#wait) with the no-news result, lets the running requests finish, and exits `0`. Since 0.6.0, with Herdr waking, it also closes every connection to Herdr, so an agent's `working` pane does not hold the stop. Since 0.6.2, with Claude Code waking, it also ends every post to a session's inbox at once, and logs nothing about them. Since 0.6.2, it also exits `0` with 5,000 waits held: see [Limits](/ripple/reference/limits/#stopping-with-thousands-of-waits-held).
 

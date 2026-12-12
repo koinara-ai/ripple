@@ -690,7 +690,7 @@ describe('Configuration as code', () => {
     });
   });
 
-  describe('with a file that wakes through Claude Code, or nobody', () => {
+  describe('with a file that wakes through Claude Code, both paths, or nobody', () => {
     let daemon: RunningDaemon | undefined;
 
     afterEach(async () => {
@@ -723,6 +723,42 @@ describe('Configuration as code', () => {
           'printf \'{"Ripple-Claude-Code-Socket":"%s"}\' "$CLAUDE_CODE_MESSAGING_SOCKET"',
       });
       expect(openCode).toEqual({ type: 'remote', url, headers: { Authorization: bearer } });
+    });
+
+    it('adds every listed kind, and changes nothing when the list is reordered', async () => {
+      const { url, claudeCode, openCode } = await appliedEntries([
+        'wake = ["herdr", "claude-code"]',
+      ]);
+      const ripplePath = join(folder, 'ripple.toml');
+      const reordered = (await readFile(ripplePath, 'utf8')).replace(
+        'wake = ["herdr", "claude-code"]',
+        'wake = ["claude-code", "herdr"]',
+      );
+      await writeFile(ripplePath, reordered);
+
+      const again = await ripple(['apply'], noVariables, folder);
+
+      expect(claudeCode).toEqual({
+        type: 'http',
+        url,
+        headers: {
+          Authorization: bearer,
+          'Ripple-Herdr-Pane': `\${HERDR_PANE_ID:-}`,
+          'Ripple-Herdr-Socket': `\${HERDR_SOCKET_PATH:-}`,
+        },
+        headersHelper:
+          'printf \'{"Ripple-Claude-Code-Socket":"%s"}\' "$CLAUDE_CODE_MESSAGING_SOCKET"',
+      });
+      expect(openCode).toEqual({
+        type: 'remote',
+        url,
+        headers: {
+          Authorization: bearer,
+          'Ripple-Herdr-Pane': '{env:HERDR_PANE_ID}',
+          'Ripple-Herdr-Socket': '{env:HERDR_SOCKET_PATH}',
+        },
+      });
+      expect(again).toEqual({ stdout: 'Nothing to change.\n', stderr: '', exitCode: 0 });
     });
 
     it('adds nothing for waking when the file wakes nobody', async () => {
@@ -899,6 +935,72 @@ describe('Configuration as code', () => {
     } finally {
       await daemon.stop();
       await removeDataDirectory(daemon.dataDirectory);
+      claude.stop();
+    }
+  });
+
+  // --wake replaces the file's whole list (ADR 0024): an agent that both paths reach is woken
+  // through the flag's path, and one that only the file's other path reaches is not woken at all.
+  it.each([
+    ['["herdr", "claude-code"]', 'claude-code'],
+    ['["claude-code"]', 'herdr'],
+  ])('wakes through --wake alone when the file lists %s', async (fileWake, flagWake) => {
+    const herdr = startScriptedHerdr(({ method, params }) =>
+      method === 'pane.get'
+        ? { result: { type: 'pane_info', pane: { pane_id: params.pane_id, agent_status: 'idle' } } }
+        : { result: { type: 'agent_prompted' } },
+    );
+    const claude = await startScriptedClaudeCodeInbox();
+    const path = join(folder, 'ripple.toml');
+    await writeFile(path, `version = 1\n[daemon]\nwake = ${fileWake}\n`);
+    const daemon = await startDaemon(undefined, {
+      args: ['--config', path, '--wake', flagWake],
+      environment: { HERDR_SOCKET_PATH: herdr.path },
+    });
+    const pointer = (agent: string) =>
+      `<ripple>1 new message for ${agent}. Call the ripple wait tool.</ripple>`;
+    const promptedFor = (agent: string) =>
+      herdr.requests.filter(
+        ({ method, params }) => method === 'agent.prompt' && params.text === pointer(agent),
+      ).length;
+    const postedFor = (agent: string) =>
+      claude.posts.filter((line) => JSON.parse(line).message.content === pointer(agent)).length;
+    const deliveredFor = flagWake === 'herdr' ? promptedFor : postedFor;
+    try {
+      const register = async (name: string) =>
+        (await ripple(['agent', 'add', name], operatorEnvironment(daemon))).stdout.trim();
+      const coordinator = await connectAgent(daemon, await register('coordinator'), 'modern');
+      const both = { 'Ripple-Herdr-Pane': 'w1:p2', 'Ripple-Claude-Code-Socket': claude.path };
+      await connectAgent(daemon, await register('builder'), 'modern', both);
+      // The barrier: an agent only the flag's path reaches, told after the builder.
+      const onlyTheFlag =
+        flagWake === 'herdr'
+          ? { 'Ripple-Herdr-Pane': 'w1:p3' }
+          : { 'Ripple-Claude-Code-Socket': claude.path };
+      await connectAgent(daemon, await register('reviewer'), 'modern', onlyTheFlag);
+      const onlyTheOther =
+        flagWake === 'herdr'
+          ? { 'Ripple-Claude-Code-Socket': claude.path }
+          : { 'Ripple-Herdr-Pane': 'w1:p4' };
+      await connectAgent(daemon, await register('tester'), 'modern', onlyTheOther);
+      const sendTo = (to: string) =>
+        coordinator.callTool({ name: 'send', arguments: { to, kind: 'note', body: 'Go.' } });
+
+      await sendTo('tester');
+      await sendTo('builder');
+      await sendTo('reviewer');
+      for (let attempt = 0; attempt < 400 && deliveredFor('reviewer') === 0; attempt++) {
+        await Bun.sleep(5);
+      }
+
+      expect([promptedFor('builder'), postedFor('builder')]).toEqual(
+        flagWake === 'herdr' ? [1, 0] : [0, 1],
+      );
+      expect([promptedFor('tester'), postedFor('tester')]).toEqual([0, 0]);
+    } finally {
+      await daemon.stop();
+      await removeDataDirectory(daemon.dataDirectory);
+      herdr.stop();
       claude.stop();
     }
   });

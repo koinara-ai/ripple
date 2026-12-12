@@ -1,0 +1,14 @@
+import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+
+// One bound wake kind, as the composite notifier routes news through it (ADR 0022). Each one knows,
+// from the delivery hints the agents' MCP requests report, whether it can reach an agent now.
+export interface WakeRoute {
+  // Read from the route's in-memory hints, so it is synchronous and does no I/O.
+  reaches(agent: AgentName): boolean;
+  // Returns at once; delivery runs in the background, and its failures are only logged (ADR 0009).
+  notify(agent: AgentName): void;
+  // Every authenticated MCP request: a request without the route's headers clears its hint.
+  recordHint(agentName: string, headers: Headers): void;
+  // Ends what the route holds open, before the store closes on a stop (ADR 0013).
+  close(): void;
+}

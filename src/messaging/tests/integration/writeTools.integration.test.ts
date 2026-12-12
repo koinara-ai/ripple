@@ -1,7 +1,6 @@
 import { Database } from 'bun:sqlite';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, mock } from 'bun:test';
 import type { CallToolResult } from '@modelcontextprotocol/server';
-import { SilentNotifier } from '@/messaging/infrastructure/adapters/SilentNotifier';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
@@ -45,7 +44,7 @@ const createStore = async () => {
     messageRepository,
     clock,
     newsSignal: new QuietNewsSignal(),
-    notifier: new SilentNotifier(),
+    notifier: { notify: mock() },
   };
   const useCases = MessagingFactory.createUseCases({ ...ports, transaction });
   const tools: Pick<McpTools, WriteTool> = {

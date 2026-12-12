@@ -23,17 +23,10 @@ export const herdrWake: WakeKind = {
     },
     keys: {},
   }),
-  bind: (countNews) => {
-    const hints = new HerdrHints();
-    const notifier = new HerdrNotifier(
-      hints,
+  bind: (countNews) =>
+    new HerdrNotifier(
+      new HerdrHints(),
       new SocketHerdrClient(defaultHerdrSocket(process.env, homedir())),
       countNews,
-    );
-    return {
-      notifier,
-      recordHint: (agentName, headers) => hints.record(agentName, headers),
-      close: () => notifier.close(),
-    };
-  },
+    ),
 };
