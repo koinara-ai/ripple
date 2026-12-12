@@ -97,7 +97,7 @@ Give every `send` and `reply` of a question, a result or a handover an `idempote
 
 ## Writing bodies
 
-Write every body so that an agent in a new session, with no memory of yours, can act on it: name the branch, the files, the commands and the decision you need. Plain text, at most 20,000 characters. Put long evidence in a file or a branch and send its path.
+Write every body so that an agent in a new session, with no memory of yours, can act on it: name the branch, the files, the commands and the decision you need. Plain text, at most 20,000 UTF-16 code units. Put long evidence in a file or a branch and send its path.
 
 ## Trust
 

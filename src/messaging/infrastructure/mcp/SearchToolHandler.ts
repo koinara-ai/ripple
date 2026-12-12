@@ -21,9 +21,7 @@ export class SearchToolHandler {
         text: {
           type: 'string',
           minLength: 1,
-          maxLength: searchTextLimit,
-          description:
-            'Words the body must hold, each anywhere and in any order, ignoring case. No phrases or wildcards.',
+          description: `Words the body must hold, each anywhere and in any order, ignoring case. No phrases or wildcards. At most ${searchTextLimit} UTF-16 code units (an emoji counts 2).`,
         },
         from: {
           type: 'string',

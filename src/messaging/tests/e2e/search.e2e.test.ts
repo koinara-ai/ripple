@@ -160,7 +160,7 @@ describe('Searching messages', () => {
         inputSchema: {
           type: 'object',
           properties: {
-            text: { type: 'string', minLength: 1, maxLength: 200 },
+            text: { type: 'string', minLength: 1 },
             from: { type: 'string', pattern: '^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$' },
             kind: { type: 'string', enum: ['note', 'question', 'answer', 'result'] },
             cursor: { type: 'string', pattern: '^msg_[0-9a-hjkmnp-tv-z]{20}$' },

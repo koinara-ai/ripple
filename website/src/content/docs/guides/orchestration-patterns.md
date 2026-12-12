@@ -112,7 +112,7 @@ Left to other tools: merging and CI, and a queue shared by several integrators.
 
 ## Pass pointers, not payloads
 
-Whatever the pattern, keep long output out of messages. Anthropic has subagents "store their work in external systems, then pass lightweight references back to the coordinator" ([How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)). In Ripple a message body holds up to 20,000 characters: write findings, diffs and logs to a file or a branch, and send its path.
+Whatever the pattern, keep long output out of messages. Anthropic has subagents "store their work in external systems, then pass lightweight references back to the coordinator" ([How we built our multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system)). In Ripple a message body holds up to 20,000 UTF-16 code units, the [`send` limit](/ripple/reference/tools/#send): write findings, diffs and logs to a file or a branch, and send its path.
 
 ## Sources
 

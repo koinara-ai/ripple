@@ -78,7 +78,7 @@ Starts a [conversation](/ripple/learn/conversations-and-replies/#conversation): 
 | --- | --- | --- |
 | `to` | yes | The recipient's agent name, or, since 0.3.0, a list of 1 to 20 distinct agent names. [`agents`](#agents) lists them. |
 | `kind` | yes | `note`, `question` or `result`: the message's [kind](/ripple/learn/messages-and-kinds/#kind). |
-| `body` | yes | Plain text of 1 to 20,000 characters, with at least one that is not whitespace. Line breaks are line feeds; no other control character but tab is allowed. |
+| `body` | yes | Plain text of 1 to 20,000 UTF-16 code units, with at least one that is not whitespace. Line breaks are line feeds; no other control character but tab is allowed. Since 0.6.2, the schema advertises no `maxLength`, which counts code points. |
 | `idempotency_key` | no | Your label for this send: 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. Sending again with the same key and the same arguments stores nothing new: see [Idempotency key](/ripple/learn/retries/#idempotency-key). Since 0.3.0, one key covers a whole send to a list. |
 
 **Result:** a receipt when `to` is a name.
@@ -125,7 +125,7 @@ For an idempotency key, the same arguments mean the same kind, the same body and
 | Code | When |
 | --- | --- |
 | `invalid_argument` | An argument is missing, of the wrong type or unknown; since 0.3.0, `to` is an empty list, holds more than 20 names or names an agent twice; the `kind` is `answer` (an answer is only ever a reply), or the body or the key breaks its rules. `argument` names it. |
-| `body_too_long` | The body has more than 20,000 characters. `limit` gives the limit. |
+| `body_too_long` | The body has more than 20,000 UTF-16 code units. `limit` gives the limit. |
 | `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
 | `address_unsupported` | A name in `to` contains `@`, which is kept for later address forms. |
 | `recipient_unknown` | No agent has exactly that name. The message names it. |
@@ -143,7 +143,7 @@ Replies to a message you received: a [reply](/ripple/learn/conversations-and-rep
 | --- | --- | --- |
 | `message` | yes | The id of a message you received. |
 | `kind` | yes | `note`, `question`, `answer` or `result`, as in [`send`](#send). An `answer` replies only to a pending question. |
-| `body` | yes | Plain text, with the same rules as in [`send`](#send). |
+| `body` | yes | Plain text, with the same rules as in [`send`](#send). Since 0.6.2, the schema advertises no `maxLength`, which counts code points. |
 | `idempotency_key` | no | Your label for this reply, with the same rules as in [`send`](#send). Replying again with the same key and the same arguments stores nothing new. |
 
 **Result:** a receipt, as [`send`](#send) returns it. Its `to` is the sender of `message`, and its `conversation` is the conversation of `message`.
@@ -167,7 +167,7 @@ The first [answer](/ripple/learn/messages-and-kinds/#answer) to a [pending quest
 | Code | When |
 | --- | --- |
 | `invalid_argument` | An argument is missing, of the wrong type or unknown, `kind` is none of the four, `message` is not a message id, or the body breaks its rules. `argument` names it. |
-| `body_too_long` | The body has more than 20,000 characters. `limit` gives the limit. |
+| `body_too_long` | The body has more than 20,000 UTF-16 code units. `limit` gives the limit. |
 | `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
 | `message_unknown` | `message` is not a message you sent or received. `id` names it. |
 | `not_recipient` | You sent `message`: only its recipient replies to it. Send a new message instead. `id` names it. |
@@ -430,7 +430,7 @@ Since 0.4.0. Finds messages you sent or received, newest first, without their co
 
 | Argument | Required | Value |
 | --- | --- | --- |
-| `text` | no | Words the body must hold, 1 to 200 characters. A body matches when it contains every word, anywhere and in any order, ignoring case, accented letters included. There are no phrases or wildcards: quotes and other symbols are part of a word. |
+| `text` | no | Words the body must hold, 1 to 200 UTF-16 code units. A body matches when it contains every word, anywhere and in any order, ignoring case, accented letters included. There are no phrases or wildcards: quotes and other symbols are part of a word. Since 0.6.2, the schema advertises no `maxLength`, which counts code points. |
 | `from` | no | The agent name of the sender, active or removed. |
 | `kind` | no | `note`, `question`, `answer` or `result`. |
 | `cursor` | no | The `next_cursor` of the previous page. |
@@ -460,7 +460,7 @@ A page holds at most 50 messages. `next_cursor` is there when more follow: call 
 
 | Code | When |
 | --- | --- |
-| `invalid_argument` | None of `text`, `from` and `kind` is given (`argument` is `text`), `text` is empty, blank or longer than 200 characters, `from` is not an agent's name, `kind` is not one of the four kinds, `cursor` is not a message you sent or received, or an argument is unknown. `argument` names it. |
+| `invalid_argument` | None of `text`, `from` and `kind` is given (`argument` is `text`), `text` is empty, blank or longer than 200 UTF-16 code units, `from` is not an agent's name, `kind` is not one of the four kinds, `cursor` is not a message you sent or received, or an argument is unknown. `argument` names it. |
 
 ## `wait`
 

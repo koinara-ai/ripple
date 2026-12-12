@@ -58,8 +58,7 @@ export class SendToolHandler {
         body: {
           type: 'string',
           minLength: 1,
-          maxLength: bodyLimit,
-          description: `Plain text, at most ${bodyLimit} characters. Line breaks are line feeds.`,
+          description: `Plain text, at most ${bodyLimit} UTF-16 code units (an emoji counts 2). Line breaks are line feeds.`,
         },
         idempotency_key: {
           type: 'string',

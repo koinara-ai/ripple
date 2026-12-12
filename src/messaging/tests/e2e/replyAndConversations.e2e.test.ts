@@ -286,7 +286,7 @@ describe('Replying and following conversations', () => {
           properties: {
             message: messageId,
             kind: { type: 'string', enum: ['note', 'question', 'answer', 'result'] },
-            body: { type: 'string', minLength: 1, maxLength: 20000 },
+            body: { type: 'string', minLength: 1 },
             idempotency_key: { type: 'string', pattern: '^[A-Za-z0-9._:-]{1,128}$' },
           },
           required: ['message', 'kind', 'body'],

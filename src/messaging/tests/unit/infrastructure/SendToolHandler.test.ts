@@ -48,6 +48,23 @@ const refusalOf = (result: Awaited<ReturnType<SendToolHandler['handle']>>) => {
 };
 
 describe('The send tool', () => {
+  it('advertises a body of at least one character whose limit is stated in UTF-16 code units, with no maxLength', () => {
+    const inputSchema = Object(
+      SendToolHandler.definition.inputSchema['~standard'].jsonSchema.input({
+        target: 'draft-2020-12',
+      }),
+    );
+
+    expect(inputSchema).toMatchObject({ type: 'object', additionalProperties: false });
+    expect(Object.keys(inputSchema.properties)).toEqual(['to', 'kind', 'body', 'idempotency_key']);
+    expect(inputSchema.properties.body).toEqual({
+      type: 'string',
+      minLength: 1,
+      description:
+        'Plain text, at most 20000 UTF-16 code units (an emoji counts 2). Line breaks are line feeds.',
+    });
+  });
+
   it('answers a send to one name with its receipt, and a send to a list with one receipt each', async () => {
     const handler = createHandler();
 
