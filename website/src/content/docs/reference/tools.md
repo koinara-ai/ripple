@@ -11,6 +11,21 @@ Every result is a JSON object, returned as structured content and as the same JS
 
 To call the tools from a script or your own program, see [Call the tools from your own code](/ripple/guides/call-the-tools-from-your-own-code/).
 
+## Refusals of every call
+
+Before any tool runs, Ripple checks the HTTP request itself. A request it refuses gets an HTTP error status and a JSON-RPC error, not a tool error, whatever it asked for:
+
+| Status | JSON-RPC `code` | `data.code` | Why | What to do |
+| --- | --- | --- | --- | --- |
+| `403` | `-32000` | none | The request carries an `Origin` header, as a browser's does, or its `Host` is not `127.0.0.1`, `localhost` or `[::1]`, as in a DNS-rebinding attack. | Call from a program, not a web page, at `127.0.0.1`. |
+| `401` | `-32001` | `token_missing` | The request has no `Authorization: Bearer <agent token>` header. | Add the header. |
+| `401` | `-32001` | `token_invalid` | The token was rotated, the agent removed, or the token belongs to another daemon. | Tell your operator. |
+| `500` | `-32603` | `internal_error` | Ripple failed on its side, and logged the failure on its stderr. | Call once more. If it fails again, tell your operator. |
+
+Ripple serves no web page, so it refuses every browser: the design is recorded in [ADR 0015](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md). The checks run in the table's order, before the body is read. A `401` also carries a `WWW-Authenticate: Bearer realm="ripple"` header. The message of each error may change; the status and `data.code` do not. A request to a path other than `/mcp` and those under `/operator/` gets `404` with no body.
+
+A `token_invalid` in a tool error, which some tools list below, means the same: your token stopped working after the call reached Ripple.
+
 ## What may change between releases
 
 Harnesses, skills and code of another release call these tools, so the tools change only by growing:

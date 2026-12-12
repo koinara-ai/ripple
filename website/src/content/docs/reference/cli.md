@@ -21,10 +21,17 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 
 | Variable | Used by | Meaning |
 | --- | --- | --- |
-| `RIPPLE_DATA_DIR` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` | The daemon's data directory, when `--data-dir` is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon). |
-| `RIPPLE_PORT` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` | The daemon's port, when `--port` is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. |
+| `RIPPLE_DATA_DIR` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch` | The daemon's data directory, when `--data-dir` is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon). |
+| `RIPPLE_PORT` | `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch` | The daemon's port, when `--port` is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. |
+| `XDG_DATA_HOME` | the commands that read `RIPPLE_DATA_DIR`, on Linux and macOS | The default data directory is `$XDG_DATA_HOME/ripple`. A value that is not an absolute path is ignored. Default `~/.local/share`. |
+| `LOCALAPPDATA` | the commands that read `RIPPLE_DATA_DIR`, on Windows | The default data directory is `%LOCALAPPDATA%\ripple`. Default `AppData\Local` in your home folder. |
+| `HERDR_SOCKET_PATH` | `ripple serve --wake herdr` | Herdr's socket, for an agent whose session reports no `Ripple-Herdr-Socket` header. Default `~/.config/herdr/herdr.sock`. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/). |
 
-The default data directory is `$XDG_DATA_HOME/ripple` (by default `~/.local/share/ripple`) on Linux and macOS, and `%LOCALAPPDATA%\ripple` on Windows.
+An empty `RIPPLE_DATA_DIR`, `RIPPLE_PORT`, `XDG_DATA_HOME` or `LOCALAPPDATA` counts as unset. `ripple config check`, `ripple skill`, `ripple --version` and `ripple --help` read none of them.
+
+## Refusals
+
+A refusal is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
 
 ## `ripple serve`
 
@@ -46,6 +53,7 @@ ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local
 - Since 0.5.0. With `--wake claude-code`, it wakes an idle agent that runs in Claude Code by posting a pointer to its news to the session's inbox socket. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
 - Any other `--wake` value is a usage error, exit `2`.
 - Since 0.3.0. With `--config <path>`, it takes its port, data directory and waking from the [`[daemon]`](/ripple/reference/configuration-file/#daemon) table of that configuration file. A flag, then an environment variable, still wins over the file. A file with errors stops it with exit `1`, as [`ripple config check`](#ripple-config-check) reports them. Without `--config`, it reads no file.
+- It writes one line on stderr for each request it refuses for its `Host`, its `Origin`, its path or its token, `ripple: refused <status> <path> <code>`, such as `ripple: refused 401 /mcp token_invalid`, and never the token or the body. A tool's own refusals write nothing. A request to `/mcp` that fails on its side writes `ripple: a request failed:` and the error. See [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call).
 - On SIGINT or SIGTERM it stops taking requests, ends every agent's [`wait`](/ripple/reference/tools/#wait) with the no-news result, lets the running requests finish, and exits `0`. With more than about 2,000 waits held it may exit `1` or keep running: see [Limits](/ripple/reference/limits/#stopping-with-thousands-of-waits-held).
 
 ## `ripple agent add`
@@ -193,10 +201,6 @@ Watching the messages of the Ripple daemon at http://127.0.0.1:7475. Stop with C
 ```
 
 Its output works in a pipe or a log file, such as `ripple watch | tee ripple.log`. Ctrl-C or SIGTERM ends it with exit `0`, and so does a reader that stops reading, such as `head`. Any other error writing its output, such as a full disk, ends it with exit `1` and one line on stderr. If the daemon stops, it ends with exit `3`. Withdrawn and abandoned questions are not messages, so it does not show them: `inspect message` shows a question's state.
-
-## Refusals
-
-A refusal is one line on stderr, with exit `1`. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.`
 
 ## `ripple config check`
 

@@ -93,3 +93,6 @@ To call the tools from a script, a harness extension or your own orchestrator in
 | The `ripple` server is unreachable | The daemon is not running, or on another port | Start `ripple serve`, check the port |
 | `401`, `token_missing` | No `Authorization: Bearer` header | Add the header |
 | `401`, `token_invalid` | The token was rotated, the agent removed, or the token is from another daemon | `ripple agent rotate <name>` and update the configuration |
+| `403` | The request came from a browser, or named a host other than `127.0.0.1`, `localhost` or `[::1]` | Connect from the harness, at `http://127.0.0.1:<port>/mcp` |
+
+[Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists every status a request can get.

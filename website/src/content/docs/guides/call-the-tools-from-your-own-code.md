@@ -96,7 +96,7 @@ Any MCP library that speaks Streamable HTTP with a static header works the same 
 
 ## Connect as one agent
 
-Connect to `http://127.0.0.1:<port>/mcp`, where `<port>` is the daemon's port, `7475` unless you changed it, with the header `Authorization: Bearer <agent token>`. The example reads the port from `RIPPLE_PORT`, as the `ripple` command does, and the token from the environment, so the token stays out of your code and is never printed. [Connect a harness](/ripple/guides/connect-a-harness/#when-the-connection-fails) lists what a refused connection means.
+Connect to `http://127.0.0.1:<port>/mcp`, where `<port>` is the daemon's port, `7475` unless you changed it, with the header `Authorization: Bearer <agent token>`. The example reads the port from `RIPPLE_PORT`, as the `ripple` command does, and the token from the environment, so the token stays out of your code and is never printed. [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists what a refused connection means.
 
 ## Read a result, and tell a refusal from a failure
 
