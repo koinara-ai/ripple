@@ -62,7 +62,7 @@ Other commands, such as `ripple agent list`, read no configuration file: when th
 port = 7475
 ```
 
-The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s port on `127.0.0.1`, from 1 to 65535. `ripple apply` writes the MCP URL `http://127.0.0.1:<port>/mcp` into every harness configuration.
+The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s port on `127.0.0.1`, from 1 to 65535. `ripple apply` writes the MCP URL `http://127.0.0.1:<port>/mcp` into every harness configuration. Since 0.7.0, it writes no URL into a [`plugin`](#harness) agent's token file.
 
 ### `data_dir`
 
@@ -82,8 +82,8 @@ wake = ["herdr", "claude-code"]
 
 Since 0.7.0. How the daemon [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent: a list of the values below, in order of precedence. One value works as a list of one, as `wake = "herdr"` does. For each news the daemon wakes the agent through the first value in the list that reaches it, and through no other: see [Wake](/ripple/learn/waiting-and-waking/#wake). The values are `herdr` or, since 0.5.0, `claude-code`, as `ripple serve --wake` takes them:
 
-- `herdr`: the daemon wakes an idle agent in its Herdr pane, and `ripple apply` adds the two Herdr headers to every harness configuration. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
-- `claude-code`: since 0.5.0, the daemon wakes an idle Claude Code agent through its session's inbox socket, and `ripple apply` adds the `headersHelper` that reports the socket to every Claude Code configuration. OpenCode and OMP have no such inbox, so their configurations get nothing extra. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/). Since 0.7.0. Do not list `claude-code` in `wake` for native Windows Claude Code sessions, whose inbox needs a token Ripple never sends; WSL 2 works. See [Platforms](/ripple/guides/wake-agents-in-claude-code/#platforms).
+- `herdr`: the daemon wakes an idle agent in its Herdr pane, and `ripple apply` adds the two Herdr headers to every harness configuration. Since 0.7.0, it adds them to no [`plugin`](#harness) agent's token file, whose plugin sends them. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
+- `claude-code`: since 0.5.0, the daemon wakes an idle Claude Code agent through its session's inbox socket, and `ripple apply` adds the `headersHelper` that reports the socket to every Claude Code configuration. Since 0.7.0, it adds none to a [`plugin`](#harness) agent's token file, whose plugin's server sends the socket header. OpenCode and OMP have no such inbox, so their configurations get nothing extra. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/). Since 0.7.0. Do not list `claude-code` in `wake` for native Windows Claude Code sessions, whose inbox needs a token Ripple never sends; WSL 2 works. See [Platforms](/ripple/guides/wake-agents-in-claude-code/#platforms).
 
 `ripple apply` takes waking only from this key: applied with a file that has no `wake`, it rewrites every harness configuration without those additions, even for a daemon started with `ripple serve --wake`.
 
@@ -123,8 +123,9 @@ The [harness](/ripple/learn/agents-and-addresses/#harness) the agent runs in, wh
 | `claude-code` | the file given to `claude --mcp-config`, or a project's `.mcp.json` | `mcpServers.ripple` |
 | `opencode` | a project's `opencode.json` | `mcp.servers.ripple` |
 | `omp` | Since 0.4.0. A project's `.omp/mcp.json` | `mcpServers.ripple`, in Claude Code's format |
+| `plugin` | Since 0.7.0. The token file: the agent's token and a newline, which the session reads as `RIPPLE_TOKEN`. It is not JSON | Nowhere: `ripple apply` writes no `ripple` entry and installs no skill copy for it, since the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) brings both. [`install`](#install) leaves out the folders a plugin session reads, as [Install the agent skill](/ripple/guides/install-the-agent-skill/#skip-the-copy-where-the-plugin-runs) says |
 
-Each value writes the configuration format that a real run verified: Claude Code 2.1.345 and OpenCode 2.4.1 in [the first real run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment), and OMP 19.4.11 in [the OMP run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode).
+The first three values each write the configuration format that a real run verified: Claude Code 2.1.345 and OpenCode 2.4.1 in [the first real run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/first-increment), and OMP 19.4.11 in [the OMP run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode). Since 0.7.0, `plugin` writes a token file instead, and [the plugin run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/plugin) verified that a session reads its token from `RIPPLE_TOKEN`.
 
 A value's format never changes. When a harness changes its format in a way its older releases cannot read, Ripple adds a new value for the new format, and the old value keeps writing the old one.
 
@@ -135,7 +136,7 @@ A value's format never changes. When a harness changes its format in a way its o
 mcp_config = ".ripple/coordinator.mcp.json"
 ```
 
-The [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration) that `ripple apply` writes for the agent. It holds the agent's token, so keep it out of version control. `ripple apply` changes only the `ripple` entry: every other key and server in the file stays. It rewrites the file when it differs from what `ripple apply` writes, or is open to other users. On Linux and macOS it writes the file at mode `600`, and creates missing folders with mode `700`. It refuses a file that is not valid JSON or not a JSON object, so a file with comments is never overwritten, and a folder its user may not write. A path that names a folder, ending in `/`, `.` or `..`, is refused, and so is one the system itself cannot follow. Since 0.6.2, `ripple config check` refuses the folder too, with `agent[0].mcp_config names a folder: declare a file in it.`. A path that is a symbolic link keeps its link: `ripple apply` writes the file it leads to. Two agents may not lead to one file, whatever their paths.
+The [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration) that `ripple apply` writes for the agent. It holds the agent's token, so keep it out of version control. Since 0.7.0, for a [`plugin`](#harness) agent it is the token file, which holds the token alone, so the rules below about JSON and the `ripple` entry do not apply to it. `ripple apply` changes only the `ripple` entry: every other key and server in the file stays. It rewrites the file when it differs from what `ripple apply` writes, or is open to other users. On Linux and macOS it writes the file at mode `600`, and creates missing folders with mode `700`. It refuses a file that is not valid JSON or not a JSON object, so a file with comments is never overwritten, and a folder its user may not write. A path that names a folder, ending in `/`, `.` or `..`, is refused, and so is one the system itself cannot follow. Since 0.6.2, `ripple config check` refuses the folder too, with `agent[0].mcp_config names a folder: declare a file in it.`. A path that is a symbolic link keeps its link: `ripple apply` writes the file it leads to. Two agents may not lead to one file, whatever their paths.
 
 `ripple apply` replaces the `ripple` entry whole, so a `headers` or `headersHelper` you wrote in that entry does not survive.
 

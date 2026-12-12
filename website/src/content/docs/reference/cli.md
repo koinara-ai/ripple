@@ -301,10 +301,10 @@ Since 0.3.0. Checks a [configuration file](/ripple/learn/configuration-as-code/#
 
 ```text
 ripple.toml:3: Missing key agent[0].mcp_config.
-ripple.toml:5: agent[0].harness must be "claude-code", "opencode" or "omp".
+ripple.toml:5: agent[0].harness must be "claude-code", "opencode", "omp" or "plugin".
 ```
 
-A TOML syntax error is reported alone, since the file cannot be read past it, at the line where the reading stopped, which can be several lines after the mistake. A missing file prints `There is no configuration file at ripple.toml. Write one, or name it with --config.` and exits `1`.
+Since 0.7.0, the harness list names `plugin`. A TOML syntax error is reported alone, since the file cannot be read past it, at the line where the reading stopped, which can be several lines after the mistake. A missing file prints `There is no configuration file at ripple.toml. Write one, or name it with --config.` and exits `1`.
 
 ## `ripple apply`
 
@@ -328,7 +328,7 @@ Installed the ripple skill <version> at /home/ada/.agents/skills/ripple/SKILL.md
 Removed builder-old.
 ```
 
-`<version>` is the version of the `ripple` binary, whose skill it installs.
+`<version>` is the version of the `ripple` binary, whose skill it installs. Since 0.7.0, the register and rotate lines of a [`plugin`](/ripple/reference/configuration-file/#harness) agent name its token file instead, and tell you to give it to its session: `Registered reviewer and wrote its token to /home/ada/team/.ripple/reviewer.token: give it to its session as RIPPLE_TOKEN.`
 
 - **`--dry-run`** prints the plan, one line per step in the present tense, such as `register coordinator and write its configuration to <path>`, and changes nothing.
 - **Nothing to do.** When the daemon and the files already match, it prints `Nothing to change.` and writes nothing.

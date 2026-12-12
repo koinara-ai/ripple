@@ -39,10 +39,10 @@ Each [`mcp_config`](/ripple/reference/configuration-file/#mcp_config) is the fil
 ripple config check
 ```
 
-It needs no daemon. It prints `ripple.toml is valid.`, or each error with its line. With `harness = "codex"` for the builder, it prints:
+It needs no daemon. It prints `ripple.toml is valid.`, or each error with its line. Since 0.7.0, the harness list names `plugin`. With `harness = "codex"` for the builder, it prints:
 
 ```text
-ripple.toml:11: agent[1].harness must be "claude-code", "opencode" or "omp".
+ripple.toml:11: agent[1].harness must be "claude-code", "opencode", "omp" or "plugin".
 ```
 
 It reports every schema error at once; a TOML syntax error is reported alone, as the [`ripple config check`](/ripple/reference/cli/#ripple-config-check) reference describes.

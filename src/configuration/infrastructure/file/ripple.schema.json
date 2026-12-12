@@ -57,11 +57,11 @@
             "not": { "const": "ripple" }
           },
           "harness": {
-            "description": "The harness the agent runs in, which decides the format of its harness configuration.",
-            "enum": ["claude-code", "opencode", "omp"]
+            "description": "The harness the agent runs in, which decides the format of its harness configuration. plugin: a Claude Code or OMP session that runs the Ripple plugin, which brings its own ripple server and skill: the file then holds the agent's token alone, for the RIPPLE_TOKEN of its session, and apply writes no ripple entry for it.",
+            "enum": ["claude-code", "opencode", "omp", "plugin"]
           },
           "mcp_config": {
-            "description": "The harness configuration that ripple apply writes for this agent, relative to this file or starting with ~/: the file given to claude --mcp-config or a project's .mcp.json for claude-code, a project's opencode.json for opencode, a project's .omp/mcp.json for omp. It holds the agent's token: keep it out of version control.",
+            "description": "The harness configuration that ripple apply writes for this agent, relative to this file or starting with ~/: the file given to claude --mcp-config or a project's .mcp.json for claude-code, a project's opencode.json for opencode, a project's .omp/mcp.json for omp, the token file for plugin. It holds the agent's token: keep it out of version control.",
             "type": "string",
             "minLength": 1
           }

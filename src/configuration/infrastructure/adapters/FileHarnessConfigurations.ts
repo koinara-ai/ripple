@@ -36,7 +36,7 @@ const claudeCodeFormat: HarnessFormat = {
   environmentVariable: (name) => `\${${name}:-}`,
 };
 
-const formats: Record<Harness, HarnessFormat> = {
+const formats: Record<Exclude<Harness, 'plugin'>, HarnessFormat> = {
   'claude-code': claudeCodeFormat,
   opencode: {
     entryPath: ['mcp', 'servers', 'ripple'],
@@ -290,8 +290,12 @@ export class FileHarnessConfigurations implements HarnessConfigurations {
   }
 
   private async read(agent: DeclaredAgent): Promise<HarnessConfigurationState> {
-    const format = formats[agent.harness];
     const location = await locate(agent.harnessConfiguration);
+    const { harness } = agent;
+    if (harness === 'plugin') {
+      return this.readTokenFile(location);
+    }
+    const format = formats[harness];
     const existing = await readExisting(location.realPath, format);
     if (existing.kind === 'unreadable') {
       return existing;
@@ -300,7 +304,7 @@ export class FileHarnessConfigurations implements HarnessConfigurations {
     const token = tokenIn(entry);
     const current = token.fold(
       () => false,
-      (held) => Bun.deepEquals(entry, this.entryFor(agent.harness, held)),
+      (held) => Bun.deepEquals(entry, this.entryFor(harness, held)),
     );
     return {
       kind: 'readable',
@@ -311,11 +315,37 @@ export class FileHarnessConfigurations implements HarnessConfigurations {
     };
   }
 
+  // A plugin agent's file holds the token and a newline, nothing else: the operator gives it to the
+  // session as RIPPLE_TOKEN. It is current when it holds a token and is private.
+  private async readTokenFile(location: Location): Promise<HarnessConfigurationState> {
+    const token = Maybe.fromNullable(
+      (await readText(location.realPath)).fold(
+        () => undefined,
+        (held) => held.trim() || undefined,
+      ),
+    );
+    return {
+      kind: 'readable',
+      token,
+      current: token.isSome() && (await isPrivate(location.realPath, this.platform)),
+      writable: await canWrite(location.writableFolder),
+      realPath: location.realPath,
+    };
+  }
+
   // A configuration that is a symbolic link keeps it: the file it leads to is replaced, so that
   // file, which holds the token, is the one made private.
   async write(agent: DeclaredAgent, token: string): Promise<void> {
-    const format = formats[agent.harness];
     const { realPath } = await locate(agent.harnessConfiguration);
+    if (agent.harness === 'plugin') {
+      await mkdir(dirname(realPath), { recursive: true, mode: 0o700 });
+      await replaceFile(realPath, `${token}\n`, {
+        mode: 0o600,
+        temporaryPathOf: this.temporaryPathOf,
+      });
+      return;
+    }
+    const format = formats[agent.harness];
     const existing = await readExisting(realPath, format);
     if (existing.kind === 'unreadable') {
       throw new Error(`Cannot write ${agent.harnessConfiguration}: ${existing.reason}.`);
@@ -330,7 +360,7 @@ export class FileHarnessConfigurations implements HarnessConfigurations {
 
   // Each bound wake kind adds its headers, in the harness's own syntax, and its keys; several
   // kinds' additions merge.
-  private entryFor(harness: Harness, token: string): Table {
+  private entryFor(harness: Exclude<Harness, 'plugin'>, token: string): Table {
     const format = formats[harness];
     const additions = this.wakes.map((wake) => wake.additionsFor(harness));
     const wakeHeaders = additions.flatMap(({ headersFromEnvironment }) =>

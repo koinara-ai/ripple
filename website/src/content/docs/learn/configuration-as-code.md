@@ -31,7 +31,7 @@ install = ["user"]
 
 ### Harness configuration
 
-A **Harness configuration** is the file a harness reads its MCP servers from, such as the file given to `claude --mcp-config` or a project's `opencode.json`. For Ripple it holds the daemon's address and one agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token), so it is private to its user and stays out of version control, unless a `headersHelper` supplies the token: see [One token per session, from a helper](/ripple/guides/connect-a-harness/#one-token-per-session-from-a-helper). The configuration file names it with [`mcp_config`](/ripple/reference/configuration-file/#mcp_config), and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes it.
+A **Harness configuration** is the file a harness reads its MCP servers from, such as the file given to `claude --mcp-config` or a project's `opencode.json`. For Ripple it holds the daemon's address and one agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token), so it is private to its user and stays out of version control, unless a `headersHelper` supplies the token: see [One token per session, from a helper](/ripple/guides/connect-a-harness/#one-token-per-session-from-a-helper). Since 0.7.0, the harness configuration of a [`plugin`](/ripple/reference/configuration-file/#harness) agent is a token file instead: it holds the agent's token alone, which its session reads as `RIPPLE_TOKEN` from the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp). The configuration file names it with [`mcp_config`](/ripple/reference/configuration-file/#mcp_config), and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes it.
 
 ## Bringing the daemon in line
 

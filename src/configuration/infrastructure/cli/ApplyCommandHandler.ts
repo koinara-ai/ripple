@@ -5,6 +5,7 @@ import type {
   DriftHandling,
 } from '@/configuration/application/ConfigurationRequest';
 import type { PlanConfigurationUseCase } from '@/configuration/application/PlanConfigurationUseCase';
+import type { DeclaredAgent } from '@/configuration/domain/value-objects/DeclaredAgent';
 import type { Problem } from '@/configuration/domain/value-objects/Problem';
 import type { Step } from '@/configuration/domain/value-objects/Step';
 import type { Configuration } from '@/configuration/infrastructure/file/parseConfiguration';
@@ -167,12 +168,21 @@ export class ApplyCommandHandler {
     return { stdout: lines.map((line) => `${line}\n`).join(''), stderr: '' };
   }
 
+  // A plugin agent's file holds its token alone, which its session reads as RIPPLE_TOKEN (ADR 0030).
+  private kept({ harness }: DeclaredAgent): string {
+    return harness === 'plugin' ? 'token' : 'configuration';
+  }
+
+  private sessionAdvice({ harness }: DeclaredAgent, advice: string): string {
+    return harness === 'plugin' ? advice : '';
+  }
+
   private describeDone(step: Step): string {
     switch (step.kind) {
       case 'register':
-        return `Registered ${step.agent.name} and wrote its configuration to ${step.agent.harnessConfiguration}.`;
+        return `Registered ${step.agent.name} and wrote its ${this.kept(step.agent)} to ${step.agent.harnessConfiguration}${this.sessionAdvice(step.agent, ': give it to its session as RIPPLE_TOKEN')}.`;
       case 'rotate':
-        return `Rotated the token of ${step.agent.name} and wrote it to ${step.agent.harnessConfiguration}.`;
+        return `Rotated the token of ${step.agent.name} and wrote it to ${step.agent.harnessConfiguration}${this.sessionAdvice(step.agent, ': give it to its session as RIPPLE_TOKEN')}.`;
       case 'rewrite':
         return `Updated ${step.agent.harnessConfiguration} for ${step.agent.name}.`;
       case 'install':
@@ -185,9 +195,9 @@ export class ApplyCommandHandler {
   private describePlanned(step: Step): string {
     switch (step.kind) {
       case 'register':
-        return `register ${step.agent.name} and write its configuration to ${step.agent.harnessConfiguration}`;
+        return `register ${step.agent.name} and write its ${this.kept(step.agent)} to ${step.agent.harnessConfiguration}${this.sessionAdvice(step.agent, ', for the RIPPLE_TOKEN of its session')}`;
       case 'rotate':
-        return `rotate the token of ${step.agent.name} and write it to ${step.agent.harnessConfiguration}`;
+        return `rotate the token of ${step.agent.name} and write it to ${step.agent.harnessConfiguration}${this.sessionAdvice(step.agent, ', for the RIPPLE_TOKEN of its session')}`;
       case 'rewrite':
         return `update ${step.agent.harnessConfiguration} for ${step.agent.name}`;
       case 'install':

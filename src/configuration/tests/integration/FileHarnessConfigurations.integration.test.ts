@@ -99,6 +99,44 @@ describe('The harness configurations on disk', () => {
     expect((await stat(join(folder, '.omp', 'mcp.json'))).mode & 0o777).toBe(0o600);
   });
 
+  it('writes a plugin agent the token alone, in a file only its user can read', async () => {
+    await new FileHarnessConfigurations(mcpUrl, [herdrLike, helperLike]).write(
+      agentIn('plugin', 'coordinator.token'),
+      'rpl_token',
+    );
+
+    expect(await readFile(join(folder, 'coordinator.token'), 'utf8')).toBe('rpl_token\n');
+    expect((await stat(join(folder, 'coordinator.token'))).mode & 0o777).toBe(0o600);
+  });
+
+  it('reads the token of a plugin agent, current only while its file is private', async () => {
+    const configurations = new FileHarnessConfigurations(mcpUrl);
+    const agent = agentIn('plugin', 'coordinator.token');
+    await writeFile(join(folder, 'coordinator.token'), 'rpl_token\n', { mode: 0o600 });
+
+    const private_ = await configurations.inspect(agent);
+    await chmod(join(folder, 'coordinator.token'), 0o644);
+    const shared = await configurations.inspect(agent);
+
+    expect(private_).toEqual(readableAt('coordinator.token', Maybe.some('rpl_token'), true));
+    expect(shared).toEqual(readableAt('coordinator.token', Maybe.some('rpl_token'), false));
+  });
+
+  it.each([
+    ['a missing file', undefined],
+    ['an empty file', '\n'],
+  ])('finds no token of a plugin agent in %s', async (_, content) => {
+    if (content !== undefined) {
+      await writeFile(join(folder, 'coordinator.token'), content, { mode: 0o600 });
+    }
+
+    const state = await new FileHarnessConfigurations(mcpUrl).inspect(
+      agentIn('plugin', 'coordinator.token'),
+    );
+
+    expect(state).toEqual(readableAt('coordinator.token', Maybe.none(), false));
+  });
+
   it('writes an OpenCode configuration', async () => {
     const configurations = new FileHarnessConfigurations(mcpUrl);
 

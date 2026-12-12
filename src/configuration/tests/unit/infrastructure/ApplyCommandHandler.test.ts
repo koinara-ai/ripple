@@ -116,6 +116,53 @@ const handlerFor = (world: World = {}) => {
 };
 
 describe('ripple apply', () => {
+  const sessionAgent: DeclaredAgent = {
+    name: 'planner',
+    harness: 'plugin',
+    harnessConfiguration: '/work/planner.token',
+  };
+
+  it('tells the operator where the token of a plugin agent goes, in a dry run and when applied', async () => {
+    const { handler } = handlerFor();
+    const request = { ...nothingDeclared, agents: [sessionAgent] };
+
+    const planned = await planWith(handler, request);
+    const applied = await applyWith(handler, request);
+
+    expect(planned.stdout).toBe(
+      'register planner and write its token to /work/planner.token, for the RIPPLE_TOKEN of its session\n',
+    );
+    expect(applied.stdout).toBe(
+      'Registered planner and wrote its token to /work/planner.token: give it to its session as RIPPLE_TOKEN.\n',
+    );
+  });
+
+  it('tells the same of a rotated token of a plugin agent', async () => {
+    const { handler } = handlerFor({
+      registered: [{ name: 'planner', status: 'active' }],
+      token: Maybe.some('rpl_old'),
+    });
+
+    const applied = await applyWith(handler, {
+      ...nothingDeclared,
+      agents: [sessionAgent],
+      rotations: ['planner'],
+    });
+
+    const planned = await planWith(handler, {
+      ...nothingDeclared,
+      agents: [sessionAgent],
+      rotations: ['planner'],
+    });
+
+    expect(planned.stdout).toBe(
+      'rotate the token of planner and write it to /work/planner.token, for the RIPPLE_TOKEN of its session\n',
+    );
+    expect(applied.stdout).toBe(
+      'Rotated the token of planner and wrote it to /work/planner.token: give it to its session as RIPPLE_TOKEN.\n',
+    );
+  });
+
   it('says there is nothing to change in a dry run of a setup that matches', async () => {
     const { handler } = handlerFor();
 

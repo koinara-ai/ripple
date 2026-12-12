@@ -145,7 +145,7 @@ describe('Configuration as code', () => {
         stdout: '',
         stderr: [
           `${invalid}:3: Missing key agent[0].mcp_config.`,
-          `${invalid}:5: agent[0].harness must be "claude-code", "opencode" or "omp".`,
+          `${invalid}:5: agent[0].harness must be "claude-code", "opencode", "omp" or "plugin".`,
           '',
         ].join('\n'),
         exitCode: 1,
@@ -268,6 +268,34 @@ describe('Configuration as code', () => {
       expect((await stat(openCode)).mode & 0o777).toBe(0o600);
       expect(yous).toEqual(['coordinator', 'builder-1']);
       expect(await readFile(join(folder, 'skills', 'ripple', 'SKILL.md'), 'utf8')).toBe(skillText);
+    });
+
+    it('registers a plugin agent with its token alone in a private file, and no skill copy', async () => {
+      const tokenFile = join(folder, '.ripple', 'planner.token');
+      await writeFile(
+        configurationPath,
+        [
+          'version = 1',
+          '[[agent]]',
+          'name = "planner"',
+          'harness = "plugin"',
+          'mcp_config = ".ripple/planner.token"',
+          '',
+        ].join('\n'),
+      );
+
+      const applied = await apply();
+      const again = await apply();
+      const token = (await readFile(tokenFile, 'utf8')).trim();
+
+      expect(applied).toEqual({
+        stdout: `Registered planner and wrote its token to ${tokenFile}: give it to its session as RIPPLE_TOKEN.\n`,
+        stderr: '',
+        exitCode: 0,
+      });
+      expect(again.stdout).toBe('Nothing to change.\n');
+      expect(await whoIs(daemon, token)).toBe('planner');
+      expect((await stat(tokenFile)).mode & 0o777).toBe(0o600);
     });
 
     it('changes nothing when applied again', async () => {

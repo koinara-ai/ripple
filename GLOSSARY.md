@@ -179,7 +179,7 @@ The file in which an **Operator** declares a **Daemon**'s settings, its **Agents
 _Avoid_: manifest, config, spec
 
 **Harness configuration**:
-The file a **Harness** reads its MCP servers from. For Ripple it holds the **Daemon**'s address and one **Agent**'s **Agent token**, so it is private to its user, unless a `headersHelper` supplies the token.
+The file a **Harness** reads its MCP servers from. For Ripple it holds the **Daemon**'s address and one **Agent**'s **Agent token**, so it is private to its user, unless a `headersHelper` supplies the token. A plugin **Agent**'s holds its **Agent token** alone, for the `RIPPLE_TOKEN` of its session.
 _Avoid_: MCP config, settings
 
 **Apply**:

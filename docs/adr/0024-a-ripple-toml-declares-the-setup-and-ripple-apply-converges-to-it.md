@@ -11,7 +11,7 @@ Setting up Ripple is imperative today. The operator starts the daemon with flags
   | `[daemon]` `data_dir` | no | a path |
   | `[daemon]` `wake` | no | `"herdr"` (ADR 0022) or `"claude-code"` (ADR 0028), or a list of them such as `["herdr", "claude-code"]`, each at most once, in order of precedence. (Amended: it took one value, #294.) |
   | `[[agent]]` `name` | yes, in each agent | an agent name (ADR 0001) |
-  | `[[agent]]` `harness` | yes, in each agent | `"claude-code"`, `"opencode"` or `"omp"` |
+  | `[[agent]]` `harness` | yes, in each agent | `"claude-code"`, `"opencode"`, `"omp"` or `"plugin"` (a session that runs the plugin of ADR 0030: its file holds the token alone) |
   | `[[agent]]` `mcp_config` | yes, in each agent | the path of the MCP configuration file that `apply` writes for the agent |
   | `[skill]` `install` | yes, in the table | `"user"`, for the two user folders of `ripple skill install`, or skill folders, as its `--dir` (ADR 0007) |
 

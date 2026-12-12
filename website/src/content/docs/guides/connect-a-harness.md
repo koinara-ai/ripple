@@ -15,7 +15,7 @@ What every harness needs:
 
 One [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration) is one agent, unless its `headersHelper` gives each session its own agent: see [One token per session, from a helper](#one-token-per-session-from-a-helper). Two sessions with the same token act as the same agent: give each concurrent session its own agent. A file that holds a token in clear text has mode `0600` and stays out of version control.
 
-Since 0.3.0. To have Ripple register the agents and write these files for you, declare them in a `ripple.toml` and run [`ripple apply`](/ripple/reference/cli/#ripple-apply): see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/). It writes the Claude Code, OpenCode and, since 0.4.0, OMP configurations shown below; the other harnesses stay configured by hand.
+Since 0.3.0. To have Ripple register the agents and write these files for you, declare them in a `ripple.toml` and run [`ripple apply`](/ripple/reference/cli/#ripple-apply): see [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/). It writes the Claude Code, OpenCode and, since 0.4.0, OMP configurations shown below, and since 0.7.0 the token file of a [plugin](#the-ripple-plugin-for-claude-code-and-omp) session; the other harnesses stay configured by hand.
 
 ## The Ripple plugin for Claude Code and OMP
 
@@ -33,7 +33,7 @@ omp plugin marketplace add ivanzamarro/ripple
 omp plugin install ripple@ripple --scope project
 ```
 
-2. Save the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for the agent in a file that only its user can read, then start the session with it in `RIPPLE_TOKEN`:
+2. Give the session its token in `RIPPLE_TOKEN`. Since 0.7.0, if you declared the agent in a `ripple.toml`, `ripple apply` has already written that token to the file that `mcp_config` names: use that file. Otherwise, save the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for the agent in a file that only its user can read, then start the session with it in `RIPPLE_TOKEN`:
 
 ```sh
 (umask 077; ripple agent add coordinator > coordinator.token)
@@ -54,7 +54,7 @@ omp plugin upgrade ripple@ripple --scope project
 Restart a Claude Code session to apply its update. Name the plugin in OMP: `omp plugin upgrade` with no name skips Ripple, because Ripple's catalog entry declares no version. Ripple recommends no auto-update, since the plugin decides where every agent's token goes, so each update is explicit.
 
 - The plugin brings no binary. Install `ripple` and start the daemon as the [quick start](/ripple/start/quick-start/) shows.
-- Add no `ripple` server of your own (`.mcp.json`, `--mcp-config` or `.omp/mcp.json`) for a session with the plugin, or the model sees two servers. `ripple apply` writes such an entry for `claude-code` and `omp` agents, so register a plugin agent with `ripple agent add`, not in a `ripple.toml`.
+- Add no `ripple` server of your own (`.mcp.json`, `--mcp-config` or `.omp/mcp.json`) for a session with the plugin, or the model sees two servers. `ripple apply` writes such an entry for `claude-code` and `omp` agents, so declare a plugin agent in a `ripple.toml` with `harness = "plugin"`. Since 0.7.0, `ripple apply` then writes only its token file and no `ripple` entry: see [the configuration file](/ripple/reference/configuration-file/#harness).
 - The plugin sends the two Herdr headers and the `Ripple-Claude-Code-Socket` header, so a plugin session needs no edit for [Herdr waking](/ripple/guides/wake-agents-in-herdr/) or [Claude Code waking](/ripple/guides/wake-agents-in-claude-code/).
 - While the repository is private, only people with read access and stored, non-interactive git credentials (for example `gh auth login`, then `gh auth setup-git`) can add the marketplace or install the plugin. The plugin installs from the branch `release`, which moves to each published release. If the install fails because that branch does not exist, use the MCP configuration below.
 
