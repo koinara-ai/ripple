@@ -20,6 +20,7 @@ import {
   connectAgent,
   operatorEnvironment,
   type RunningDaemon,
+  readOnceSettled,
   removeDataDirectory,
   runRipple,
   spawnRipple,
@@ -91,12 +92,9 @@ const statusOf = async (daemon: RunningDaemon, token: string) =>
 
 // Waits, for at most two seconds, until the daemon refuses a token: by then it has rotated it.
 const untilRefused = async (daemon: RunningDaemon, token: string) => {
-  const deadline = Date.now() + 2_000;
-  while ((await statusOf(daemon, token)) !== 401) {
-    if (Date.now() >= deadline) {
-      throw new Error('the daemon still accepts the old token after 2 s');
-    }
-    await Bun.sleep(5);
+  const refused = (status: number) => status === 401;
+  if (!refused(await readOnceSettled(() => statusOf(daemon, token), refused, 2_000))) {
+    throw new Error('the daemon still accepts the old token after 2 s');
   }
 };
 

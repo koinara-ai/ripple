@@ -164,7 +164,8 @@ export const startDaemon = async (
 };
 
 // What the daemon does in answer to a client can show a moment later. This reads again, every
-// 10 ms, until the reading settles or the deadline passes, and returns the last reading.
+// 50 ms, until the reading settles or the deadline passes, and returns the last reading. Not
+// faster: each read of a daemon is a new connection, held in TIME_WAIT for about 30 s (#412).
 export const readOnceSettled = async <Reading>(
   read: () => Promise<Reading>,
   isSettled: (reading: Reading) => boolean,
@@ -173,7 +174,7 @@ export const readOnceSettled = async <Reading>(
   const deadline = Date.now() + deadlineMs;
   let reading = await read();
   while (!isSettled(reading) && Date.now() < deadline) {
-    await Bun.sleep(10);
+    await Bun.sleep(50);
     reading = await read();
   }
   return reading;
