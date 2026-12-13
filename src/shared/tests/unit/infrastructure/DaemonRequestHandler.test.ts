@@ -98,6 +98,33 @@ describe('The daemon request handler', () => {
     ]);
   });
 
+  it('lets an operator route keep its own request open, and keeps no operator request open itself', async () => {
+    const { handler } = createRoutes({
+      serveOperator: async (request, keepOpen) => {
+        if (new URL(request.url).pathname === '/operator/holds/msg_x/release') {
+          keepOpen(60);
+        }
+        return new Response(null, { status: 204 });
+      },
+    });
+    const timed: string[] = [];
+    const recorder = {
+      timeout: (request: Request, seconds: number) => {
+        timed.push(`${new URL(request.url).pathname} ${seconds}`);
+      },
+    } satisfies Pick<Server<undefined>, 'timeout'>;
+    const operator = (path: string) =>
+      new Request(`http://127.0.0.1:7475${path}`, {
+        method: 'POST',
+        headers: { host: '127.0.0.1:7475' },
+      });
+
+    await handler.handle(operator('/operator/holds/msg_x/release'), recorder);
+    await handler.handle(operator('/operator/holds/msg_x/reject'), recorder);
+
+    expect(timed).toEqual(['/operator/holds/msg_x/release 60']);
+  });
+
   it('keeps the idle timeout of a request it refuses for its token', async () => {
     const log = spyOn(console, 'error').mockImplementation(() => undefined);
     const { handler } = createRoutes({

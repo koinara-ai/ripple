@@ -28,7 +28,8 @@
     "test:scripts": "bun test ./scripts",
     "mutation": "bun --bun stryker run",
     "mutation:changed": "bun scripts/mutation-changed.ts",
-    "pr:checks": "bun scripts/pr-checks.ts"
+    "pr:checks": "bun scripts/pr-checks.ts",
+    "hook-budget": "bun scripts/hook-budget.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",

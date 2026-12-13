@@ -9,8 +9,10 @@ import { SqliteRefusalRepository } from '@/messaging/infrastructure/adapters/Sql
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FakeFailingContactRepository } from '@/messaging/tests/fakes/FakeFailingContactRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { QuietAuditEvents } from '@/messaging/tests/fakes/QuietAuditEvents';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
+import { UnstartableCommandHooks } from '@/messaging/tests/fakes/UnstartableCommandHooks';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 import { SqliteTransaction } from '@/shared/infrastructure/sqlite/SqliteTransaction';
@@ -35,6 +37,8 @@ const createUseCases = async () => {
     contactRepository,
     refusalRepository: new SqliteRefusalRepository(database),
     hookSet: hookSetOf([]),
+    commandHooks: new UnstartableCommandHooks(),
+    auditEvents: new QuietAuditEvents(),
     messageRepository: new SqliteMessageRepository(database),
     transaction: new SqliteTransaction(database),
     clock: new FixedClock(new Date('2026-12-11T09:30:00.000Z')),

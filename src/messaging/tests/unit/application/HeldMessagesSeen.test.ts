@@ -6,6 +6,7 @@ import { InMemoryMessageRepository } from '@/messaging/domain/repositories/Messa
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { leftUnchanged } from '@/messaging/tests/unit/domain/delivered';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
@@ -124,7 +125,7 @@ describe('A released message', () => {
       body: 'Later.',
     });
     const message = await stored(messageRepository, question);
-    message.release([]);
+    message.release([], leftUnchanged);
     await messageRepository.save(message);
 
     const inbox = await listInbox.execute('builder');

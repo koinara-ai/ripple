@@ -1,6 +1,10 @@
+import type { Trust } from '@/messaging/domain/entities/Message';
+import { verdictOf } from '@/messaging/domain/services/hookVerdict';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { AgentPattern } from '@/messaging/domain/value-objects/AgentPattern';
+import type { Body } from '@/messaging/domain/value-objects/Body';
 import type { HookName } from '@/messaging/domain/value-objects/HookName';
+import type { HookReport } from '@/messaging/domain/value-objects/HookReport';
 import type { Kind, KindName } from '@/messaging/domain/value-objects/Kind';
 import type { Rate, RatePrimitives } from '@/messaging/domain/value-objects/Rate';
 import type { Reason } from '@/messaging/domain/value-objects/Reason';
@@ -22,6 +26,9 @@ export type HookPoint = GatePoint | AuditPoint;
 
 export type Failure = 'closed' | 'open';
 
+const isGatePoint = (point: HookPoint): point is GatePoint =>
+  gatePoints.some((gate) => gate === point);
+
 // What a hook does once its filters match: a built-in decision, with an optional rate, or a
 // command to run (ADR 0025).
 export type Action =
@@ -34,12 +41,14 @@ export type Filters = { from: Maybe<AgentPattern>; to: Maybe<AgentPattern>; kind
 // One message as the filters see it: hooks run once per message, with its own recipient.
 export type HookSubject = { from: AgentName; to: AgentName; kind: Kind };
 
-// What one hook decides for a message. A command hook's allow may later carry a rewritten body
-// and the trust mark (#195), which the fold takes without its callers changing.
+// What one hook decides for a message. A command hook's allow may carry a rewritten body and, at
+// deliver, the trust mark; a command hook that failed carries its cause and its on_failure, which
+// the fold follows (ADR 0025).
 export type Verdict =
-  | { decision: 'allow' }
+  | { decision: 'allow'; body?: Body; trust?: Trust }
   | { decision: 'accept' }
-  | { decision: 'refuse' | 'hold'; reason: Reason };
+  | { decision: 'refuse' | 'hold'; reason: Reason }
+  | { decision: 'fail'; cause: string; onFailure: Failure };
 
 export type HookDefinition = {
   name: HookName;
@@ -105,12 +114,28 @@ export class Hook {
     return 'decide' in this.action ? this.action.rate : Maybe.none();
   }
 
+  // What a command hook runs, for the command-hooks port; a built-in hook runs nothing.
+  command(): Maybe<{ run: readonly string[]; timeoutMs: number }> {
+    const { action } = this;
+    return 'run' in action
+      ? Maybe.some({ run: action.run, timeoutMs: action.timeoutMs })
+      : Maybe.none();
+  }
+
+  // The verdict of a command hook at its gate, from what its run did (ADR 0025).
+  judge(report: HookReport): Verdict {
+    const { action, point } = this;
+    if (!('run' in action) || !isGatePoint(point)) {
+      throw new Error(`The hook ${this.name.value} is not a gate command hook.`);
+    }
+    return verdictOf(report, point, action.onFailure);
+  }
+
   // The verdict of a built-in hook whose filters and rate match.
   verdict(): Verdict {
     const { action } = this;
     if (!('decide' in action)) {
-      // shortcut: no reader produces a command hook before #195, which runs it here.
-      throw new Error(`The command hook ${this.name.value} cannot run before command hooks exist.`);
+      throw new Error(`The command hook ${this.name.value} decides by its report.`);
     }
     return action.decide === 'accept'
       ? { decision: 'accept' }

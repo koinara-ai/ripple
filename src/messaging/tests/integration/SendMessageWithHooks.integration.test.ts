@@ -11,8 +11,10 @@ import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
 import { FakeFailingRefusalRepository } from '@/messaging/tests/fakes/FakeFailingRefusalRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { QuietAuditEvents } from '@/messaging/tests/fakes/QuietAuditEvents';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
+import { UnstartableCommandHooks } from '@/messaging/tests/fakes/UnstartableCommandHooks';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
@@ -40,6 +42,8 @@ const createStore = async (tables: HookTable[]) => {
     messageRepository,
     refusalRepository,
     hookSet: hookSetOf(tables),
+    commandHooks: new UnstartableCommandHooks(),
+    auditEvents: new QuietAuditEvents(),
     transaction: new SqliteTransaction(database),
     clock: new FixedClock(now),
     newsSignal: new QuietNewsSignal(),

@@ -47,7 +47,12 @@ type Route = {
   method: 'GET' | 'POST' | 'PUT';
   path: RegExp;
   answer: (request: Request, segments: string[]) => Promise<Response>;
+  // Past the server's idle timeout, for a route whose work may take longer.
+  keepOpenSeconds?: number;
 };
+
+// What lets a route keep its request open past the server's idle timeout.
+export type KeepOpen = (seconds: number) => void;
 
 const errorResponse = (status: number, error: Record<string, unknown>) =>
   Response.json({ error }, { status });
@@ -132,6 +137,9 @@ export class OperatorController {
       path: /^\/operator\/holds\/([^/]+)\/release$/,
       answer: async (_request, [id = '']) =>
         Response.json(await this.useCases.releaseHeldMessage.execute(id)),
+      // A release runs the remaining deliver hooks, up to 45 s in all (ADR 0025): past the
+      // server's 10 s idle timeout, which would cut it while the daemon still commits it.
+      keepOpenSeconds: 60,
     },
     {
       method: 'POST',
@@ -152,7 +160,8 @@ export class OperatorController {
     private readonly useCases: OperatorUseCases,
   ) {}
 
-  async handle(request: Request): Promise<Response> {
+  // A request keeps the server's idle timeout until its token, its version and its route are known.
+  async handle(request: Request, keepOpen: KeepOpen = () => {}): Promise<Response> {
     const presented = readBearerToken(request);
     const { pathname } = new URL(request.url);
     if (presented.isNone()) {
@@ -161,12 +170,12 @@ export class OperatorController {
     if (!this.operatorToken.matches(presented.getOrThrow())) {
       return logRefusal(pathname, refuseOperatorCredential('token_invalid'), 'token_invalid');
     }
-    const response = await this.answer(request);
+    const response = await this.answer(request, keepOpen);
     response.headers.set('ripple-version', this.version);
     return response;
   }
 
-  private async answer(request: Request): Promise<Response> {
+  private async answer(request: Request, keepOpen: KeepOpen): Promise<Response> {
     const clientVersion = request.headers.get('ripple-version');
     if (clientVersion !== this.version) {
       return errorResponse(409, {
@@ -177,13 +186,13 @@ export class OperatorController {
       });
     }
     try {
-      return await this.route(request);
+      return await this.route(request, keepOpen);
     } catch (error) {
       return this.refuse(error);
     }
   }
 
-  private route(request: Request): Promise<Response> {
+  private route(request: Request, keepOpen: KeepOpen): Promise<Response> {
     const { pathname } = new URL(request.url);
     const route = this.routes.find(
       (candidate) => candidate.method === request.method && candidate.path.test(pathname),
@@ -195,6 +204,9 @@ export class OperatorController {
           message: `The Ripple daemon has no route ${request.method} ${pathname}.`,
         }),
       );
+    }
+    if (route.keepOpenSeconds !== undefined) {
+      keepOpen(route.keepOpenSeconds);
     }
     const segments = (route.path.exec(pathname) ?? []).slice(1).map(decodeSegment);
     return route.answer(request, segments);
@@ -326,6 +338,8 @@ export class OperatorController {
       // No operator route refuses it: only the news tool does.
       wake_not_bound: 409,
       message_refused: 409,
+      // No operator route refuses it: only send and reply do.
+      hook_failed: 409,
       answer_held: 409,
       message_not_held: 409,
       message_withheld: 409,

@@ -15,8 +15,10 @@ import { WaitToolHandler } from '@/messaging/infrastructure/mcp/WaitToolHandler'
 import { WithdrawToolHandler } from '@/messaging/infrastructure/mcp/WithdrawToolHandler';
 import { FakeInterleavedTransaction } from '@/messaging/tests/fakes/FakeInterleavedTransaction';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { QuietAuditEvents } from '@/messaging/tests/fakes/QuietAuditEvents';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
+import { UnstartableCommandHooks } from '@/messaging/tests/fakes/UnstartableCommandHooks';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
@@ -44,6 +46,8 @@ const createStore = async () => {
     contactRepository: new SqliteContactRepository(database),
     refusalRepository: new SqliteRefusalRepository(database),
     hookSet: hookSetOf([]),
+    commandHooks: new UnstartableCommandHooks(),
+    auditEvents: new QuietAuditEvents(),
     messageRepository,
     clock,
     newsSignal: new QuietNewsSignal(),

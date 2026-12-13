@@ -232,8 +232,16 @@ _Avoid_: checkpoint, stage, phase, step
 A **Hook** that Ripple decides itself, with no program of the **Operator**'s to run.
 _Avoid_: trust control, native filter, internal check
 
+**Command hook**:
+A **Hook** that runs a program of the **Operator**'s on each **Message** it matches. The program reads the **Message** on its input and answers with a decision; a program that cannot run, takes too long or answers wrong has failed, and its **Hook** then refuses or holds the **Message**, or lets it through, as the **Operator** chose.
+_Avoid_: script hook, external hook, plugin, webhook
+
+**Hook report**:
+What happened when a **Command hook**'s program ran: whether it started, ran past its time or printed too much, how it ended, and what it printed. Ripple turns it into the **Verdict**.
+_Avoid_: hook result, hook output, response
+
 **Verdict**:
-What the **Hooks** of a **Gate** decide for a **Message**: let it through, possibly changed, **Hold** it, or refuse it.
+What the **Hooks** of a **Gate** decide for a **Message**: let it through, possibly changed, **Hold** it, or refuse it. A **Command hook** that failed gives no decision of its own: the **Operator**'s choice for it refuses or holds the **Message**, or lets it through unchanged.
 _Avoid_: result, outcome, ruling
 
 **Accept**:

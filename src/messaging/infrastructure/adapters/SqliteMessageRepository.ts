@@ -84,6 +84,7 @@ export class SqliteMessageRepository implements MessageRepository {
            hold_hook = excluded.hold_hook, hold_reason = excluded.hold_reason,
            hold_tells_sender = excluded.hold_tells_sender, hooks_run = excluded.hooks_run,
            hold_told_at = excluded.hold_told_at, rejection_told_at = excluded.rejection_told_at,
+           trust = excluded.trust, body = excluded.body, sender_body = excluded.sender_body,
            rewritten = excluded.rewritten`,
       )
       .run(this.toRow(message.toPrimitives()));

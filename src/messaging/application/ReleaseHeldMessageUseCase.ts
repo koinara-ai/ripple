@@ -1,22 +1,22 @@
 import type { Message } from '@/messaging/domain/entities/Message';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import type { GateOutcome } from '@/messaging/domain/value-objects/GateState';
-import type { HookName } from '@/messaging/domain/value-objects/HookName';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { Maybe } from '@/shared/domain/Maybe';
 import type { HeldMessageLookupService } from './HeldMessageLookupService';
 import type { HoldDecisionDto } from './HoldDecisionDto';
-import type { HookGateService } from './HookGateService';
+import type { HookGateService, Prepared, Remaining } from './HookGateService';
 import type { CommittedChanges, NewsService } from './NewsService';
 
 type Decision = { result: HoldDecisionDto; changes: CommittedChanges };
 
 // The operator releases a held message: it runs, in the current deliver chain, every hook that has
-// not run on it, the one that held it excepted, in one transaction (built-in hooks only; a command
-// hook's two runs come with #195). All pass: it arrives unread, in its place, and an answer settles
-// its question if still pending. A refusal rejects it; a hold holds it again (ADR 0025).
+// not run on it, the one that held it excepted. All pass: it arrives unread, in its place, and an
+// answer settles its question if still pending. A refusal rejects it; a hold holds it again
+// (ADR 0025). With no command hook to run it takes one transaction; with one, the hooks run between
+// two, and the second checks again that the message is still held.
 export class ReleaseHeldMessageUseCase {
   constructor(
     private readonly heldLookup: HeldMessageLookupService,
@@ -29,32 +29,84 @@ export class ReleaseHeldMessageUseCase {
 
   async execute(id: string): Promise<HoldDecisionDto> {
     const messageId = MessageId.create(id, 'id');
-    const { result, changes } = await this.transaction.run(() => this.release(messageId));
+    const { result, changes } = await this.release(messageId);
     this.news.afterCommit(changes);
     return result;
   }
 
   private async release(id: MessageId): Promise<Decision> {
+    const first = await this.transaction.run(
+      async (): Promise<Decision | { held: Message; prepared: Prepared }> => {
+        const held = await this.findHeld(id);
+        const prepared = await this.gate.prepareRelease(held);
+        if (!prepared.runsCommands) {
+          return this.decide(held, await this.gate.passRemaining(held, prepared.counts));
+        }
+        return { held, prepared };
+      },
+    );
+    if (!('held' in first)) {
+      return first;
+    }
+    const remaining = await this.gate.passRemaining(first.held, first.prepared.counts);
+    return this.transaction.run(async () => {
+      const current = await this.findHeld(id);
+      return current.isHeldAs(first.held)
+        ? this.decide(current, remaining)
+        : this.currentHoldOf(current);
+    });
+  }
+
+  private async findHeld(id: MessageId): Promise<Message> {
     const message = await this.heldLookup.findHeld(id);
+    message.checkHeld();
+    return message;
+  }
+
+  // A competing release held the message again while these hooks ran: their verdict is about a
+  // hold that no longer exists, so nothing is applied and the operator learns the current hold.
+  private currentHoldOf(message: Message): Decision {
+    const { hold } = message.toPrimitives();
+    // Stryker disable next-line ConditionalExpression: a message found held always has a hold
+    const stoppedBy = hold === undefined ? {} : { hook: hold.hook, reason: hold.reason };
+    return { result: { id: message.id.value, state: 'held', ...stoppedBy }, changes: {} };
+  }
+
+  private async decide(message: Message, remaining: Remaining): Promise<Decision> {
     const question = await this.heldLookup.findAnsweredQuestion(message);
-    const { outcome, ran } = await this.gate.judgeRemaining(message);
-    this.apply(message, outcome, ran, question);
+    this.apply(message, remaining, question);
+    if (remaining.outcome.verdict !== 'refuse' && remaining.left.rewrite.isSome()) {
+      await this.markKeyHolderOf(message);
+    }
     await this.messageRepository.save(message);
     await question.fold(
       async () => {},
       (answered) => this.messageRepository.save(answered),
     );
+    const { outcome } = remaining;
     return { result: this.resultOf(message, outcome), changes: this.changesOf(message, outcome) };
+  }
+
+  // The rewrite mark sits on the message that holds the key: the released one when it was sent
+  // alone, as the first of its send or as a reply, otherwise the first of its send (ADR 0025).
+  private async markKeyHolderOf(message: Message): Promise<void> {
+    await message.firstOfSend().fold(
+      async () => message.markRewritten(),
+      async (firstId) => {
+        const first = (await this.messageRepository.findById(firstId)).getOrThrow();
+        first.markRewritten();
+        await this.messageRepository.save(first);
+      },
+    );
   }
 
   private apply(
     message: Message,
-    outcome: GateOutcome,
-    ran: HookName[],
+    { outcome, ran, left }: Remaining,
     question: Maybe<Message>,
   ): void {
     if (outcome.verdict === 'pass') {
-      message.release(ran);
+      message.release(ran, left);
       // A question no longer pending arrives with its abandonment, which is not told apart.
       message.tellAbandonmentTo(message.recipient(), this.clock.now());
       question.fold(
@@ -71,7 +123,7 @@ export class ReleaseHeldMessageUseCase {
       );
       return;
     }
-    message.holdAgain({ ...outcome, hooksRun: ran });
+    message.holdAgain({ ...outcome, hooksRun: ran, left });
   }
 
   private resultOf(message: Message, outcome: GateOutcome): HoldDecisionDto {

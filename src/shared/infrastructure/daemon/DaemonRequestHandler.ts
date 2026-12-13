@@ -16,7 +16,8 @@ export type DaemonRoutes = {
   authenticateAgent: (token: string) => Promise<string>;
   markAgentSeen: (agentName: string) => Promise<void>;
   serveMcp: (request: Request, agentName: string, token: string) => Promise<Response>;
-  serveOperator: (request: Request) => Promise<Response>;
+  // An operator route may keep its request open past the idle timeout, once its token is checked.
+  serveOperator: (request: Request, keepOpen: (seconds: number) => void) => Promise<Response>;
   closeMcp: () => Promise<void>;
 };
 
@@ -34,7 +35,7 @@ export class DaemonRequestHandler {
       return this.serveAgent(request, pathname, server);
     }
     if (pathname.startsWith('/operator/')) {
-      return this.routes.serveOperator(request);
+      return this.routes.serveOperator(request, (seconds) => server.timeout(request, seconds));
     }
     return logRefusal(pathname, new Response(null, { status: 404 }), 'path_unknown');
   }

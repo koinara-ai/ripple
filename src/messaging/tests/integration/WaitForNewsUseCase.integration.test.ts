@@ -14,8 +14,10 @@ import { SqliteRefusalRepository } from '@/messaging/infrastructure/adapters/Sql
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { QuietAuditEvents } from '@/messaging/tests/fakes/QuietAuditEvents';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
+import { UnstartableCommandHooks } from '@/messaging/tests/fakes/UnstartableCommandHooks';
 import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
@@ -55,6 +57,8 @@ const createStore = async () => {
     contactRepository: new SqliteContactRepository(database),
     refusalRepository: new SqliteRefusalRepository(database),
     hookSet: hookSetOf([]),
+    commandHooks: new UnstartableCommandHooks(),
+    auditEvents: new QuietAuditEvents(),
     messageRepository,
     transaction: new SqliteTransaction(database),
     clock,

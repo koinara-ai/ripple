@@ -41,12 +41,32 @@ export type InitialState =
   | { state: 'held'; hook: HookName; reason: Reason; tellSender: boolean; hooksRun: HookName[] };
 
 // Each message of a send or a reply, as its gates left it (ADR 0025, "What reaches the entity"):
-// its id, drawn before the gates, its body, its trust mark and its initial state.
+// its id, drawn before the gates, its body, its trust mark, its initial state, the sender's copy
+// when a deliver hook rewrote the body, and whether any hook of its chains rewrote it.
 export type Delivery = {
   id: MessageId;
   body: Body;
   trust: Maybe<Trust>;
+  senderBody: Maybe<Body>;
+  rewritten: boolean;
   initialState: InitialState;
+};
+
+// What the deliver hooks a release ran left: the body, when one of them rewrote it, and the trust
+// mark (ADR 0025).
+export type HooksLeft = { rewrite: Maybe<Body>; trust: Maybe<Trust> };
+
+// One message as its hooks filter it and read it (ADR 0025, "Input"): the fields of the Message
+// shape that exist at the gates, the body as the previous hook left it.
+export type GatedMessage = {
+  id: MessageId;
+  kind: Kind;
+  from: AgentName;
+  to: AgentName;
+  conversation: MessageId;
+  replyTo: Maybe<MessageId>;
+  trust: Maybe<Trust>;
+  body: Body;
 };
 
 export type MessagePrimitives = {
@@ -152,24 +172,27 @@ const optionalDate = (value: string | undefined): Maybe<Date> =>
   Maybe.fromNullable(value).map((text) => new Date(text));
 
 // A unit of communication from one agent to exactly one other (ADR 0001). Its envelope and body
-// never change (ADR 0004); only what happens to it moves forward. A stored message is rebuilt as
-// it was stored, so a rule tightened later never refuses a listing of older messages.
+// never change (ADR 0004), except what the deliver hooks a release runs leave on a held message
+// (ADR 0025); only what happens to it moves forward. A stored message is rebuilt as it was stored,
+// so a rule tightened later never refuses a listing of older messages.
 export class Message {
   private constructor(
     readonly id: MessageId,
-    private readonly envelope: Envelope,
+    private envelope: Envelope,
     private handling: Handling,
   ) {}
 
-  static send({ id, initialState, ...draft }: MessageDraft): Message {
+  static send({ id, initialState, rewritten, ...draft }: MessageDraft): Message {
     Message.checkNotSelf(draft.sender, draft.recipient);
-    return Message.arrived(id, initialState, {
-      ...draft,
-      conversation: id,
-      replyTo: Maybe.none(),
-      senderBody: Maybe.none(),
-      sentWith: Maybe.none(),
-    });
+    return Message.arrived(
+      { id, initialState, rewritten },
+      {
+        ...draft,
+        conversation: id,
+        replyTo: Maybe.none(),
+        sentWith: Maybe.none(),
+      },
+    );
   }
 
   static fromPrimitives(primitives: MessagePrimitives): Message {
@@ -236,24 +259,39 @@ export class Message {
     return this.handling.rewritten;
   }
 
+  // A hook rewrote the body of a message of this message's send: this one holds its key, so a
+  // retry of the send is compared without the body (ADR 0025).
+  markRewritten(): void {
+    this.handling = { ...this.handling, rewritten: true };
+  }
+
+  // The first message of the send this one was sent with, which holds the send's key (ADR 0026).
+  firstOfSend(): Maybe<MessageId> {
+    return this.envelope.sentWith;
+  }
+
   // ADR 0026: the same send to one more agent, as its own first message. The key stays on this
-  // message, the first of the send (ADR 0005), and the new one records this message instead.
-  sendAlsoTo({ recipient, id, body, trust, initialState }: AddressedDelivery): Message {
+  // message, the first of the send (ADR 0005), and the new one records this message instead, so
+  // the rewrite mark stays on this message too (ADR 0025).
+  sendAlsoTo({ recipient, id, body, trust, senderBody, initialState }: AddressedDelivery): Message {
     const { sender, kind, sentAt } = this.envelope;
     Message.checkNotSelf(sender, recipient);
-    return Message.arrived(id, initialState, {
-      sender,
-      recipient,
-      kind,
-      sentAt,
-      trust,
-      body,
-      senderBody: Maybe.none(),
-      conversation: id,
-      replyTo: Maybe.none(),
-      idempotencyKey: Maybe.none(),
-      sentWith: Maybe.some(this.id),
-    });
+    return Message.arrived(
+      { id, initialState, rewritten: false },
+      {
+        sender,
+        recipient,
+        kind,
+        sentAt,
+        trust,
+        body,
+        senderBody,
+        conversation: id,
+        replyTo: Maybe.none(),
+        idempotencyKey: Maybe.none(),
+        sentWith: Maybe.some(this.id),
+      },
+    );
   }
 
   // A reply goes to the other agent of this message and joins its conversation, so its sender can
@@ -364,13 +402,14 @@ export class Message {
   }
 
   // The operator lets a held message reach its recipient, unread, in its place by its number
-  // (ADR 0025). The deliver hooks the release ran are recorded as run.
-  release(hooksRun: readonly HookName[]): void {
+  // (ADR 0025). The deliver hooks the release ran are recorded as run, and what they left is kept.
+  release(hooksRun: readonly HookName[], left: HooksLeft): void {
     this.decideHold((hold) => ({
       ...hold,
       state: 'released',
       hooksRun: [...hold.hooksRun, ...hooksRun],
     }));
+    this.keep(left);
   }
 
   // A held message that will never reach its recipient. A rejected question is abandoned, unless
@@ -396,7 +435,8 @@ export class Message {
     reason,
     tellSender,
     hooksRun,
-  }: Omit<Extract<InitialState, { state: 'held' }>, 'state'>): void {
+    left,
+  }: Omit<Extract<InitialState, { state: 'held' }>, 'state'> & { left: HooksLeft }): void {
     this.decideHold((hold) => ({
       ...hold,
       hook,
@@ -405,6 +445,7 @@ export class Message {
       hooksRun: [...hold.hooksRun, ...hooksRun],
       heldToldAt: Maybe.none(),
     }));
+    this.keep(left);
   }
 
   // A hold is news to its sender, told once (ADR 0025), whatever the operator decided since.
@@ -530,10 +571,10 @@ export class Message {
     );
   }
 
-  // The message as its hooks judge it (ADR 0025).
-  atTheGates(): { from: AgentName; to: AgentName; kind: Kind; body: Body } {
-    const { sender, recipient, kind, body } = this.envelope;
-    return { from: sender, to: recipient, kind, body };
+  // The message as its hooks judge it and read it (ADR 0025, "Input").
+  atTheGates(): GatedMessage {
+    const { sender, recipient, kind, conversation, replyTo, trust, body } = this.envelope;
+    return { id: this.id, kind, from: sender, to: recipient, conversation, replyTo, trust, body };
   }
 
   // The question an answer replies to.
@@ -553,6 +594,30 @@ export class Message {
       () => this.handling.state,
       (hold) => (hold.state === 'released' ? this.handling.state : hold.state),
     );
+  }
+
+  // Under the same hold as the copy a release judged: in the same state after the same hooks ran,
+  // so no competing decision came between (ADR 0025). The hook that holds it needs no comparing:
+  // a new hold always adds the hooks its release ran, the new holder among them.
+  isHeldAs(judged: Message): boolean {
+    const holdOf = (message: Message) =>
+      message.handling.hold.fold(
+        // Stryker disable next-line ArrowFunction,StringLiteral: a release judges only a held message
+        () => '',
+        (hold) => JSON.stringify([hold.state, hold.hooksRun]),
+      );
+    return holdOf(this) === holdOf(judged);
+  }
+
+  // A release checks it before its hooks run, and again before it decides (ADR 0025).
+  checkHeld(): void {
+    if (!this.isHeld()) {
+      throw DomainError.createConflict(
+        'message_not_held',
+        `${this.id.value} is not held. ripple hold list shows the held messages.`,
+        { id: this.id.value },
+      );
+    }
   }
 
   // Its recipient cannot see it until the operator releases it (ADR 0025).
@@ -690,7 +755,10 @@ export class Message {
 
   // A message just stored: unread to its recipient, or held, which keeps it unread underneath
   // until the operator decides (ADR 0025).
-  private static arrived(id: MessageId, initialState: InitialState, envelope: Envelope): Message {
+  private static arrived(
+    { id, initialState, rewritten }: Pick<Delivery, 'id' | 'initialState' | 'rewritten'>,
+    envelope: Envelope,
+  ): Message {
     const question: Maybe<QuestionState> = envelope.kind.isQuestion()
       ? Maybe.some({ state: 'pending' })
       : Maybe.none();
@@ -703,8 +771,28 @@ export class Message {
       abandonmentToldAt: Maybe.none(),
       heldAnswer: Maybe.none(),
       hold,
-      rewritten: false,
+      rewritten,
     });
+  }
+
+  // A rewrite replaces the delivered body; the sender's copy keeps the body as the send gate left
+  // it, so it is taken only once (ADR 0025).
+  private keep({ rewrite, trust }: HooksLeft): void {
+    const { envelope } = this;
+    this.envelope = rewrite.fold(
+      () => ({ ...envelope, trust }),
+      (body) => ({
+        ...envelope,
+        trust,
+        body,
+        senderBody: Maybe.some(
+          envelope.senderBody.fold(
+            () => envelope.body,
+            (copy) => copy,
+          ),
+        ),
+      }),
+    );
   }
 
   // A message is stored unread or held, and nothing else (ADR 0025).
@@ -766,34 +854,27 @@ export class Message {
 
   // Only a message still held can be released, rejected or held again: the operator decides once.
   private decideHold(decide: (hold: Hold) => Hold): void {
-    const hold = this.handling.hold.fold(
-      () => undefined,
-      (current) => (current.state === 'held' ? current : undefined),
-    );
-    if (hold === undefined) {
-      throw DomainError.createConflict(
-        'message_not_held',
-        `${this.id.value} is not held. ripple hold list shows the held messages.`,
-        { id: this.id.value },
-      );
-    }
-    this.handling = { ...this.handling, hold: Maybe.some(decide(hold)) };
+    this.checkHeld();
+    this.handling = { ...this.handling, hold: this.handling.hold.map(decide) };
   }
 
-  private replyFrom({ id, initialState, ...draft }: ReplyDraft): Message {
-    return Message.arrived(id, initialState, {
-      kind: draft.kind,
-      sender: draft.replier,
-      recipient: this.otherAgentThan(draft.replier),
-      conversation: this.envelope.conversation,
-      replyTo: Maybe.some(this.id),
-      sentAt: draft.sentAt,
-      trust: draft.trust,
-      body: draft.body,
-      senderBody: Maybe.none(),
-      idempotencyKey: draft.idempotencyKey,
-      sentWith: Maybe.none(),
-    });
+  private replyFrom({ id, initialState, rewritten, ...draft }: ReplyDraft): Message {
+    return Message.arrived(
+      { id, initialState, rewritten },
+      {
+        kind: draft.kind,
+        sender: draft.replier,
+        recipient: this.otherAgentThan(draft.replier),
+        conversation: this.envelope.conversation,
+        replyTo: Maybe.some(this.id),
+        sentAt: draft.sentAt,
+        trust: draft.trust,
+        body: draft.body,
+        senderBody: draft.senderBody,
+        idempotencyKey: draft.idempotencyKey,
+        sentWith: Maybe.none(),
+      },
+    );
   }
 
   // A question takes one answer, and an abandoned one needs none (ADR 0006).

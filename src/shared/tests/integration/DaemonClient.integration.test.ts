@@ -324,6 +324,17 @@ describe('The daemon client', () => {
 
   const hungDaemon = `The Ripple daemon at http://127.0.0.1:${server.port} did not answer within 0.05 s. Restart ripple serve.`;
 
+  it('gives a release the time of its hooks, 60 s, and every other request 10 s', async () => {
+    answer = () => Response.json({ id: 'msg_x', state: 'unread' });
+    const timeouts = spyOn(AbortSignal, 'timeout');
+    const client = createClient();
+
+    await client.releaseHold('msg_x');
+    await client.rejectHold('msg_x').catch(() => {});
+
+    expect(timeouts.mock.calls.map(([milliseconds]) => milliseconds)).toEqual([60_000, 10_000]);
+  });
+
   it('stops a request the daemon never answers after its timeout, exit 3', async () => {
     answer = () => new Promise<Response>(() => {});
 

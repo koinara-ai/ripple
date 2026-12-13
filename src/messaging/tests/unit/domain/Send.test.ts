@@ -242,6 +242,32 @@ describe('A send as its gates left each message', () => {
     });
   });
 
+  it.each([
+    [[false, true], true],
+    [[true, false], true],
+    [[false, false], false],
+  ])('puts the rewrite mark on its first message when a chain rewrote (%j)', (chains, marked) => {
+    const [first, second] = chains as [boolean, boolean];
+
+    const send = Send.create({
+      ...draft,
+      deliveries: [
+        {
+          recipient: AgentName.create('builder-1'),
+          ...delivered(Body.create('Plain.')),
+          rewritten: first,
+        },
+        {
+          recipient: AgentName.create('builder-2'),
+          ...delivered(Body.create('Plain.')),
+          rewritten: second,
+        },
+      ],
+    });
+
+    expect(send.messages().map((message) => message.isRewritten())).toEqual([marked, false]);
+  });
+
   it('is repeated by another body for every message once its first message carries the rewrite mark', () => {
     const [first, later] = splitFirst(sendTo(['builder-1', 'builder-2']));
     const marked = Send.fromStored(

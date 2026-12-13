@@ -18,6 +18,8 @@ import { ListReachableAgentsUseCase } from '@/messaging/application/ListReachabl
 import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsService } from '@/messaging/application/NewsService';
+import type { AuditEvents } from '@/messaging/application/ports/AuditEvents';
+import type { CommandHooks } from '@/messaging/application/ports/CommandHooks';
 import type { NewsRequests } from '@/messaging/application/ports/NewsRequests';
 import type { NewsSignal } from '@/messaging/application/ports/NewsSignal';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
@@ -52,6 +54,9 @@ export type MessagingPorts = {
   refusalRepository: RefusalRepository;
   // The hooks the daemon runs (ADR 0025): the defaults until ripple.toml declares more.
   hookSet: HookSet;
+  // Where command hooks run, and where the operator learns of their failures (ADR 0025).
+  commandHooks: CommandHooks;
+  auditEvents: AuditEvents;
   transaction: Transaction;
   clock: Clock;
   newsSignal: NewsSignal;
@@ -68,6 +73,8 @@ export class MessagingFactory {
     messageRepository,
     refusalRepository,
     hookSet,
+    commandHooks,
+    auditEvents,
     transaction,
     clock,
     newsSignal,
@@ -78,7 +85,14 @@ export class MessagingFactory {
     const messageLookup = new MessageLookupService(messageRepository);
     const reachLookup = new ReachLookupService(contactRepository);
     const news = new NewsService(messageRepository, newsSignal, notifier, clock);
-    const gate = new HookGateService(hookSet, messageRepository, refusalRepository, clock);
+    const gate = new HookGateService(
+      hookSet,
+      messageRepository,
+      refusalRepository,
+      clock,
+      commandHooks,
+      auditEvents,
+    );
     const heldLookup = new HeldMessageLookupService(messageRepository);
     return {
       authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),

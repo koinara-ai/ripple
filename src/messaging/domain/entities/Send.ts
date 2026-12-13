@@ -28,8 +28,11 @@ export class Send {
     private readonly later: Message[],
   ) {}
 
-  static create({ deliveries: [delivery, ...others], ...draft }: SendDraft): Send {
-    const first = Message.send({ ...draft, ...delivery });
+  // The first message holds the key, so it carries the rewrite mark of every chain (ADR 0025).
+  static create({ deliveries, ...draft }: SendDraft): Send {
+    const [delivery, ...others] = deliveries;
+    const rewritten = deliveries.some((each) => each.rewritten);
+    const first = Message.send({ ...draft, ...delivery, rewritten });
     return new Send(
       first,
       others.map((other) => first.sendAlsoTo(other)),
@@ -46,19 +49,24 @@ export class Send {
 
   // One key covers the whole send, so the rewrite mark of its first message spares the body of
   // every message from the comparison (ADR 0025).
-  checkRepeatedBy({ to, key, ...content }: SendContent): void {
+  checkRepeatedBy(content: SendContent): void {
+    if (!this.repeats(content)) {
+      throw content.key.conflictWith(this.first.id);
+    }
+  }
+
+  repeats({ to, kind, body }: SendContent): boolean {
+    const content = { kind, body };
     const messages = this.messages();
     const isRewritten = this.first.isRewritten();
-    const repeated =
+    return (
       to.length === messages.length &&
       to.every((address, position) => {
         const message = messages[position];
         const addressed = { ...content, to: address };
         // Stryker disable next-line OptionalChaining: tsc rejects it; position is always within messages, whose length to.length equals
         return isRewritten ? message?.repeatsApartFromBody(addressed) : message?.repeats(addressed);
-      });
-    if (!repeated) {
-      throw key.conflictWith(this.first.id);
-    }
+      })
+    );
   }
 }

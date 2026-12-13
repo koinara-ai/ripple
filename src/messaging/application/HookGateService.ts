@@ -1,7 +1,8 @@
-import type { Message } from '@/messaging/domain/entities/Message';
+import type { GatedMessage, HooksLeft, Message } from '@/messaging/domain/entities/Message';
 import { Refusal } from '@/messaging/domain/entities/Refusal';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import type { RefusalRepository } from '@/messaging/domain/repositories/RefusalRepository';
+import type { Passage, Refused } from '@/messaging/domain/services/passage';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { Body } from '@/messaging/domain/value-objects/Body';
 import { type GateOutcome, GateState } from '@/messaging/domain/value-objects/GateState';
@@ -12,49 +13,85 @@ import type { Rate } from '@/messaging/domain/value-objects/Rate';
 import type { Clock } from '@/shared/application/ports/Clock';
 import { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
+import type { AuditEvents } from './ports/AuditEvents';
+import type { CommandHooks } from './ports/CommandHooks';
 
-// One message at the gates: its sender, its own recipient, its kind and its body.
-export type GatedMessage = HookSubject & { body: Body };
+// The `rate` count of each built-in hook whose filters match a message, by the hook's name, made
+// in a transaction and used wherever the chains run (ADRs 0012 and 0025).
+export type RateCounts = ReadonlyMap<string, number>;
 
-export type Refused = Extract<GateOutcome, { verdict: 'refuse' }> & { to: AgentName };
+export type Prepared = { message: GatedMessage; counts: RateCounts; runsCommands: boolean };
+
+// What a release's remaining hooks did: their outcome, the hooks they ran and what they left.
+export type Remaining = { outcome: GateOutcome; ran: HookName[]; left: HooksLeft };
 
 const allow: Verdict = { decision: 'allow' };
 
-// Runs the hooks of the gates for one message, in the caller's transaction, so each `rate` counts
-// the store as the write will find it (ADRs 0012 and 0025). With built-in hooks only, a send or a
-// reply runs in one transaction.
+// Runs the hooks of the gates for one message (ADR 0025). Built-in hooks decide in the daemon on
+// the counts made in a transaction; command hooks run through the command-hooks port, which a use
+// case awaits outside any transaction, since a hook process may take up to its timeout (ADR 0012).
+// Every failure verdict reaches the audit events, whatever its on_failure, as the chain folds it.
 export class HookGateService {
   constructor(
     private readonly hookSet: HookSet,
     private readonly messageRepository: MessageRepository,
     private readonly refusalRepository: RefusalRepository,
     private readonly clock: Clock,
+    private readonly commandHooks: CommandHooks,
+    private readonly auditEvents: AuditEvents,
   ) {}
 
+  // A message ready for its gates: the counts its chains need, made in the caller's transaction,
+  // and whether its chains must run outside one, because a command hook of either gate matches it
+  // by its filters (a command hook has no rate).
+  async prepare(message: GatedMessage): Promise<Prepared> {
+    const chains = this.chainsOfSend();
+    const counts = await this.count(chains, message, Maybe.none());
+    return { message, counts, runsCommands: this.hasMatchingCommand(chains, message) };
+  }
+
   // The send gate, then the deliver gate on what the send gate let through.
-  async judge(message: GatedMessage): Promise<GateOutcome> {
-    const unstored = Maybe.none<Date>();
-    const sendChain = this.hookSet.chainOf('send');
-    const sent = await this.run(sendChain, message, GateState.open(message.body), unstored);
+  async pass(message: GatedMessage, counts: RateCounts): Promise<Passage> {
+    const sent = await this.run(
+      this.hookSet.chainOf('send'),
+      message,
+      counts,
+      GateState.open(message.body),
+    );
     if (sent.outcome().verdict !== 'pass') {
-      return sent.outcome();
+      return this.passageOf(sent);
     }
-    const deliverChain = this.hookSet.chainOf('deliver');
-    return (await this.run(deliverChain, message, sent.nextGate(), unstored)).outcome();
+    const delivered = await this.run(
+      this.hookSet.chainOf('deliver'),
+      message,
+      counts,
+      sent.nextGate(),
+    );
+    return {
+      ...this.passageOf(delivered),
+      rewritten: sent.isRewritten() || delivered.isRewritten(),
+      senderBody: delivered.isRewritten() ? Maybe.some(sent.bodyLeft()) : Maybe.none(),
+    };
+  }
+
+  // A release ready for its remaining hooks. Their counts leave the message itself out, as for a
+  // message not stored yet (ADR 0025).
+  async prepareRelease(message: Message): Promise<Prepared> {
+    const remaining = this.remainingOf(message);
+    const gated = message.atTheGates();
+    const counts = await this.count(remaining, gated, Maybe.some(message.sentAt()));
+    return { message: gated, counts, runsCommands: this.hasMatchingCommand(remaining, gated) };
   }
 
   // What a release runs: every hook of the current deliver chain that has not run on the stored
-  // message, the one that held it included in the hooks to skip, with the hooks it ran. Its rate
-  // counts leave the message itself out, as for a message not stored yet (ADR 0025).
-  async judgeRemaining(message: Message): Promise<{ outcome: GateOutcome; ran: HookName[] }> {
-    const skip = message.hooksAlreadyRun();
-    const remaining = this.hookSet
-      .chainOf('deliver')
-      .filter((hook) => !skip.some((name) => name.equals(hook.name)));
+  // message, the one that held it included in the hooks to skip, with the hooks it ran and what
+  // they left.
+  async passRemaining(message: Message, counts: RateCounts): Promise<Remaining> {
     const gated = message.atTheGates();
-    const stored = Maybe.some(message.sentAt());
-    const state = await this.run(remaining, gated, GateState.open(gated.body), stored);
-    return { outcome: state.outcome(), ran: state.ran() };
+    const start = GateState.open(gated.body, gated.trust);
+    const state = await this.run(this.remainingOf(message), gated, counts, start);
+    const rewrite = state.isRewritten() ? Maybe.some(state.bodyLeft()) : Maybe.none<Body>();
+    return { outcome: state.outcome(), ran: state.ran(), left: { rewrite, trust: state.trust() } };
   }
 
   // A refused send leaves one refusal record for each refusing chain, in the run that would have
@@ -67,8 +104,21 @@ export class HookGateService {
   }
 
   // What the sender learns of a refusal: the hook, the reason and the recipient only when the
-  // hook's tell_sender allows it (ADR 0025).
-  refusalOf({ hook, reason, tellSender, to }: Refused): DomainError {
+  // hook's tell_sender allows it (ADR 0025). A send hook that failed closed is `hook_failed`.
+  refusalOf({ hook, reason, tellSender, to, failed }: Refused): DomainError {
+    if (failed) {
+      const next = 'Send it again once, and tell your operator if it fails again.';
+      return tellSender
+        ? DomainError.createConflict(
+            'hook_failed',
+            `The hook ${hook.value} could not check this message, so no message was stored. ${next}`,
+            { hook: hook.value },
+          )
+        : DomainError.createConflict(
+            'hook_failed',
+            `A hook could not check this message, so no message was stored. ${next}`,
+          );
+    }
     const next =
       'No message was stored. Change the message and send it again, or tell your operator.';
     return tellSender
@@ -80,43 +130,112 @@ export class HookGateService {
       : DomainError.createConflict('message_refused', `A hook refused this message. ${next}`);
   }
 
-  // `stored` is when the message was sent, once it is stored: a release's.
+  private chainsOfSend(): Hook[] {
+    return [...this.hookSet.chainOf('send'), ...this.hookSet.chainOf('deliver')];
+  }
+
+  private remainingOf(message: Message): Hook[] {
+    const skip = message.hooksAlreadyRun();
+    return this.hookSet
+      .chainOf('deliver')
+      .filter((hook) => !skip.some((name) => name.equals(hook.name)));
+  }
+
+  private hasMatchingCommand(chain: Hook[], message: HookSubject): boolean {
+    return chain.some((hook) => hook.command().isSome() && hook.matches(message));
+  }
+
+  private passageOf(state: GateState): Passage {
+    return {
+      outcome: state.outcome(),
+      body: state.bodyLeft(),
+      trust: state.trust(),
+      senderBody: Maybe.none(),
+      rewritten: state.isRewritten(),
+    };
+  }
+
   private async run(
     chain: Hook[],
     message: GatedMessage,
+    counts: RateCounts,
     start: GateState,
-    stored: Maybe<Date>,
   ): Promise<GateState> {
     let state = start;
     for (const hook of chain) {
       if (state.isOver()) {
         break;
       }
-      state = state.fold(hook, await this.verdictOf(hook, message, stored));
+      const verdict = await this.verdictOf(hook, message, counts, state);
+      if (verdict.decision === 'fail') {
+        const { cause, onFailure } = verdict;
+        this.auditEvents.failed({ hook: hook.name, cause, onFailure });
+      }
+      state = state.fold(hook, verdict);
     }
     return state;
   }
 
-  // A hook decides only when its filters and its rate match the message.
+  // A hook decides only when its filters match the message, and a built-in one when its rate does.
   private async verdictOf(
     hook: Hook,
     message: GatedMessage,
-    stored: Maybe<Date>,
+    counts: RateCounts,
+    state: GateState,
   ): Promise<Verdict> {
     if (!hook.matches(message)) {
       return allow;
     }
-    const isReached = await hook.rate().fold(
-      async () => true,
-      async (rate) => rate.isReachedBy(await this.countWithin(message, rate, stored)),
+    return hook.command().fold(
+      async () => (this.isRateReached(hook, counts) ? hook.verdict() : allow),
+      async (command) => {
+        const report = await this.commandHooks.run({
+          hook: { name: hook.name, point: hook.point, ...command },
+          message: { ...message, body: state.bodyLeft(), trust: state.trust() },
+        });
+        return hook.judge(report);
+      },
     );
-    return isReached ? hook.verdict() : allow;
+  }
+
+  private isRateReached(hook: Hook, counts: RateCounts): boolean {
+    return hook.rate().fold(
+      () => true,
+      (rate) => {
+        const count = counts.get(hook.name.value);
+        // Stryker disable all: unreachable, since prepare counts every rate hook whose filters match, the only ones that reach here
+        if (count === undefined) {
+          throw new Error(`The hook ${hook.name.value} ran without the count of its rate.`);
+        }
+        // Stryker restore all
+        return rate.isReachedBy(count);
+      },
+    );
+  }
+
+  private async count(
+    chain: Hook[],
+    message: HookSubject,
+    stored: Maybe<Date>,
+  ): Promise<RateCounts> {
+    const counts = new Map<string, number>();
+    for (const hook of chain) {
+      if (hook.matches(message)) {
+        await hook.rate().fold(
+          async () => {},
+          async (rate) => {
+            counts.set(hook.name.value, await this.countWithin(message, rate, stored));
+          },
+        );
+      }
+    }
+    return counts;
   }
 
   // The messages and the refusal records between the pair, never the message being judged: a
   // send's is not stored yet, and a release's is taken out of the count (ADR 0025).
   private async countWithin(
-    { from, to }: GatedMessage,
+    { from, to }: HookSubject,
     rate: Rate,
     stored: Maybe<Date>,
   ): Promise<number> {

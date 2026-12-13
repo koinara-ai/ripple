@@ -9,7 +9,9 @@ import { ConfigCommandHandler } from '@/configuration/infrastructure/cli/ConfigC
 import { ConfigurationFile } from '@/configuration/infrastructure/file/ConfigurationFile';
 import type { Configuration, Home } from '@/configuration/infrastructure/file/parseConfiguration';
 import { HookSet } from '@/messaging/domain/value-objects/HookSet';
+import { BunCommandHooks } from '@/messaging/infrastructure/adapters/BunCommandHooks';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
+import { QueuedAuditEvents } from '@/messaging/infrastructure/adapters/QueuedAuditEvents';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/SqliteContactRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
@@ -87,12 +89,22 @@ export class Factory {
         wakeKinds[each].bind((agent) => useCases.countNews.execute(agent.toPrimitives())),
       ),
     );
+    // shortcut: no reader loads a command hook before ripple.toml takes run (#195's second pull
+    // request), which gives the folder that holds the file as the working directory.
+    const commandHooks = new BunCommandHooks({
+      version,
+      workingDirectory: process.cwd(),
+      graceMs: 1_000,
+      log: console.error,
+    });
     const useCases = MessagingFactory.createUseCases({
       agentRepository: new SqliteAgentRepository(store),
       contactRepository: new SqliteContactRepository(store),
       messageRepository: new SqliteMessageRepository(store),
       refusalRepository: new SqliteRefusalRepository(store),
       hookSet,
+      commandHooks,
+      auditEvents: new QueuedAuditEvents(console.error),
       transaction: new SqliteTransaction(store),
       clock,
       newsSignal,
@@ -144,8 +156,9 @@ export class Factory {
         routes.recordHint(agentName, request.headers);
         return mcpEndpoint.handle(request, agentName, token);
       },
-      serveOperator: (request) => operatorController.handle(request),
+      serveOperator: (request, keepOpen) => operatorController.handle(request, keepOpen),
       closeMcp: () => {
+        void commandHooks.endAll();
         newsSignal.stop();
         routes.close();
         return mcpEndpoint.close();

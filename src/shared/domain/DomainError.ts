@@ -20,6 +20,7 @@ export type RefusalCode =
   | 'not_sender'
   | 'wake_not_bound'
   | 'message_refused'
+  | 'hook_failed'
   | 'answer_held'
   | 'message_not_held'
   | 'message_withheld';

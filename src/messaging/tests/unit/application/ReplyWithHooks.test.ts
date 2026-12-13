@@ -7,6 +7,7 @@ import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { HookTable } from '@/messaging/domain/value-objects/HookSet';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { leftUnchanged } from '@/messaging/tests/unit/domain/delivered';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
@@ -192,7 +193,7 @@ describe('Replying to your own message a hook withholds', () => {
     const other = (
       await released.messageRepository.findById(MessageId.create(released.held, 'id'))
     ).getOrThrow();
-    other.release([]);
+    other.release([], leftUnchanged);
     await released.messageRepository.save(other);
 
     const refused = rejected.replyToMessage.execute(replyOf(rejected.held, 'note'));

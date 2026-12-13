@@ -11,7 +11,7 @@ import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey'
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { Reason } from '@/messaging/domain/value-objects/Reason';
-import { delivered } from '@/messaging/tests/unit/domain/delivered';
+import { delivered, leftUnchanged } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const sentAt = new Date('2026-12-11T09:30:12.345Z');
@@ -808,6 +808,8 @@ describe('A message as its gates left it', () => {
       id,
       body: Body.create('[data] Build the parser.'),
       trust: Maybe.some('untrusted'),
+      senderBody: Maybe.none(),
+      rewritten: false,
       initialState: { state: 'unread' },
       sentAt,
       idempotencyKey: Maybe.none(),
@@ -918,11 +920,172 @@ describe('A message as its gates left it', () => {
   });
 });
 
+describe('A message whose hooks rewrote it', () => {
+  it('keeps the rewrite mark and the sender copy it is sent with', () => {
+    const message = Message.send({
+      sender: asker,
+      recipient: asked,
+      kind: Kind.createForFirstMessage('note'),
+      ...delivered(Body.create('[redacted] Build the parser.')),
+      senderBody: Maybe.some(Body.create('Build the parser.')),
+      rewritten: true,
+      sentAt,
+      idempotencyKey: Maybe.some(IdempotencyKey.create('task-42')),
+    });
+
+    expect(message.isRewritten()).toBe(true);
+    expect(message.toPrimitives()).toMatchObject({
+      body: '[redacted] Build the parser.',
+      senderBody: 'Build the parser.',
+      rewritten: true,
+    });
+  });
+
+  it('takes the rewrite mark and the sender copy of a reply', () => {
+    const note = sendFromCoordinator('note');
+
+    const reply = note.reply({
+      ...replyOf('builder-1', 'note'),
+      senderBody: Maybe.some(Body.create('Mine.')),
+      rewritten: true,
+    });
+
+    expect(reply.toPrimitives()).toMatchObject({ senderBody: 'Mine.', rewritten: true });
+  });
+
+  it('marks the first message of a send rewritten once a hook rewrote it', () => {
+    const message = sendFromCoordinator('note', Maybe.some(IdempotencyKey.create('task-42')));
+
+    message.markRewritten();
+
+    expect(message.isRewritten()).toBe(true);
+  });
+
+  it('names the first message of its send, which holds the key', () => {
+    const first = sendFromCoordinator('note');
+
+    const later = first.sendAlsoTo({
+      recipient: AgentName.create('builder-2'),
+      ...delivered(Body.create('Build the parser.')),
+      senderBody: Maybe.some(Body.create('Copy.')),
+      rewritten: true,
+    });
+
+    expect(later.firstOfSend()).toEqual(Maybe.some(first.id));
+    expect(first.firstOfSend()).toEqual(Maybe.none());
+    expect(later.isRewritten()).toBe(false);
+    expect(later.toPrimitives().senderBody).toBe('Copy.');
+  });
+
+  it('gives its hooks every field of the Message shape it has', () => {
+    const question = sendFromCoordinator('question');
+    const reply = question.reply({
+      ...replyOf('builder-1', 'note'),
+      trust: Maybe.some('untrusted'),
+    });
+
+    const gated = reply.atTheGates();
+
+    expect(gated).toEqual({
+      id: reply.id,
+      kind: Kind.create('note'),
+      from: AgentName.create('builder-1'),
+      to: AgentName.create('coordinator'),
+      conversation: question.id,
+      replyTo: Maybe.some(question.id),
+      trust: Maybe.some('untrusted'),
+      body: Body.create('A reply.'),
+    });
+  });
+
+  it('is released with the body and trust mark its remaining hooks left, keeping the sender copy', () => {
+    const message = heldFromCoordinator('note');
+
+    message.release([HookName.fromPrimitives('scan')], {
+      rewrite: Maybe.some(Body.create('[data] Build the parser.')),
+      trust: Maybe.some('untrusted'),
+    });
+
+    expect(message.toPrimitives()).toMatchObject({
+      body: '[data] Build the parser.',
+      senderBody: 'Build the parser.',
+      trust: 'untrusted',
+    });
+  });
+
+  it('keeps its first sender copy when a release rewrites a body a deliver hook rewrote', () => {
+    const message = Message.fromPrimitives({
+      ...heldFromCoordinator('note').toPrimitives(),
+      body: 'Once rewritten.',
+      senderBody: 'As sent.',
+    });
+
+    message.release([], { rewrite: Maybe.some(Body.create('Twice.')), trust: Maybe.none() });
+
+    expect(message.toPrimitives()).toMatchObject({ body: 'Twice.', senderBody: 'As sent.' });
+  });
+
+  it('keeps its body when its remaining hooks rewrote nothing', () => {
+    const message = heldFromCoordinator('note');
+
+    message.release([], { rewrite: Maybe.none(), trust: Maybe.some('untrusted') });
+
+    expect(message.toPrimitives()).toMatchObject({ body: 'Build the parser.', trust: 'untrusted' });
+    expect(message.toPrimitives().senderBody).toBeUndefined();
+  });
+
+  it('is held again with the body and trust mark the hooks before the new hold left', () => {
+    const message = heldFromCoordinator('note');
+
+    message.holdAgain({
+      ...heldBy('scan'),
+      left: {
+        rewrite: Maybe.some(Body.create('[data] Build it.')),
+        trust: Maybe.some('untrusted'),
+      },
+    });
+
+    expect(message.toPrimitives()).toMatchObject({
+      body: '[data] Build it.',
+      senderBody: 'Build the parser.',
+      trust: 'untrusted',
+      hold: { state: 'held', hook: 'scan' },
+    });
+  });
+});
+
 describe('A held message', () => {
+  it('is under the same hold as a copy taken before no decision came between', () => {
+    const message = heldFromCoordinator('note');
+    const judged = Message.fromPrimitives(message.toPrimitives());
+
+    expect(message.isHeldAs(judged)).toBe(true);
+  });
+
+  it.each([
+    [
+      'held again by another hook',
+      (message: Message) => message.holdAgain({ ...heldBy('scan'), left: leftUnchanged }),
+    ],
+    ['released', (message: Message) => message.release([], leftUnchanged)],
+    [
+      'held again by its hook after more hooks ran',
+      (message: Message) =>
+        message.holdAgain({ ...heldBy('loop-guard', ['scan']), left: leftUnchanged }),
+    ],
+  ])('is under another hold once it was %s', (_case, decide) => {
+    const message = heldFromCoordinator('note');
+    const judged = Message.fromPrimitives(message.toPrimitives());
+
+    decide(message);
+
+    expect(message.isHeldAs(judged)).toBe(false);
+  });
+
   it('is released unread, adding the hooks the release ran', () => {
     const message = heldFromCoordinator('note');
 
-    message.release([HookName.fromPrimitives('scan')]);
+    message.release([HookName.fromPrimitives('scan')], leftUnchanged);
 
     expect(message.toPrimitives()).toMatchObject({
       state: 'unread',
@@ -981,7 +1144,7 @@ describe('A held message', () => {
     const message = heldFromCoordinator('note');
     message.tellHoldTo(asker, readAt);
 
-    message.holdAgain({ ...heldBy('scan', ['scan']), tellSender: false });
+    message.holdAgain({ ...heldBy('scan', ['scan']), tellSender: false, left: leftUnchanged });
 
     expect(holdOf(message)).toEqual({
       state: 'held',
@@ -1042,7 +1205,7 @@ describe('The decisions on a hold', () => {
     }
     const message = heldFromCoordinator('question');
     if (state === 'released') {
-      message.release([]);
+      message.release([], leftUnchanged);
     }
     if (state === 'rejected') {
       message.reject([]);
@@ -1050,9 +1213,9 @@ describe('The decisions on a hold', () => {
     return message;
   };
   const decisions: [string, (message: Message) => void][] = [
-    ['release', (message) => message.release([])],
+    ['release', (message) => message.release([], leftUnchanged)],
     ['reject', (message) => message.reject([])],
-    ['hold again', (message) => message.holdAgain(heldBy('scan'))],
+    ['hold again', (message) => message.holdAgain({ ...heldBy('scan'), left: leftUnchanged })],
   ];
 
   it.each(
@@ -1207,7 +1370,7 @@ describe('Who sees a held message', () => {
   ][] = [
     ['held', () => {}, false, 'held'],
     ['rejected', (message) => message.reject([]), false, 'rejected'],
-    ['released', (message) => message.release([]), true, 'unread'],
+    ['released', (message) => message.release([], leftUnchanged), true, 'unread'],
   ];
 
   it.each(decisions)('a message %s is seen by its recipient: %p', (_, decide, seen, wireState) => {
@@ -1259,7 +1422,7 @@ describe('What a sender is still to be told of a hold', () => {
 
   it('is the hold of a message released before it was told', () => {
     const message = heldFromCoordinator('note');
-    message.release([]);
+    message.release([], leftUnchanged);
 
     expect(untold(message)).toBe('held');
   });
@@ -1328,7 +1491,7 @@ describe('A reply to a message withheld from its recipient', () => {
 
   it('is taken once the message is released', () => {
     const message = heldFromCoordinator('note');
-    message.release([]);
+    message.release([], leftUnchanged);
 
     const reply = message.reply(replyOf('coordinator', 'note'));
 

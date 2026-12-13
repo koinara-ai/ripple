@@ -1,14 +1,14 @@
 import type { Agent } from '@/messaging/domain/entities/Agent';
-import { Message } from '@/messaging/domain/entities/Message';
+import { type GatedMessage, Message } from '@/messaging/domain/entities/Message';
 import { Send, type SendContent } from '@/messaging/domain/entities/Send';
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { initialStateOf, type Passage, refusalsOf } from '@/messaging/domain/services/passage';
 import { Address } from '@/messaging/domain/value-objects/Address';
 import { Addresses } from '@/messaging/domain/value-objects/Addresses';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { Body } from '@/messaging/domain/value-objects/Body';
-import type { GateOutcome } from '@/messaging/domain/value-objects/GateState';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
@@ -19,7 +19,7 @@ import type { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 import { mapNonEmpty, type NonEmptyList } from '@/shared/domain/NonEmptyList';
 import type { AgentLookupService } from './AgentLookupService';
-import type { HookGateService } from './HookGateService';
+import type { HookGateService, Prepared } from './HookGateService';
 import { MessageMapper } from './MessageMapper';
 import type { NewsService } from './NewsService';
 import type { ReachLookupService } from './ReachLookupService';
@@ -28,8 +28,21 @@ import type { SendMessageRequest } from './SendMessageRequest';
 
 type Stored = { receipts: NonEmptyList<ReceiptDto>; sent: Message[] } | { refused: DomainError };
 
+type SendDraft = {
+  sender: AgentName;
+  tokenHash: string;
+  addresses: Addresses;
+  kind: Kind;
+  body: Body;
+  idempotencyKey: Maybe<IdempotencyKey>;
+};
+
+type Passed = { message: GatedMessage; passage: Passage };
+
 // A send stores one message for each agent it names, all or none, and answers one receipt each,
-// in the order of the list (ADR 0026).
+// in the order of the list (ADR 0026). With no command hook to run it takes one transaction; with
+// one, the hooks run between two, and the second checks every rule again and decides alone
+// (ADR 0025, "The send path with hooks").
 export class SendMessageUseCase {
   constructor(
     private readonly agentLookup: AgentLookupService,
@@ -46,7 +59,7 @@ export class SendMessageUseCase {
   // stores nothing, so it is no news.
   // A refusal by a hook is raised only after its refusal records commit (ADR 0025).
   async execute(request: SendMessageRequest): Promise<NonEmptyList<ReceiptDto>> {
-    const stored = await this.store(request);
+    const stored = await this.store(await this.draftOf(request));
     if ('refused' in stored) {
       throw stored.refused;
     }
@@ -54,90 +67,164 @@ export class SendMessageUseCase {
     return stored.receipts;
   }
 
-  private async store(request: SendMessageRequest): Promise<Stored> {
-    const addresses = Addresses.create(request.to);
-    const kind = Kind.createForFirstMessage(request.kind);
-    const body = Body.create(request.body);
-    const idempotencyKey = Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create);
-    const sender = AgentName.create(request.sender);
-    const tokenHash = await AgentToken.create(request.token).hash();
-    return this.transaction.run(async () => {
-      await this.agentLookup.checkCaller(sender, tokenHash);
-      const earlier = await idempotencyKey.fold(
-        () => Promise.resolve(Maybe.none<{ first: Message; key: IdempotencyKey }>()),
-        async (key) =>
-          (await this.messageRepository.findBySenderAndKey(sender, key)).map((first) => ({
-            first,
-            key,
-          })),
+  private async draftOf(request: SendMessageRequest): Promise<SendDraft> {
+    return {
+      addresses: Addresses.create(request.to),
+      kind: Kind.createForFirstMessage(request.kind),
+      body: Body.create(request.body),
+      idempotencyKey: Maybe.fromNullable(request.idempotencyKey).map(IdempotencyKey.create),
+      sender: AgentName.create(request.sender),
+      tokenHash: await AgentToken.create(request.token).hash(),
+    };
+  }
+
+  // The first run checks every rule, draws each id and makes every count. With no command hook to
+  // run, the chains run and the write happens in it; otherwise it writes nothing.
+  private async store(draft: SendDraft): Promise<Stored> {
+    const first = await this.transaction.run(
+      async (): Promise<Stored | { prepared: NonEmptyList<Prepared> }> => {
+        const checked = await this.check(draft);
+        if ('stored' in checked) {
+          return checked.stored;
+        }
+        const prepared = await Promise.all(
+          mapNonEmpty(this.messagesOf(draft, checked.recipients), (message) =>
+            this.gate.prepare(message),
+          ),
+        );
+        if (!prepared.some(({ runsCommands }) => runsCommands)) {
+          return this.write(draft, await this.passGates(prepared));
+        }
+        return { prepared };
+      },
+    );
+    if (!('prepared' in first)) {
+      return first;
+    }
+    const passed = await this.passGates(first.prepared);
+    return this.transaction.run(() => this.writeAfterHooks(draft, passed));
+  }
+
+  // A chain's refusal wins over any rule failing now, unless the send turned out to be a replay.
+  private async writeAfterHooks(draft: SendDraft, passed: NonEmptyList<Passed>): Promise<Stored> {
+    if (refusalsOf(passed).length > 0) {
+      const replay = await this.replayIfRepeated(draft);
+      return replay.fold(
+        () => this.write(draft, passed),
+        async (stored) => stored,
       );
-      if (earlier.isSome()) {
-        const { first, key } = earlier.getOrThrow();
-        return {
-          receipts: await this.replay(first, { to: addresses.list(), kind, body, key }),
-          sent: [],
-        };
-      }
-      const recipients = await this.findRecipients(
-        addresses,
-        await this.reachLookup.reachOf(sender),
-      );
-      for (const recipient of recipients) {
-        Message.checkNotSelf(sender, recipient);
-      }
-      const judged = await this.judge({ sender, recipients, kind, body });
-      const refused = judged.flatMap(({ outcome, recipient }) =>
-        outcome.verdict === 'refuse' ? [{ ...outcome, to: recipient }] : [],
-      );
-      const [first] = refused;
-      if (first !== undefined) {
-        await this.gate.recordRefusals(sender, refused);
-        return { refused: this.gate.refusalOf(first) };
-      }
-      const send = Send.create({
-        sender,
-        deliveries: mapNonEmpty(judged, ({ recipient, outcome }) => ({
-          recipient,
-          id: MessageId.generate(),
-          // shortcut: a built-in hook never rewrites the body; #195 takes a command hook's.
-          body,
-          trust: Maybe.none(),
-          initialState:
-            outcome.verdict === 'hold' ? { state: 'held', ...outcome } : { state: 'unread' },
-        })),
-        kind,
-        sentAt: this.clock.now(),
-        idempotencyKey,
-      });
-      // One at a time, so the order of commit is the order of the list.
-      for (const message of send.messages()) {
-        await this.messageRepository.save(message);
-      }
+    }
+    const checked = await this.check(draft);
+    return 'stored' in checked ? checked.stored : this.write(draft, passed);
+  }
+
+  // Every rule of a send, in its order: the caller, the replay, then each recipient.
+  private async check(
+    draft: SendDraft,
+  ): Promise<{ stored: Stored } | { recipients: NonEmptyList<AgentName> }> {
+    await this.agentLookup.checkCaller(draft.sender, draft.tokenHash);
+    const earlier = await this.earlierSend(draft);
+    if (earlier.isSome()) {
+      const { send, content } = earlier.getOrThrow();
+      send.checkRepeatedBy(content);
+      return { stored: this.replay(send) };
+    }
+    const recipients = await this.findRecipients(
+      draft.addresses,
+      await this.reachLookup.reachOf(draft.sender),
+    );
+    for (const recipient of recipients) {
+      Message.checkNotSelf(draft.sender, recipient);
+    }
+    return { recipients };
+  }
+
+  private async replayIfRepeated(draft: SendDraft): Promise<Maybe<Stored>> {
+    const earlier = await this.earlierSend(draft);
+    return earlier.fold(
+      () => Maybe.none(),
+      ({ send, content }) => (send.repeats(content) ? Maybe.some(this.replay(send)) : Maybe.none()),
+    );
+  }
+
+  private earlierSend(draft: SendDraft): Promise<Maybe<{ send: Send; content: SendContent }>> {
+    type Earlier = Maybe<{ send: Send; content: SendContent }>;
+    return draft.idempotencyKey.fold(
+      async (): Promise<Earlier> => Maybe.none(),
+      async (key): Promise<Earlier> => {
+        const found = await this.messageRepository.findBySenderAndKey(draft.sender, key);
+        if (found.isNone()) {
+          return Maybe.none();
+        }
+        const first = found.getOrThrow();
+        const send = Send.fromStored(first, await this.messageRepository.findSentWith(first.id));
+        const { kind, body } = draft;
+        return Maybe.some({ send, content: { to: draft.addresses.list(), kind, body, key } });
+      },
+    );
+  }
+
+  // Each message of a send goes through its own chains, with its own id and recipient (ADR 0025).
+  private messagesOf(
+    draft: SendDraft,
+    recipients: NonEmptyList<AgentName>,
+  ): NonEmptyList<GatedMessage> {
+    return mapNonEmpty(recipients, (recipient) => {
+      const id = MessageId.generate();
       return {
-        receipts: mapNonEmpty(send.messages(), MessageMapper.toReceipt),
-        sent: send.messages(),
+        id,
+        kind: draft.kind,
+        from: draft.sender,
+        to: recipient,
+        conversation: id,
+        replyTo: Maybe.none(),
+        trust: Maybe.none(),
+        body: draft.body,
       };
     });
   }
 
-  // Each message of a send goes through its own chains, with its own recipient (ADR 0025).
-  private judge({
-    sender,
-    recipients,
-    kind,
-    body,
-  }: {
-    sender: AgentName;
-    recipients: NonEmptyList<AgentName>;
-    kind: Kind;
-    body: Body;
-  }): Promise<NonEmptyList<{ recipient: AgentName; outcome: GateOutcome }>> {
+  // The chains of a send's messages run at the same time, so the sender waits for the slowest.
+  private passGates(prepared: NonEmptyList<Prepared>): Promise<NonEmptyList<Passed>> {
     return Promise.all(
-      mapNonEmpty(recipients, async (recipient) => ({
-        recipient,
-        outcome: await this.gate.judge({ from: sender, to: recipient, kind, body }),
+      mapNonEmpty(prepared, async ({ message, counts }) => ({
+        message,
+        passage: await this.gate.pass(message, counts),
       })),
     );
+  }
+
+  // Refused by any chain, in the order of `to`: the records instead of any message.
+  private async write(draft: SendDraft, passed: NonEmptyList<Passed>): Promise<Stored> {
+    const refused = refusalsOf(passed);
+    const [first] = refused;
+    if (first !== undefined) {
+      await this.gate.recordRefusals(draft.sender, refused);
+      return { refused: this.gate.refusalOf(first) };
+    }
+    const send = Send.create({
+      sender: draft.sender,
+      deliveries: mapNonEmpty(passed, ({ message, passage }) => ({
+        recipient: message.to,
+        id: message.id,
+        body: passage.body,
+        trust: passage.trust,
+        senderBody: passage.senderBody,
+        rewritten: passage.rewritten,
+        initialState: initialStateOf(passage.outcome),
+      })),
+      kind: draft.kind,
+      sentAt: this.clock.now(),
+      idempotencyKey: draft.idempotencyKey,
+    });
+    // One at a time, so the order of commit is the order of the list.
+    for (const message of send.messages()) {
+      await this.messageRepository.save(message);
+    }
+    return {
+      receipts: mapNonEmpty(send.messages(), MessageMapper.toReceipt),
+      sent: send.messages(),
+    };
   }
 
   // Every address is judged for `@` first. Then each recipient is judged in the order given, so
@@ -175,12 +262,13 @@ export class SendMessageUseCase {
   }
 
   // ADR 0005: the same content stores nothing new and answers the receipts of the earlier send.
-  private async replay(first: Message, content: SendContent): Promise<NonEmptyList<ReceiptDto>> {
-    const send = Send.fromStored(first, await this.messageRepository.findSentWith(first.id));
-    send.checkRepeatedBy(content);
-    return mapNonEmpty(send.messages(), (message) => ({
-      ...MessageMapper.toReceipt(message),
-      replay: true,
-    }));
+  private replay(send: Send): Stored {
+    return {
+      receipts: mapNonEmpty(send.messages(), (message) => ({
+        ...MessageMapper.toReceipt(message),
+        replay: true,
+      })),
+      sent: [],
+    };
   }
 }

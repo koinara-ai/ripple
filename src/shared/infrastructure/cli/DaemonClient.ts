@@ -155,10 +155,17 @@ const inspectedMessageOf = (answer: DaemonAnswer): InspectedMessage => {
 };
 
 // A request with a signal stops when it aborts, whether the daemon answers or not.
-type RequestOptions = { body?: Record<string, unknown>; signal?: AbortSignal | undefined };
+type RequestOptions = {
+  body?: Record<string, unknown>;
+  signal?: AbortSignal | undefined;
+  timeoutSeconds?: number;
+};
 
 // What stops a request: the caller's signal, and the client's own timeout.
-type Stops = { caller: AbortSignal | undefined; timeout: AbortSignal };
+type Stops = { caller: AbortSignal | undefined; timeout: AbortSignal; seconds: number };
+
+// A release runs the remaining deliver hooks, up to 45 s in all (ADR 0025).
+const releaseTimeoutSeconds = 60;
 
 export class DaemonClient {
   constructor(
@@ -255,7 +262,9 @@ export class DaemonClient {
 
   async releaseHold(id: string): Promise<HoldDecision> {
     return holdDecisionOf(
-      await this.send('POST', `/operator/holds/${encodeURIComponent(id)}/release`),
+      await this.send('POST', `/operator/holds/${encodeURIComponent(id)}/release`, {
+        timeoutSeconds: releaseTimeoutSeconds,
+      }),
     );
   }
 
@@ -293,8 +302,9 @@ export class DaemonClient {
     options: RequestOptions = {},
   ): Promise<DaemonAnswer> {
     const operatorToken = await this.readTokenIfRecordedForThisPort();
-    const timeout = AbortSignal.timeout(this.timeoutSeconds * 1000);
-    const stops = { caller: options.signal, timeout };
+    const seconds = options.timeoutSeconds ?? this.timeoutSeconds;
+    const timeout = AbortSignal.timeout(seconds * 1000);
+    const stops = { caller: options.signal, timeout, seconds };
     const response = await this.request(method, path, operatorToken, options.body, stops);
     const answer: unknown = await response.json().catch((error: unknown) => {
       this.rethrowIfStopped(error, stops);
@@ -431,13 +441,13 @@ export class DaemonClient {
   }
 
   // The caller's abort stays an abort; the client's own timeout is a hung daemon.
-  private rethrowIfStopped(error: unknown, { caller, timeout }: Stops): void {
+  private rethrowIfStopped(error: unknown, { caller, timeout, seconds }: Stops): void {
     if (caller?.aborted) {
       throw error;
     }
     if (timeout.aborted) {
       throw new CommandFailure(
-        `The Ripple daemon at ${this.baseUrl()} did not answer within ${this.timeoutSeconds} s. Restart ripple serve.`,
+        `The Ripple daemon at ${this.baseUrl()} did not answer within ${seconds} s. Restart ripple serve.`,
         3,
       );
     }

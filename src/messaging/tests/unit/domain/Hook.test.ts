@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import type { Hook } from '@/messaging/domain/value-objects/Hook';
+import { Hook } from '@/messaging/domain/value-objects/Hook';
+import { HookName } from '@/messaging/domain/value-objects/HookName';
+import { HookReport } from '@/messaging/domain/value-objects/HookReport';
 import { HookSet, type HookTable } from '@/messaging/domain/value-objects/HookSet';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { Rate } from '@/messaging/domain/value-objects/Rate';
+import { Maybe } from '@/shared/domain/Maybe';
 
 const hookOf = (
   filters: Partial<HookTable>,
@@ -80,10 +83,32 @@ describe('A hook', () => {
     });
   });
 
-  it('cannot decide when it runs a command, before command hooks exist', () => {
+  it('decides by the report of its run when it runs a command, never by itself', () => {
     const hook = hookOf({}, { run: ['check'] });
 
-    expect(() => hook.verdict()).toThrow('The command hook scan cannot run');
+    expect(() => hook.verdict()).toThrow('The command hook scan decides by its report.');
+  });
+
+  it('judges no report at an audit point, where no verdict is given', () => {
+    const hook = Hook.create({
+      name: HookName.parse('audit').getOrThrow(),
+      point: 'sent',
+      filters: { from: Maybe.none(), to: Maybe.none(), kind: Maybe.none() },
+      action: { run: ['/bin/log'], timeoutMs: 5_000, onFailure: 'closed' },
+      tellSender: false,
+      isDefault: false,
+    });
+
+    expect(() => hook.judge(HookReport.notStarted())).toThrow(
+      'The hook audit is not a gate command hook.',
+    );
+  });
+
+  it('runs nothing when it decides by itself', () => {
+    expect(hookOf({}).command()).toEqual(Maybe.none());
+    expect(() => hookOf({}).judge(HookReport.notStarted())).toThrow(
+      'The hook scan is not a gate command hook.',
+    );
   });
 });
 
@@ -97,6 +122,28 @@ describe('A command hook', () => {
     expect(
       hookOf({}, { run: ['check'], timeout_ms: 800, on_failure: 'open' }).toPrimitives(),
     ).toMatchObject({ timeoutMs: 800, onFailure: 'open' });
+  });
+
+  it('gives what it runs and its timeout', () => {
+    const hook = hookOf({}, { run: ['check', '--strict'], timeout_ms: 800 });
+
+    expect(hook.command()).toEqual(Maybe.some({ run: ['check', '--strict'], timeoutMs: 800 }));
+  });
+
+  it('judges the report of its run at its gate, with its on_failure', () => {
+    const hook = hookOf({}, { run: ['check'], on_failure: 'open' });
+    const held = HookReport.ended({
+      ending: { status: 0 },
+      stdout: new TextEncoder().encode('{"decision":"hold","reason":"r"}'),
+      stderr: '',
+    });
+
+    expect(hook.judge(HookReport.notStarted())).toEqual({
+      decision: 'fail',
+      cause: 'could not start',
+      onFailure: 'open',
+    });
+    expect(hook.judge(held)).toMatchObject({ cause: 'answered hold, which send does not allow' });
   });
 
   it('reads back its filters as written', () => {

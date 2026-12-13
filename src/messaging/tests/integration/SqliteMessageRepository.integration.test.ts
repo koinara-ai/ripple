@@ -11,7 +11,7 @@ import { Reason } from '@/messaging/domain/value-objects/Reason';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { messageRepositoryContract } from '@/messaging/tests/contracts/messageRepositoryContract';
-import { delivered } from '@/messaging/tests/unit/domain/delivered';
+import { delivered, leftUnchanged } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 
@@ -214,6 +214,7 @@ describe('The SQLite message repository', () => {
       reason: Reason.parse('Injection.').getOrThrow(),
       tellSender: false,
       hooksRun: [HookName.fromPrimitives('scan')],
+      left: leftUnchanged,
     });
 
     await repository.save(stored);

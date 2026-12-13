@@ -20,6 +20,17 @@ describe('A reason', () => {
     expect(textOf(text).getOrThrow()).toBe(cut);
   });
 
+  it('makes a format character, such as a right-to-left override, a space', () => {
+    expect(textOf('Safe' + '\u202e' + 'txt.exe').getOrThrow()).toBe('Safe txt.exe');
+  });
+
+  it.each([
+    ['a short cap', 8, 'abcdefghij', 'abcdefgh'],
+    ['controls and format characters', 500, 'a\u001b[2K\rb\u202ec\u2028d', 'a [2K b c d'],
+  ])('cleans any text a hook controls for a reader: %s', (_, limit, text, cleaned) => {
+    expect(Reason.cleaned(text, limit)).toBe(cleaned);
+  });
+
   it.each(['', '   ', '\n\t\u0007', ' '])('is no reason when it holds nothing but %p', (text) => {
     expect(Reason.parse(text).isNone()).toBe(true);
   });

@@ -3,6 +3,7 @@ import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRe
 import { InMemoryContactRepository } from '@/messaging/domain/repositories/ContactRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { InMemoryRefusalRepository } from '@/messaging/domain/repositories/RefusalRepository';
+import { HookReport } from '@/messaging/domain/value-objects/HookReport';
 import { MessagingFactory, type MessagingPorts } from '@/messaging/infrastructure/MessagingFactory';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
@@ -16,6 +17,8 @@ const defaultPorts = () => ({
   messageRepository: new InMemoryMessageRepository(),
   refusalRepository: new InMemoryRefusalRepository(),
   hookSet: hookSetOf([]),
+  commandHooks: { run: mock(async () => HookReport.notStarted()) },
+  auditEvents: { failed: mock() },
   transaction: new ImmediateTransaction(),
   clock: new FixedClock(new Date('2026-12-11T09:30:12.345Z')),
   newsSignal: new QuietNewsSignal(),

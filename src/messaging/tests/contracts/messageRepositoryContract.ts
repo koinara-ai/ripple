@@ -173,6 +173,25 @@ export const messageRepositoryContract = (create: () => Promise<MessageRepositor
     ]);
   });
 
+  it.each([
+    ['body', { body: 'Released [redacted].' }],
+    ['trust', { trust: 'untrusted' }],
+    ['sender copy', { senderBody: 'As sent.' }],
+    ['rewrite mark', { rewritten: true }],
+  ] as const)('saves an update of the %s of a stored message', async (_field, update) => {
+    const repository = await create();
+    const held = heldTo('builder-1', 'held');
+    await repository.save(held);
+    const updated = Message.fromPrimitives({ ...held.toPrimitives(), ...update });
+
+    await repository.save(updated);
+
+    const found = await repository.findById(held.id);
+    expect(found.map((message) => message.toPrimitives())).toEqual(
+      Maybe.some(updated.toPrimitives()),
+    );
+  });
+
   it("counts a recipient's open messages", async () => {
     const repository = await create();
     const messages = [

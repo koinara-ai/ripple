@@ -6,6 +6,7 @@ import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { HookTable } from '@/messaging/domain/value-objects/HookSet';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { leftUnchanged } from '@/messaging/tests/unit/domain/delivered';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
@@ -46,7 +47,11 @@ const createUseCases = (tables: HookTable[] = holding()) => {
     );
   const decide = async (id: string, decision: 'reject' | 'release') => {
     const message = (await messageRepository.findById(MessageId.create(id, 'id'))).getOrThrow();
-    message[decision]([]);
+    if (decision === 'release') {
+      message.release([], leftUnchanged);
+    } else {
+      message.reject([]);
+    }
     await messageRepository.save(message);
   };
   return { agentRepository, messageRepository, notifier, send, wait, decide, ...useCases };
