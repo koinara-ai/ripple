@@ -160,8 +160,11 @@ const waitFor = async (condition: () => boolean, what: string) => {
 // init never does. Linux tells the state in /proc, macOS through ps.
 const stateOf = (pid: number) => {
   if (process.platform === 'linux') {
-    const stat = `/proc/${pid}/stat`;
-    return existsSync(stat) ? (readFileSync(stat, 'utf8').split(') ').at(-1)?.charAt(0) ?? '') : '';
+    try {
+      return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)?.charAt(0) ?? '';
+    } catch {
+      return ''; // reaped: a process can vanish between a check and the read, so read once
+    }
   }
   return Bun.spawnSync(['ps', '-o', 'stat=', '-p', String(pid)])
     .stdout.toString()
