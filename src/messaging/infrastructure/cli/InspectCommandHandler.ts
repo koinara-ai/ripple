@@ -73,6 +73,9 @@ export class InspectCommandHandler {
       ['reply to', message.replyTo],
       ['sent at', Maybe.some(message.sentAt)],
       ['state', Maybe.some(message.state)],
+      ['hook', message.hook],
+      ['reason', message.reason],
+      ['trust', message.trust],
       ['read at', message.readAt],
       ['acknowledged at', message.acknowledgedAt],
       ['question', message.question.map((question) => this.describeQuestion(question))],
@@ -84,7 +87,12 @@ export class InspectCommandHandler {
         (text) => [[label, text]],
       ),
     );
-    return { stdout: `${formatColumns(lines)}\n${message.body}\n`, stderr: '' };
+    // The body as the send gate left it, when a deliver hook rewrote it (ADR 0025).
+    const senderCopy = message.senderBody.fold(
+      () => '',
+      (body) => `\nThe sender's copy:\n${body}\n`,
+    );
+    return { stdout: `${formatColumns(lines)}\n${message.body}\n${senderCopy}`, stderr: '' };
   }
 
   // Oldest first, as the daemon pages a conversation.

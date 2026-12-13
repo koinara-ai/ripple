@@ -32,6 +32,7 @@ export class ShowConversationUseCase {
         conversation,
         after,
         pageSize + 1,
+        Maybe.none(),
       );
       const page = pageOf(listed, { cursorOf: (message) => message.id, pageSize });
       return {

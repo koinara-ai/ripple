@@ -4,9 +4,12 @@ import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
 import { AwaitNewsUseCase } from '@/messaging/application/AwaitNewsUseCase';
 import { CountNewsUseCase } from '@/messaging/application/CountNewsUseCase';
+import { HeldMessageLookupService } from '@/messaging/application/HeldMessageLookupService';
+import { HookGateService } from '@/messaging/application/HookGateService';
 import { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
 import { ListConversationMessagesUseCase } from '@/messaging/application/ListConversationMessagesUseCase';
 import { ListConversationsUseCase } from '@/messaging/application/ListConversationsUseCase';
+import { ListHeldMessagesUseCase } from '@/messaging/application/ListHeldMessagesUseCase';
 import { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
 import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
@@ -19,6 +22,8 @@ import type { NewsSignal } from '@/messaging/application/ports/NewsSignal';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import { ReachLookupService } from '@/messaging/application/ReachLookupService';
 import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
+import { RejectHeldMessageUseCase } from '@/messaging/application/RejectHeldMessageUseCase';
+import { ReleaseHeldMessageUseCase } from '@/messaging/application/ReleaseHeldMessageUseCase';
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
 import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
@@ -33,6 +38,8 @@ import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestio
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { ContactRepository } from '@/messaging/domain/repositories/ContactRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import type { RefusalRepository } from '@/messaging/domain/repositories/RefusalRepository';
+import type { HookSet } from '@/messaging/domain/value-objects/HookSet';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 
@@ -41,6 +48,9 @@ export type MessagingPorts = {
   agentRepository: AgentRepository;
   contactRepository: ContactRepository;
   messageRepository: MessageRepository;
+  refusalRepository: RefusalRepository;
+  // The hooks the daemon runs (ADR 0025): the defaults until ripple.toml declares more.
+  hookSet: HookSet;
   transaction: Transaction;
   clock: Clock;
   newsSignal: NewsSignal;
@@ -55,6 +65,8 @@ export class MessagingFactory {
     agentRepository,
     contactRepository,
     messageRepository,
+    refusalRepository,
+    hookSet,
     transaction,
     clock,
     newsSignal,
@@ -65,6 +77,8 @@ export class MessagingFactory {
     const messageLookup = new MessageLookupService(messageRepository);
     const reachLookup = new ReachLookupService(contactRepository);
     const news = new NewsService(messageRepository, newsSignal, notifier, clock);
+    const gate = new HookGateService(hookSet, messageRepository, refusalRepository, clock);
+    const heldLookup = new HeldMessageLookupService(messageRepository);
     return {
       authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
       markAgentSeen: new MarkAgentSeenUseCase(agentLookup, agentRepository, transaction, clock),
@@ -94,6 +108,21 @@ export class MessagingFactory {
         transaction,
         news,
       ),
+      listHeldMessages: new ListHeldMessagesUseCase(messageRepository, transaction),
+      releaseHeldMessage: new ReleaseHeldMessageUseCase(
+        heldLookup,
+        messageRepository,
+        gate,
+        transaction,
+        clock,
+        news,
+      ),
+      rejectHeldMessage: new RejectHeldMessageUseCase(
+        heldLookup,
+        messageRepository,
+        transaction,
+        news,
+      ),
       sendMessage: new SendMessageUseCase(
         agentLookup,
         agentRepository,
@@ -102,6 +131,7 @@ export class MessagingFactory {
         clock,
         news,
         reachLookup,
+        gate,
       ),
       replyToMessage: new ReplyToMessageUseCase(
         agentLookup,
@@ -111,6 +141,7 @@ export class MessagingFactory {
         transaction,
         clock,
         news,
+        gate,
       ),
       listInbox: new ListInboxUseCase(agentLookup, messageLookup, messageRepository, transaction),
       readMessages: new ReadMessagesUseCase(

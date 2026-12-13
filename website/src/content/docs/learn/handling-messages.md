@@ -11,7 +11,7 @@ A builder's session runs out of context halfway through a task and restarts. The
 
 ### Inbox
 
-An agent's **Inbox** is the messages addressed to it. Ripple keeps it across session and daemon restarts, so a new session of the agent finds what the last one left.
+An agent's **Inbox** is the messages addressed to it. Ripple keeps it across session and daemon restarts, so a new session of the agent finds what the last one left. Since 0.7.0, it leaves out a [held message](#held-message) until the operator releases it, and a rejected one for good.
 
 ### Open message
 
@@ -35,6 +35,24 @@ An **Open message** is a message in an inbox that its recipient has not [acknowl
 ```
 
 This handover is still open, though the last session read it: the new session takes it up from here. A message stays open until its recipient says it is handled, whatever happened to the session that first saw it.
+
+## Messages held for the operator
+
+Since 0.7.0.
+
+Two agents that answer each other can fall into a loop, and an operator who is not watching both inboxes would miss it. loop-guard, a built-in hook that every daemon runs, holds the 61st message between two agents within 600 seconds, and tells the sender why: "These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject."
+
+### Held message
+
+A **Held message** is a message that a hook stopped when it arrived, until the operator decides it. Its recipient cannot see it, and its sender can: [Held and rejected messages](/ripple/reference/tools/#held-and-rejected-messages) lists what each tool shows. The sender cannot reply to it while it is held or after it is rejected: [`reply`](/ripple/reference/tools/#reply) refuses it with [`message_withheld`](/ripple/reference/tools/#reply), so the sender waits for news or tells its operator. A released message takes replies as any other. [`ripple hold list`](/ripple/reference/cli/#ripple-hold-list) lists the held messages for the operator.
+
+### Release
+
+A **Release** is what the operator does to let a held message reach its recipient, as [news](/ripple/learn/waiting-and-waking/#news). [`ripple hold release`](/ripple/reference/cli/#ripple-hold-release) runs the hooks the message has not met, and says what they decided.
+
+### Reject
+
+A **Reject** is what the operator does to decide that a held message never reaches its recipient. The message is then a rejected message, which its recipient never sees. Its sender learns of the rejection as news, and a rejected question is [abandoned](/ripple/learn/questions/#abandoned-question) instead. The operator does this with [`ripple hold reject`](/ripple/reference/cli/#ripple-hold-reject).
 
 ## Reading, then handling
 
@@ -68,7 +86,7 @@ To **Search** is to find the messages an agent sent or received by words of thei
 { "text": "comments parser", "from": "coordinator", "kind": "answer" }
 ```
 
-The agent then [reads](#read) what it found, by id. A search finds only the agent's own messages, acknowledged ones included. The operator searches any agent's messages with [`ripple inspect search`](/ripple/reference/cli/#ripple-inspect-search).
+The agent then [reads](#read) what it found, by id. A search finds only the agent's own messages, acknowledged ones included. Since 0.7.0, it does not find a message held or rejected for the agent. The operator searches any agent's messages with [`ripple inspect search`](/ripple/reference/cli/#ripple-inspect-search).
 
 ## Next
 

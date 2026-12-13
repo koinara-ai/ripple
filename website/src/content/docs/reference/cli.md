@@ -21,15 +21,15 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 
 An empty `RIPPLE_DATA_DIR`, `RIPPLE_PORT`, `XDG_DATA_HOME` or `LOCALAPPDATA` counts as unset. `ripple config check`, `ripple skill`, `ripple --version` and `ripple --help` read none of them.
 
-Since 0.6.1. `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set.
+Since 0.6.1. `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set. Since 0.7.0, `ripple hold` does the same.
 
 ### `RIPPLE_DATA_DIR`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch`. The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, when [`--data-dir`](#--data-dir) is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon).
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0) and `ripple hold` (since 0.7.0). The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, when [`--data-dir`](#--data-dir) is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon).
 
 ### `RIPPLE_PORT`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply` and, since 0.6.0, `ripple watch`. The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too.
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0) and `ripple hold` (since 0.7.0). The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too.
 
 ### `RIPPLE_TOKEN`
 
@@ -71,7 +71,7 @@ Each flag has one entry, whichever commands take it. Each command's section belo
 
 Since 0.3.0. Names a [configuration file](/ripple/learn/configuration-as-code/#configuration-file). [`ripple serve`](#ripple-serve), [`ripple config check`](#ripple-config-check) and [`ripple apply`](#ripple-apply) take it, and each section below says what it reads from the file.
 
-Since 0.7.0. [`ripple agent`](#ripple-agent-add) and [`ripple inspect`](#ripple-inspect-inbox) take it too, as `--config <path>` or `--config=<path>`, anywhere among their arguments. [`ripple watch`](#ripple-watch) does not. They reach the daemon at the port and data directory of the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) table, after [`RIPPLE_PORT`](#ripple_port) and [`RIPPLE_DATA_DIR`](#ripple_data_dir), as [`ripple apply`](#ripple-apply) does. Without `--config`, they read no file. A file that is missing or has errors stops them with exit `1`, as [`ripple config check`](#ripple-config-check) reports it. A `--config` with no path, or an empty one, exits `2` with `Option '--config <path>' argument missing` and its usage line on stderr. Given twice, the last path wins.
+Since 0.7.0. [`ripple agent`](#ripple-agent-add), [`ripple hold`](#ripple-hold-list) and [`ripple inspect`](#ripple-inspect-inbox) take it too, as `--config <path>` or `--config=<path>`, anywhere among their arguments. [`ripple watch`](#ripple-watch) does not. They reach the daemon at the port and data directory of the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) table, after [`RIPPLE_PORT`](#ripple_port) and [`RIPPLE_DATA_DIR`](#ripple_data_dir), as [`ripple apply`](#ripple-apply) does. Without `--config`, they read no file. A file that is missing or has errors stops them with exit `1`, as [`ripple config check`](#ripple-config-check) reports it. A `--config` with no path, or an empty one, exits `2` with `Option '--config <path>' argument missing` and its usage line on stderr. Given twice, the last path wins.
 
 ### `--data-dir`
 
@@ -117,7 +117,7 @@ Takes `herdr`, since 0.5.0 `claude-code`, since 0.7.0 `opencode`, or since 0.7.0
 
 A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`, except [`ripple apply`](#ripple-apply)'s, which prints one line for each reason. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.` `ripple inspect search` checks its options first, so with none it gets the message listed below instead.
 
-Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Since 0.7.0, `ripple agent` and `ripple inspect` take their port from the file too when given [`--config`](#--config). Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
+Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. Since 0.7.0, `ripple hold` does too. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Since 0.7.0, `ripple agent`, `ripple hold` and `ripple inspect` take their port from the file too when given [`--config`](#--config). Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
 
 - the file names another port: `The Ripple daemon on <data dir> started on port <recorded>, not <port>: nothing was sent. Set RIPPLE_PORT=<recorded>, or restart the daemon on port <port>.` When `<port>` is `0`, the line ends after `Set RIPPLE_PORT=<recorded>.`, since no restart keeps port `0`.
 - the file names no port, as a daemon of an earlier release writes it: `The Ripple daemon on <data dir> did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.`
@@ -138,6 +138,7 @@ The daemon refuses the arguments of the operator commands with its own messages.
 - `ripple agent rotate`: `<name> was removed, so it cannot get a new token. Register a new name with ripple agent add.`
 - `ripple agent contacts set`: since 0.7.0, `contacts names <agent> itself: an agent is always within its own reach.` when the agent is among its own names, and `contacts names <name> twice.` for a name given twice.
 - `ripple inspect message` and `ripple inspect conversation`: `id must be a message id: msg_ and 20 characters of 0-9 and a-z, without i, l, o and u.` for an id of another form, and `No message has the id <id>.` for a well-formed id that no message has.
+- `ripple hold release` and `ripple hold reject`: since 0.7.0, `<id> is not held. ripple hold list shows the held messages.` for a message that is not held, `No message has the id <id>.` for a well-formed id that no message has, and, since 0.7.0 too, `id must be a message id: msg_ and 20 characters of 0-9 and a-z, without i, l, o and u.` for an id of another form.
 - `ripple inspect search`: `Give text, from or kind: search needs at least one.` when it gets no option; `No agent is named "<from>".` for a `--from` no agent can have (since 0.7.0; before, any name no agent had); `text must hold at least one character that is not whitespace.` for a blank `--text`; `text has <n> UTF-16 code units, more than the limit of 200.` for a longer one; and `kind must be note, question, answer or result.` for any other `--kind`. Since 0.7.0, the `text` message counts UTF-16 code units, not characters.
 
 ## `ripple serve`
@@ -195,13 +196,15 @@ Prints a new [agent token](/ripple/learn/agents-and-addresses/#agent-token) for 
 ripple agent remove <name>
 ```
 
-Revokes the agent's token at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running ends with `token_invalid`. Since 0.6.0, so does a call to [`send`](/ripple/reference/tools/#send), [`reply`](/ripple/reference/tools/#reply), [`read`](/ripple/reference/tools/#read), [`acknowledge`](/ripple/reference/tools/#acknowledge) or [`withdraw`](/ripple/reference/tools/#withdraw) that has not finished. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. In the same change, every pending question the agent asked or was asked becomes [abandoned](/ripple/learn/questions/#abandoned-question), naming the agent removed, so an answer to it is refused. The other agent of each such question learns of it from its next `wait`. It prints what it did:
+Revokes the agent's token at once, and a [`wait`](/ripple/reference/tools/#wait) the agent is running ends with `token_invalid`. Since 0.6.0, so does a call to [`send`](/ripple/reference/tools/#send), [`reply`](/ripple/reference/tools/#reply), [`read`](/ripple/reference/tools/#read), [`acknowledge`](/ripple/reference/tools/#acknowledge) or [`withdraw`](/ripple/reference/tools/#withdraw) that has not finished. The agent stays listed as `removed`, its messages are kept, and its name is never given to another agent. Since 0.7.0, the same change [rejects](/ripple/learn/handling-messages/#reject) every [held message](/ripple/learn/handling-messages/#held-message) for the agent, and the sender of each learns of the rejection from its next `wait`. In the same change, every pending question the agent asked or was asked becomes [abandoned](/ripple/learn/questions/#abandoned-question), naming the agent removed, so an answer to it is refused. The other agent of each such question learns of it from its next `wait`. It prints what it did:
 
 ```text
 Removed builder-1 and abandoned 2 pending questions.
+Removed builder-1 and rejected 1 held message.
+Removed builder-1, abandoned 2 pending questions and rejected 1 held message.
 ```
 
-It prints `Removed builder-1.` when no question was pending. Removing an agent that is already removed changes nothing and prints `builder-1 was already removed.`
+Since 0.7.0, the second and third lines name the held messages it rejected. It prints `Removed builder-1.` when no question was pending and no message was held. Removing an agent that is already removed changes nothing and prints `builder-1 was already removed.`
 
 ## `ripple agent list`
 
@@ -263,6 +266,63 @@ ripple agent contacts show <agent>
 
 Prints the [contacts](/ripple/learn/agents-and-addresses/#contact) of `<agent>`, as [`ripple agent contacts set`](#ripple-agent-contacts-set) prints them. With none, it prints nothing on stdout, and on stderr `<agent> is scoped and has no contacts left: it sees and sends to no other agent until you set or clear its contacts.` for a scoped agent, or `<agent> is not scoped: it sees and sends to every agent that is not scoped.` for another. Changes nothing.
 
+## `ripple hold list`
+
+Since 0.7.0.
+
+```sh
+ripple hold list
+```
+
+Lists the [held messages](/ripple/learn/handling-messages/#held-message), oldest first, with the hook that holds each one and its reason. It changes nothing, and it shows every page:
+
+```text
+ID                        SENT AT                   FROM       TO           KIND  HOOK        REASON
+msg_4c6e8g0h2k4m6p8q0r2s  2026-12-11T10:20:05.410Z  builder-1  coordinator  note  loop-guard  These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject.
+```
+
+With no message held, it prints nothing on stdout and says `No messages are held.` on stderr.
+
+## `ripple hold release`
+
+Since 0.7.0.
+
+```sh
+ripple hold release <id>
+```
+
+[Releases](/ripple/learn/handling-messages/#release) a [held message](/ripple/learn/handling-messages/#held-message) to its recipient, where `<id>` is its message id, as [`ripple hold list`](#ripple-hold-list) shows it. Ripple first runs the deliver hooks that the message has not met. Then:
+
+- when they all pass, the recipient has the message as [news](/ripple/learn/waiting-and-waking/#news), and the command prints `Released <id>.`;
+- when one holds it again, it stays held, and the command prints `<id> is held again by <hook>: <reason>`;
+- when one refuses it, it is [rejected](/ripple/learn/handling-messages/#reject), and the command prints `<id> was rejected by <hook>: <reason>`.
+
+```sh
+ripple hold release msg_4c6e8g0h2k4m6p8q0r2s
+```
+
+```text
+Released msg_4c6e8g0h2k4m6p8q0r2s.
+```
+
+## `ripple hold reject`
+
+Since 0.7.0.
+
+```sh
+ripple hold reject <id>
+```
+
+[Rejects](/ripple/learn/handling-messages/#reject) a [held message](/ripple/learn/handling-messages/#held-message), where `<id>` is its message id: it never reaches its recipient, who never sees it. The sender learns of the rejection as news, and a rejected question is [abandoned](/ripple/learn/questions/#abandoned-question) instead. The command prints `Rejected <id>.`:
+
+```sh
+ripple hold reject msg_4c6e8g0h2k4m6p8q0r2s
+```
+
+```text
+Rejected msg_4c6e8g0h2k4m6p8q0r2s.
+```
+
 ## `ripple inspect inbox`
 
 ```sh
@@ -301,7 +361,7 @@ msg_3h8j2k5m7n9p1q4r6s8t  2026-12-11T09:30:12.345Z  coordinator  builder-1    no
 ripple inspect message <id>
 ```
 
-Shows one [message](/ripple/learn/messages-and-kinds/#message) with its content and states. It changes nothing: inspecting an unread message leaves it unread, since only its recipient [reads](/ripple/learn/handling-messages/#read) it. It prints one line for each field that has a value, a blank line, then the body as it was sent:
+Shows one [message](/ripple/learn/messages-and-kinds/#message) with its content and states. It changes nothing: inspecting an unread message leaves it unread, since only its recipient [reads](/ripple/learn/handling-messages/#read) it. It prints one line for each field that has a value, a blank line, then the body as stored:
 
 ```text
 id               msg_3h8j2k5m7n9p1q4r6s8t
@@ -318,7 +378,7 @@ idempotency key  q-1
 Which parser?
 ```
 
-The fields are `id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`, `state`, `read at`, `acknowledged at`, `question` and `idempotency key`. `state` is the recipient's state, and `question` reads as in [`inspect inbox`](#ripple-inspect-inbox). An id no message has gets `No message has the id <id>.`
+The fields are `id`, `kind`, `from`, `to`, `conversation`, `reply to`, `sent at`, `state`, `read at`, `acknowledged at`, `question` and `idempotency key`. Since 0.7.0, `hook` and `reason` come after `state` when the message was ever held, and name the hook and reason of its last hold, and `trust` comes after them when a hook set the trust mark. When a deliver hook rewrote the body, the page ends with the sender's copy: a blank line, `The sender's copy:` and that body. Since 0.7.0, `state` is `held` or `rejected` while a hook holds the message or after the operator rejected it, and the recipient's state otherwise: see [Held and rejected messages](/ripple/reference/tools/#held-and-rejected-messages). `question` reads as in [`inspect inbox`](#ripple-inspect-inbox). An id no message has gets `No message has the id <id>.`
 
 ## `ripple inspect conversation`
 

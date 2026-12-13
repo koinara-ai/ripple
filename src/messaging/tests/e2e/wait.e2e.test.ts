@@ -73,11 +73,12 @@ describe('Waiting for news', () => {
             question: { state: 'abandoned', cause: 'withdrawn' },
           },
         ],
+        held: [],
         unread_left: 0,
       });
       expect(
         textOf(await waiting.callTool({ name: 'wait', arguments: { timeout_seconds: 0 } })),
-      ).toBe('{"messages":[],"abandoned":[],"unread_left":0}');
+      ).toBe('{"messages":[],"abandoned":[],"held":[],"unread_left":0}');
       await Promise.all([sending.close(), waiting.close()]);
     });
   }
@@ -333,7 +334,10 @@ describe('Waiting for news', () => {
           },
           additionalProperties: false,
         },
-        outputSchema: { type: 'object', required: ['messages', 'abandoned', 'unread_left'] },
+        outputSchema: {
+          type: 'object',
+          required: ['messages', 'abandoned', 'held', 'unread_left'],
+        },
         annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
       });
       expect(tools).toHaveLength(12);
@@ -381,8 +385,8 @@ describe('Waiting for news', () => {
 
     const elapsed = performance.now() - startedAt;
     expect(results.map(textOf)).toEqual([
-      '{"messages":[],"abandoned":[],"unread_left":0}',
-      '{"messages":[],"abandoned":[],"unread_left":0}',
+      '{"messages":[],"abandoned":[],"held":[],"unread_left":0}',
+      '{"messages":[],"abandoned":[],"held":[],"unread_left":0}',
     ]);
     // The daemon's timer can fire a millisecond early, so the floor allows 100 ms of timer jitter.
     expect(elapsed).toBeGreaterThanOrEqual(49_900);
@@ -409,8 +413,8 @@ describe('Stopping the daemon while agents wait', () => {
 
     const results = await Promise.all(waits);
     expect(results.map(textOf)).toEqual([
-      '{"messages":[],"abandoned":[],"unread_left":0}',
-      '{"messages":[],"abandoned":[],"unread_left":0}',
+      '{"messages":[],"abandoned":[],"held":[],"unread_left":0}',
+      '{"messages":[],"abandoned":[],"held":[],"unread_left":0}',
     ]);
     expect(exitCode).toBe(0);
     await removeDataDirectory(daemon.dataDirectory);

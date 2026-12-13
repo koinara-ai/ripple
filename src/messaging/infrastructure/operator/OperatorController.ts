@@ -1,7 +1,10 @@
 import type { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import type { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
+import type { ListHeldMessagesUseCase } from '@/messaging/application/ListHeldMessagesUseCase';
 import type { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import type { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
+import type { RejectHeldMessageUseCase } from '@/messaging/application/RejectHeldMessageUseCase';
+import type { ReleaseHeldMessageUseCase } from '@/messaging/application/ReleaseHeldMessageUseCase';
 import type { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import type { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
 import type { SearchMessagesUseCase } from '@/messaging/application/SearchMessagesUseCase';
@@ -33,6 +36,9 @@ export type OperatorUseCases = {
   searchMessages: SearchMessagesUseCase;
   listMessages: ListMessagesUseCase;
   showConversation: ShowConversationUseCase;
+  listHeldMessages: ListHeldMessagesUseCase;
+  releaseHeldMessage: ReleaseHeldMessageUseCase;
+  rejectHeldMessage: RejectHeldMessageUseCase;
 };
 
 type Route = {
@@ -108,6 +114,28 @@ export class OperatorController {
       method: 'GET',
       path: /^\/operator\/conversations\/([^/]+)$/,
       answer: (request, [id = '']) => this.showConversation(request, id),
+    },
+    {
+      method: 'GET',
+      path: /^\/operator\/holds$/,
+      answer: async (request) =>
+        Response.json(
+          await this.useCases.listHeldMessages.execute(
+            new URL(request.url).searchParams.get('cursor') ?? undefined,
+          ),
+        ),
+    },
+    {
+      method: 'POST',
+      path: /^\/operator\/holds\/([^/]+)\/release$/,
+      answer: async (_request, [id = '']) =>
+        Response.json(await this.useCases.releaseHeldMessage.execute(id)),
+    },
+    {
+      method: 'POST',
+      path: /^\/operator\/holds\/([^/]+)\/reject$/,
+      answer: async (_request, [id = '']) =>
+        Response.json(await this.useCases.rejectHeldMessage.execute(id)),
     },
   ];
 
@@ -290,6 +318,10 @@ export class OperatorController {
       not_sender: 409,
       // No operator route refuses it: only the news tool does.
       wake_not_bound: 409,
+      message_refused: 409,
+      answer_held: 409,
+      message_not_held: 409,
+      message_withheld: 409,
     };
     if (error instanceof DomainError) {
       return errorResponse(statusOfRefusal[error.code], {

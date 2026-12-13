@@ -96,4 +96,13 @@ export const migrations = [
   alter table messages add column sender_body text;
   alter table messages add column rewritten integer;
   create index messages_by_pair on messages (sender, recipient, sent_at);`,
+  // Each wait tells its sender the holds and rejections it was not told (ADR 0025), through a
+  // partial index that holds only those, never the sender's whole history. A rejected question is
+  // told through its abandonment instead. The operator's list of held messages, in commit order,
+  // reads only the held ones.
+  `create index messages_held on messages (sequence) where hold_state = 'held';
+  create index messages_untold_holds on messages (sender, sequence)
+    where hold_state is not null
+      and ((hold_state = 'rejected' and rejection_told_at is null and kind != 'question')
+        or (hold_state != 'rejected' and hold_told_at is null));`,
 ];

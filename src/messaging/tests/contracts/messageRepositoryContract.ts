@@ -62,6 +62,13 @@ const question = (sender: string, recipient: string, body: string) =>
     idempotencyKey: Maybe.none(),
   });
 
+// A note from the coordinator under a hold in the given state.
+const heldTo = (recipient: string, state: 'held' | 'released' | 'rejected') =>
+  Message.fromPrimitives({
+    ...noteTo(recipient).toPrimitives(),
+    hold: { state, hook: 'loop-guard', reason: 'Loop.', tellSender: true, hooksRun: [] },
+  });
+
 const withdrawn = (asked: Message) => {
   asked.withdrawBy(AgentName.create('coordinator'));
   return asked;
@@ -305,8 +312,8 @@ export const messageRepositoryContract = (create: () => Promise<MessageRepositor
     }
 
     const [firstPage, nextPage] = await Promise.all([
-      repository.findConversationMessages(handover.id, Maybe.none(), 3),
-      repository.findConversationMessages(handover.id, Maybe.some(question.id), 3),
+      repository.findConversationMessages(handover.id, Maybe.none(), 3, Maybe.none()),
+      repository.findConversationMessages(handover.id, Maybe.some(question.id), 3, Maybe.none()),
     ]);
 
     expect(bodiesOf(firstPage)).toEqual(['handover', 'question', 'answer']);
@@ -765,5 +772,246 @@ export const messageRepositoryContract = (create: () => Promise<MessageRepositor
 
     expect(forAsker.map((message) => message.id.value)).toEqual([asked.id.value]);
     expect(forAsked).toEqual([]);
+  });
+
+  it('keeps a held or rejected message out of its recipient inbox and unread messages, and lets a released one in', async () => {
+    const repository = await create();
+    const held = heldTo('builder-1', 'held');
+    const rejected = heldTo('builder-1', 'rejected');
+    const released = heldTo('builder-1', 'released');
+    for (const message of [held, rejected, released]) {
+      await repository.save(message);
+    }
+
+    const open = await repository.findOpenMessages(builder, Maybe.none(), 10);
+    const unread = await repository.findUnreadMessages(builder, 10);
+
+    expect(open.map(({ id }) => id.value)).toEqual([released.id.value]);
+    expect(unread.map(({ id }) => id.value)).toEqual([released.id.value]);
+    expect(await repository.countOpenMessages(builder)).toBe(1);
+    expect(await repository.countUnreadMessages(builder)).toBe(1);
+  });
+
+  it('lists no abandonment of a held question to its recipient', async () => {
+    const repository = await create();
+    const asked = Message.fromPrimitives({
+      ...question('coordinator', 'builder-1', 'Which parser?').toPrimitives(),
+      hold: { state: 'held', hook: 'loop-guard', reason: 'Loop.', tellSender: true, hooksRun: [] },
+    });
+    asked.withdrawBy(AgentName.create('coordinator'));
+    await repository.save(asked);
+
+    expect(await repository.findUntoldAbandonments(builder)).toEqual([]);
+  });
+
+  it('lists a conversation of a held message to its sender only, counting and ending with what each agent sees', async () => {
+    const repository = await create();
+    const alone = heldTo('builder-1', 'held');
+    const visible = noteTo('builder-2', 'Visible.');
+    await repository.save(alone);
+    await repository.save(visible);
+    const hidden = Message.fromPrimitives({
+      ...replyFrom(visible, 'coordinator', 'Hidden.').toPrimitives(),
+      hold: { state: 'held', hook: 'loop-guard', reason: 'Loop.', tellSender: true, hooksRun: [] },
+    });
+    await repository.save(hidden);
+
+    const forRecipient = await repository.findConversations(builder, Maybe.none(), 10);
+    const forOther = await repository.findConversations(
+      AgentName.create('builder-2'),
+      Maybe.none(),
+      10,
+    );
+    const forSender = await repository.findConversations(
+      AgentName.create('coordinator'),
+      Maybe.none(),
+      10,
+    );
+
+    expect(forRecipient).toEqual([]);
+    expect(forOther.map(outlineOf)).toEqual([['Visible.', 'Visible.', 1]]);
+    expect(forSender.map(outlineOf)).toEqual([
+      ['Visible.', 'Hidden.', 2],
+      ['Build the parser.', 'Build the parser.', 1],
+    ]);
+  });
+
+  it('lists the messages of a conversation each agent sees, and every message for the operator', async () => {
+    const repository = await create();
+    const visible = noteTo('builder-1', 'Visible.');
+    await repository.save(visible);
+    const hidden = Message.fromPrimitives({
+      ...replyFrom(visible, 'coordinator', 'Hidden.').toPrimitives(),
+      hold: { state: 'held', hook: 'loop-guard', reason: 'Loop.', tellSender: true, hooksRun: [] },
+    });
+    await repository.save(hidden);
+
+    const seen = async (viewer: Maybe<AgentName>) =>
+      bodiesOf(await repository.findConversationMessages(visible.id, Maybe.none(), 10, viewer));
+
+    expect(await seen(Maybe.some(builder))).toEqual(['Visible.']);
+    expect(await seen(Maybe.some(AgentName.create('coordinator')))).toEqual([
+      'Visible.',
+      'Hidden.',
+    ]);
+    expect(await seen(Maybe.none())).toEqual(['Visible.', 'Hidden.']);
+  });
+
+  it('lists the holds and rejections a sender is still to be told, oldest first, and no rejected question', async () => {
+    const repository = await create();
+    const held = heldTo('builder-1', 'held');
+    const told = heldTo('builder-1', 'held');
+    told.tellHoldTo(AgentName.create('coordinator'), new Date('2026-12-11T09:31:00.000Z'));
+    const rejected = heldTo('builder-2', 'rejected');
+    const rejectedQuestion = Message.fromPrimitives({
+      ...question('coordinator', 'builder-1', 'Which parser?').toPrimitives(),
+      hold: { state: 'held', hook: 'loop-guard', reason: 'Loop.', tellSender: true, hooksRun: [] },
+    });
+    rejectedQuestion.reject([]);
+    for (const message of [held, told, rejected, rejectedQuestion, noteTo('builder-1')]) {
+      await repository.save(message);
+    }
+
+    const untold = await repository.findUntoldHolds(AgentName.create('coordinator'), 10);
+
+    expect(untold.map(({ id }) => id.value)).toEqual([held.id.value, rejected.id.value]);
+    expect(await repository.findUntoldHolds(builder, 10)).toEqual([]);
+  });
+
+  it('lists the held messages in commit order after a given message, at most the given number', async () => {
+    const repository = await create();
+    const [first, second, third] = ['builder-1', 'builder-2', 'builder-3'].map((to) =>
+      heldTo(to, 'held'),
+    );
+    const released = heldTo('builder-1', 'released');
+    if (first === undefined || second === undefined || third === undefined) {
+      throw new Error('The test arranges three held messages.');
+    }
+    for (const message of [
+      first,
+      noteTo('builder-1'),
+      second,
+      released,
+      heldTo('builder-2', 'rejected'),
+      third,
+    ]) {
+      await repository.save(message);
+    }
+
+    const firstPage = await repository.findHeld(Maybe.none(), 2);
+    const afterReleased = await repository.findHeld(Maybe.some(released.id), 10);
+
+    expect(firstPage.map(({ id }) => id.value)).toEqual([first.id.value, second.id.value]);
+    expect(afterReleased.map(({ id }) => id.value)).toEqual([third.id.value]);
+  });
+
+  it('counts the untold holds of a sender and lists at most the given number of them, oldest first', async () => {
+    const repository = await create();
+    const held = [
+      heldTo('builder-1', 'held'),
+      heldTo('builder-2', 'held'),
+      heldTo('builder-3', 'held'),
+    ];
+    for (const message of held) {
+      await repository.save(message);
+    }
+
+    const listed = await repository.findUntoldHolds(AgentName.create('coordinator'), 2);
+    const count = await repository.countUntoldHolds(AgentName.create('coordinator'));
+
+    expect(listed.map(({ id }) => id.value)).toEqual(held.slice(0, 2).map(({ id }) => id.value));
+    expect(count).toBe(3);
+  });
+
+  it('lists the untold hold of a question whose abandonment is news for its sender too, beside that abandonment', async () => {
+    const repository = await create();
+    const asked = Message.fromPrimitives({
+      ...question('coordinator', 'builder-1', 'Which parser?').toPrimitives(),
+      hold: {
+        state: 'released',
+        hook: 'loop-guard',
+        reason: 'Loop.',
+        tellSender: true,
+        hooksRun: [],
+      },
+    });
+    asked.abandonOnRemovalOf(builder);
+    await repository.save(asked);
+
+    const coordinator = AgentName.create('coordinator');
+
+    expect((await repository.findUntoldHolds(coordinator, 10)).map(({ id }) => id.value)).toEqual([
+      asked.id.value,
+    ]);
+    expect(await repository.countUntoldHolds(coordinator)).toBe(1);
+    expect(
+      (await repository.findUntoldAbandonments(coordinator)).map(({ id }) => id.value),
+    ).toEqual([asked.id.value]);
+  });
+
+  it('lists the untold hold of a question its own sender was removed from, and of a released note and a rejected note', async () => {
+    const repository = await create();
+    const coordinator = AgentName.create('coordinator');
+    const asked = Message.fromPrimitives({
+      ...question('coordinator', 'builder-1', 'Which parser?').toPrimitives(),
+      hold: { state: 'held', hook: 'loop-guard', reason: 'Loop.', tellSender: true, hooksRun: [] },
+    });
+    asked.abandonOnRemovalOf(coordinator);
+    const released = heldTo('builder-2', 'released');
+    const rejected = heldTo('builder-3', 'rejected');
+    for (const message of [asked, released, rejected]) {
+      await repository.save(message);
+    }
+
+    const untold = await repository.findUntoldHolds(coordinator, 10);
+
+    expect(untold.map(({ id }) => id.value)).toEqual([
+      asked.id.value,
+      released.id.value,
+      rejected.id.value,
+    ]);
+    expect(await repository.countUntoldHolds(coordinator)).toBe(3);
+  });
+
+  it("leaves out of an agent's conversations one whose first message it cannot see", async () => {
+    const repository = await create();
+    const first = heldTo('builder-1', 'held');
+    await repository.save(first);
+    const later = Message.fromPrimitives({
+      ...noteTo('builder-1', 'Visible later.').toPrimitives(),
+      conversation: first.id.value,
+      replyTo: first.id.value,
+    });
+    await repository.save(later);
+
+    const forRecipient = await repository.findConversations(builder, Maybe.none(), 10);
+    const forSender = await repository.findConversations(
+      AgentName.create('coordinator'),
+      Maybe.none(),
+      10,
+    );
+
+    expect(forRecipient).toEqual([]);
+    expect(forSender.map(outlineOf)).toEqual([['Build the parser.', 'Visible later.', 2]]);
+  });
+
+  it('lists the messages still held for a recipient, oldest first, and none decided or for others', async () => {
+    const repository = await create();
+    const first = heldTo('builder-1', 'held');
+    const second = heldTo('builder-1', 'held');
+    for (const message of [
+      first,
+      heldTo('builder-1', 'released'),
+      heldTo('builder-1', 'rejected'),
+      heldTo('builder-2', 'held'),
+      noteTo('builder-1'),
+      second,
+    ]) {
+      await repository.save(message);
+    }
+
+    const held = await repository.findHeldFor(builder);
+
+    expect(held.map(({ id }) => id.value)).toEqual([first.id.value, second.id.value]);
   });
 };

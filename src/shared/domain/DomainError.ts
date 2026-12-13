@@ -18,7 +18,11 @@ export type RefusalCode =
   | 'question_answered'
   | 'question_abandoned'
   | 'not_sender'
-  | 'wake_not_bound';
+  | 'wake_not_bound'
+  | 'message_refused'
+  | 'answer_held'
+  | 'message_not_held'
+  | 'message_withheld';
 
 export type RefusalDetails = Record<string, string | number>;
 

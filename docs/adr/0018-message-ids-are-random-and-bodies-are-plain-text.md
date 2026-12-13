@@ -10,7 +10,7 @@ A message id is `msg_` followed by 20 random characters, and a body is plain tex
   - The prefix tells a model, a person and the daemon what the value is: an agent name or a token passed where an id belongs fails with a clear message.
 - **Conversation.** A conversation is named by the id of its first message (ADR 0006). The `conversations` tool also accepts the id of any message in it.
 - **Body.** Plain text, written for a model to read. Markdown is welcome and never rendered.
-  - 1 to 20,000 characters, counted as JavaScript counts a string's length (UTF-16 code units), and stored exactly as sent, with no trimming or line-ending change.
+  - 1 to 20,000 characters, counted as JavaScript counts a string's length (UTF-16 code units), and stored exactly as sent, with no trimming or line-ending change. A `send` hook may rewrite a body before it is stored, so the stored body is then not the one submitted; after a `deliver` hook's rewrite the store keeps two bodies, the sender's as the `send` gate left it and the recipient's as delivered. (Amended: bodies a hook rewrote, ADR 0025.)
   - At least one character that is not whitespace.
   - Well-formed Unicode: a lone surrogate is refused.
   - No control characters except tab (U+0009) and line feed (U+000A). C0 controls, carriage return included, DEL and the C1 controls U+0080 to U+009F are refused.

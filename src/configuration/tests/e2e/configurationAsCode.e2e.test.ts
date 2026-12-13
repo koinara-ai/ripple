@@ -911,7 +911,7 @@ describe('Configuration as code', () => {
         expect(listed).toEqual({
           stdout: '',
           stderr:
-            "Option '--config <path>' argument missing\nusage: ripple agent|inspect <command> --config <path>\n",
+            "Option '--config <path>' argument missing\nusage: ripple agent|hold|inspect <command> --config <path>\n",
           exitCode: 2,
         });
       });

@@ -152,10 +152,26 @@ describe('The operator inspecting an inbox', () => {
   });
 
   it('follows next_cursor to the last page', async () => {
+    // Two senders, so neither pair passes loop-guard's 60 messages (ADR 0025).
+    const second = await connectAgent(
+      daemon,
+      (await ripple('agent', 'add', 'second-sender')).stdout.trim(),
+      'modern',
+    );
     const sent: Receipt[] = [];
     for (let count = 0; count < 101; count += 1) {
-      sent.push(await send('busy', 'note'));
+      if (count % 2 === 0) {
+        sent.push(await send('busy', 'note'));
+      } else {
+        const result = await second.callTool({
+          name: 'send',
+          arguments: { to: 'busy', kind: 'note', body: 'A note for busy.' },
+        });
+        const { id, sent_at } = Object(result.structuredContent);
+        sent.push({ id, sent_at });
+      }
     }
+    await second.close();
 
     const inspected = await ripple('inspect', 'inbox', 'busy');
 

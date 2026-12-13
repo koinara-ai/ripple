@@ -257,10 +257,27 @@ describe('The operator searching messages', () => {
   });
 
   it('follows next_cursor to the last page, newest first', async () => {
+    // Two senders, so neither pair passes loop-guard's 60 messages (ADR 0025).
+    const second = await connectAgent(
+      daemon,
+      (await ripple('agent', 'add', 'second-sender')).stdout.trim(),
+      'modern',
+    );
     const sent: Receipt[] = [];
     for (let count = 0; count < 101; count += 1) {
-      sent.push(await send('busy', 'note', `Step ${count} of the parser & lexer.`));
+      const body = `Step ${count} of the parser & lexer.`;
+      if (count % 2 === 0) {
+        sent.push(await send('busy', 'note', body));
+      } else {
+        const result = await second.callTool({
+          name: 'send',
+          arguments: { to: 'busy', kind: 'note', body },
+        });
+        const { id, sent_at } = Object(result.structuredContent);
+        sent.push({ id, sent_at });
+      }
     }
+    await second.close();
 
     const inspected = await ripple('inspect', 'search', 'busy', '--text', 'lexer & PARSER');
 

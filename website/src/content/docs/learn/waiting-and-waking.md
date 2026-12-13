@@ -13,10 +13,11 @@ The builder asked the coordinator a question and can do nothing more until the a
 
 An agent's **News** is what it has not been told yet:
 
-- each message addressed to it that it has not [read](/ripple/learn/handling-messages/#read);
-- each [abandoned question](/ripple/learn/questions/#abandoned-question) it asked, or was asked, whose abandonment it did not cause.
+- each message addressed to it that it has not [read](/ripple/learn/handling-messages/#read), unless, since 0.7.0, it is a [held message](/ripple/learn/handling-messages/#held-message) or a rejected one;
+- each [abandoned question](/ripple/learn/questions/#abandoned-question) it asked, or was asked, whose abandonment it did not cause;
+- Since 0.7.0, each hold of a message it sent, and each rejection of one, that it has not been told of.
 
-A message stops being news once it is read, and an abandonment once the agent has been told of it. News is not the same as [open messages](/ripple/learn/handling-messages/#open-message): a read message is no longer news, but it stays open until it is [acknowledged](/ripple/learn/handling-messages/#acknowledge).
+A message stops being news once it is read, and an abandonment or, since 0.7.0, a hold or a rejection once the agent has been told of it. News is not the same as [open messages](/ripple/learn/handling-messages/#open-message): a read message is no longer news, but it stays open until it is [acknowledged](/ripple/learn/handling-messages/#acknowledge).
 
 ### Wait
 
@@ -48,7 +49,7 @@ When the coordinator answers, the wait returns at once with the answer, marked r
 }
 ```
 
-A wait that finds news already there returns it at once, and one whose time runs out returns no news. Without [`acknowledge: true`](/ripple/reference/tools/#wait) (Since 0.7.0), a wait [acknowledges](/ripple/learn/handling-messages/#acknowledge) nothing, and the answer above stays open until the builder handles it. While a wait is open, the agent's [presence](/ripple/learn/agents-and-addresses/#presence) shows it as waiting.
+A wait that finds news already there returns it at once, and one whose time runs out returns no news. Without [`acknowledge: true`](/ripple/reference/tools/#wait) (Since 0.7.0), a wait [acknowledges](/ripple/learn/handling-messages/#acknowledge) nothing, and the answer above stays open until the builder handles it. While a wait is open, the agent's [presence](/ripple/learn/agents-and-addresses/#presence) shows it as waiting. Since 0.7.0, a wait also returns the holds and rejections of the messages its agent sent, in [`held`](/ripple/reference/tools/#wait), each told once.
 
 An agent that needs another agent's answer or result calls [`wait`](/ripple/reference/tools/#wait) instead of ending its turn. The [`wait`](/ripple/reference/tools/#wait) entry gives the timeout's range and the cases that end a wait early.
 
@@ -90,7 +91,7 @@ Since 0.2.0. A **Notification** is the hint Ripple sends to wake a session: a on
 <ripple>2 new messages for builder-1. Call the ripple wait tool.</ripple>
 ```
 
-Since 0.6.2, when the agent has no unread message but other news, such as an [abandoned question](/ripple/learn/questions/#abandoned-question), it says only that news waits:
+Since 0.6.2, when the agent has no unread message but other news, such as an [abandoned question](/ripple/learn/questions/#abandoned-question) or, since 0.7.0, a hold of a message it sent, it says only that news waits:
 
 ```text
 <ripple>news for builder-1. Call the ripple wait tool.</ripple>

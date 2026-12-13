@@ -44,6 +44,11 @@ export class GateState {
     );
   }
 
+  // The hooks of this gate that gave a verdict, in order.
+  ran(): HookName[] {
+    return [...this.hooksRun];
+  }
+
   isOver(): boolean {
     return this.progress !== 'open';
   }

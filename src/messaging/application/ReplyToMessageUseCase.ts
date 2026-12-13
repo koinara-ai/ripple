@@ -9,15 +9,17 @@ import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
+import type { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 import type { AgentLookupService } from './AgentLookupService';
+import type { HookGateService } from './HookGateService';
 import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
 import type { NewsService } from './NewsService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
 
-type Stored = { receipt: ReceiptDto; sent: Message[] };
+type Stored = { receipt: ReceiptDto; sent: Message[] } | { refused: DomainError };
 
 // A reply goes to the other agent of the message it replies to, joins its conversation and acknowledges
 // it when the replier received it, all in one transaction (ADRs 0004 and 0006). Every rule is checked
@@ -31,14 +33,19 @@ export class ReplyToMessageUseCase {
     private readonly transaction: Transaction,
     private readonly clock: Clock,
     private readonly news: NewsService,
+    private readonly gate: HookGateService,
   ) {}
 
   // The recipient learns of a new reply only after it is committed (ADR 0008). A replay stores
   // nothing, so it is no news.
+  // A refusal by a hook is raised only after its refusal record commits (ADR 0025).
   async execute(request: ReplyToMessageRequest): Promise<ReceiptDto> {
-    const { receipt, sent } = await this.store(request);
-    this.news.afterCommit({ sent });
-    return receipt;
+    const stored = await this.store(request);
+    if ('refused' in stored) {
+      throw stored.refused;
+    }
+    this.news.afterCommit({ sent: stored.sent });
+    return stored.receipt;
   }
 
   private async store(request: ReplyToMessageRequest): Promise<Stored> {
@@ -61,19 +68,28 @@ export class ReplyToMessageUseCase {
         };
       }
       const original = await this.messageLookup.findSentOrReceivedBy(replier, repliedTo);
+      original.checkRepliedBy(replier, kind);
+      const recipient = original.otherAgentThan(replier);
+      (await this.agentRepository.findByName(recipient)).getOrThrow().checkReceivesMessages();
+      const outcome = await this.gate.judge({ from: replier, to: recipient, kind, body });
+      if (outcome.verdict === 'refuse') {
+        const refused = { ...outcome, to: recipient };
+        await this.gate.recordRefusals(replier, [refused]);
+        return { refused: this.gate.refusalOf(refused) };
+      }
       const now = this.clock.now();
       const reply = original.reply({
         replier,
         kind,
         id: MessageId.generate(),
+        // shortcut: a built-in hook never rewrites the body; #195 takes a command hook's.
         body,
         trust: Maybe.none(),
-        initialState: { state: 'unread' },
+        initialState:
+          outcome.verdict === 'hold' ? { state: 'held', ...outcome } : { state: 'unread' },
         sentAt: now,
         idempotencyKey,
       });
-      const recipient = await this.agentRepository.findByName(original.otherAgentThan(replier));
-      recipient.getOrThrow().checkReceivesMessages();
       if (original.isAddressedTo(replier)) {
         original.acknowledgeBy(replier, now);
       }

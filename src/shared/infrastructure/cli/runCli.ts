@@ -29,6 +29,9 @@ Commands:
   agent contacts set <agent> <name>...     set an agent's contacts, the only agents it sees and sends to
   agent contacts clear <agent>             clear an agent's contacts, so it reaches every agent not scoped
   agent contacts show <agent>              print an agent's contacts
+  hold list                                list the messages hooks hold, oldest first
+  hold release <id>                        run the message's remaining hooks and deliver it if they pass
+  hold reject <id>                         reject a held message for good
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
   inspect conversation <id>                show every message of the conversation of a message
@@ -41,7 +44,7 @@ Commands:
   skill install [--dir <path>]...          install the agent skill for the harnesses
   skill print                              print the agent skill
   --version                                print the version
-  agent and inspect commands take --config <path>, to reach the daemon its [daemon] table names
+  agent, hold and inspect commands take --config <path>, to reach the daemon its [daemon] table names
   --help                                   print this help
 `;
 
@@ -164,7 +167,7 @@ const daemonAddressFrom = async (
   });
   if (typeof values.config === 'boolean' || values.config === '') {
     throw new CommandFailure(
-      "Option '--config <path>' argument missing\nusage: ripple agent|inspect <command> --config <path>",
+      "Option '--config <path>' argument missing\nusage: ripple agent|hold|inspect <command> --config <path>",
       2,
     );
   }
@@ -230,6 +233,29 @@ const agent = async (commandArgs: string[]): Promise<CommandOutput> => {
     default:
       throw agentUsageFailure(subcommand);
   }
+};
+
+const holdUsage = new Map([
+  ['list', 'hold list'],
+  ['release', 'hold release <id>'],
+  ['reject', 'hold reject <id>'],
+]);
+
+const hold = async (commandArgs: string[]): Promise<CommandOutput> => {
+  const { args, dataDirectory, port } = await daemonAddressFrom(commandArgs);
+  const commands = Factory.createHoldCommandHandler(dataDirectory, port, version);
+  const [subcommand = '', ...operands] = args;
+  if (subcommand === 'list' && operands.length === 0) {
+    return commands.list();
+  }
+  const [id, ...extra] = operands;
+  if (id !== undefined && extra.length === 0 && subcommand === 'release') {
+    return commands.release(id);
+  }
+  if (id !== undefined && extra.length === 0 && subcommand === 'reject') {
+    return commands.reject(id);
+  }
+  throw usageFailure(holdUsage.get(subcommand) ?? [...holdUsage.values()].join('\n       ripple '));
 };
 
 const inspectSearchUsage =
@@ -457,6 +483,8 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return agent(rest);
     case 'inspect':
       return inspect(rest);
+    case 'hold':
+      return hold(rest);
     case 'config':
       return config(rest);
     case 'apply':

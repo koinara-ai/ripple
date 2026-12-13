@@ -78,8 +78,9 @@ export class FakeFailingMessageRepository implements MessageRepository {
     conversation: MessageId,
     after: Maybe<MessageId>,
     limit: number,
+    visibleTo: Maybe<AgentName>,
   ): Promise<Message[]> {
-    return this.store.findConversationMessages(conversation, after, limit);
+    return this.store.findConversationMessages(conversation, after, limit, visibleTo);
   }
 
   findConversations(
@@ -104,6 +105,22 @@ export class FakeFailingMessageRepository implements MessageRepository {
 
   findUntoldAbandonments(agent: AgentName): Promise<Message[]> {
     return this.store.findUntoldAbandonments(agent);
+  }
+
+  findHeld(after: Maybe<MessageId>, limit: number): Promise<Message[]> {
+    return this.store.findHeld(after, limit);
+  }
+
+  findHeldFor(recipient: AgentName): Promise<Message[]> {
+    return this.store.findHeldFor(recipient);
+  }
+
+  findUntoldHolds(sender: AgentName, limit: number): Promise<Message[]> {
+    return this.store.findUntoldHolds(sender, limit);
+  }
+
+  countUntoldHolds(sender: AgentName): Promise<number> {
+    return this.store.countUntoldHolds(sender);
   }
 
   countMessagesBetween(one: AgentName, other: AgentName, since: Date): Promise<number> {

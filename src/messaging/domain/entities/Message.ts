@@ -62,6 +62,8 @@ export type MessagePrimitives = {
   acknowledgedAt?: string;
   question?: QuestionState;
   abandonmentToldAt?: string;
+  // The answer to this question that a hook holds: it settles nothing until released (ADR 0025).
+  heldAnswer?: string;
   hold?: HoldPrimitives;
   trust?: Trust;
   body: string;
@@ -126,6 +128,7 @@ type Handling = {
   acknowledgedAt: Maybe<Date>;
   question: Maybe<QuestionState>;
   abandonmentToldAt: Maybe<Date>;
+  heldAnswer: Maybe<MessageId>;
   hold: Maybe<Hold>;
   // A hook rewrote the body of this message or of another message of its send, so a retry is
   // compared without the body (ADR 0025). Only the message that holds the idempotency key has it.
@@ -193,6 +196,7 @@ export class Message {
         acknowledgedAt: optionalDate(primitives.acknowledgedAt),
         question: Maybe.fromNullable(primitives.question),
         abandonmentToldAt: optionalDate(primitives.abandonmentToldAt),
+        heldAnswer: Maybe.fromNullable(primitives.heldAnswer).map(MessageId.fromPrimitives),
         hold: Maybe.fromNullable(primitives.hold).map((hold) => ({
           state: hold.state,
           hook: HookName.fromPrimitives(hold.hook),
@@ -256,26 +260,60 @@ export class Message {
   // add to it too; only its recipient answers, and only a pending question (ADR 0006). Making the
   // reply changes nothing here: see settleBy.
   reply(draft: ReplyDraft): Message {
-    if (draft.kind.isAnswer()) {
+    this.checkRepliedBy(draft.replier, draft.kind);
+    return this.replyFrom(draft);
+  }
+
+  // The rules of a reply, which a reply's hooks run after (ADR 0025). A message held or rejected
+  // for its recipient takes no reply: the reply would hand the recipient its hidden id.
+  checkRepliedBy(replier: AgentName, kind: Kind): void {
+    this.checkNotWithheld();
+    if (kind.isAnswer()) {
       this.checkRecipient(
-        draft.replier,
+        replier,
         'answer it. Reply with another kind (note, question or result).',
       );
       this.checkAnswerable();
     }
-    return this.replyFrom(draft);
   }
 
   // The first answer settles the question, whether or not it was acknowledged. Any other reply, a
   // counter-question included, leaves it as it was (ADR 0006).
+  // A held answer settles nothing: the question waits for the operator's decision on it, and to
+  // its replier it is no longer owed (ADR 0025).
   settleBy(reply: Message): void {
     if (reply.envelope.kind.isAnswer()) {
       this.checkAnswerable();
+      this.handling = reply.isHeld()
+        ? { ...this.handling, heldAnswer: Maybe.some(reply.id) }
+        : { ...this.handling, question: Maybe.some({ state: 'answered', answer: reply.id.value }) };
+    }
+  }
+
+  // Its held answer was released: it settles the question if still pending (ADR 0025).
+  settleByReleased(answer: Message): void {
+    this.handling = { ...this.handling, heldAnswer: Maybe.none() };
+    if (this.isPendingQuestion()) {
       this.handling = {
         ...this.handling,
-        question: Maybe.some({ state: 'answered', answer: reply.id.value }),
+        question: Maybe.some({ state: 'answered', answer: answer.id.value }),
       };
     }
+  }
+
+  // Its held answer was rejected: the question takes another answer (ADR 0025).
+  freeHeldAnswer(): void {
+    this.handling = { ...this.handling, heldAnswer: Maybe.none() };
+  }
+
+  // A question its recipient still has to answer (ADR 0006).
+  isOwedBy(agent: AgentName): boolean {
+    return (
+      this.isPendingQuestion() &&
+      this.isAddressedTo(agent) &&
+      this.handling.heldAnswer.isNone() &&
+      !this.isHeld()
+    );
   }
 
   // Its asker no longer needs the answer. Withdrawing an abandoned question changes nothing, so
@@ -358,7 +396,7 @@ export class Message {
     reason,
     tellSender,
     hooksRun,
-  }: Extract<InitialState, { state: 'held' }>): void {
+  }: Omit<Extract<InitialState, { state: 'held' }>, 'state'>): void {
     this.decideHold((hold) => ({
       ...hold,
       hook,
@@ -403,11 +441,52 @@ export class Message {
     );
   }
 
-  // Telling an abandonment is recorded once, for the agent it is news for (ADR 0008).
+  // The told marks keep one invariant (ADRs 0008 and 0025): each is set only by telling its own
+  // fact, an abandonment, a hold or a rejection, to the agent it is news for, once, keeping the
+  // first time. The one exception: a rejected question tells its hold and its rejection through its
+  // abandonment. Within one take, every untold fact of a message is told through one instance, so
+  // no mark of one fact undoes another's.
   tellAbandonmentTo(agent: AgentName, at: Date): void {
-    if (this.isUntoldAbandonmentFor(agent)) {
-      this.handling = { ...this.handling, abandonmentToldAt: Maybe.some(at) };
+    if (!this.isUntoldAbandonmentFor(agent)) {
+      return;
     }
+    const isRejected = this.handling.question.fold(
+      // Stryker disable next-line ArrowFunction,BooleanLiteral: only a question has an abandonment to tell
+      () => false,
+      // Stryker disable next-line ConditionalExpression: an abandonment to tell is an abandoned question's
+      (question) => question.state === 'abandoned' && question.cause === 'rejected',
+    );
+    this.handling = {
+      ...this.handling,
+      abandonmentToldAt: Maybe.some(at),
+      hold: isRejected
+        ? this.handling.hold.map((hold) => ({
+            ...hold,
+            heldToldAt: firstTime(hold.heldToldAt, at),
+            rejectionToldAt: firstTime(hold.rejectionToldAt, at),
+          }))
+        : this.handling.hold,
+    };
+  }
+
+  // The fact of its hold its sender is still to be told (ADR 0025): its rejection, which tells an
+  // untold hold with it, or else its hold, whatever the operator decided since. A rejected question
+  // is told only through its abandonment.
+  untoldHoldFor(agent: AgentName): Maybe<'held' | 'rejected'> {
+    return this.handling.hold.fold(
+      () => Maybe.none(),
+      (hold) => {
+        if (!this.isSentBy(agent)) {
+          return Maybe.none();
+        }
+        if (hold.state === 'rejected') {
+          return hold.rejectionToldAt.isNone() && !this.envelope.kind.isQuestion()
+            ? Maybe.some('rejected')
+            : Maybe.none();
+        }
+        return hold.heldToldAt.isNone() ? Maybe.some('held') : Maybe.none();
+      },
+    );
   }
 
   // An abandonment is news for the agent that did not cause it (ADR 0008): the agent asked, when
@@ -429,14 +508,67 @@ export class Message {
     );
   }
 
-  // It stays news for that agent until it is told.
+  // It stays news for that agent until it is told, and is never news to a recipient that could
+  // not see the question (ADR 0025).
   isUntoldAbandonmentFor(agent: AgentName): boolean {
     return (
       this.handling.abandonmentToldAt.isNone() &&
+      this.isVisibleTo(agent) &&
       this.abandonmentNewsFor().fold(
         () => false,
         (toldOf) => toldOf.equals(agent),
       )
+    );
+  }
+
+  // The hooks a release must not run on it: those that already ran, the one that held it included.
+  hooksAlreadyRun(): HookName[] {
+    return this.handling.hold.fold(
+      // Stryker disable next-line ArrowFunction,ArrayDeclaration: a release decides only a held message, which has a hold
+      () => [],
+      (hold) => [...hold.hooksRun, hold.hook],
+    );
+  }
+
+  // The message as its hooks judge it (ADR 0025).
+  atTheGates(): { from: AgentName; to: AgentName; kind: Kind; body: Body } {
+    const { sender, recipient, kind, body } = this.envelope;
+    return { from: sender, to: recipient, kind, body };
+  }
+
+  // The question an answer replies to.
+  answeredQuestion(): Maybe<MessageId> {
+    return this.envelope.kind.isAnswer() ? this.envelope.replyTo : Maybe.none();
+  }
+
+  // Its sender always sees it; its recipient, unless it is held or rejected (ADR 0025).
+  isVisibleTo(agent: AgentName): boolean {
+    return this.isSentBy(agent) || (this.isAddressedTo(agent) && !this.isHeldOrRejected());
+  }
+
+  // The state the wire shows (overview, Shapes): held or rejected while the hold says so,
+  // otherwise its recipient's state.
+  wireState(): RecipientState | 'held' | 'rejected' {
+    return this.handling.hold.fold(
+      () => this.handling.state,
+      (hold) => (hold.state === 'released' ? this.handling.state : hold.state),
+    );
+  }
+
+  // Its recipient cannot see it until the operator releases it (ADR 0025).
+  isHeld(): boolean {
+    return this.handling.hold.fold(
+      // Stryker disable next-line ArrowFunction: undefined is as false to every caller
+      () => false,
+      (hold) => hold.state === 'held',
+    );
+  }
+
+  private isHeldOrRejected(): boolean {
+    return this.handling.hold.fold(
+      // Stryker disable next-line ArrowFunction: undefined is as false to its one negating caller
+      () => false,
+      (hold) => hold.state !== 'released',
     );
   }
 
@@ -453,6 +585,14 @@ export class Message {
 
   recipient(): AgentName {
     return this.envelope.recipient;
+  }
+
+  sender(): AgentName {
+    return this.envelope.sender;
+  }
+
+  sentAt(): Date {
+    return this.envelope.sentAt;
   }
 
   // A conversation is named after its first message (ADR 0006).
@@ -513,6 +653,7 @@ export class Message {
       ...handling.abandonmentToldAt.fold(absent, (toldAt) => ({
         abandonmentToldAt: toldAt.toISOString(),
       })),
+      ...handling.heldAnswer.fold(absent, (answer) => ({ heldAnswer: answer.toPrimitives() })),
       ...handling.hold.fold(absent, (hold) => ({ hold: Message.holdPrimitivesOf(hold) })),
       ...envelope.trust.fold(absent, (trust) => ({ trust })),
       body: envelope.body.toPrimitives(),
@@ -537,7 +678,8 @@ export class Message {
     return replyTo.isNone() && recipient.value === content.to;
   }
 
-  private static checkNotSelf(sender: AgentName, recipient: AgentName): void {
+  // Checked before a message's hooks run, as every rule is (ADR 0025).
+  static checkNotSelf(sender: AgentName, recipient: AgentName): void {
     if (recipient.equals(sender)) {
       throw DomainError.createValidation(
         'recipient_self',
@@ -552,27 +694,38 @@ export class Message {
     const question: Maybe<QuestionState> = envelope.kind.isQuestion()
       ? Maybe.some({ state: 'pending' })
       : Maybe.none();
-    const hold: Maybe<Hold> =
-      initialState.state !== 'unread'
-        ? Maybe.some({
-            state: 'held',
-            hook: initialState.hook,
-            reason: initialState.reason.value,
-            tellSender: initialState.tellSender,
-            hooksRun: initialState.hooksRun,
-            heldToldAt: Maybe.none(),
-            rejectionToldAt: Maybe.none(),
-          })
-        : Maybe.none();
+    const hold = Message.holdOf(initialState);
     return new Message(id, envelope, {
       state: 'unread',
       readAt: Maybe.none(),
       acknowledgedAt: Maybe.none(),
       question,
       abandonmentToldAt: Maybe.none(),
+      heldAnswer: Maybe.none(),
       hold,
       rewritten: false,
     });
+  }
+
+  // A message is stored unread or held, and nothing else (ADR 0025).
+  private static holdOf(initialState: InitialState): Maybe<Hold> {
+    if (initialState.state === 'unread') {
+      return Maybe.none();
+    }
+    // Stryker disable next-line ConditionalExpression: the type admits only unread and held; the throw below is the guard
+    if (initialState.state === 'held') {
+      return Maybe.some({
+        state: 'held',
+        hook: initialState.hook,
+        reason: initialState.reason.value,
+        tellSender: initialState.tellSender,
+        hooksRun: initialState.hooksRun,
+        heldToldAt: Maybe.none(),
+        rejectionToldAt: Maybe.none(),
+      });
+    }
+    // Stryker disable next-line StringLiteral,CallExpression: unreachable while the type admits only unread and held
+    throw new Error(`A message cannot be stored in the state ${String(initialState)}.`);
   }
 
   private static holdPrimitivesOf(hold: Hold): HoldPrimitives {
@@ -589,6 +742,28 @@ export class Message {
     };
   }
 
+  private checkNotWithheld(): void {
+    this.handling.hold.fold(
+      () => {},
+      (hold) => {
+        if (hold.state === 'held') {
+          throw DomainError.createConflict(
+            'message_withheld',
+            `${this.id.value} is held for your operator and has not reached its recipient, so it takes no reply. Wait for news, or tell your operator.`,
+            { id: this.id.value, state: 'held' },
+          );
+        }
+        if (hold.state === 'rejected') {
+          throw DomainError.createConflict(
+            'message_withheld',
+            `${this.id.value} was rejected and never reached its recipient, so it takes no reply. Tell your operator if it still matters.`,
+            { id: this.id.value, state: 'rejected' },
+          );
+        }
+      },
+    );
+  }
+
   // Only a message still held can be released, rejected or held again: the operator decides once.
   private decideHold(decide: (hold: Hold) => Hold): void {
     const hold = this.handling.hold.fold(
@@ -596,8 +771,11 @@ export class Message {
       (current) => (current.state === 'held' ? current : undefined),
     );
     if (hold === undefined) {
-      // shortcut: a plain error until PR 2 of #194 refuses it with the operator code message_not_held.
-      throw new Error(`${this.id.value} is not held.`);
+      throw DomainError.createConflict(
+        'message_not_held',
+        `${this.id.value} is not held. ripple hold list shows the held messages.`,
+        { id: this.id.value },
+      );
     }
     this.handling = { ...this.handling, hold: Maybe.some(decide(hold)) };
   }
@@ -629,6 +807,16 @@ export class Message {
     if (question.state === 'abandoned') {
       throw this.abandonedRefusal(question);
     }
+    this.handling.heldAnswer.fold(
+      () => {},
+      (answer) => {
+        throw DomainError.createConflict(
+          'answer_held',
+          `${this.id.value} has an answer, ${answer.value}, held for your operator. Wait for news, or tell your operator.`,
+          { id: this.id.value, answer: answer.value },
+        );
+      },
+    );
   }
 
   private abandonedRefusal(question: Extract<QuestionState, { state: 'abandoned' }>): DomainError {
@@ -639,6 +827,8 @@ export class Message {
         { id: this.id.value, cause: question.cause, removed: question.removed },
       );
     }
+    // A rejected question is refused as withheld first, so only a withdrawal reaches this.
+    // Stryker disable next-line ConditionalExpression,StringLiteral: unreachable for a rejected question
     const why =
       question.cause === 'withdrawn' ? 'its asker withdrew it' : 'the operator rejected it';
     return DomainError.createConflict(

@@ -1,4 +1,5 @@
 import { describe, expect, it, mock, spyOn } from 'bun:test';
+import { MessageMapper } from '@/messaging/application/MessageMapper';
 import { NewsService } from '@/messaging/application/NewsService';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import { Message } from '@/messaging/domain/entities/Message';
@@ -6,11 +7,15 @@ import {
   InMemoryMessageRepository,
   type MessageRepository,
 } from '@/messaging/domain/repositories/MessageRepository';
+import { resultLimit } from '@/messaging/domain/services/unreadBatch';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
+import { HookName } from '@/messaging/domain/value-objects/HookName';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { Reason } from '@/messaging/domain/value-objects/Reason';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
+import { FakeRecordingMessageRepository } from '@/messaging/tests/fakes/FakeRecordingMessageRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
@@ -84,6 +89,7 @@ describe('News', () => {
         },
       ],
       abandoned: [],
+      held: [],
       unread_left: 0,
     });
     expect(await news.count(builder)).toEqual({ unread: 0, other: 0 });
@@ -317,8 +323,8 @@ describe('News', () => {
 });
 
 // A note from the coordinator to builder-1 takes 192 characters of result besides its body, its
-// comma included. Wait's frame takes 61 of the 50,000 when it tells no abandonment, which leaves
-// 49,939; 317 with the summary of builder-1's question below, which leaves 49,683. The result
+// comma included. Wait's frame takes 71 of the 50,000 when it tells no abandonment, which leaves
+// 49,929; 327 with the summary of builder-1's question below, which leaves 49,673. The result
 // itself is 22 characters shorter than its frame allows for three messages: unread_left is 0, not
 // 16 digits, each message is read once taken, not unread, and the last one needs no comma.
 describe('News taken within the budget', () => {
@@ -359,7 +365,7 @@ describe('News taken within the budget', () => {
 
   it('takes whole a batch that fills exactly the room the frame leaves in 50,000 characters', async () => {
     const { messageRepository, news } = createNews();
-    await notesOf(messageRepository, [16_454, 16_454, 16_455]);
+    await notesOf(messageRepository, [16_454, 16_454, 16_445]);
 
     const taken = (await news.take(builder)).getOrThrow();
 
@@ -369,7 +375,7 @@ describe('News taken within the budget', () => {
 
   it('leaves the last message out when the batch passes the room the frame leaves by one', async () => {
     const { messageRepository, news } = createNews();
-    await notesOf(messageRepository, [16_454, 16_454, 16_456]);
+    await notesOf(messageRepository, [16_454, 16_454, 16_446]);
 
     const taken = (await news.take(builder)).getOrThrow();
 
@@ -380,7 +386,7 @@ describe('News taken within the budget', () => {
   // Acknowledged is 6 characters longer than unread, so each note takes 6 more of the room.
   it('takes whole, acknowledged, a batch of notes that fills exactly the room the frame leaves', async () => {
     const { messageRepository, news } = createNews();
-    await notesOf(messageRepository, [16_448, 16_448, 16_449]);
+    await notesOf(messageRepository, [16_448, 16_448, 16_439]);
 
     const taken = (await news.takeAcknowledging(builder)).getOrThrow();
 
@@ -404,8 +410,8 @@ describe('News taken within the budget', () => {
 
   // A question and a result stay read, so an acknowledging take sizes them as a plain take does.
   for (const [kind, lengths] of [
-    ['question', [16_419, 16_419, 16_420]],
-    ['result', [16_452, 16_452, 16_453]],
+    ['question', [16_419, 16_419, 16_410]],
+    ['result', [16_452, 16_452, 16_443]],
   ] as const) {
     it(`takes whole, read, a batch of ${kind}s that fills exactly the room when acknowledging`, async () => {
       const { messageRepository, news } = createNews();
@@ -419,7 +425,7 @@ describe('News taken within the budget', () => {
 
   it('leaves the last note out of an acknowledged batch that passes the room by one', async () => {
     const { messageRepository, news } = createNews();
-    await notesOf(messageRepository, [16_448, 16_448, 16_450]);
+    await notesOf(messageRepository, [16_448, 16_448, 16_440]);
 
     const taken = (await news.takeAcknowledging(builder)).getOrThrow();
 
@@ -429,7 +435,7 @@ describe('News taken within the budget', () => {
   it('counts the abandonments it tells first, and takes whole a batch that fills exactly the room left', async () => {
     const { messageRepository, news } = createNews();
     await abandonedByRemoval(messageRepository);
-    await notesOf(messageRepository, [16_369, 16_369, 16_369]);
+    await notesOf(messageRepository, [16_369, 16_369, 16_359]);
 
     const taken = (await news.take(builder)).getOrThrow();
 
@@ -440,7 +446,7 @@ describe('News taken within the budget', () => {
   it('leaves the last message out when the abandonments and the batch pass the budget by one', async () => {
     const { messageRepository, news } = createNews();
     await abandonedByRemoval(messageRepository);
-    await notesOf(messageRepository, [16_369, 16_369, 16_370]);
+    await notesOf(messageRepository, [16_369, 16_369, 16_360]);
 
     const taken = (await news.take(builder)).getOrThrow();
 
@@ -523,5 +529,183 @@ describe('News that fails to be marked', () => {
     const marking = news.markRead(builder, [message]);
 
     await expect(marking).rejects.toBe(failure);
+  });
+});
+
+// builder-1's own messages that a hook holds, and questions it was asked that their asker
+// withdrew: holds and abandonments for one take of builder-1.
+describe('Holds taken within the budget', () => {
+  const heldMessage = (index: number, reason = 'Loop.') =>
+    Message.send({
+      sender: builder,
+      recipient: coordinator,
+      kind: Kind.create('note'),
+      ...delivered(Body.create(`Held ${index}.`)),
+      initialState: {
+        state: 'held',
+        hook: HookName.fromPrimitives('loop-guard'),
+        reason: Reason.parse(reason).getOrThrow(),
+        tellSender: true,
+        hooksRun: [HookName.fromPrimitives('loop-guard')],
+      },
+      sentAt: now,
+      idempotencyKey: Maybe.none(),
+    });
+  const heldFrom = async (messageRepository: MessageRepository, count: number, reason?: string) => {
+    const held: Message[] = [];
+    for (const index of Array.from({ length: count }, (_, position) => position)) {
+      const message = heldMessage(index, reason);
+      await messageRepository.save(message);
+      held.push(message);
+    }
+    return held;
+  };
+  const abandonedTo = async (messageRepository: MessageRepository, count: number) => {
+    const questions: Message[] = [];
+    for (const index of Array.from({ length: count }, (_, position) => position)) {
+      const question = await sent(messageRepository, { kind: 'question', body: `Which ${index}?` });
+      question.withdrawBy(coordinator);
+      await messageRepository.save(question);
+      questions.push(question);
+    }
+    return questions;
+  };
+  // How many abandonments leave room for at least `entries` held entries and fewer than
+  // `entries + 1`, measured on the result's own text as the service measures it.
+  const abandonmentsLeavingRoomFor = (entries: number, sample: Message, held: Message) => {
+    const entrySize = JSON.stringify(MessageMapper.toHeldEntry(held, 'held')).length + 1;
+    const frameOf = (count: number) =>
+      JSON.stringify({
+        messages: [],
+        abandoned: Array.from({ length: count }, () => MessageMapper.toSummary(sample)),
+        held: [],
+        unread_left: Number.MAX_SAFE_INTEGER,
+      }).length;
+    let count = 0;
+    while (resultLimit - frameOf(count + 1) >= entries * entrySize) {
+      count += 1;
+    }
+    return count;
+  };
+  const idsOf = (entries: { id: string }[]) => entries.map(({ id }) => id);
+
+  it('gives the oldest holds that fit in the room the abandonments leave, and the rest at the next take', async () => {
+    const { messageRepository, news } = createNews();
+    const held = await heldFrom(messageRepository, 4);
+    const [sample] = await abandonedTo(messageRepository, 1);
+    if (sample === undefined || held[0] === undefined) {
+      throw new Error('The test arranges holds and an abandonment.');
+    }
+    await abandonedTo(messageRepository, abandonmentsLeavingRoomFor(2, sample, held[0]) - 1);
+
+    const first = (await news.take(builder)).getOrThrow();
+    const second = (await news.take(builder)).getOrThrow();
+
+    expect(idsOf(first.held)).toEqual(held.slice(0, 2).map(({ id }) => id.value));
+    expect(idsOf(second.held)).toEqual(held.slice(2).map(({ id }) => id.value));
+    expect(second.abandoned).toEqual([]);
+  });
+
+  it('fills the room the abandonments leave to within one reason character', async () => {
+    const { messageRepository, news } = createNews();
+    const [sample] = await abandonedTo(messageRepository, 1);
+    if (sample === undefined) {
+      throw new Error('The test arranges an abandonment.');
+    }
+    const count = abandonmentsLeavingRoomFor(2, sample, heldMessage(0));
+    await abandonedTo(messageRepository, count - 1);
+    const room =
+      resultLimit -
+      JSON.stringify({
+        messages: [],
+        abandoned: Array.from({ length: count }, () => MessageMapper.toSummary(sample)),
+        held: [],
+        unread_left: Number.MAX_SAFE_INTEGER,
+      }).length;
+    const entrySize = (reason: string) =>
+      JSON.stringify(MessageMapper.toHeldEntry(heldMessage(0, reason), 'held')).length + 1;
+    // The longest reason two of whose entries still fit: one character more and they do not.
+    let reason = 'L';
+    while (2 * entrySize(`${reason}L`) <= room) {
+      reason += 'L';
+    }
+    const held = await heldFrom(messageRepository, 3, reason);
+
+    const taken = (await news.take(builder)).getOrThrow();
+
+    expect(room - 2 * entrySize(reason)).toBeLessThan(18);
+    expect(idsOf(taken.held)).toEqual(held.slice(0, 2).map(({ id }) => id.value));
+  });
+
+  it('still gives one hold when the abandonments leave no room for any', async () => {
+    const { messageRepository, news } = createNews();
+    const held = await heldFrom(messageRepository, 2);
+    const [sample] = await abandonedTo(messageRepository, 1);
+    if (sample === undefined || held[0] === undefined) {
+      throw new Error('The test arranges holds and an abandonment.');
+    }
+    const entrySize = JSON.stringify(MessageMapper.toHeldEntry(held[0], 'held')).length + 1;
+    const roomAfter = (count: number) =>
+      resultLimit -
+      JSON.stringify({
+        messages: [],
+        abandoned: Array.from({ length: count }, () => MessageMapper.toSummary(sample)),
+        held: [],
+        unread_left: Number.MAX_SAFE_INTEGER,
+      }).length;
+    let count = 1;
+    while (roomAfter(count) >= entrySize) {
+      count += 1;
+    }
+    await abandonedTo(messageRepository, count - 1);
+    expect(roomAfter(count)).toBeLessThan(entrySize);
+
+    const taken = (await news.take(builder)).getOrThrow();
+
+    expect(idsOf(taken.held)).toEqual([held[0].id.value]);
+  });
+
+  it('takes the room of its holds from the unread batch', async () => {
+    const withHold = createNews();
+    const without = createNews();
+    for (const { messageRepository } of [withHold, without]) {
+      for (const [position, length] of [16_454, 16_454, 16_345].entries()) {
+        await sent(messageRepository, { body: String(position).repeat(length) });
+      }
+    }
+    await heldFrom(withHold.messageRepository, 1);
+
+    const taken = [
+      (await without.news.take(builder)).getOrThrow(),
+      (await withHold.news.take(builder)).getOrThrow(),
+    ];
+
+    expect(taken.map(({ messages }) => messages.length)).toEqual([3, 2]);
+    expect(taken[1]?.held).toHaveLength(1);
+  });
+
+  it('reads at most 300 untold holds per take, and tells exactly those that fit', async () => {
+    const messageRepository = new FakeRecordingMessageRepository();
+    const { news } = createNews(messageRepository);
+    const held = await heldFrom(messageRepository, 301);
+    const sizes = held.map(
+      (message) => JSON.stringify(MessageMapper.toHeldEntry(message, 'held')).length + 1,
+    );
+    const room =
+      resultLimit -
+      JSON.stringify({
+        messages: [],
+        abandoned: [],
+        held: [],
+        unread_left: Number.MAX_SAFE_INTEGER,
+      }).length;
+    const fitting = sizes.filter(
+      (_, position) => sizes.slice(0, position + 1).reduce((sum, size) => sum + size, 0) <= room,
+    ).length;
+
+    const taken = (await news.take(builder)).getOrThrow();
+
+    expect(messageRepository.untoldHoldLimits()).toEqual([300]);
+    expect(taken.held).toHaveLength(fitting);
   });
 });

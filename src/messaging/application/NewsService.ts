@@ -6,6 +6,7 @@ import {
   type MessageSize,
   resultLimit,
   takeBatch,
+  takeWithin,
 } from '@/messaging/domain/services/unreadBatch';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { Clock } from '@/shared/application/ports/Clock';
@@ -18,13 +19,22 @@ import type { Notifier } from './ports/Notifier';
 
 // What a commit changed that can be news (ADR 0008), reported by a use case right after the commit.
 export type CommittedChanges = {
-  // Messages the commit stored: news for their recipients.
+  // Messages the commit stored: news for their recipients, or for their senders when held
+  // (ADR 0025).
   sent?: Message[];
+  // Messages the commit held again, or rejected: news for their senders (ADR 0025).
+  heldOrRejected?: Message[];
+  // Messages the commit released: news for their recipients (ADR 0025).
+  released?: Message[];
   // Questions the commit abandoned: news for the agent that did not cause it.
   abandoned?: Message[];
   // Agents whose token the commit revoked: their waits check it again. No news.
   revoked?: AgentName[];
 };
+
+// More held entries than fit in one result, so a wait never reads a runaway sender's every hold:
+// an entry takes at least about 170 characters of the 50,000.
+const heldLimit = 300;
 
 // A message takes its JSON in the result and the comma that separates it from the next (ADR 0017).
 const sizeInResult = (message: Message): number =>
@@ -50,9 +60,10 @@ export class NewsService {
 
   // Marks nothing (ADR 0009).
   async count(agent: AgentName): Promise<NewsCountDto> {
+    const abandoned = await this.messageRepository.findUntoldAbandonments(agent);
     return {
       unread: await this.messageRepository.countUnreadMessages(agent),
-      other: (await this.messageRepository.findUntoldAbandonments(agent)).length,
+      other: abandoned.length + (await this.messageRepository.countUntoldHolds(agent)),
     };
   }
 
@@ -81,13 +92,15 @@ export class NewsService {
     sizeOf: MessageSize,
     afterReading: (taken: Message[]) => Promise<void>,
   ): Promise<Maybe<NewsDto>> {
-    const { abandoned, unread } = await this.find(waiter);
-    if (unread.length === 0 && abandoned.length === 0) {
+    const { abandoned, unread, holds } = await this.find(waiter);
+    if (unread.length === 0 && abandoned.length === 0 && holds.length === 0) {
       return Maybe.none();
     }
+    const held = this.holdsWithin(waiter, holds, abandoned);
     const frame = {
       messages: [],
       abandoned: abandoned.map(MessageMapper.toSummary),
+      held: held.map(({ entry }) => entry),
       unread_left: Number.MAX_SAFE_INTEGER,
     };
     const { taken } = this.batchWithin(unread, frame, sizeOf);
@@ -98,11 +111,36 @@ export class NewsService {
       question.tellAbandonmentTo(waiter, toldAt);
       await this.messageRepository.save(question);
     }
+    for (const { message, entry } of held) {
+      if (entry.state === 'rejected') {
+        message.tellRejectionTo(waiter, toldAt);
+      } else {
+        message.tellHoldTo(waiter, toldAt);
+      }
+      await this.messageRepository.save(message);
+    }
     return Maybe.some({
       messages: taken.map(MessageMapper.toMessage),
       abandoned: abandoned.map(MessageMapper.toSummary),
+      held: held.map(({ entry }) => entry),
       unread_left: await this.messageRepository.countUnreadMessages(waiter),
     });
+  }
+
+  // The untold holds and rejections, oldest first, while they fit in the room the abandonments
+  // leave, and always one; the rest wait for the next wait (ADR 0025).
+  private holdsWithin(waiter: AgentName, holds: Message[], abandoned: Message[]) {
+    const entryOf = (message: Message) =>
+      MessageMapper.toHeldEntry(message, message.untoldHoldFor(waiter).getOrThrow());
+    const frame = {
+      messages: [],
+      abandoned: abandoned.map(MessageMapper.toSummary),
+      held: [],
+      unread_left: Number.MAX_SAFE_INTEGER,
+    };
+    const room = resultLimit - JSON.stringify(frame).length;
+    const told = takeWithin(holds, room, (message) => JSON.stringify(entryOf(message)).length + 1);
+    return told.map((message) => ({ message, entry: entryOf(message) }));
   }
 
   // The batch of the candidates that fits in a result beside the frame. The budget is measured on
@@ -131,13 +169,22 @@ export class NewsService {
   // decides who is told. Every live wait of an agent with news reads the store again. An agent
   // with no live wait is idle, or between two waits, so the notifier may wake it; one in a wait is
   // already working on its news.
-  afterCommit({ sent = [], abandoned = [], revoked = [] }: CommittedChanges): void {
+  afterCommit({
+    sent = [],
+    heldOrRejected = [],
+    released = [],
+    abandoned = [],
+    revoked = [],
+  }: CommittedChanges): void {
     const told = [
-      ...sent.map((message) => message.recipient()),
+      ...sent.map((message) => (message.isHeld() ? message.sender() : message.recipient())),
+      ...heldOrRejected.map((message) => message.sender()),
+      ...released.map((message) => message.recipient()),
+      // A recipient that never saw a held question is not told of its abandonment (ADR 0025).
       ...abandoned.flatMap((question) =>
         question.abandonmentNewsFor().fold(
           () => [],
-          (agent) => [agent],
+          (agent) => (question.isVisibleTo(agent) ? [agent] : []),
         ),
       ),
     ];
@@ -152,13 +199,20 @@ export class NewsService {
     }
   }
 
-  // A question abandoned before it was read is both unread and an untold abandonment: one
-  // instance takes both marks.
-  private async find(agent: AgentName): Promise<{ abandoned: Message[]; unread: Message[] }> {
+  // A question abandoned before it was read is both unread and an untold abandonment, and one the
+  // agent sent may be both an untold abandonment and an untold hold: one instance takes every mark
+  // (the invariant of the told marks, Message).
+  private async find(
+    agent: AgentName,
+  ): Promise<{ abandoned: Message[]; unread: Message[]; holds: Message[] }> {
     const abandoned = await this.messageRepository.findUntoldAbandonments(agent);
     const unread = await this.messageRepository.findUnreadMessages(agent, batchLimit);
+    const holds = await this.messageRepository.findUntoldHolds(agent, heldLimit);
+    const sameInstance = (message: Message) =>
+      abandoned.find((question) => question.id.equals(message.id)) ?? message;
     return {
       abandoned,
+      holds: holds.map(sameInstance),
       unread: unread.map(
         (message) => abandoned.find((question) => question.id.equals(message.id)) ?? message,
       ),

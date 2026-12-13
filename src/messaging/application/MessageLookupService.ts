@@ -5,14 +5,15 @@ import type { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { DomainError } from '@/shared/domain/DomainError';
 import type { Maybe } from '@/shared/domain/Maybe';
 
-// Finds a message an agent names. An agent may touch only the messages it sent or received, and
-// one it may not touch reads the same as one that does not exist (ADRs 0004 and 0006).
+// Finds a message an agent names. An agent may touch only the messages it sent or received and
+// sees, so not one held or rejected for it, and one it may not touch reads the same as one that
+// does not exist (ADRs 0004, 0006 and 0025).
 export class MessageLookupService {
   constructor(private readonly messageRepository: MessageRepository) {}
 
   async findSentOrReceivedBy(agent: AgentName, id: MessageId): Promise<Message> {
     const found = await this.messageRepository.findById(id);
-    if (found.isNone() || !found.getOrThrow().isSentOrReceivedBy(agent)) {
+    if (found.isNone() || !found.getOrThrow().isVisibleTo(agent)) {
       throw DomainError.createNotFound(
         'message_unknown',
         `${id.value} is not a message you sent or received.`,
@@ -29,7 +30,7 @@ export class MessageLookupService {
     }
     const cursor = after.getOrThrow();
     const message = await this.messageRepository.findById(cursor);
-    if (message.isNone() || !message.getOrThrow().isSentOrReceivedBy(agent)) {
+    if (message.isNone() || !message.getOrThrow().isVisibleTo(agent)) {
       throw DomainError.createValidation(
         'invalid_argument',
         `cursor must be the next_cursor of an earlier page: ${cursor.value} is not a message ${agent.value} sent or received.`,

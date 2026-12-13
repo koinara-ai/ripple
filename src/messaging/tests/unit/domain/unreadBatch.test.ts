@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { Message } from '@/messaging/domain/entities/Message';
-import { takeBatch } from '@/messaging/domain/services/unreadBatch';
+import { takeBatch, takeWithin } from '@/messaging/domain/services/unreadBatch';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
@@ -71,5 +71,36 @@ describe('The unread batch', () => {
 
     expect(batch.taken).toEqual(messages.slice(0, 2));
     expect(batch.left).toEqual(messages.slice(2));
+  });
+});
+
+describe('Taking within a room', () => {
+  it('takes the messages that fit, in order, with no limit of count', () => {
+    const messages = Array.from({ length: 12 }, (_, index) => noteOf(String(index % 10)));
+
+    const taken = takeWithin(messages, 12, sizeOfBody);
+
+    expect(taken).toHaveLength(12);
+  });
+
+  it('stops at the first message that does not fit, sizing none behind it', () => {
+    const messages = ['aa', 'bbbb', 'c', 'd'].map(noteOf);
+    const sized: string[] = [];
+    const sizeOf = (message: Message) => {
+      sized.push(message.toPrimitives().body);
+      return sizeOfBody(message);
+    };
+
+    const taken = takeWithin(messages, 3, sizeOf);
+
+    expect(bodiesOf(taken)).toEqual(['aa']);
+    expect(sized).toEqual(['aa', 'bbbb']);
+  });
+
+  it('always takes the first message, even when it alone passes the room', () => {
+    expect(bodiesOf(takeWithin(['too long', 'x'].map(noteOf), 2, sizeOfBody))).toEqual([
+      'too long',
+    ]);
+    expect(takeWithin([], 2, sizeOfBody)).toEqual([]);
   });
 });

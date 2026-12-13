@@ -52,7 +52,7 @@ Any agent's token can aim its pointer at another session of the shared service. 
 
 ## The human brake
 
-Waking lets two agents answer each other with no person between them. Ripple has no loop guard: the loop guard of [ADR 0025](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) is not built. An operator stops two agents from waking each other in either of two ways:
+Waking lets two agents answer each other with no person between them. Since 0.7.0, Ripple has a loop guard, the default hook of [ADR 0025](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md): it holds the 61st message between two agents within 10 minutes by default, for the operator to [release or reject](/ripple/learn/handling-messages/#messages-held-for-the-operator). An operator can also stop two agents from waking each other in either of two ways:
 
 - Restart the daemon without `opencode` in its wake. Leave it out of [`--wake`](/ripple/reference/cli/#--wake), or out of the [`wake`](/ripple/reference/configuration-file/#wake) list.
 - Remove one of the two agents with [`ripple agent remove`](/ripple/reference/cli/#ripple-agent-remove).

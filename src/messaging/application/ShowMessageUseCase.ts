@@ -19,9 +19,11 @@ export class ShowMessageUseCase {
       throw DomainError.createNotFound('message_unknown', `No message has the id ${id}.`, { id });
     }
     const message = found.getOrThrow();
-    const { idempotencyKey, readAt, acknowledgedAt } = message.toPrimitives();
+    const { idempotencyKey, readAt, acknowledgedAt, hold, senderBody } = message.toPrimitives();
     return {
       message: MessageMapper.toMessage(message),
+      ...(hold === undefined ? {} : { hook: hold.hook, reason: hold.reason }),
+      ...(senderBody === undefined ? {} : { sender_body: senderBody }),
       ...(idempotencyKey === undefined ? {} : { idempotency_key: idempotencyKey }),
       ...(readAt === undefined ? {} : { read_at: readAt }),
       ...(acknowledgedAt === undefined ? {} : { acknowledged_at: acknowledgedAt }),

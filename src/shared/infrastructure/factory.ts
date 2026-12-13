@@ -8,11 +8,14 @@ import { ApplyCommandHandler } from '@/configuration/infrastructure/cli/ApplyCom
 import { ConfigCommandHandler } from '@/configuration/infrastructure/cli/ConfigCommandHandler';
 import { ConfigurationFile } from '@/configuration/infrastructure/file/ConfigurationFile';
 import type { Configuration, Home } from '@/configuration/infrastructure/file/parseConfiguration';
+import { HookSet } from '@/messaging/domain/value-objects/HookSet';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/SqliteContactRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
+import { SqliteRefusalRepository } from '@/messaging/infrastructure/adapters/SqliteRefusalRepository';
 import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
+import { HoldCommandHandler } from '@/messaging/infrastructure/cli/HoldCommandHandler';
 import { InspectCommandHandler } from '@/messaging/infrastructure/cli/InspectCommandHandler';
 import { WatchCommandHandler } from '@/messaging/infrastructure/cli/WatchCommandHandler';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
@@ -44,12 +47,23 @@ import { SqliteTransaction } from './sqlite/SqliteTransaction';
 
 // The composition root. `ripple serve` builds the daemon's graph once; an operator command builds
 // only a client of the daemon (ADR 0013).
+
+// shortcut: only the default hooks until ripple.toml declares hooks (PR 3 of #194).
+const defaultHooks = (): HookSet => {
+  const creation = HookSet.create([]);
+  if ('refusals' in creation) {
+    throw new Error('The default hooks are invalid.');
+  }
+  return creation.hookSet;
+};
+
 export class Factory {
   static createDaemonRequestHandler(
     store: Database,
     operatorToken: OperatorToken,
     version: string,
     wake: readonly Wake[],
+    hookSet: HookSet = defaultHooks(),
   ): DaemonRequestHandler {
     const clock = new SystemClock();
     const newsSignal = new InProcessNewsSignal(clock);
@@ -67,6 +81,8 @@ export class Factory {
       agentRepository: new SqliteAgentRepository(store),
       contactRepository: new SqliteContactRepository(store),
       messageRepository: new SqliteMessageRepository(store),
+      refusalRepository: new SqliteRefusalRepository(store),
+      hookSet,
       transaction: new SqliteTransaction(store),
       clock,
       newsSignal,
@@ -106,6 +122,9 @@ export class Factory {
       searchMessages: useCases.searchMessages,
       listMessages: useCases.listMessages,
       showConversation: useCases.showConversation,
+      listHeldMessages: useCases.listHeldMessages,
+      releaseHeldMessage: useCases.releaseHeldMessage,
+      rejectHeldMessage: useCases.rejectHeldMessage,
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => useCases.authenticateAgent.execute(token),
@@ -129,6 +148,14 @@ export class Factory {
     version: string,
   ): AgentCommandHandler {
     return new AgentCommandHandler(new DaemonClient(dataDirectory, port, version));
+  }
+
+  static createHoldCommandHandler(
+    dataDirectory: string,
+    port: number,
+    version: string,
+  ): HoldCommandHandler {
+    return new HoldCommandHandler(new DaemonClient(dataDirectory, port, version));
   }
 
   static createInspectCommandHandler(

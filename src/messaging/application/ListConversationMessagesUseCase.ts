@@ -33,6 +33,7 @@ export class ListConversationMessagesUseCase {
         message.conversation(),
         after,
         pageSize + 1,
+        Maybe.some(agentName),
       );
       const page = pageOf(listed, { cursorOf: (message) => message.id, pageSize });
       return {

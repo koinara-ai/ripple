@@ -215,7 +215,7 @@ describe('Waiting for news', () => {
       stillOpen(),
     );
 
-    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(news).toEqual({ messages: [], abandoned: [], held: [], unread_left: 0 });
     expect(await messageRepository.countOpenMessages(builderName)).toBe(1);
   });
 
@@ -224,7 +224,7 @@ describe('Waiting for news', () => {
 
     const news = await waitForNews.execute(checkOf(tokens.builder), stillOpen());
 
-    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(news).toEqual({ messages: [], abandoned: [], held: [], unread_left: 0 });
     expect(newsSignal.isWaiting(builderName)).toBe(false);
   });
 
@@ -286,7 +286,7 @@ describe('Waiting for news', () => {
       stillOpen(),
     );
 
-    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(news).toEqual({ messages: [], abandoned: [], held: [], unread_left: 0 });
   });
 
   it('answers no news when its timeout passes first', async () => {
@@ -298,7 +298,7 @@ describe('Waiting for news', () => {
       stillOpen(),
     );
 
-    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(news).toEqual({ messages: [], abandoned: [], held: [], unread_left: 0 });
   });
 
   it('ends with no news when its client aborts', async () => {
@@ -312,7 +312,7 @@ describe('Waiting for news', () => {
 
     client.abort();
 
-    expect(await waiting).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(await waiting).toEqual({ messages: [], abandoned: [], held: [], unread_left: 0 });
     expect(newsSignal.isWaiting(builderName)).toBe(false);
   });
 
@@ -324,7 +324,7 @@ describe('Waiting for news', () => {
 
     const news = await waitForNews.execute(checkOf(tokens.builder), client.signal);
 
-    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(news).toEqual({ messages: [], abandoned: [], held: [], unread_left: 0 });
     expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
   });
 
@@ -339,7 +339,7 @@ describe('Waiting for news', () => {
       stillOpen(),
     );
 
-    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(news).toEqual({ messages: [], abandoned: [], held: [], unread_left: 0 });
     expect(await messageRepository.countOpenMessages(builderName)).toBe(1);
   });
 
@@ -356,7 +356,7 @@ describe('Waiting for news', () => {
 
     await deliver('Build the parser.');
 
-    expect(news).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(news).toEqual({ messages: [], abandoned: [], held: [], unread_left: 0 });
     expect(await messageRepository.countUnreadMessages(builderName)).toBe(1);
     expect(await messageRepository.countOpenMessages(builderName)).toBe(1);
   });
@@ -460,6 +460,6 @@ describe('Waiting for news', () => {
 
     newsSignal.stop();
 
-    expect(await waiting).toEqual({ messages: [], abandoned: [], unread_left: 0 });
+    expect(await waiting).toEqual({ messages: [], abandoned: [], held: [], unread_left: 0 });
   });
 });

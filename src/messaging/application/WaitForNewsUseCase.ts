@@ -9,7 +9,7 @@ import type { NewsDto } from './NewsDto';
 import type { NewsService } from './NewsService';
 import type { WaitForNewsRequest } from './WaitForNewsRequest';
 
-const noNews = (): NewsDto => ({ messages: [], abandoned: [], unread_left: 0 });
+const noNews = (): NewsDto => ({ messages: [], abandoned: [], held: [], unread_left: 0 });
 
 type Watch = {
   waiter: AgentName;

@@ -3,6 +3,7 @@ import type { Client } from '@modelcontextprotocol/client';
 import type { JsonSchemaType } from '@modelcontextprotocol/server';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/server/validators/ajv';
 import { successOf } from '@/messaging/tests/e2e/toolCalls';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import {
   connectInProcess,
   type InProcessDaemon,
@@ -104,5 +105,61 @@ describe('Every tool result, checked in-process against its advertised output sc
     await Promise.all([replaced, answered]);
 
     expect([...checked].sort()).toEqual([...outputSchemas.keys()].sort());
+  });
+});
+
+describe('The results that holds add, checked in-process against their advertised output schema', () => {
+  let daemon: InProcessDaemon;
+
+  beforeAll(async () => {
+    daemon = await startInProcessDaemon(
+      undefined,
+      undefined,
+      hookSetOf([
+        {
+          name: 'wait',
+          on: 'deliver',
+          to: 'builder-1',
+          decide: 'hold',
+          reason: 'Check it.',
+          tell_sender: true,
+        },
+      ]),
+    );
+  });
+
+  afterAll(async () => {
+    await daemon.stop();
+  });
+
+  it('hold for a held entry with its hook and reason, and for a message with the trust mark', async () => {
+    const coordinator = await connectInProcess(daemon, await daemon.addAgent('coordinator'));
+    const builder = await connectInProcess(daemon, await daemon.addAgent('builder-1'));
+    const reviewer = await connectInProcess(daemon, await daemon.addAgent('reviewer'));
+    const { tools } = await coordinator.listTools();
+    const schemaOf = (name: string) =>
+      closed(tools.find((tool) => tool.name === name)?.outputSchema) as JsonSchemaType;
+    const checkedResult = async (client: Client, name: string, args: Record<string, unknown>) => {
+      const result = successOf(await client.callTool({ name, arguments: args }));
+      const check = validator.getValidator(schemaOf(name))(result);
+      expect({ tool: name, error: check.errorMessage }).toEqual({ tool: name, error: undefined });
+      return result;
+    };
+    await checkedResult(coordinator, 'send', { to: 'builder-1', kind: 'note', body: 'Held.' });
+    const marked = await checkedResult(coordinator, 'send', {
+      to: 'reviewer',
+      kind: 'note',
+      body: 'Marked.',
+    });
+    daemon.store
+      .query("update messages set trust = 'untrusted' where id = $id")
+      .run({ id: String(marked.id) });
+
+    const news = await checkedResult(coordinator, 'wait', { timeout_seconds: 0 });
+    const read = await checkedResult(reviewer, 'read', { ids: [marked.id] });
+
+    expect(news.held).toEqual([expect.objectContaining({ hook: 'wait', reason: 'Check it.' })]);
+    expect(read.messages).toEqual([expect.objectContaining({ trust: 'untrusted' })]);
+    await Promise.all([coordinator.close(), builder.close(), reviewer.close()]);
   });
 });

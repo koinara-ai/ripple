@@ -207,7 +207,10 @@ describe('The operator API for agents', () => {
         status: 200,
         body: { name: 'builder-1', token: expect.stringMatching(/^rpl_[A-Za-z0-9_-]{43}$/) },
       },
-      { status: 200, body: { name: 'builder-1', abandoned: 0, already_removed: false } },
+      {
+        status: 200,
+        body: { name: 'builder-1', abandoned: 0, rejected: 0, already_removed: false },
+      },
     ]);
   });
 

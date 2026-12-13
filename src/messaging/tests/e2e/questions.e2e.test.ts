@@ -393,8 +393,14 @@ describe('Removing an agent with pending questions', () => {
     ];
 
     expect(answers).toEqual([
-      { status: 200, body: { name: 'api-removed', abandoned: 1, already_removed: false } },
-      { status: 200, body: { name: 'api-removed', abandoned: 0, already_removed: true } },
+      {
+        status: 200,
+        body: { name: 'api-removed', abandoned: 1, rejected: 0, already_removed: false },
+      },
+      {
+        status: 200,
+        body: { name: 'api-removed', abandoned: 0, rejected: 0, already_removed: true },
+      },
     ]);
     await asking.close();
   });

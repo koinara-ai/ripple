@@ -6,6 +6,7 @@ import { InMemoryMessageRepository } from '@/messaging/domain/repositories/Messa
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf, tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
@@ -28,7 +29,9 @@ const createUseCases = (now = acknowledgedAt) => {
     ),
   );
   const messageRepository = new InMemoryMessageRepository();
-  const ports = { agentRepository, messageRepository };
+  // Sends more messages of one pair than loop-guard lets through (ADR 0025).
+  const hookSet = hookSetOf([{ name: 'loop-guard', off: true }]);
+  const ports = { agentRepository, messageRepository, hookSet };
   const { acknowledgeMessages } = inMemoryUseCases({
     ...ports,
     clock: new FixedClock(new Date(now)),

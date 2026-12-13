@@ -963,7 +963,7 @@ describe('A held message', () => {
     expect(question.toPrimitives().question).toEqual({ state: 'abandoned', cause: 'withdrawn' });
   });
 
-  it('refuses an answer to a question its operator rejected', () => {
+  it('refuses an answer to a question its operator rejected as withheld, before its abandonment', () => {
     const question = heldFromCoordinator('question');
     question.reject([]);
 
@@ -971,9 +971,8 @@ describe('A held message', () => {
 
     expect(answer).toThrow(
       expect.objectContaining({
-        code: 'question_abandoned',
-        message: `${question.id.value} was abandoned: the operator rejected it. It needs no answer.`,
-        details: { id: question.id.value, cause: 'rejected' },
+        code: 'message_withheld',
+        details: { id: question.id.value, state: 'rejected' },
       }),
     );
   });
@@ -1066,7 +1065,13 @@ describe('The decisions on a hold', () => {
     const message = inState(state);
     const before = message.toPrimitives();
 
-    expect(() => decide(message)).toThrow(`${message.id.value} is not held.`);
+    expect(() => decide(message)).toThrow(
+      expect.objectContaining({
+        code: 'message_not_held',
+        message: `${message.id.value} is not held. ripple hold list shows the held messages.`,
+        details: { id: message.id.value },
+      }),
+    );
     expect(message.toPrimitives()).toEqual(before);
   });
 
@@ -1098,5 +1103,235 @@ describe('The decisions on a hold', () => {
     message.tellHoldTo(asker, readAt);
 
     expect(message.toPrimitives()).toEqual(before);
+  });
+});
+
+describe('A question with a held answer', () => {
+  const heldAnswerTo = (question: Message) =>
+    question.reply({ ...replyOf('builder-1', 'answer'), initialState: heldBy('scan') });
+
+  it('stays pending, recording its held answer, which settles nothing', () => {
+    const question = sendFromCoordinator('question');
+    const answer = heldAnswerTo(question);
+
+    question.settleBy(answer);
+
+    expect(question.toPrimitives()).toMatchObject({
+      question: { state: 'pending' },
+      heldAnswer: answer.id.value,
+    });
+    expect(question.isOwedBy(asked)).toBe(false);
+  });
+
+  it('refuses a second answer while one is held, naming it', () => {
+    const question = sendFromCoordinator('question');
+    const answer = heldAnswerTo(question);
+    question.settleBy(answer);
+
+    const second = () => question.reply(replyOf('builder-1', 'answer'));
+
+    expect(second).toThrow(
+      expect.objectContaining({
+        code: 'answer_held',
+        message: `${question.id.value} has an answer, ${answer.id.value}, held for your operator. Wait for news, or tell your operator.`,
+        details: { id: question.id.value, answer: answer.id.value },
+      }),
+    );
+  });
+
+  it('refuses an answer to a question withdrawn while its answer is held as abandoned', () => {
+    const question = sendFromCoordinator('question');
+    question.settleBy(heldAnswerTo(question));
+    question.withdrawBy(asker);
+
+    const second = () => question.reply(replyOf('builder-1', 'answer'));
+
+    expect(second).toThrow(expect.objectContaining({ code: 'question_abandoned' }));
+  });
+
+  it('is settled by its answer once released', () => {
+    const question = sendFromCoordinator('question');
+    const answer = heldAnswerTo(question);
+    question.settleBy(answer);
+
+    question.settleByReleased(answer);
+
+    expect(question.toPrimitives().question).toEqual({
+      state: 'answered',
+      answer: answer.id.value,
+    });
+    expect(question.toPrimitives()).not.toHaveProperty('heldAnswer');
+  });
+
+  it('keeps its abandonment when its held answer is released after a withdrawal', () => {
+    const question = sendFromCoordinator('question');
+    const answer = heldAnswerTo(question);
+    question.settleBy(answer);
+    question.withdrawBy(asker);
+
+    question.settleByReleased(answer);
+
+    expect(question.toPrimitives().question).toEqual({ state: 'abandoned', cause: 'withdrawn' });
+  });
+
+  it('takes another answer once its held answer is rejected', () => {
+    const question = sendFromCoordinator('question');
+    const answer = heldAnswerTo(question);
+    question.settleBy(answer);
+
+    question.freeHeldAnswer();
+    const second = question.reply(replyOf('builder-1', 'answer'));
+    question.settleBy(second);
+
+    expect(question.toPrimitives().question).toEqual({
+      state: 'answered',
+      answer: second.id.value,
+    });
+    expect(question.isOwedBy(asked)).toBe(false);
+  });
+
+  it('is owed by its recipient only while pending with no held answer', () => {
+    const question = sendFromCoordinator('question');
+
+    expect(question.isOwedBy(asked)).toBe(true);
+    expect(question.isOwedBy(asker)).toBe(false);
+  });
+});
+
+describe('Who sees a held message', () => {
+  const decisions: [
+    string,
+    (message: Message) => void,
+    boolean,
+    ReturnType<Message['wireState']>,
+  ][] = [
+    ['held', () => {}, false, 'held'],
+    ['rejected', (message) => message.reject([]), false, 'rejected'],
+    ['released', (message) => message.release([]), true, 'unread'],
+  ];
+
+  it.each(decisions)('a message %s is seen by its recipient: %p', (_, decide, seen, wireState) => {
+    const message = heldFromCoordinator('question');
+
+    decide(message);
+
+    expect(message.isVisibleTo(asked)).toBe(seen);
+    expect(message.isVisibleTo(asker)).toBe(true);
+    expect(message.wireState()).toBe(wireState);
+  });
+
+  it('is seen by both its agents, and only them, when never held', () => {
+    const message = sendFromCoordinator('note');
+
+    expect(
+      [asker, asked, AgentName.create('builder-2')].map((agent) => message.isVisibleTo(agent)),
+    ).toEqual([true, true, false]);
+    expect(message.wireState()).toBe('unread');
+  });
+
+  it('tells its recipient nothing of the abandonment of a held question', () => {
+    const question = heldFromCoordinator('question');
+
+    question.withdrawBy(asker);
+
+    expect(question.isUntoldAbandonmentFor(asked)).toBe(false);
+  });
+
+  it('is owed by its recipient no more while held', () => {
+    expect(heldFromCoordinator('question').isOwedBy(asked)).toBe(false);
+  });
+});
+
+describe('What a sender is still to be told of a hold', () => {
+  const untold = (message: Message, agent = asker) =>
+    message.untoldHoldFor(agent).fold(
+      () => 'nothing',
+      (fact) => fact,
+    );
+
+  it('is the hold of a held message, to its sender only', () => {
+    const message = heldFromCoordinator('note');
+
+    expect(untold(message)).toBe('held');
+    expect(untold(message, asked)).toBe('nothing');
+    expect(untold(sendFromCoordinator('note'))).toBe('nothing');
+  });
+
+  it('is the hold of a message released before it was told', () => {
+    const message = heldFromCoordinator('note');
+    message.release([]);
+
+    expect(untold(message)).toBe('held');
+  });
+
+  it('is the rejection alone of a message rejected before or after its hold was told', () => {
+    const untoldHold = heldFromCoordinator('note');
+    untoldHold.reject([]);
+    const toldHold = heldFromCoordinator('note');
+    toldHold.tellHoldTo(asker, readAt);
+    toldHold.reject([]);
+
+    expect([untold(untoldHold), untold(toldHold)]).toEqual(['rejected', 'rejected']);
+  });
+
+  it('is nothing once told, and nothing for a rejected question, told through its abandonment', () => {
+    const told = heldFromCoordinator('note');
+    told.tellHoldTo(asker, readAt);
+    const question = heldFromCoordinator('question');
+    question.reject([]);
+
+    expect([untold(told), untold(question)]).toEqual(['nothing', 'nothing']);
+  });
+
+  it('marks the hold of a rejected question told when its abandonment is told', () => {
+    const question = heldFromCoordinator('question');
+    question.reject([]);
+
+    question.tellAbandonmentTo(asker, readAt);
+
+    expect(holdOf(question)).toMatchObject({
+      heldToldAt: readAt.toISOString(),
+      rejectionToldAt: readAt.toISOString(),
+    });
+  });
+});
+
+describe('A reply to a message withheld from its recipient', () => {
+  it.each(['note', 'question', 'answer'])('is refused to its sender as a %s while held', (kind) => {
+    const message = heldFromCoordinator('question');
+
+    const reply = () => message.reply({ ...replyOf('coordinator', kind) });
+
+    expect(reply).toThrow(
+      expect.objectContaining({
+        code: 'message_withheld',
+        message: `${message.id.value} is held for your operator and has not reached its recipient, so it takes no reply. Wait for news, or tell your operator.`,
+        details: { id: message.id.value, state: 'held' },
+      }),
+    );
+  });
+
+  it('is refused once the message is rejected', () => {
+    const message = heldFromCoordinator('note');
+    message.reject([]);
+
+    const reply = () => message.reply(replyOf('coordinator', 'note'));
+
+    expect(reply).toThrow(
+      expect.objectContaining({
+        code: 'message_withheld',
+        message: `${message.id.value} was rejected and never reached its recipient, so it takes no reply. Tell your operator if it still matters.`,
+        details: { id: message.id.value, state: 'rejected' },
+      }),
+    );
+  });
+
+  it('is taken once the message is released', () => {
+    const message = heldFromCoordinator('note');
+    message.release([]);
+
+    const reply = message.reply(replyOf('coordinator', 'note'));
+
+    expect(reply.toPrimitives()).toMatchObject({ replyTo: message.id.value });
   });
 });

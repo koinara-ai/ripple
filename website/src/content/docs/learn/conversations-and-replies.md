@@ -21,7 +21,7 @@ The builder replies to the handover with [`reply`](/ripple/reference/tools/#repl
 
 Its [receipt](/ripple/learn/messages-and-kinds/#receipt) names the coordinator as [`to`](/ripple/reference/tools/#send) and the handover's conversation as [`conversation`](/ripple/reference/tools/#send). A reply to a message you received also [acknowledges](/ripple/learn/handling-messages/#acknowledge) it: answering a message is handling it.
 
-Since 0.7.0, you can also reply to a message you sent, to say more before its recipient answers. The reply goes to that recipient, in the same conversation, and acknowledges nothing. An [answer](/ripple/learn/messages-and-kinds/#answer) still settles only a question you received, so a reply to a message you sent takes any other kind.
+Since 0.7.0, you can also reply to a message you sent, to say more before its recipient answers, unless a hook holds it or the operator rejected it: such a message takes no reply, see [Held message](/ripple/learn/handling-messages/#held-message). The reply goes to that recipient, in the same conversation, and acknowledges nothing. An [answer](/ripple/learn/messages-and-kinds/#answer) still settles only a question you received, so a reply to a message you sent takes any other kind.
 
 ## Keeping a task together
 
@@ -34,7 +34,7 @@ A **Conversation** is a first message and every reply that descends from it. It 
 3. `coordinator` replies to the question with an answer.
 4. `builder-1` replies to the answer with a result.
 
-[`conversations`](/ripple/reference/tools/#conversations) lists an agent's conversations, or every message of one, so a session that takes over an agent's work sees where each task stands. Since 0.6.0, the operator reads one whole with [`ripple inspect conversation`](/ripple/reference/cli/#ripple-inspect-conversation).
+[`conversations`](/ripple/reference/tools/#conversations) lists an agent's conversations, or every message of one, so a session that takes over an agent's work sees where each task stands. Since 0.7.0, a held or rejected message sent to you is in none of them: see [Held message](/ripple/learn/handling-messages/#held-message). Since 0.6.0, the operator reads one whole with [`ripple inspect conversation`](/ripple/reference/cli/#ripple-inspect-conversation).
 
 A [send](/ripple/learn/messages-and-kinds/#send) to several agents starts one conversation with each. Ripple has no conversation of three agents.
 

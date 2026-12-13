@@ -4,6 +4,7 @@ import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRe
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { sendOne } from './sendOne';
@@ -23,6 +24,8 @@ const createUseCases = () => {
       agentRepository,
       messageRepository,
       clock: new FixedClock(new Date(sentAt)),
+      // Pages through more messages of one pair than loop-guard lets through (ADR 0025).
+      hookSet: hookSetOf([{ name: 'loop-guard', off: true }]),
     }),
   };
 };

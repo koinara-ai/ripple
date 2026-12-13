@@ -47,6 +47,18 @@ type MessageRow = {
   rewritten: number | null;
 };
 
+// A held or rejected message is hidden from its recipient (ADR 0025). Among an agent's own
+// messages, one it did not send is addressed to it, so this reads as "the agent sees it".
+const seenByRecipient = "(hold_state is null or hold_state = 'released')";
+const seenBy = (agent: string) => `(sender = ${agent} or ${seenByRecipient})`;
+
+// The holds and rejections a sender was not told, as Message.untoldHoldFor judges them: the where
+// of the partial index messages_untold_holds, which leaves out a rejected question, told through
+// its abandonment.
+const untoldHoldOf = `sender = $sender and hold_state is not null
+  and ((hold_state = 'rejected' and rejection_told_at is null and kind != 'question')
+    or (hold_state != 'rejected' and hold_told_at is null))`;
+
 const columns = `id, kind, sender, recipient, conversation, reply_to, sent_at, state, read_at,
   acknowledged_at, question_state, answer, abandon_cause, removed_agent, abandonment_told_at, body,
   idempotency_key, sent_with, hold_state, hold_hook, hold_reason, hold_tells_sender, hooks_run,
@@ -110,7 +122,7 @@ export class SqliteMessageRepository implements MessageRepository {
     return this.database
       .query<MessageRow, { recipient: string; after: string | null; limit: number }>(
         `select ${columns} from messages
-         where recipient = $recipient and state != 'acknowledged'
+         where recipient = $recipient and state != 'acknowledged' and ${seenByRecipient}
            and sequence > coalesce((select sequence from messages where id = $after), 0)
          order by sequence limit $limit`,
       )
@@ -129,7 +141,7 @@ export class SqliteMessageRepository implements MessageRepository {
     const row = this.database
       .query<{ open: number }, { recipient: string }>(
         `select count(*) as open from messages
-         where recipient = $recipient and state != 'acknowledged'`,
+         where recipient = $recipient and state != 'acknowledged' and ${seenByRecipient}`,
       )
       .get({ recipient: recipient.value });
     return row?.open ?? 0;
@@ -139,7 +151,7 @@ export class SqliteMessageRepository implements MessageRepository {
     return this.database
       .query<MessageRow, { recipient: string; limit: number }>(
         `select ${columns} from messages
-         where recipient = $recipient and state = 'unread'
+         where recipient = $recipient and state = 'unread' and ${seenByRecipient}
          order by sequence limit $limit`,
       )
       .all({ recipient: recipient.value, limit })
@@ -149,7 +161,8 @@ export class SqliteMessageRepository implements MessageRepository {
   async countUnreadMessages(recipient: AgentName): Promise<number> {
     const row = this.database
       .query<{ unread: number }, { recipient: string }>(
-        `select count(*) as unread from messages where recipient = $recipient and state = 'unread'`,
+        `select count(*) as unread from messages
+         where recipient = $recipient and state = 'unread' and ${seenByRecipient}`,
       )
       .get({ recipient: recipient.value });
     return row?.unread ?? 0;
@@ -187,11 +200,16 @@ export class SqliteMessageRepository implements MessageRepository {
     conversation: MessageId,
     after: Maybe<MessageId>,
     limit: number,
+    visibleTo: Maybe<AgentName>,
   ): Promise<Message[]> {
     return this.database
-      .query<MessageRow, { conversation: string; after: string | null; limit: number }>(
+      .query<
+        MessageRow,
+        { conversation: string; after: string | null; limit: number; viewer: string | null }
+      >(
         `select ${columns} from messages
          where conversation = $conversation
+           and ($viewer is null or ${seenBy('$viewer')})
            and sequence > coalesce((select sequence from messages where id = $after), 0)
          order by sequence limit $limit`,
       )
@@ -202,6 +220,11 @@ export class SqliteMessageRepository implements MessageRepository {
           (id) => id.value,
         ),
         limit,
+        viewer: visibleTo.fold(
+          // Stryker disable next-line ArrowFunction: bun:sqlite binds undefined as NULL, as null
+          () => null,
+          (viewer) => viewer.value,
+        ),
       })
       .map((row) => this.toMessage(row));
   }
@@ -228,7 +251,8 @@ export class SqliteMessageRepository implements MessageRepository {
           .get({ id: id.value })?.sequence ?? 0,
     );
     const selectBy = (column: 'sender' | 'recipient') =>
-      `select sequence, conversation from messages where ${column} = $agent and sequence < $cursor`;
+      `select sequence, conversation from messages where ${column} = $agent and sequence < $cursor
+       ${column === 'recipient' ? `and ${seenByRecipient}` : ''}`;
     const walk = this.database
       .query<{ conversation: string }, { agent: string; cursor: number }>(
         `${selectBy('sender')} union all ${selectBy('recipient')} order by sequence desc`,
@@ -239,9 +263,14 @@ export class SqliteMessageRepository implements MessageRepository {
     for (const { conversation } of walk) {
       if (!seen.has(conversation)) {
         seen.add(conversation);
-        const latest = this.latestIn(conversation);
+        const latest = this.latestIn(conversation, agent);
         if (latest.sequence < cursor) {
-          page.push(this.summaryOf(latest));
+          page.push(
+            ...this.summaryOf(latest, agent).fold(
+              () => [],
+              (summary) => [summary],
+            ),
+          );
         }
       }
       if (page.length === limit) {
@@ -251,13 +280,14 @@ export class SqliteMessageRepository implements MessageRepository {
     return page;
   }
 
-  private latestIn(conversation: string): MessageRow & { sequence: number } {
+  private latestIn(conversation: string, agent: AgentName): MessageRow & { sequence: number } {
     const latest = this.database
-      .query<MessageRow & { sequence: number }, { conversation: string }>(
-        `select sequence, ${columns} from messages where conversation = $conversation
+      .query<MessageRow & { sequence: number }, { conversation: string; agent: string }>(
+        `select sequence, ${columns} from messages
+         where conversation = $conversation and ${seenBy('$agent')}
          order by sequence desc limit 1`,
       )
-      .get({ conversation });
+      .get({ conversation, agent: agent.value });
     // Stryker disable next-line ConditionalExpression,BlockStatement: unreachable, the walk read a message of it
     if (latest === null) {
       // Stryker disable next-line all: unreachable, as above
@@ -268,7 +298,8 @@ export class SqliteMessageRepository implements MessageRepository {
 
   // The counts come from one pass over the conversation's own index, in a subquery whose aggregate
   // always gives one row. They restate Message.isOpenFor and isResult, as countOpenMessages does.
-  private summaryOf(latest: MessageRow): Conversation {
+  // None when the agent cannot see the conversation's first message, which names it (ADR 0025).
+  private summaryOf(latest: MessageRow, agent: AgentName): Maybe<Conversation> {
     const first = this.database
       .query<
         MessageRow & {
@@ -277,7 +308,7 @@ export class SqliteMessageRepository implements MessageRepository {
           sender_open: number;
           results: number;
         },
-        { id: string }
+        { id: string; agent: string }
       >(
         `select ${columns}, count, recipient_open, sender_open, results
          from messages, (
@@ -288,24 +319,21 @@ export class SqliteMessageRepository implements MessageRepository {
                as sender_open,
              count(*) filter (where kind = 'result') as results
            from messages, (select recipient as first_recipient from messages where id = $id)
-           where conversation = $id
+           where conversation = $id and ${seenBy('$agent')}
          )
-         where id = $id`,
+         where id = $id and ${seenBy('$agent')}`,
       )
-      .get({ id: latest.conversation });
-    // Stryker disable next-line ConditionalExpression,BlockStatement: unreachable, a conversation is named after its stored first message
-    if (first === null) {
-      // Stryker disable next-line all: unreachable, as above
-      throw new Error(`Conversation ${latest.conversation} has no first message`);
-    }
-    return Conversation.summarize({
-      first: this.toMessage(first),
-      latest: this.toMessage(latest),
-      count: first.count,
-      openForFirstRecipient: first.recipient_open,
-      openForFirstSender: first.sender_open,
-      hasResult: first.results > 0,
-    });
+      .get({ id: latest.conversation, agent: agent.value });
+    return Maybe.fromNullable(first).map((found) =>
+      Conversation.summarize({
+        first: this.toMessage(found),
+        latest: this.toMessage(latest),
+        count: found.count,
+        openForFirstRecipient: found.recipient_open,
+        openForFirstSender: found.sender_open,
+        hasResult: found.results > 0,
+      }),
+    );
   }
 
   // SQL narrows by agent, sender, kind and cursor; the search's own rule then judges each body, as
@@ -375,6 +403,7 @@ export class SqliteMessageRepository implements MessageRepository {
       .query<MessageRow, { agent: string }>(
         `select ${columns} from messages
          where question_state = 'abandoned' and abandonment_told_at is null
+           and ${seenBy('$agent')}
            and ((abandon_cause = 'withdrawn' and recipient = $agent)
              or (abandon_cause = 'rejected' and sender = $agent)
              or (abandon_cause = 'removed' and removed_agent != $agent
@@ -383,6 +412,58 @@ export class SqliteMessageRepository implements MessageRepository {
       )
       .all({ agent: agent.value })
       .map((row) => this.toMessage(row));
+  }
+
+  // Through the partial index of held messages, seeking past the cursor.
+  async findHeld(after: Maybe<MessageId>, limit: number): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { after: string | null; limit: number }>(
+        `select ${columns} from messages
+         where hold_state = 'held'
+           and sequence > coalesce((select sequence from messages where id = $after), 0)
+         order by sequence limit $limit`,
+      )
+      .all({
+        after: after.fold(
+          // Stryker disable next-line ArrowFunction: bun:sqlite binds undefined as NULL, as null
+          () => null,
+          (id) => id.value,
+        ),
+        limit,
+      })
+      .map((row) => this.toMessage(row));
+  }
+
+  // Through the recipient's index: removal, the only reader, is rare.
+  async findHeldFor(recipient: AgentName): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { recipient: string }>(
+        `select ${columns} from messages
+         where hold_state = 'held' and recipient = $recipient
+         order by sequence`,
+      )
+      .all({ recipient: recipient.value })
+      .map((row) => this.toMessage(row));
+  }
+
+  // Its where repeats the partial index's, so the read walks only the untold holds.
+  async findUntoldHolds(sender: AgentName, limit: number): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { sender: string; limit: number }>(
+        `select ${columns} from messages where ${untoldHoldOf} order by sequence limit $limit`,
+      )
+      .all({ sender: sender.value, limit })
+      .map((row) => this.toMessage(row));
+  }
+
+  async countUntoldHolds(sender: AgentName): Promise<number> {
+    const row = this.database
+      .query<{ count: number }, { sender: string }>(
+        `select count(*) as count from messages where ${untoldHoldOf}`,
+      )
+      .get({ sender: sender.value });
+    // Stryker disable next-line OptionalChaining: a count(*) query always gives one row
+    return row?.count ?? 0;
   }
 
   // One range of the pair's index per direction, so the count never scans the table.
@@ -436,7 +517,8 @@ export class SqliteMessageRepository implements MessageRepository {
       read_at: primitives.readAt ?? null,
       acknowledged_at: primitives.acknowledgedAt ?? null,
       question_state: question?.state ?? null,
-      answer: question?.state === 'answered' ? question.answer : null,
+      // A pending question keeps its held answer in the same column (ADR 0025).
+      answer: question?.state === 'answered' ? question.answer : (primitives.heldAnswer ?? null),
       abandon_cause: question?.state === 'abandoned' ? question.cause : null,
       removed_agent:
         question?.state === 'abandoned' && question.cause === 'removed' ? question.removed : null,
@@ -468,6 +550,10 @@ export class SqliteMessageRepository implements MessageRepository {
         (question) => ({ question }),
       ),
       ...(row.abandonment_told_at === null ? {} : { abandonmentToldAt: row.abandonment_told_at }),
+      // Stryker disable next-line ConditionalExpression: a pending question's null answer reads back as no held answer
+      ...(row.question_state === 'pending' && row.answer !== null
+        ? { heldAnswer: row.answer }
+        : {}),
       ...this.holdOf(row).fold(
         // Stryker disable next-line ArrowFunction: spreading undefined adds no key, as {} does
         () => ({}),

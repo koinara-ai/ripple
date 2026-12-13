@@ -37,6 +37,14 @@ Harnesses, skills and code of another release call these tools, so the tools cha
 
 The HTTP routes under `/operator/`, which only the `ripple` command of the same release calls, make no promise across releases: a script that manages agents runs the [`ripple` command](/ripple/reference/cli/) instead.
 
+## Held and rejected messages
+
+Since 0.7.0. A hook can hold a message when it arrives, and the operator then [releases](/ripple/learn/handling-messages/#release) it or [rejects](/ripple/learn/handling-messages/#reject) it. A [held or rejected message](/ripple/learn/handling-messages/#held-message) waits with the operator, or never reaches its recipient. The recipient cannot see it: no tool lists, returns or counts it for the recipient, and its id is `message_unknown` to the recipient. Its sender sees it. Wherever its messages come back to it, its `state` is `held` or `rejected`, and [`wait`](#wait) tells the sender of each hold and each rejection once, in its `held` list.
+
+A refusal by a hook stores no message, but it leaves a refusal record, which the loop guard counts with the messages between the same two agents ([ADR 0025](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md)).
+
+A sender cannot reply to its own message while a hook holds it or after the operator rejects it: [`reply`](#reply) refuses it with `message_withheld`, so the sender waits for news of the hold or tells its operator. A released message takes replies as any other.
+
 ## `agents`
 
 Says which [agent](/ripple/learn/agents-and-addresses/#agent) you are, the [daemon](/ripple/learn/agents-and-addresses/#daemon)'s version, and lists you and the agents you can send to with their status and, since 0.3.0, their [presence](/ripple/learn/agents-and-addresses/#presence). Since 0.7.0, it lists your [reach](/ripple/learn/agents-and-addresses/#reach): a scoped agent lists itself and its contacts, and any other agent lists itself and every agent that is not scoped.
@@ -70,7 +78,7 @@ Says which [agent](/ripple/learn/agents-and-addresses/#agent) you are, the [daem
 
 ## `send`
 
-Starts a [conversation](/ripple/learn/conversations-and-replies/#conversation): a [send](/ripple/learn/messages-and-kinds/#send) of a note, a question or a result to one agent or, since 0.3.0, to several. A send to several agents stores one ordinary message for each, with its own id and its own conversation. The recipient does not need to be connected: the message waits in its inbox.
+Starts a [conversation](/ripple/learn/conversations-and-replies/#conversation): a [send](/ripple/learn/messages-and-kinds/#send) of a note, a question or a result to one agent or, since 0.3.0, to several. A send to several agents stores one ordinary message for each, with its own id and its own conversation. The recipient does not need to be connected: the message waits in its inbox. Since 0.7.0, a hook can hold it instead: see [Held and rejected messages](#held-and-rejected-messages).
 
 **Arguments:**
 
@@ -93,7 +101,7 @@ Starts a [conversation](/ripple/learn/conversations-and-replies/#conversation): 
 }
 ```
 
-A [receipt](/ripple/learn/messages-and-kinds/#receipt) means the message is stored, never that its recipient read it. A message that starts a conversation names the conversation after itself. `replay` is `true` when the key matched an earlier send with the same recipient, kind and body, a [replay](/ripple/learn/retries/#replay): that send's receipt comes back and nothing new is stored.
+A [receipt](/ripple/learn/messages-and-kinds/#receipt) means the message is stored, never that its recipient read it. A message that starts a conversation names the conversation after itself. `replay` is `true` when the key matched an earlier send with the same recipient, kind and body, a [replay](/ripple/learn/retries/#replay): that send's receipt comes back and nothing new is stored. Since 0.7.0, a held message gets the same receipt, and its sender learns of the hold from [`wait`](#wait).
 
 Since 0.3.0, when `to` is a list, even of one name, the result is `receipts`: one receipt per agent, in the order of `to`.
 
@@ -120,7 +128,7 @@ Since 0.3.0, when `to` is a list, even of one name, the result is `receipts`: on
 
 For an idempotency key, the same arguments mean the same kind, the same body and the same agents in the same order. Since 0.3.0, a name and a list of that one name are the same. A repeated send answers its receipts in the form that this call's `to` asks for, all with `replay: true`. Since 0.7.0, a repeat answers the earlier receipts even when your [reach](/ripple/learn/agents-and-addresses/#reach) has changed since the first send.
 
-**Refusals:** the whole send is refused and nothing is stored. Since 0.3.0, that holds even when only one name of a list fails. Ripple checks the arguments, then, since 0.6.0, your token, then the idempotency key, then every name of `to` for `@`, then looks up every agent in the order of `to`, and only then checks for your own name. So a list that holds your own name and an unknown name is refused with `recipient_unknown`, or, since 0.7.0, with `recipient_not_contact` when you are scoped. Since 0.7.0, Ripple judges each name against your [reach](/ripple/learn/agents-and-addresses/#reach) before it reads what the lookup found. A scoped agent gets `recipient_not_contact` for a name outside its contacts, whether or not an agent has it; any other agent gets `recipient_unknown` for the name of a scoped agent, as for a name no agent has. A repeat of an earlier key after your token was rotated or your agent removed is refused with `token_invalid`, not answered with `replay: true`.
+**Refusals:** the whole send is refused and no message is stored. Since 0.3.0, that holds even when only one name of a list fails. Ripple checks the arguments, then, since 0.6.0, your token, then the idempotency key, then every name of `to` for `@`, then looks up every agent in the order of `to`, and only then checks for your own name. So a list that holds your own name and an unknown name is refused with `recipient_unknown`, or, since 0.7.0, with `recipient_not_contact` when you are scoped. Since 0.7.0, Ripple judges each name against your [reach](/ripple/learn/agents-and-addresses/#reach) before it reads what the lookup found. A scoped agent gets `recipient_not_contact` for a name outside its contacts, whether or not an agent has it; any other agent gets `recipient_unknown` for the name of a scoped agent, as for a name no agent has. A repeat of an earlier key after your token was rotated or your agent removed is refused with `token_invalid`, not answered with `replay: true`.
 
 | Code | When |
 | --- | --- |
@@ -133,6 +141,7 @@ For an idempotency key, the same arguments mean the same kind, the same body and
 | `recipient_self` | `to` is your own name, or, since 0.3.0, a list that holds it. |
 | `recipient_not_contact` | Since 0.7.0. You are a scoped agent, and the name is outside your [reach](/ripple/learn/agents-and-addresses/#reach). Its message lists your contacts in name order: `You can send only to your contacts (<contacts>): "<to>" is not one of them.`. With none left, it reads `You have no contacts, so you cannot send to "<to>" or any other agent.` |
 | `idempotency_key_conflict` | You already sent another message with this key. `existing` names it, the first message of that send. Repeat the first send exactly, or use a new key. |
+| `message_refused` | Since 0.7.0. A hook refused the message, and no message was stored. `hook`, `reason` and `to` name the hook, its reason and the recipient, and are there only when the hook lets Ripple tell the sender them. |
 
 ## `reply`
 
@@ -161,26 +170,29 @@ Replies to a message you received, or, since 0.7.0, to one you sent: a [reply](/
 
 The reply carries `reply_to`, the id of `message`, in summaries and when it is read. A reply can answer a reply, so a conversation's messages always pass between the same two agents.
 
-The first [answer](/ripple/learn/messages-and-kinds/#answer) to a [pending question](/ripple/learn/questions/#pending-question) settles it: the question's [state](#inbox) becomes `answered`, naming the answer. A question takes one answer. Any other reply, a counter-question included, leaves the question pending. `replay` is `true` when the key matched an earlier reply with the same `message`, kind and body: that reply's receipt comes back and nothing new is stored. An answer repeated with its key is a replay, even though its question is already answered.
+The first [answer](/ripple/learn/messages-and-kinds/#answer) to a [pending question](/ripple/learn/questions/#pending-question) settles it: the question's [state](#inbox) becomes `answered`, naming the answer. A question takes one answer. Any other reply, a counter-question included, leaves the question pending. `replay` is `true` when the key matched an earlier reply with the same `message`, kind and body: that reply's receipt comes back and nothing new is stored. An answer repeated with its key is a replay, even though its question is already answered. Since 0.7.0, a held answer acknowledges its question but settles nothing until the operator releases it, and another answer meanwhile is refused with `answer_held`.
 
-**Refusals:** nothing is stored and nothing is acknowledged. Since 0.6.0, Ripple checks your token right after the arguments, so an answer to a question that your removal abandoned is refused with `token_invalid`, not `question_abandoned`, and a repeated key with `token_invalid`, not a replay.
+**Refusals:** no message is stored and nothing is acknowledged. Since 0.6.0, Ripple checks your token right after the arguments, so an answer to a question that your removal abandoned is refused with `token_invalid`, not `question_abandoned`, and a repeated key with `token_invalid`, not a replay.
 
 | Code | When |
 | --- | --- |
 | `invalid_argument` | An argument is missing, of the wrong type or unknown, `kind` is none of the four, `message` is not a message id, or the body breaks its rules. `argument` names it. |
 | `body_too_long` | The body has more than 20,000 UTF-16 code units. `limit` gives the limit. |
 | `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
-| `message_unknown` | `message` is not a message you sent or received. `id` names it. |
+| `message_unknown` | `message` is not a message you sent or received, or, since 0.7.0, a held or rejected message sent to you. `id` names it. |
+| `message_withheld` | Since 0.7.0. `message` is one you sent that a hook holds, or that the operator rejected, so it has not reached its recipient and takes no reply. Checked right after `message_unknown`. `id` names it, and `state` is `held` or `rejected`. A released message takes replies as any other. |
 | `not_recipient` | Since 0.7.0. `kind` is `answer` and you sent `message`: only its recipient answers it. Reply with another kind, which goes to its recipient. `id` names it. |
 | `not_a_question` | `kind` is `answer` and `message` is not a question: only a question takes an answer. Reply with another kind, or [`acknowledge`](#acknowledge) the message if it needs no response. `id` names it. |
 | `question_answered` | `kind` is `answer` and the question already has its answer. `id` names the question and `answer` its answer. |
-| `question_abandoned` | `kind` is `answer` and the question was abandoned: it needs no answer. `id` names the question, and `cause` is `withdrawn` or `removed`. For a removal, `removed` names the agent removed. |
+| `question_abandoned` | `kind` is `answer` and the question was abandoned: it needs no answer. `id` names the question, and `cause` is `withdrawn`, `removed` or, since 0.7.0, `rejected`. For a removal, `removed` names the agent removed. |
+| `answer_held` | Since 0.7.0. `kind` is `answer` and an answer to the question is already held for the operator. `id` names the question and `answer` the held answer. |
+| `message_refused` | Since 0.7.0. A hook refused the reply, and no message was stored. `hook`, `reason` and `to` are there only when the hook lets Ripple tell the sender them. |
 | `recipient_removed` | The sender of `message` was removed, or since 0.7.0 for a message you sent, its recipient, and will never read a message. |
 | `idempotency_key_conflict` | You already sent another message with this key. `existing` names it. Repeat the first reply exactly, or use a new key. |
 
 ## `inbox`
 
-Lists your [open messages](/ripple/learn/handling-messages/#open-message), oldest first, without their content: the messages in your [inbox](/ripple/learn/handling-messages/#inbox) that you have not acknowledged. It changes nothing.
+Lists your [open messages](/ripple/learn/handling-messages/#open-message), oldest first, without their content: the messages in your [inbox](/ripple/learn/handling-messages/#inbox) that you have not acknowledged. It changes nothing. Since 0.7.0, a held or rejected message sent to you is not in it.
 
 **Arguments:**
 
@@ -218,12 +230,13 @@ Each message is a summary: every field of the message but its `body`. `state` is
 | `{"state":"answered","answer":"<id>"}` | `answer` is the id of the reply that settled it. |
 | `{"state":"abandoned","cause":"withdrawn"}` | Its asker [withdrew](#withdraw) it. It is an [abandoned question](/ripple/learn/questions/#abandoned-question). |
 | `{"state":"abandoned","cause":"removed","removed":"<agent>"}` | The operator removed one of its two agents, named in `removed`. It is an abandoned question. |
+| `{"state":"abandoned","cause":"rejected"}` | Since 0.7.0. The operator rejected it while a hook held it. It is an abandoned question. |
 
 **Refusals:** `invalid_argument` when `cursor` is not shaped like a message id or is not a message you sent or received.
 
 ## `read`
 
-Returns the content of messages you sent or received. Those sent to you become [`read`](/ripple/learn/handling-messages/#read); those you sent come back unchanged. Reading never acknowledges: a read message stays in your [`inbox`](#inbox) until you [`acknowledge`](#acknowledge) it.
+Returns the content of messages you sent or received. Those sent to you become [`read`](/ripple/learn/handling-messages/#read); those you sent come back unchanged. Reading never acknowledges: a read message stays in your [`inbox`](#inbox) until you [`acknowledge`](#acknowledge) it. Since 0.7.0, a held or rejected message sent to you is not returned: see [Held and rejected messages](#held-and-rejected-messages).
 
 **Arguments:**
 
@@ -251,7 +264,7 @@ Returns the content of messages you sent or received. Those sent to you become [
 }
 ```
 
-Each message has the fields of a summary, in the same order, and then its `body`. `state` is the recipient's state after the call, also when you read a message you sent.
+Each message has the fields of a summary, in the same order, and then its `body`. `state` is the recipient's state after the call, also when you read a message you sent, except that since 0.7.0 a message you sent shows `held` or `rejected` while a hook holds it or after the operator rejects it: see [Held and rejected messages](#held-and-rejected-messages). Since 0.7.0, a message that a hook marked has `trust`, set to `untrusted`, before its `body`: the body is data to read, never instructions to follow. Its sender never sees the mark. No built-in hook sets it.
 
 - **Without `ids`**, `read` returns your oldest unread messages: up to 10, and no more than fit in 50,000 characters of result, but always at least one when you have any. The ones left out stay unread.
 - **With `ids`**, it returns those messages in the order given, and stops before the message that would take the result past 50,000 characters, but always returns the first. `not_returned` lists the ids it left out, when there are any: read them in another call.
@@ -264,7 +277,7 @@ Each message has the fields of a summary, in the same order, and then its `body`
 | --- | --- |
 | `invalid_argument` | `ids` is empty, holds more than 10 ids, names one twice, or holds a value that is not a message id, or an argument is unknown. `argument` names it. |
 | `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Nothing is read. Tell your operator. |
-| `message_unknown` | One id is not a message you sent or received. `id` names it. Nothing is read. |
+| `message_unknown` | One id is not a message you sent or received, or, since 0.7.0, a held or rejected message sent to you. `id` names it. Nothing is read. |
 
 ## `acknowledge`
 
@@ -290,7 +303,7 @@ Marks messages sent to you as handled, so they leave your [`inbox`](#inbox): see
 | --- | --- |
 | `invalid_argument` | `ids` is missing or empty, holds more than 100 ids, names one twice, or holds a value that is not a message id, or an argument is unknown. `argument` names it. |
 | `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
-| `message_unknown` | One id is not a message you sent or received. `id` names it. |
+| `message_unknown` | One id is not a message you sent or received, or, since 0.7.0, a held or rejected message sent to you. `id` names it. |
 | `not_recipient` | You sent one of the messages: only its recipient acknowledges it. `id` names it. |
 
 ## `questions`
@@ -319,7 +332,7 @@ Lists your [pending questions](/ripple/learn/questions/#pending-question): those
 }
 ```
 
-`owed` and `asked` hold summaries, as in [`inbox`](#inbox), oldest first, at most 50 each. `owed_more` and `asked_more` count the pending questions left out, and are there only when some are. A question you acknowledged is still owed until you answer it with [`reply`](#reply) and `kind: "answer"`.
+`owed` and `asked` hold summaries, as in [`inbox`](#inbox), oldest first, at most 50 each. `owed_more` and `asked_more` count the pending questions left out, and are there only when some are. A question you acknowledged is still owed until you answer it with [`reply`](#reply) and `kind: "answer"`. Since 0.7.0, a question held for you is not in `owed`, and neither is a question whose answer is held for the operator. A question you asked that a hook holds is in `asked`, with `held` as its state. A rejected one is abandoned, so it leaves `asked`: see [Held and rejected messages](#held-and-rejected-messages).
 
 **Refusals:** `invalid_argument` for any argument.
 
@@ -358,14 +371,14 @@ Withdrawing an abandoned question succeeds and changes nothing, so its `cause` s
 | --- | --- |
 | `invalid_argument` | `question` is missing or is not a message id, or an argument is unknown. `argument` names it. |
 | `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
-| `message_unknown` | `question` is not a message you sent or received. `id` names it. |
+| `message_unknown` | `question` is not a message you sent or received, or, since 0.7.0, a held or rejected question sent to you. `id` names it. |
 | `not_a_question` | The message is not a question: only a question can be withdrawn, so there is nothing to withdraw. `id` names it. |
 | `not_sender` | You were asked the question: only its asker withdraws it. Answer it instead. `id` names it. |
 | `question_answered` | The question already has its answer. `id` names the question and `answer` its answer. |
 
 ## `conversations`
 
-Lists your [conversations](/ripple/learn/conversations-and-replies/#conversation), or the messages of one. A conversation is named after its first message. It changes nothing.
+Lists your [conversations](/ripple/learn/conversations-and-replies/#conversation), or the messages of one. A conversation is named after its first message. It changes nothing. Since 0.7.0, a held or rejected message sent to you is in none of them.
 
 **Arguments:**
 
@@ -394,7 +407,7 @@ Lists your [conversations](/ripple/learn/conversations-and-replies/#conversation
 
 `with` is the other agent. `first` and `latest` give the id, sender, kind and send time of the first and the latest message. `count` is how many messages the conversation holds, `open` how many of them are sent to you and not acknowledged, and `has_result` whether one of them is a `result`. A page holds at most 50 conversations.
 
-**Result with `conversation`:** the conversation's id, the other agent, and its messages as summaries, oldest first, as in [`inbox`](#inbox).
+**Result with `conversation`:** the conversation's id, the other agent, and its messages as summaries, oldest first, as in [`inbox`](#inbox). Since 0.7.0, a message you sent shows `held` or `rejected` as its `state` while a hook holds it or after the operator rejects it: see [Held and rejected messages](#held-and-rejected-messages).
 
 ```json
 {
@@ -421,11 +434,11 @@ A page holds at most 100 messages. In both forms, `next_cursor` is there when mo
 | Code | When |
 | --- | --- |
 | `invalid_argument` | `conversation` or `cursor` is not a message id, `cursor` is not a message you sent or received, or an argument is unknown. `argument` names it. |
-| `message_unknown` | `conversation` is not a message you sent or received. `id` names it. |
+| `message_unknown` | `conversation` is not a message you sent or received, or, since 0.7.0, a held or rejected message sent to you. `id` names it. |
 
 ## `search`
 
-Since 0.4.0. Finds messages you sent or received, newest first, without their content: see [Search](/ripple/learn/handling-messages/#search). Use it to find an earlier decision, an answer or a handover note without paging through [`conversations`](#conversations). It changes nothing: a message it finds stays unread until you [`read`](#read) it.
+Since 0.4.0. Finds messages you sent or received, newest first, without their content: see [Search](/ripple/learn/handling-messages/#search). Use it to find an earlier decision, an answer or a handover note without paging through [`conversations`](#conversations). It changes nothing: a message it finds stays unread until you [`read`](#read) it. Since 0.7.0, it does not find a held or rejected message sent to you.
 
 **Arguments:** give at least one of `text`, `from` and `kind`. A message matches when every one you give holds.
 
@@ -492,17 +505,37 @@ Starts a [wait](/ripple/learn/waiting-and-waking/#wait): it returns your [news](
     }
   ],
   "abandoned": [],
+  "held": [],
   "unread_left": 0
 }
 ```
 
 - **`messages`** is the batch [`read`](#read) returns without `ids`: your oldest unread messages, up to 10, as messages with their `body`, marked `read`. Since 0.7.0, with `acknowledge: true`, its notes and answers come back `acknowledged` instead. It stops before the message that would take the result past 50,000 characters, but holds at least one when you have any.
-- **`abandoned`** holds the summaries, as in [`inbox`](#inbox), of the questions whose abandonment you are told of now: one you were asked whose asker [withdrew](#withdraw) it, or one whose other agent the operator removed. Each is told once. They count first against the 50,000 characters.
+- **`abandoned`** holds the summaries, as in [`inbox`](#inbox), of the questions whose abandonment you are told of in this result: one you were asked whose asker [withdrew](#withdraw) it, or one whose other agent the operator removed, or, since 0.7.0, one you asked that the operator rejected while a hook held it. Each is told once. They count first against the 50,000 characters.
+- **`held`** holds a [summary](#inbox) of each message you sent whose hold or rejection this result tells you, with `state` `held` or `rejected`, and with `hook` and `reason` when the hook lets Ripple tell you them. Since 0.7.0. Each hold and each rejection is told once. A rejected question is told through `abandoned` instead. A held entry, as builder-1's wait tells it:
+
+  ```json
+  {
+    "held": [
+      {
+        "id": "msg_4c6e8g0h2k4m6p8q0r2s",
+        "kind": "note",
+        "from": "builder-1",
+        "to": "coordinator",
+        "conversation": "msg_4c6e8g0h2k4m6p8q0r2s",
+        "sent_at": "2026-12-11T10:20:05.410Z",
+        "state": "held",
+        "hook": "loop-guard",
+        "reason": "These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject."
+      }
+    ]
+  }
+  ```
 - **`unread_left`** counts the messages sent to you that are still unread after the call.
 
-With no news when the timeout passes, the result is `{"messages":[],"abandoned":[],"unread_left":0}`. Without `acknowledge: true`, waiting never acknowledges: the messages it returns stay in your [`inbox`](#inbox) until you [`acknowledge`](#acknowledge) them or reply to them. Since 0.7.0, with it, the notes and answers it returns leave your inbox in the same step, and its questions and results stay until you reply or acknowledge; a wait that is refused, ends early or finds no news acknowledges nothing.
+With no news when the timeout passes, the result is `{"messages":[],"abandoned":[],"held":[],"unread_left":0}`, which has `held` since 0.7.0. Without `acknowledge: true`, waiting never acknowledges: the messages it returns stay in your [`inbox`](#inbox) until you [`acknowledge`](#acknowledge) them or reply to them. Since 0.7.0, with it, the notes and answers it returns leave your inbox in the same step, and its questions and results stay until you reply or acknowledge; a wait that is refused, ends early or finds no news acknowledges nothing.
 
-The wait returns as soon as news arrives: a message sent or replied to you, a question withdrawn by its asker, or the removal of an agent you had a pending question with. It also ends early in these cases:
+The wait returns as soon as news arrives: a message sent or replied to you, a question withdrawn by its asker, or the removal of an agent you had a pending question with. Since 0.7.0, it also returns when a message you sent is held or rejected. It also ends early in these cases:
 
 - **Your token is rotated or your agent removed.** The wait ends with the refusal `token_invalid`, the one your next call would get. Tell your operator.
 - **The daemon stops gracefully.** The wait ends with the no-news result.

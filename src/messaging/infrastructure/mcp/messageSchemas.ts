@@ -33,7 +33,11 @@ export const messageSummarySchema: JsonSchemaType = {
 // A message as read and wait return it: its summary and then its body.
 export const messageSchema: JsonSchemaType = {
   type: 'object',
-  properties: { ...messageSummarySchema.properties, body: { type: 'string' } },
+  properties: {
+    ...messageSummarySchema.properties,
+    trust: { type: 'string' },
+    body: { type: 'string' },
+  },
   required: [...(messageSummarySchema.required ?? []), 'body'],
 };
 

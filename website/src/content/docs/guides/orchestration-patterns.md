@@ -66,7 +66,7 @@ Ripple has no transfer of control inside one conversation, the kind some agent f
 
 ## Ask and answer, and escalation
 
-Also called ask and reply, decision gates or human in the loop. An agent that reaches a decision that is not its own asks, and goes on with what does not depend on the answer. In Ripple a [`question`](/ripple/reference/tools/#reply) is settled by exactly one `answer`. Its asker can [`withdraw`](/ripple/reference/tools/#withdraw) it, and it is abandoned if either agent is removed. To escalate, a middle agent that cannot answer asks the agent above it, then answers the original question itself. A person takes part through an agent that speaks for them.
+Also called ask and reply, decision gates or human in the loop. An agent that reaches a decision that is not its own asks, and goes on with what does not depend on the answer. In Ripple a [`question`](/ripple/reference/tools/#reply) is settled by exactly one `answer`. Its asker can [`withdraw`](/ripple/reference/tools/#withdraw) it, and it is abandoned if either agent is removed or, since 0.7.0, if the operator rejects it while a hook holds it ([abandoned question](/ripple/learn/questions/#abandoned-question)). To escalate, a middle agent that cannot answer asks the agent above it, then answers the original question itself. A person takes part through an agent that speaks for them.
 
 ```text
 Asker: You are "builder-1" in Ripple. When a decision is not yours, reply to the handover note with a question that gives the options and your recommendation, keep working on what does not depend on it, and withdraw the question if it stops mattering.

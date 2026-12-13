@@ -18,7 +18,7 @@ export class ListQuestionsUseCase {
     const pending = await this.transaction.run(() =>
       this.messageRepository.findPendingQuestions(agentName),
     );
-    const owed = pending.filter((question) => question.isAddressedTo(agentName));
+    const owed = pending.filter((question) => question.isOwedBy(agentName));
     const asked = pending.filter((question) => question.isSentBy(agentName));
     return {
       owed: owed.slice(0, listLimit).map(MessageMapper.toSummary),

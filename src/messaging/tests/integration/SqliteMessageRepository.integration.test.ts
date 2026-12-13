@@ -210,7 +210,6 @@ describe('The SQLite message repository', () => {
     });
     await repository.save(stored);
     stored.holdAgain({
-      state: 'held',
       hook: HookName.fromPrimitives('scan'),
       reason: Reason.parse('Injection.').getOrThrow(),
       tellSender: false,
@@ -227,6 +226,42 @@ describe('The SQLite message repository', () => {
       tellSender: false,
       hooksRun: ['loop-guard', 'scan'],
     });
+  });
+
+  it('keeps the held answer of a pending question, and forgets it once released', async () => {
+    const repository = await createRepository();
+    const question = Message.fromPrimitives({
+      ...noteTo('builder-1').toPrimitives(),
+      kind: 'question',
+      question: { state: 'pending' },
+    });
+    const answer = question.reply({
+      replier: builder,
+      kind: Kind.create('answer'),
+      ...delivered(Body.create('The fast one.')),
+      initialState: {
+        state: 'held',
+        hook: HookName.fromPrimitives('scan'),
+        reason: Reason.parse('Wait.').getOrThrow(),
+        tellSender: false,
+        hooksRun: [HookName.fromPrimitives('scan')],
+      },
+      sentAt: new Date('2026-12-11T09:31:00.000Z'),
+      idempotencyKey: Maybe.none(),
+    });
+    await repository.save(question);
+    question.settleBy(answer);
+    await repository.save(answer);
+    await repository.save(question);
+    const held = (await repository.findById(question.id)).getOrThrow().toPrimitives();
+    question.settleByReleased(answer);
+
+    await repository.save(question);
+
+    const released = (await repository.findById(question.id)).getOrThrow().toPrimitives();
+    expect(held).toMatchObject({ question: { state: 'pending' }, heldAnswer: answer.id.value });
+    expect(released.question).toEqual({ state: 'answered', answer: answer.id.value });
+    expect(released).not.toHaveProperty('heldAnswer');
   });
 
   it('keeps the rewrite mark as it was saved last, set or not', async () => {
@@ -296,6 +331,39 @@ describe('The SQLite message repository', () => {
       );
     },
   );
+
+  it('pages the held messages through their partial index, with and without a cursor', async () => {
+    const repository = await createRepository();
+    const first = noteTo('builder-1');
+    await repository.save(first);
+
+    const plans = [
+      ...(await plansOf(() => repository.findHeld(Maybe.none(), 100))),
+      ...(await plansOf(() => repository.findHeld(Maybe.some(first.id), 100))),
+    ];
+
+    expect(plans.map((plan) => plan.filter((step) => step.includes('messages_held')))).toEqual([
+      ['SEARCH messages USING INDEX messages_held (sequence>?)'],
+      ['SEARCH messages USING INDEX messages_held (sequence>?)'],
+    ]);
+    expect(plans.flat().filter((step) => step.includes('TEMP B-TREE'))).toEqual([]);
+  });
+
+  it("reads a sender's untold holds through their partial index, without a temporary B-tree", async () => {
+    const repository = await createRepository();
+
+    const coordinator = AgentName.create('coordinator');
+
+    const plans = [
+      ...(await plansOf(() => repository.findUntoldHolds(coordinator, 300))),
+      ...(await plansOf(() => repository.countUntoldHolds(coordinator))),
+    ];
+
+    expect(plans).toEqual([
+      ['SEARCH messages USING INDEX messages_untold_holds (sender=?)'],
+      ['SEARCH messages USING INDEX messages_untold_holds (sender=?)'],
+    ]);
+  });
 
   it('counts the messages of a pair through its index, both ways, without a temporary B-tree', async () => {
     const repository = await createRepository();

@@ -16,7 +16,7 @@ export class WaitToolHandler implements McpTool {
   readonly definition = {
     title: 'Wait',
     description:
-      'Returns your news: your oldest unread messages, as read returns them and now read, the abandoned questions you have not been told about yet, and how many unread messages are left. When you have none, holds the call until news arrives or timeout_seconds pass, then returns empty lists. 0 checks without waiting. With acknowledge true, also acknowledges the notes and answers it returns; questions and results stay open until you reply or acknowledge.',
+      'Returns your news: your oldest unread messages, as read returns them and now read, the abandoned questions you have not been told about yet, the holds and rejections of messages you sent that you have not been told about yet, and how many unread messages are left. When you have none, holds the call until news arrives or timeout_seconds pass, then returns empty lists. 0 checks without waiting. With acknowledge true, also acknowledges the notes and answers it returns; questions and results stay open until you reply or acknowledge.',
     inputSchema: toolSchema({
       type: 'object',
       properties: {
@@ -40,9 +40,20 @@ export class WaitToolHandler implements McpTool {
       properties: {
         messages: { type: 'array', items: messageSchema },
         abandoned: { type: 'array', items: messageSummarySchema },
+        held: {
+          type: 'array',
+          items: {
+            ...messageSummarySchema,
+            properties: {
+              ...messageSummarySchema.properties,
+              hook: { type: 'string' },
+              reason: { type: 'string' },
+            },
+          },
+        },
         unread_left: { type: 'integer' },
       },
-      required: ['messages', 'abandoned', 'unread_left'],
+      required: ['messages', 'abandoned', 'held', 'unread_left'],
     }),
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   };

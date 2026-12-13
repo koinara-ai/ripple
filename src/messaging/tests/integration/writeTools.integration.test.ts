@@ -4,6 +4,7 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/SqliteContactRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
+import { SqliteRefusalRepository } from '@/messaging/infrastructure/adapters/SqliteRefusalRepository';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { AcknowledgeToolHandler } from '@/messaging/infrastructure/mcp/AcknowledgeToolHandler';
 import { callTool, type McpTool } from '@/messaging/infrastructure/mcp/McpTool';
@@ -16,6 +17,7 @@ import { FakeInterleavedTransaction } from '@/messaging/tests/fakes/FakeInterlea
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 import { SqliteTransaction } from '@/shared/infrastructure/sqlite/SqliteTransaction';
@@ -40,6 +42,8 @@ const createStore = async () => {
   const ports = {
     agentRepository,
     contactRepository: new SqliteContactRepository(database),
+    refusalRepository: new SqliteRefusalRepository(database),
+    hookSet: hookSetOf([]),
     messageRepository,
     clock,
     newsSignal: new QuietNewsSignal(),

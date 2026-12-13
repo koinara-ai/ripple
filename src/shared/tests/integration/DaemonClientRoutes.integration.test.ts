@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
 import { pageSize } from '@/messaging/domain/services/messagePage';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { Maybe } from '@/shared/domain/Maybe';
 import type { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
@@ -39,7 +40,12 @@ describe("The daemon client on the operator API's routes", () => {
   };
 
   beforeAll(async () => {
-    daemon = await startInProcessDaemon((request, next) => fault(request, next));
+    // The listings page through more messages of one pair than loop-guard lets through (ADR 0025).
+    daemon = await startInProcessDaemon(
+      (request, next) => fault(request, next),
+      undefined,
+      hookSetOf([{ name: 'loop-guard', off: true }]),
+    );
   });
 
   afterEach(() => {
@@ -81,8 +87,8 @@ describe("The daemon client on the operator API's routes", () => {
     const removals = [await client().removeAgent('removed'), await client().removeAgent('removed')];
 
     expect(removals).toEqual([
-      { abandoned: 0, alreadyRemoved: false },
-      { abandoned: 0, alreadyRemoved: true },
+      { abandoned: 0, rejected: 0, alreadyRemoved: false },
+      { abandoned: 0, rejected: 0, alreadyRemoved: true },
     ]);
   });
 
@@ -97,7 +103,7 @@ describe("The daemon client on the operator API's routes", () => {
     const removal = await client().removeAgent('leaving');
     await asker.close();
 
-    expect(removal).toEqual({ abandoned: 1, alreadyRemoved: false });
+    expect(removal).toEqual({ abandoned: 1, rejected: 0, alreadyRemoved: false });
   });
 
   it('names both versions and tells the operator to restart the daemon on a version mismatch', async () => {
@@ -343,6 +349,10 @@ describe("The daemon client on the operator API's routes", () => {
           sentAt: question.sent_at,
           state: 'acknowledged',
           question: Maybe.some({ state: 'answered', answer: Maybe.some(answer.id) }),
+          hook: Maybe.none(),
+          reason: Maybe.none(),
+          trust: Maybe.none(),
+          senderBody: Maybe.none(),
           body: 'Which parser?\n\nThe fast one?',
           readAt: Maybe.some(expect.any(String)),
           acknowledgedAt: Maybe.some(expect.any(String)),
@@ -358,6 +368,10 @@ describe("The daemon client on the operator API's routes", () => {
           sentAt: answer.sent_at,
           state: 'unread',
           question: Maybe.none(),
+          hook: Maybe.none(),
+          reason: Maybe.none(),
+          trust: Maybe.none(),
+          senderBody: Maybe.none(),
           body: 'The fast one.',
           readAt: Maybe.none(),
           acknowledgedAt: Maybe.none(),

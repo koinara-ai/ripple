@@ -55,7 +55,12 @@ describe('Removing an agent', () => {
 
     const removal = await removeAgent.execute('builder-1');
 
-    expect(removal).toEqual({ name: 'builder-1', abandoned: 0, already_removed: false });
+    expect(removal).toEqual({
+      name: 'builder-1',
+      abandoned: 0,
+      rejected: 0,
+      already_removed: false,
+    });
     const stored = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
     expect(stored.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
     await expect(authenticateAgent.execute(token)).rejects.toMatchObject({
@@ -74,7 +79,12 @@ describe('Removing an agent', () => {
 
     const removal = await removeAgent.execute('builder-1');
 
-    expect(removal).toEqual({ name: 'builder-1', abandoned: 3, already_removed: false });
+    expect(removal).toEqual({
+      name: 'builder-1',
+      abandoned: 3,
+      rejected: 0,
+      already_removed: false,
+    });
     const abandoned = { state: 'abandoned', cause: 'removed', removed: 'builder-1' } as const;
     expect(await questionStatesOf(messageRepository, [asked.id, askedOf.id, fromOther.id])).toEqual(
       [abandoned, abandoned, abandoned],
@@ -104,7 +114,12 @@ describe('Removing an agent', () => {
 
     const removal = await removeAgent.execute('coordinator');
 
-    expect(removal).toEqual({ name: 'coordinator', abandoned: 0, already_removed: false });
+    expect(removal).toEqual({
+      name: 'coordinator',
+      abandoned: 0,
+      rejected: 0,
+      already_removed: false,
+    });
     expect(await questionStatesOf(messageRepository, [asked.id])).toEqual([
       { state: 'abandoned', cause: 'removed', removed: 'builder-1' },
     ]);
@@ -136,7 +151,12 @@ describe('Removing an agent', () => {
 
     const removal = await removeAgent.execute('builder-1');
 
-    expect(removal).toEqual({ name: 'builder-1', abandoned: 0, already_removed: false });
+    expect(removal).toEqual({
+      name: 'builder-1',
+      abandoned: 0,
+      rejected: 0,
+      already_removed: false,
+    });
     expect(
       await questionStatesOf(messageRepository, [answered.id, withdrawn.id, others.id]),
     ).toEqual([
@@ -153,7 +173,12 @@ describe('Removing an agent', () => {
 
     const removal = await removeAgent.execute('builder-1');
 
-    expect(removal).toEqual({ name: 'builder-1', abandoned: 0, already_removed: true });
+    expect(removal).toEqual({
+      name: 'builder-1',
+      abandoned: 0,
+      rejected: 0,
+      already_removed: true,
+    });
     const stored = (await agentRepository.findByName(AgentName.create('builder-1'))).getOrThrow();
     expect(stored.toPrimitives()).toEqual({ name: 'builder-1', status: 'removed' });
   });

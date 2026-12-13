@@ -123,4 +123,19 @@ describe('A gate', () => {
 
     expect(() => stopped.nextGate()).toThrow('A message a gate stopped reaches no later gate.');
   });
+
+  it('records every hook it ran, whatever the outcome', () => {
+    const chain = hookSetOf([
+      { name: 'loop-guard', off: true },
+      { name: 'look', on: 'deliver', decide: 'accept', from: 'nobody' },
+      { name: 'other', on: 'deliver', decide: 'accept', from: 'nobody' },
+    ]).chainOf('deliver');
+
+    const passed = chain.reduce(
+      (state, hook) => state.fold(hook, { decision: 'allow' }),
+      GateState.open(body),
+    );
+
+    expect(passed.ran().map(({ value }) => value)).toEqual(['look', 'other']);
+  });
 });

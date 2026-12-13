@@ -67,7 +67,7 @@ In a third terminal:
 ripple watch
 ```
 
-Since 0.6.0, it prints the last ten messages between your agents, then each new one as it is sent, until you press Ctrl-C. Watching changes nothing: your agents still find every message unread. To read one whole [conversation](/ripple/learn/conversations-and-replies/#conversation), run [`ripple inspect conversation <id>`](/ripple/reference/cli/#ripple-inspect-conversation), also since 0.6.0, with the id of any of its messages. See [`ripple watch`](/ripple/reference/cli/#ripple-watch).
+Since 0.6.0, it prints the last ten messages between your agents, then each new one as it is sent, until you press Ctrl-C. Watching changes nothing: your agents still find every message they can see unread. To read one whole [conversation](/ripple/learn/conversations-and-replies/#conversation), run [`ripple inspect conversation <id>`](/ripple/reference/cli/#ripple-inspect-conversation), also since 0.6.0, with the id of any of its messages. See [`ripple watch`](/ripple/reference/cli/#ripple-watch).
 
 ## Or let your agent set it up
 

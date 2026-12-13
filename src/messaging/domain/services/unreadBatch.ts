@@ -14,14 +14,24 @@ export type MessageSize = (message: Message) => number;
 
 export type Batch = { taken: Message[]; left: Message[] };
 
-const sizeOfAll = (messages: Message[], sizeOf: MessageSize): number =>
-  messages.reduce((size, message) => size + sizeOf(message), 0);
-
 export const takeBatch = (messages: Message[], room: number, sizeOf: MessageSize): Batch => {
-  const candidates = messages.slice(0, batchLimit);
-  const fitting = candidates.filter(
-    (_, position) => sizeOfAll(candidates.slice(0, position + 1), sizeOf) <= room,
-  ).length;
-  const taken = Math.max(fitting, 1);
+  const taken = takeWithin(messages.slice(0, batchLimit), room, sizeOf).length;
   return { taken: messages.slice(0, taken), left: messages.slice(taken) };
+};
+
+// The first messages that fit in the room together, and always the first one, with no limit of
+// count: how wait takes the holds it tells (ADR 0025). One pass, which stops at the first message
+// that does not fit, so it never sizes the ones behind it.
+export const takeWithin = (messages: Message[], room: number, sizeOf: MessageSize): Message[] => {
+  const taken: Message[] = [];
+  let left = room;
+  for (const message of messages) {
+    const size = sizeOf(message);
+    if (size > left && taken.length > 0) {
+      break;
+    }
+    taken.push(message);
+    left -= size;
+  }
+  return taken;
 };

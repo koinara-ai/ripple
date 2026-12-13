@@ -24,7 +24,7 @@ export type AgentEntry = {
 export type AgentContacts = { scoped: boolean; contacts: string[] };
 
 // What removing an agent did: the pending questions it abandoned.
-export type AgentRemoval = { abandoned: number; alreadyRemoved: boolean };
+export type AgentRemoval = { abandoned: number; rejected: number; alreadyRemoved: boolean };
 
 // A question's state, and its answer once it has one.
 export type QuestionState = { state: string; answer: Maybe<string> };
@@ -59,10 +59,21 @@ export type InspectedMessage = MessageEntry & {
   replyTo: Maybe<string>;
   state: string;
   question: Maybe<QuestionState>;
+  hook: Maybe<string>;
+  reason: Maybe<string>;
+  trust: Maybe<string>;
+  senderBody: Maybe<string>;
   readAt: Maybe<string>;
   acknowledgedAt: Maybe<string>;
   idempotencyKey: Maybe<string>;
 };
+
+// A held message as the operator lists it, with the hook that held it and why (ADR 0025).
+export type HeldMessage = MessageSummary & { to: string; hook: string; reason: string };
+
+// What a release or a reject did: the state after it, and the hook and reason of a new hold or of
+// the hook that refused it on release.
+export type HoldDecision = { state: string; hook: Maybe<string>; reason: Maybe<string> };
 
 type PageReading = {
   parameters?: [string, string][];
@@ -83,6 +94,19 @@ const summaryOf = (message: DaemonAnswer): MessageSummary => ({
   state: message.readText('state'),
   conversation: message.readText('conversation'),
   question: message.readOptionalObject('question').map(questionStateOf),
+});
+
+const heldMessageOf = (message: DaemonAnswer): HeldMessage => ({
+  ...summaryOf(message),
+  to: message.readText('to'),
+  hook: message.readText('hook'),
+  reason: message.readText('reason'),
+});
+
+const holdDecisionOf = (answer: DaemonAnswer): HoldDecision => ({
+  state: answer.readText('state'),
+  hook: answer.readOptionalText('hook'),
+  reason: answer.readOptionalText('reason'),
 });
 
 const searchMatchOf = (message: DaemonAnswer): SearchMatch => ({
@@ -106,6 +130,10 @@ const inspectedMessageOf = (answer: DaemonAnswer): InspectedMessage => {
     ...entryOf(message),
     ...summaryOf(message),
     replyTo: message.readOptionalText('reply_to'),
+    hook: answer.readOptionalText('hook'),
+    reason: answer.readOptionalText('reason'),
+    trust: message.readOptionalText('trust'),
+    senderBody: answer.readOptionalText('sender_body'),
     readAt: answer.readOptionalText('read_at'),
     acknowledgedAt: answer.readOptionalText('acknowledged_at'),
     idempotencyKey: answer.readOptionalText('idempotency_key'),
@@ -141,6 +169,7 @@ export class DaemonClient {
     const answer = await this.send('POST', this.agentPath(name, 'remove'));
     return {
       abandoned: answer.readNumber('abandoned'),
+      rejected: answer.readNumber('rejected'),
       alreadyRemoved: answer.readBoolean('already_removed'),
     };
   }
@@ -203,6 +232,21 @@ export class DaemonClient {
   // Every message after the one the cursor names, or from the first.
   messagesAfter(cursor: Maybe<string>, signal: AbortSignal): Promise<MessageEntry[]> {
     return this.readEveryPage('/operator/messages', entryOf, { after: cursor, signal });
+  }
+
+  // Every held message, oldest first, as the daemon pages them (ADR 0025).
+  listHolds(): Promise<HeldMessage[]> {
+    return this.readEveryPage('/operator/holds', heldMessageOf);
+  }
+
+  async releaseHold(id: string): Promise<HoldDecision> {
+    return holdDecisionOf(
+      await this.send('POST', `/operator/holds/${encodeURIComponent(id)}/release`),
+    );
+  }
+
+  async rejectHold(id: string): Promise<void> {
+    await this.send('POST', `/operator/holds/${encodeURIComponent(id)}/reject`);
   }
 
   baseUrl(): string {

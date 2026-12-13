@@ -93,7 +93,7 @@ A **Message** that owes its **Sender** one **Answer** from its **Recipient**.
 _Avoid_: ask, request
 
 **Answer**:
-The **Reply** that settles a **Question**. A **Question** has at most one.
+The **Reply** that settles a **Question**. A **Question** has at most one. A **Held message** that answers it settles nothing until the **Operator** releases it.
 _Avoid_: response
 
 **Result**:
@@ -101,7 +101,7 @@ A **Message** that reports the outcome of work, with its evidence.
 _Avoid_: report, completion, done
 
 **Reply**:
-A **Message** that responds to another **Message** its **Sender** sent or received. It goes to the other **Agent** of that **Message** and joins its **Conversation**.
+A **Message** that responds to another **Message** its **Sender** sent or received and can see. It goes to the other **Agent** of that **Message** and joins its **Conversation**. A **Held message** or a **Rejected message** takes no **Reply**, even from its **Sender**.
 _Avoid_: response
 
 **Conversation**:
@@ -157,6 +157,10 @@ _Avoid_: query, filter, grep
 **Refusal**:
 Ripple's answer when it will not do what an **Agent** or the **Operator** asked. It names the reason with a code that never changes meaning, and nothing changes, except that a refusal by a **Hook** leaves a refusal record.
 _Avoid_: failure, rejection, exception
+
+**Refusal record**:
+What a **Refusal** by a **Hook** leaves in the store: the two **Agents** of the refused **Message**, the time and the **Hook**, never the body. The `rate` of any **Hook** counts it with the **Messages** between the same two **Agents**, the loop guard's among them.
+_Avoid_: refusal log, refused message
 
 ### Waiting
 

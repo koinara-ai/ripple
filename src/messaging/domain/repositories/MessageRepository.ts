@@ -27,10 +27,12 @@ export interface MessageRepository {
   // Every message the daemon holds, between any agents, for the operator (ADR 0029).
   findMessages(after: Maybe<MessageId>, limit: number): Promise<Message[]>;
   findLatestMessages(limit: number): Promise<Message[]>;
+  // The messages an agent sees, or every message for the operator (ADR 0025).
   findConversationMessages(
     conversation: MessageId,
     after: Maybe<MessageId>,
     limit: number,
+    visibleTo: Maybe<AgentName>,
   ): Promise<Message[]>;
   findConversations(
     agent: AgentName,
@@ -50,6 +52,15 @@ export interface MessageRepository {
   // Every abandoned question whose abandonment is news for the agent: it did not cause it and was
   // not told of it yet (ADR 0008).
   findUntoldAbandonments(agent: AgentName): Promise<Message[]>;
+  // The messages a sender sent whose hold or rejection it was not told yet, oldest first
+  // (ADR 0025).
+  findUntoldHolds(sender: AgentName, limit: number): Promise<Message[]>;
+  countUntoldHolds(sender: AgentName): Promise<number>;
+  // The messages still held for a recipient, oldest first (ADR 0025).
+  findHeldFor(recipient: AgentName): Promise<Message[]>;
+  // The messages still held, for the operator, in commit order after a given message, at most the
+  // given number (ADR 0025).
+  findHeld(after: Maybe<MessageId>, limit: number): Promise<Message[]>;
   // The messages between two agents, both ways and in any state, sent at or after a time: what
   // `rate` counts, beside the refusal records (ADR 0025).
   countMessagesBetween(one: AgentName, other: AgentName, since: Date): Promise<number>;
@@ -127,12 +138,19 @@ export class InMemoryMessageRepository implements MessageRepository {
     conversation: MessageId,
     after: Maybe<MessageId>,
     limit: number,
+    visibleTo: Maybe<AgentName>,
   ): Promise<Message[]> {
     return this.messages
       .slice(this.positionAfter(after))
       .filter((stored) => stored.conversation === conversation.value)
-      .slice(0, limit)
-      .map(Message.fromPrimitives);
+      .map(Message.fromPrimitives)
+      .filter((message) =>
+        visibleTo.fold(
+          () => true,
+          (viewer) => message.isVisibleTo(viewer),
+        ),
+      )
+      .slice(0, limit);
   }
 
   async findConversations(
@@ -141,17 +159,29 @@ export class InMemoryMessageRepository implements MessageRepository {
     limit: number,
   ): Promise<Conversation[]> {
     const end = this.positionBefore(before);
+    const isSeen = (stored: MessagePrimitives) => Message.fromPrimitives(stored).isVisibleTo(agent);
+    const seen = this.messages.filter(isSeen);
+    // A conversation is named after its first message: one whose first message the agent cannot
+    // see is not listed for it (ADR 0025).
     const conversations = new Set(
-      this.messages
-        .filter((stored) => stored.sender === agent.value || stored.recipient === agent.value)
-        .map((stored) => stored.conversation),
+      seen
+        .map((stored) => stored.conversation)
+        .filter((conversation) => seen.some((stored) => stored.id === conversation)),
     );
+    const latestPositionIn = (conversation: string) =>
+      this.messages.findLastIndex(
+        (stored) => stored.conversation === conversation && isSeen(stored),
+      );
     return [...conversations]
-      .map((conversation) => ({ conversation, latest: this.latestPositionIn(conversation) }))
+      .map((conversation) => ({ conversation, latest: latestPositionIn(conversation) }))
       .filter(({ latest }) => latest < end)
       .toSorted((one, other) => other.latest - one.latest)
       .slice(0, limit)
-      .map(({ conversation }) => Conversation.create(this.messagesIn(conversation)));
+      .map(({ conversation }) =>
+        Conversation.create(
+          seen.filter((stored) => stored.conversation === conversation).map(Message.fromPrimitives),
+        ),
+      );
   }
 
   async findMatchingMessages(
@@ -183,6 +213,34 @@ export class InMemoryMessageRepository implements MessageRepository {
       .filter((message) => message.isUntoldAbandonmentFor(agent));
   }
 
+  async findHeld(after: Maybe<MessageId>, limit: number): Promise<Message[]> {
+    return this.messages
+      .slice(this.positionAfter(after))
+      .map(Message.fromPrimitives)
+      .filter((message) => message.isHeld())
+      .slice(0, limit);
+  }
+
+  async findHeldFor(recipient: AgentName): Promise<Message[]> {
+    return this.messages
+      .map(Message.fromPrimitives)
+      .filter((message) => message.isAddressedTo(recipient) && message.isHeld());
+  }
+
+  async findUntoldHolds(sender: AgentName, limit: number): Promise<Message[]> {
+    return this.untoldHoldsOf(sender).slice(0, limit);
+  }
+
+  async countUntoldHolds(sender: AgentName): Promise<number> {
+    return this.untoldHoldsOf(sender).length;
+  }
+
+  private untoldHoldsOf(sender: AgentName): Message[] {
+    return this.messages
+      .map(Message.fromPrimitives)
+      .filter((message) => message.untoldHoldFor(sender).isSome());
+  }
+
   async countMessagesBetween(one: AgentName, other: AgentName, since: Date): Promise<number> {
     const isBetween = (sender: string, recipient: string) =>
       (sender === one.value && recipient === other.value) ||
@@ -192,26 +250,23 @@ export class InMemoryMessageRepository implements MessageRepository {
     ).length;
   }
 
+  // A held or rejected message is not in its recipient's inbox (ADR 0025).
   private unreadMessagesOf(recipient: AgentName): MessagePrimitives[] {
     return this.messages.filter(
-      (stored) => stored.recipient === recipient.value && stored.state === 'unread',
+      (stored) =>
+        stored.recipient === recipient.value &&
+        stored.state === 'unread' &&
+        Message.fromPrimitives(stored).isVisibleTo(recipient),
     );
   }
 
   private openMessagesOf(recipient: AgentName, messages: MessagePrimitives[]): MessagePrimitives[] {
     return messages.filter(
-      (stored) => stored.recipient === recipient.value && stored.state !== 'acknowledged',
+      (stored) =>
+        stored.recipient === recipient.value &&
+        stored.state !== 'acknowledged' &&
+        Message.fromPrimitives(stored).isVisibleTo(recipient),
     );
-  }
-
-  private messagesIn(conversation: string): Message[] {
-    return this.messages
-      .filter((stored) => stored.conversation === conversation)
-      .map(Message.fromPrimitives);
-  }
-
-  private latestPositionIn(conversation: string): number {
-    return this.messages.findLastIndex((stored) => stored.conversation === conversation);
   }
 
   // Nothing comes before a message never stored (the contract above).

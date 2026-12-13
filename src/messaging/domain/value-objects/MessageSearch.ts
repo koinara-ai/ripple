@@ -41,7 +41,7 @@ export class MessageSearch {
 
   matches(message: Message): boolean {
     return (
-      message.isSentOrReceivedBy(this.agent) &&
+      message.isVisibleTo(this.agent) &&
       this.sender.fold(
         () => true,
         (sender) => message.isSentBy(sender),

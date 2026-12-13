@@ -1,7 +1,9 @@
+import type { Database } from 'bun:sqlite';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import type { HookSet } from '@/messaging/domain/value-objects/HookSet';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { listen } from '@/shared/infrastructure/daemon/serveDaemon';
 import { Factory } from '@/shared/infrastructure/factory';
@@ -18,6 +20,8 @@ export type InProcessDaemon = RunningDaemon & {
   fetch: (input: string | URL, init?: RequestInit) => Promise<Response>;
   // Registers an agent for a test to seed with, over the socketless fetch, and gives its token.
   addAgent: (name: string) => Promise<string>;
+  // The store, for a test to arrange what no request can make yet, such as a rewritten body.
+  store: Database;
 };
 
 // A fault the real handler cannot produce, put around it: `next` is the real handler's answer.
@@ -60,6 +64,7 @@ const withBudget = (around: Around, budget: number): Around => {
 export const startInProcessDaemon = async (
   around = passThrough,
   budget = 200,
+  hookSet?: HookSet,
 ): Promise<InProcessDaemon> => {
   const bounded = withBudget(around, budget);
   const dataDirectory = await mkdtemp(join(tmpdir(), 'ripple-in-process-'));
@@ -67,7 +72,13 @@ export const startInProcessDaemon = async (
   const operatorToken = OperatorToken.generate();
   // The in-session wake path reaches only an agent that holds a news request, so it serves the
   // news tool and changes nothing for the rest.
-  const handler = Factory.createDaemonRequestHandler(store, operatorToken, version, ['in-session']);
+  const handler = Factory.createDaemonRequestHandler(
+    store,
+    operatorToken,
+    version,
+    ['in-session'],
+    hookSet,
+  );
   const server = listen(
     { handle: (request, bunServer) => bounded(request, () => handler.handle(request, bunServer)) },
     0,
@@ -102,6 +113,7 @@ export const startInProcessDaemon = async (
     stop,
     kill: () => void stop(),
     fetch: serveWithoutSocket,
+    store,
     addAgent: async (name) => {
       const response = await serveWithoutSocket(`http://127.0.0.1:${port}/operator/agents`, {
         method: 'POST',
@@ -118,10 +130,16 @@ export const startInProcessDaemon = async (
 };
 
 // An agent's MCP client, as connectAgent makes one, over the daemon's socketless fetch.
-export const connectInProcess = async (daemon: InProcessDaemon, token: string): Promise<Client> => {
+export const connectInProcess = async (
+  daemon: InProcessDaemon,
+  token: string,
+  era: 'modern' | 'legacy' = 'modern',
+): Promise<Client> => {
   const client = new Client(
     { name: 'ripple-in-process', version: '0.0.0' },
-    { versionNegotiation: { mode: { pin: '2026-07-28' } } },
+    era === 'modern'
+      ? { versionNegotiation: { mode: { pin: '2026-07-28' } } }
+      : { supportedProtocolVersions: ['2025-06-18'] },
   );
   const transport = new StreamableHTTPClientTransport(new URL(daemon.mcpUrl), {
     fetch: daemon.fetch,

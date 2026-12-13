@@ -47,6 +47,7 @@ describe('The message mapper', () => {
     expect(JSON.stringify(message)).toBe(
       '{"id":"msg_3h8j2k5m7n9p1q4r6s8t","kind":"question","from":"coordinator","to":"builder-1","conversation":"msg_3h8j2k5m7n9p1q4r6s8t","sent_at":"2026-12-11T09:30:12.345Z","state":"acknowledged","question":{"state":"pending"},"body":"Which parser?\\nThe fast one?"}',
     );
+    expect(message).not.toHaveProperty('trust');
   });
 
   it('names no next cursor on the last page, and the cursor when another page follows', () => {

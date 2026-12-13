@@ -37,7 +37,7 @@ A **Result** reports the outcome of work, with its evidence: the branch, the com
 
 ### Send
 
-A **Send** is what a sender does to start one or more conversations. It names one agent, or since 0.3.0 several, and Ripple stores one first message for each, all or none. The recipient does not need to be running: the message waits in its inbox.
+A **Send** is what a sender does to start one or more conversations. It names one agent, or since 0.3.0 several, and Ripple stores one first message for each, all or none. The recipient does not need to be running: the message waits in its inbox. Since 0.7.0, a hook can hold it instead: see [Held message](/ripple/learn/handling-messages/#held-message).
 
 ```json
 { "to": "builder-1", "kind": "note", "body": "Build the parser.\nTests first." }
@@ -59,7 +59,7 @@ Once Ripple has stored the message, it answers the sender with a **Receipt**:
 }
 ```
 
-A receipt says the message is kept, never that its recipient has [read](/ripple/learn/handling-messages/#read) it. The sender does not wait for the builder: it goes on with its own work, and learns of the builder's reply as [news](/ripple/learn/waiting-and-waking/#news). The [`replay`](/ripple/reference/tools/#send) field belongs to [retries](/ripple/learn/retries/#replay), and the [`send`](/ripple/reference/tools/#send) entry lists every field and refusal.
+A receipt says the message is kept, never that its recipient has [read](/ripple/learn/handling-messages/#read) it. Since 0.7.0, a held message gets the same receipt. The sender does not wait for the builder: it goes on with its own work, and learns of the builder's reply as [news](/ripple/learn/waiting-and-waking/#news). The [`replay`](/ripple/reference/tools/#send) field belongs to [retries](/ripple/learn/retries/#replay), and the [`send`](/ripple/reference/tools/#send) entry lists every field and refusal.
 
 ## Next
 

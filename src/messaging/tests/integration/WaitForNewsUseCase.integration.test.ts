@@ -4,16 +4,20 @@ import { Agent } from '@/messaging/domain/entities/Agent';
 import { Message } from '@/messaging/domain/entities/Message';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
+import { HookName } from '@/messaging/domain/value-objects/HookName';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { Reason } from '@/messaging/domain/value-objects/Reason';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/SqliteContactRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
+import { SqliteRefusalRepository } from '@/messaging/infrastructure/adapters/SqliteRefusalRepository';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
 import { delivered } from '@/messaging/tests/unit/domain/delivered';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { Maybe } from '@/shared/domain/Maybe';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
@@ -49,6 +53,8 @@ const createStore = async () => {
   const { waitForNews } = MessagingFactory.createUseCases({
     agentRepository,
     contactRepository: new SqliteContactRepository(database),
+    refusalRepository: new SqliteRefusalRepository(database),
+    hookSet: hookSetOf([]),
     messageRepository,
     transaction: new SqliteTransaction(database),
     clock,
@@ -63,6 +69,24 @@ const createStore = async () => {
     );
   return { messageRepository, send, wait };
 };
+
+// A note builder-1 sent that loop-guard holds.
+const heldFromBuilder = (body: string) =>
+  Message.send({
+    sender: builder,
+    recipient: AgentName.create('coordinator'),
+    kind: Kind.create('note'),
+    ...delivered(Body.create(body)),
+    initialState: {
+      state: 'held',
+      hook: HookName.fromPrimitives('loop-guard'),
+      reason: Reason.parse('Loop.').getOrThrow(),
+      tellSender: true,
+      hooksRun: [HookName.fromPrimitives('loop-guard')],
+    },
+    sentAt: now,
+    idempotencyKey: Maybe.none(),
+  });
 
 describe('A wait that acknowledges, on the store', () => {
   it('commits the notes it returns as acknowledged, so the inbox no longer lists them', async () => {
@@ -97,4 +121,59 @@ describe('A wait that acknowledges, on the store', () => {
       expect(await messageRepository.countOpenMessages(builder)).toBe(2);
     });
   }
+
+  it('tells no hold when the save of its told mark fails', async () => {
+    const { messageRepository, wait } = await createStore();
+    await messageRepository.save(
+      Message.send({
+        sender: builder,
+        recipient: AgentName.create('coordinator'),
+        kind: Kind.create('note'),
+        ...delivered(Body.create('Ready for review.')),
+        initialState: {
+          state: 'held',
+          hook: HookName.fromPrimitives('loop-guard'),
+          reason: Reason.parse('Loop.').getOrThrow(),
+          tellSender: true,
+          hooksRun: [HookName.fromPrimitives('loop-guard')],
+        },
+        sentAt: now,
+        idempotencyKey: Maybe.none(),
+      }),
+    );
+    const failure = new Error('The disk is full');
+    messageRepository.failSave(1, failure);
+
+    const waiting = wait();
+
+    await expect(waiting).rejects.toBe(failure);
+    expect(await messageRepository.findUntoldHolds(builder, 10)).toHaveLength(1);
+  });
+
+  it("tells no hold when the save of a later hold's told mark fails", async () => {
+    const { messageRepository, wait } = await createStore();
+    await messageRepository.save(heldFromBuilder('One.'));
+    await messageRepository.save(heldFromBuilder('Two.'));
+    const failure = new Error('The disk is full');
+    messageRepository.failSave(2, failure);
+
+    const waiting = wait();
+
+    await expect(waiting).rejects.toBe(failure);
+    expect(await messageRepository.findUntoldHolds(builder, 10)).toHaveLength(2);
+  });
+
+  it('tells no rejection when the save of its told mark fails', async () => {
+    const { messageRepository, wait } = await createStore();
+    const rejected = heldFromBuilder('Rejected.');
+    rejected.reject([]);
+    await messageRepository.save(rejected);
+    const failure = new Error('The disk is full');
+    messageRepository.failSave(1, failure);
+
+    const waiting = wait();
+
+    await expect(waiting).rejects.toBe(failure);
+    expect(await messageRepository.countUntoldHolds(builder)).toBe(1);
+  });
 });

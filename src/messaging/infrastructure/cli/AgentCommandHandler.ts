@@ -73,13 +73,23 @@ export class AgentCommandHandler {
     return { stdout: '', stderr };
   }
 
-  private describeRemoval(name: string, { alreadyRemoved, abandoned }: AgentRemoval): string {
+  // What the removal did besides revoking the token: the questions it abandoned and the messages
+  // held for the agent that it rejected (ADR 0025).
+  private describeRemoval(
+    name: string,
+    { alreadyRemoved, abandoned, rejected }: AgentRemoval,
+  ): string {
     if (alreadyRemoved) {
       return `${name} was already removed.`;
     }
-    if (abandoned === 0) {
-      return `Removed ${name}.`;
+    const questions = `abandoned ${abandoned} pending ${abandoned === 1 ? 'question' : 'questions'}`;
+    const held = `rejected ${rejected} held ${rejected === 1 ? 'message' : 'messages'}`;
+    if (abandoned > 0 && rejected > 0) {
+      return `Removed ${name}, ${questions} and ${held}.`;
     }
-    return `Removed ${name} and abandoned ${abandoned} pending ${abandoned === 1 ? 'question' : 'questions'}.`;
+    if (abandoned > 0) {
+      return `Removed ${name} and ${questions}.`;
+    }
+    return rejected > 0 ? `Removed ${name} and ${held}.` : `Removed ${name}.`;
   }
 }

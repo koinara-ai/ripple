@@ -65,7 +65,7 @@ export class ReadMessagesUseCase {
 
   private async buildResult(reader: AgentName, messages: Message[]): Promise<ReadResultDto> {
     return {
-      messages: messages.map(MessageMapper.toMessage),
+      messages: messages.map((message) => MessageMapper.toMessageFor(message, reader)),
       unread_left: await this.messageRepository.countUnreadMessages(reader),
     };
   }

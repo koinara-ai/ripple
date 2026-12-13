@@ -1,5 +1,5 @@
 import type { Agent } from '@/messaging/domain/entities/Agent';
-import type { Message } from '@/messaging/domain/entities/Message';
+import { Message } from '@/messaging/domain/entities/Message';
 import { Send, type SendContent } from '@/messaging/domain/entities/Send';
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
@@ -8,22 +8,25 @@ import { Addresses } from '@/messaging/domain/value-objects/Addresses';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { Body } from '@/messaging/domain/value-objects/Body';
+import type { GateOutcome } from '@/messaging/domain/value-objects/GateState';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Reach } from '@/messaging/domain/value-objects/Reach';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
+import type { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 import { mapNonEmpty, type NonEmptyList } from '@/shared/domain/NonEmptyList';
 import type { AgentLookupService } from './AgentLookupService';
+import type { HookGateService } from './HookGateService';
 import { MessageMapper } from './MessageMapper';
 import type { NewsService } from './NewsService';
 import type { ReachLookupService } from './ReachLookupService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { SendMessageRequest } from './SendMessageRequest';
 
-type Stored = { receipts: NonEmptyList<ReceiptDto>; sent: Message[] };
+type Stored = { receipts: NonEmptyList<ReceiptDto>; sent: Message[] } | { refused: DomainError };
 
 // A send stores one message for each agent it names, all or none, and answers one receipt each,
 // in the order of the list (ADR 0026).
@@ -36,14 +39,19 @@ export class SendMessageUseCase {
     private readonly clock: Clock,
     private readonly news: NewsService,
     private readonly reachLookup: ReachLookupService,
+    private readonly gate: HookGateService,
   ) {}
 
   // The recipients learn of their messages only after they are committed (ADR 0008). A replay
   // stores nothing, so it is no news.
+  // A refusal by a hook is raised only after its refusal records commit (ADR 0025).
   async execute(request: SendMessageRequest): Promise<NonEmptyList<ReceiptDto>> {
-    const { receipts, sent } = await this.store(request);
-    this.news.afterCommit({ sent });
-    return receipts;
+    const stored = await this.store(request);
+    if ('refused' in stored) {
+      throw stored.refused;
+    }
+    this.news.afterCommit({ sent: stored.sent });
+    return stored.receipts;
   }
 
   private async store(request: SendMessageRequest): Promise<Stored> {
@@ -70,18 +78,33 @@ export class SendMessageUseCase {
           sent: [],
         };
       }
+      const recipients = await this.findRecipients(
+        addresses,
+        await this.reachLookup.reachOf(sender),
+      );
+      for (const recipient of recipients) {
+        Message.checkNotSelf(sender, recipient);
+      }
+      const judged = await this.judge({ sender, recipients, kind, body });
+      const refused = judged.flatMap(({ outcome, recipient }) =>
+        outcome.verdict === 'refuse' ? [{ ...outcome, to: recipient }] : [],
+      );
+      const [first] = refused;
+      if (first !== undefined) {
+        await this.gate.recordRefusals(sender, refused);
+        return { refused: this.gate.refusalOf(first) };
+      }
       const send = Send.create({
         sender,
-        deliveries: mapNonEmpty(
-          await this.findRecipients(addresses, await this.reachLookup.reachOf(sender)),
-          (recipient) => ({
-            recipient,
-            id: MessageId.generate(),
-            body,
-            trust: Maybe.none(),
-            initialState: { state: 'unread' },
-          }),
-        ),
+        deliveries: mapNonEmpty(judged, ({ recipient, outcome }) => ({
+          recipient,
+          id: MessageId.generate(),
+          // shortcut: a built-in hook never rewrites the body; #195 takes a command hook's.
+          body,
+          trust: Maybe.none(),
+          initialState:
+            outcome.verdict === 'hold' ? { state: 'held', ...outcome } : { state: 'unread' },
+        })),
         kind,
         sentAt: this.clock.now(),
         idempotencyKey,
@@ -95,6 +118,26 @@ export class SendMessageUseCase {
         sent: send.messages(),
       };
     });
+  }
+
+  // Each message of a send goes through its own chains, with its own recipient (ADR 0025).
+  private judge({
+    sender,
+    recipients,
+    kind,
+    body,
+  }: {
+    sender: AgentName;
+    recipients: NonEmptyList<AgentName>;
+    kind: Kind;
+    body: Body;
+  }): Promise<NonEmptyList<{ recipient: AgentName; outcome: GateOutcome }>> {
+    return Promise.all(
+      mapNonEmpty(recipients, async (recipient) => ({
+        recipient,
+        outcome: await this.gate.judge({ from: sender, to: recipient, kind, body }),
+      })),
+    );
   }
 
   // Every address is judged for `@` first. Then each recipient is judged in the order given, so
