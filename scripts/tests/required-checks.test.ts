@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import ruleset from '../../.github/rulesets/main.json';
-import { type CheckRun, requiredChecks, requiredChecksVerdict } from '../required-checks';
+import { type CheckRun, requiredChecks, requiredChecksVerdict, retrying } from '../required-checks';
 
 const actions = 15368;
 const required = [
@@ -119,5 +119,50 @@ describe('requiredChecksVerdict', () => {
   it('does not pass on a stale head whose checks all passed', () => {
     const passed = [run('validate', 'success'), run('secrets', 'success')];
     expect(requiredChecksVerdict(required, passed, 'MERGEABLE', true).state).toBe('pending');
+  });
+});
+
+describe('retrying', () => {
+  const noSleep = async () => {};
+
+  it('returns the first success without waiting', async () => {
+    const waits: number[] = [];
+    const value = await retrying(
+      async () => 'ok',
+      [1, 2],
+      async (ms) => void waits.push(ms),
+    );
+    expect(value).toBe('ok');
+    expect(waits).toEqual([]);
+  });
+
+  it('retries a transient error, backing off by the given delays', async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const value = await retrying(
+      async () => {
+        calls++;
+        if (calls < 3) {
+          throw new Error('can’t assign requested address');
+        }
+        return calls;
+      },
+      [1, 2, 4],
+      async (ms) => void waits.push(ms),
+    );
+    expect(value).toBe(3);
+    expect(waits).toEqual([1, 2]);
+  });
+
+  it('throws, naming the attempts and the last error, when every attempt fails', async () => {
+    let calls = 0;
+    const failing = retrying(
+      async () => {
+        throw new Error(`boom ${++calls}`);
+      },
+      [1, 2],
+      noSleep,
+    );
+    await expect(failing).rejects.toThrow('failed after 3 attempts: boom 3');
   });
 });

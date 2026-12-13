@@ -63,3 +63,25 @@ export const requiredChecksVerdict = (
     ? { state: 'pending', checks: waiting.map(({ name }) => name) }
     : { state: 'passed' };
 };
+
+// Runs `attempt`, and after each failure waits the next of `delays` before trying again: a transient
+// `gh` or network error ("can't assign requested address", a GraphQL hiccup) must not end the gate
+// (#480). When every attempt fails it throws, so a crash is never a pass.
+export const retrying = async <T>(
+  attempt: () => Promise<T>,
+  delays: number[],
+  sleep: (ms: number) => Promise<unknown>,
+): Promise<T> => {
+  for (const delay of delays) {
+    try {
+      return await attempt();
+    } catch {
+      await sleep(delay);
+    }
+  }
+  try {
+    return await attempt();
+  } catch (error) {
+    throw new Error(`failed after ${delays.length + 1} attempts: ${(error as Error).message}`);
+  }
+};
