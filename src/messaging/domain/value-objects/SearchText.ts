@@ -18,7 +18,7 @@ export class SearchText {
   static create(value: string): SearchText {
     if (value.length > searchTextLimit) {
       throw invalidText(
-        `text has ${value.length} characters, more than the limit of ${searchTextLimit}.`,
+        `text has ${value.length} UTF-16 code units, more than the limit of ${searchTextLimit}.`,
       );
     }
     if (value.trim() === '') {

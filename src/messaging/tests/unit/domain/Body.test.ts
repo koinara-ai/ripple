@@ -14,7 +14,7 @@ describe('Body', () => {
     expect(bodies).toEqual(texts);
   });
 
-  it('refuses a body over 20,000 characters as too long, naming the limit', () => {
+  it('refuses a body over 20,000 UTF-16 code units as too long, naming the limit', () => {
     const text = 'y'.repeat(20_001);
 
     const refusal = refusalOfBody(text);
@@ -23,7 +23,7 @@ describe('Body', () => {
       refusal: 'body_too_long',
       limit: 20_000,
       message:
-        'The body has 20001 characters, more than the limit of 20000. Put long evidence in a file or branch and send its path, or split the message.',
+        'The body has 20001 UTF-16 code units, more than the limit of 20000. Put long evidence in a file or branch and send its path, or split the message.',
     });
   });
 

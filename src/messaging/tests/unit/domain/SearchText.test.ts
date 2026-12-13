@@ -104,12 +104,12 @@ describe('SearchText', () => {
       {
         refusal: 'invalid_argument',
         argument: 'text',
-        message: 'text has 202 characters, more than the limit of 200.',
+        message: 'text has 202 UTF-16 code units, more than the limit of 200.',
       },
     ]);
   });
 
-  it('refuses text over 200 characters, and takes 200', () => {
+  it('refuses text over 200 UTF-16 code units, and takes 200', () => {
     const texts = ['y'.repeat(201), 'y'.repeat(200)];
 
     const refusals = texts.map(refusalOfText);
@@ -118,7 +118,7 @@ describe('SearchText', () => {
       {
         refusal: 'invalid_argument',
         argument: 'text',
-        message: 'text has 201 characters, more than the limit of 200.',
+        message: 'text has 201 UTF-16 code units, more than the limit of 200.',
       },
       { refusal: 'accepted' },
     ]);

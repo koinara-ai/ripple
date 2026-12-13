@@ -20,7 +20,7 @@ export class Body {
     if (value.length > bodyLimit) {
       throw DomainError.createValidation(
         'body_too_long',
-        `The body has ${value.length} characters, more than the limit of ${bodyLimit}. Put long evidence in a file or branch and send its path, or split the message.`,
+        `The body has ${value.length} UTF-16 code units, more than the limit of ${bodyLimit}. Put long evidence in a file or branch and send its path, or split the message.`,
         { limit: bodyLimit },
       );
     }

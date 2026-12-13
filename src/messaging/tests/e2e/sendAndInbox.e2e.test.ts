@@ -191,7 +191,7 @@ describe('Sending messages and listing inboxes', () => {
         {
           code: 'body_too_long',
           message:
-            'The body has 20001 characters, more than the limit of 20000. Put long evidence in a file or branch and send its path, or split the message.',
+            'The body has 20001 UTF-16 code units, more than the limit of 20000. Put long evidence in a file or branch and send its path, or split the message.',
           limit: 20_000,
         },
         {

@@ -387,7 +387,7 @@ The model sees each one as `{"error":{"code","message"}}`. The messages below ar
 | Code | Raised by | Detail fields | Message | The agent |
 | --- | --- | --- | --- | --- |
 | `invalid_argument` | any tool | `argument` | `<argument> <what is wrong>.`, such as `timeout_seconds must be an integer from 0 to 600.` or `Unknown argument "timeout". This tool takes timeout_seconds.` | fixes the argument and calls again |
-| `body_too_long` | `send`, `reply` | `limit` | `The body has <n> characters, more than the limit of 20000. Put long evidence in a file or branch and send its path, or split the message.` | shortens the body |
+| `body_too_long` | `send`, `reply` | `limit` | `The body has <n> UTF-16 code units, more than the limit of 20000. Put long evidence in a file or branch and send its path, or split the message.` | shortens the body |
 | `address_unsupported` | `send` | | `Ripple does not support addresses with "@" yet. Send to an agent name: agents lists them.` | uses a plain agent name |
 | `recipient_unknown` | `send` | | `No agent is named "<to>". Call agents for the names you can send to.` | calls `agents` and checks the name |
 | `recipient_removed` | `send`, `reply` | | `<to> was removed and will never read a message.` | gives up on that agent and tells whoever is waiting on it, or its operator |
