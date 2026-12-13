@@ -56,7 +56,7 @@ A **Reject** is what the operator does to decide that a held message never reach
 
 ## Recording what happens to messages
 
-Since 0.8.0. An operator who needs a record of what happens to messages, or an alert when something does, needs a check that runs after the change. A hook at a gate decides, so it can refuse or hold a message. A record should not be able to change what it records, so it runs after the change instead.
+Since 0.8.0. An operator who needs a record of what happens to messages, or an alert when something does, needs a check that runs after the change. A [hook](/ripple/learn/checking-messages/#hook) at a gate decides, so it can refuse or hold a message. A record should not be able to change what it records, so it runs after the change instead.
 
 ### Audit hook
 

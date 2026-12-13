@@ -222,7 +222,7 @@ Lists your [open messages](/ripple/learn/handling-messages/#open-message), oldes
 }
 ```
 
-Each message is a summary: every field of the message but its `body`. `state` is `unread`, `read` or `acknowledged`. `question` is there only for a question, and `reply_to` only for a reply. A page holds at most 100 messages. `open` counts all your open messages, and `next_cursor` is there when more follow: call `inbox` again with it as `cursor`.
+Each message is a summary: every field of the message but its `body`. Since 0.7.0, a summary leaves out the `trust` mark too, which [`read`](#read) shows. `state` is `unread`, `read` or `acknowledged`. `question` is there only for a question, and `reply_to` only for a reply. A page holds at most 100 messages. `open` counts all your open messages, and `next_cursor` is there when more follow: call `inbox` again with it as `cursor`.
 
 `question` holds the question's own state, wherever a question is returned:
 
@@ -512,7 +512,7 @@ Starts a [wait](/ripple/learn/waiting-and-waking/#wait): it returns your [news](
 }
 ```
 
-- **`messages`** is the batch [`read`](#read) returns without `ids`: your oldest unread messages, up to 10, as messages with their `body`, marked `read`. Since 0.7.0, with `acknowledge: true`, its notes and answers come back `acknowledged` instead. It stops before the message that would take the result past 50,000 characters, but holds at least one when you have any.
+- **`messages`** is the batch [`read`](#read) returns without `ids`: your oldest unread messages, up to 10, as messages with their `body`, marked `read`. Since 0.7.0, with `acknowledge: true`, its notes and answers come back `acknowledged` instead. Since 0.7.0, a message that a hook marked has `trust`, set to `untrusted`, before its `body`, as in [`read`](#read). It stops before the message that would take the result past 50,000 characters, but holds at least one when you have any.
 - **`abandoned`** holds the summaries, as in [`inbox`](#inbox), of the questions whose abandonment you are told of in this result: one you were asked whose asker [withdrew](#withdraw) it, or one whose other agent the operator removed, or, since 0.7.0, one you asked that the operator rejected while a hook held it. Each is told once. They count first against the 50,000 characters.
 - **`held`** holds a [summary](#inbox) of each message you sent whose hold or rejection this result tells you, with `state` `held` or `rejected`, and with `hook` and `reason` when the hook lets Ripple tell you them. Since 0.7.0. Each hold and each rejection is told once. A rejected question is told through `abandoned` instead. A held entry, as builder-1's wait tells it:
 
