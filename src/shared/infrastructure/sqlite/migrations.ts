@@ -70,4 +70,30 @@ export const migrations = [
   create table scoped_agents (
     agent text primary key references agents (name)
   ) strict, without rowid;`,
+  // Message hooks (ADR 0025). A refused send stores no message but leaves one refusal record per
+  // message whose chain refused. A held message keeps `state` as stored, whose check SQLite could
+  // change only by rebuilding the table: its hold lives in columns of its own, from which the wire
+  // state is derived. Beside it, the trust mark, the sender's copy of a body a deliver hook
+  // rewrote, and the rewrite mark on the message that holds the idempotency key. `rate` counts the
+  // messages and the refusal records of one pair within a window, so both are indexed by the pair
+  // and the time.
+  `create table refusals (
+    id text primary key,
+    sender text not null references agents (name),
+    recipient text not null references agents (name),
+    refused_at text not null,
+    hook text not null
+  ) strict;
+  create index refusals_by_pair on refusals (sender, recipient, refused_at);
+  alter table messages add column hold_state text;
+  alter table messages add column hold_hook text;
+  alter table messages add column hold_reason text;
+  alter table messages add column hold_tells_sender integer;
+  alter table messages add column hooks_run text;
+  alter table messages add column hold_told_at text;
+  alter table messages add column rejection_told_at text;
+  alter table messages add column trust text;
+  alter table messages add column sender_body text;
+  alter table messages add column rewritten integer;
+  create index messages_by_pair on messages (sender, recipient, sent_at);`,
 ];

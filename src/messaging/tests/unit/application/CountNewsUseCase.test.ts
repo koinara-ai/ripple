@@ -6,6 +6,7 @@ import { Body } from '@/messaging/domain/value-objects/Body';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { Maybe } from '@/shared/domain/Maybe';
 
@@ -21,7 +22,7 @@ const createUseCase = () => {
       sender: coordinator,
       recipient: AgentName.create('builder-1'),
       kind: Kind.create('note'),
-      body: Body.create('Build it.'),
+      ...delivered(Body.create('Build it.')),
       sentAt: now,
       idempotencyKey: Maybe.none(),
     });

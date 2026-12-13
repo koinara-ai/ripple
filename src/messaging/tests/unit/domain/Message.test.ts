@@ -6,9 +6,12 @@ import {
 } from '@/messaging/domain/entities/Message';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
+import { HookName } from '@/messaging/domain/value-objects/HookName';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { Reason } from '@/messaging/domain/value-objects/Reason';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const sentAt = new Date('2026-12-11T09:30:12.345Z');
@@ -20,7 +23,7 @@ const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<Idempoten
     sender: AgentName.create('coordinator'),
     recipient: AgentName.create('builder-1'),
     kind: Kind.createForFirstMessage(kind),
-    body: Body.create('Build the parser.'),
+    ...delivered(Body.create('Build the parser.')),
     sentAt,
     idempotencyKey,
   });
@@ -28,7 +31,7 @@ const sendFromCoordinator = (kind: string, idempotencyKey = Maybe.none<Idempoten
 const replyOf = (replier: string, kind: string) => ({
   replier: AgentName.create(replier),
   kind: Kind.create(kind),
-  body: Body.create('A reply.'),
+  ...delivered(Body.create('A reply.')),
   sentAt: readAt,
   idempotencyKey: Maybe.none<IdempotencyKey>(),
 });
@@ -85,7 +88,7 @@ describe('Message', () => {
         sender: builder,
         recipient: builder,
         kind: Kind.createForFirstMessage('note'),
-        body: Body.create('Note to self.'),
+        ...delivered(Body.create('Note to self.')),
         sentAt,
         idempotencyKey: Maybe.none(),
       });
@@ -288,7 +291,7 @@ describe('Message', () => {
     const reply = note.reply({
       replier: AgentName.create('builder-1'),
       kind: Kind.create('note'),
-      body: Body.create('On it.'),
+      ...delivered(Body.create('On it.')),
       sentAt: readAt,
       idempotencyKey: Maybe.none(),
     });
@@ -764,5 +767,336 @@ describe('A question', () => {
 
     expect(question.toPrimitives()).toEqual(before);
     expect(question.isUntoldAbandonmentFor(AgentName.create('builder-1'))).toBe(true);
+  });
+});
+
+const asker = AgentName.create('coordinator');
+const asked = AgentName.create('builder-1');
+
+const heldBy = (hook: string, hooksRun: string[] = [hook]) => ({
+  state: 'held' as const,
+  hook: HookName.fromPrimitives(hook),
+  reason: Reason.parse(`Held by ${hook}.`).getOrThrow(),
+  tellSender: true,
+  hooksRun: hooksRun.map(HookName.fromPrimitives),
+});
+
+const heldFromCoordinator = (kind: string) =>
+  Message.send({
+    sender: asker,
+    recipient: asked,
+    kind: Kind.createForFirstMessage(kind),
+    ...delivered(Body.create('Build the parser.')),
+    initialState: heldBy('loop-guard'),
+    sentAt,
+    idempotencyKey: Maybe.none(),
+  });
+
+const holdOf = (message: Message) => message.toPrimitives().hold;
+
+const rewritten = (message: Message) =>
+  Message.fromPrimitives({ ...message.toPrimitives(), rewritten: true });
+
+describe('A message as its gates left it', () => {
+  it('takes the id, body and trust mark it is given', () => {
+    const id = MessageId.generate();
+
+    const message = Message.send({
+      sender: asker,
+      recipient: asked,
+      kind: Kind.createForFirstMessage('note'),
+      id,
+      body: Body.create('[data] Build the parser.'),
+      trust: Maybe.some('untrusted'),
+      initialState: { state: 'unread' },
+      sentAt,
+      idempotencyKey: Maybe.none(),
+    });
+
+    expect(message.toPrimitives()).toMatchObject({
+      id: id.value,
+      conversation: id.value,
+      trust: 'untrusted',
+      body: '[data] Build the parser.',
+      state: 'unread',
+    });
+  });
+
+  it('takes the id and body of a reply it is given', () => {
+    const note = sendFromCoordinator('note');
+    const id = MessageId.generate();
+
+    const reply = note.reply({ ...replyOf('builder-1', 'note'), id, body: Body.create('On it.') });
+
+    expect(reply.toPrimitives()).toMatchObject({ id: id.value, body: 'On it.' });
+  });
+
+  it('takes the trust mark and the held state of a reply it is given', () => {
+    const note = sendFromCoordinator('note');
+
+    const reply = note.reply({
+      ...replyOf('builder-1', 'note'),
+      trust: Maybe.some('untrusted'),
+      initialState: heldBy('scan'),
+    });
+
+    expect(reply.toPrimitives()).toMatchObject({
+      trust: 'untrusted',
+      state: 'unread',
+      hold: { state: 'held', hook: 'scan', hooksRun: ['scan'] },
+    });
+  });
+
+  it('is stored held, still unread underneath, with its hook, reason and the hooks that ran', () => {
+    const message = heldFromCoordinator('note');
+
+    expect(message.toPrimitives()).toMatchObject({
+      state: 'unread',
+      hold: {
+        state: 'held',
+        hook: 'loop-guard',
+        reason: 'Held by loop-guard.',
+        tellSender: true,
+        hooksRun: ['loop-guard'],
+      },
+    });
+  });
+
+  it('reads back every hold, trust, sender copy and rewrite mark it was stored with', () => {
+    const primitives: MessagePrimitives = {
+      ...sendFromCoordinator('note').toPrimitives(),
+      hold: {
+        state: 'rejected',
+        hook: 'scan',
+        reason: 'Injection.',
+        tellSender: false,
+        hooksRun: ['loop-guard', 'scan'],
+        heldToldAt: '2026-12-11T09:31:00.000Z',
+        rejectionToldAt: '2026-12-11T09:40:00.000Z',
+      },
+      trust: 'untrusted',
+      senderBody: 'Build the parser, with the token.',
+      rewritten: true,
+    };
+
+    expect(Message.fromPrimitives(primitives).toPrimitives()).toEqual(primitives);
+  });
+
+  it('is repeated by another body once a hook rewrote it, still compared on recipient, kind and replied-to message', () => {
+    const message = rewritten(
+      sendFromCoordinator('note', Maybe.some(IdempotencyKey.create('n-1'))),
+    );
+    const same = { to: 'builder-1', kind: Kind.create('note'), body: Body.create('Other words.') };
+
+    const judged = [
+      same,
+      { ...same, to: 'builder-2' },
+      { ...same, kind: Kind.create('result') },
+      { kind: same.kind, body: same.body, replyTo: MessageId.generate() },
+    ].map((content) => judgeRepeat(message, content));
+
+    const conflict = expect.objectContaining({ code: 'idempotency_key_conflict' });
+    expect(judged).toEqual(['repeated', conflict, conflict, conflict]);
+  });
+
+  it('is repeated by a reply with another body once a hook rewrote it', () => {
+    const note = sendFromCoordinator('note');
+    const reply = rewritten(
+      note.reply({
+        ...replyOf('builder-1', 'result'),
+        idempotencyKey: Maybe.some(IdempotencyKey.create('r-1')),
+      }),
+    );
+
+    const judged = judgeRepeat(reply, {
+      kind: Kind.create('result'),
+      body: Body.create('Other words.'),
+      replyTo: note.id,
+    });
+
+    expect(judged).toBe('repeated');
+  });
+});
+
+describe('A held message', () => {
+  it('is released unread, adding the hooks the release ran', () => {
+    const message = heldFromCoordinator('note');
+
+    message.release([HookName.fromPrimitives('scan')]);
+
+    expect(message.toPrimitives()).toMatchObject({
+      state: 'unread',
+      hold: { state: 'released', hook: 'loop-guard', hooksRun: ['loop-guard', 'scan'] },
+    });
+  });
+
+  it('is rejected for good, keeping its hook and reason for the operator', () => {
+    const message = heldFromCoordinator('note');
+
+    message.reject([]);
+
+    expect(holdOf(message)).toMatchObject({
+      state: 'rejected',
+      hook: 'loop-guard',
+      reason: 'Held by loop-guard.',
+    });
+    expect(message.toPrimitives().question).toBeUndefined();
+  });
+
+  it('abandons a pending question it rejects, which is news for its asker alone', () => {
+    const question = heldFromCoordinator('question');
+
+    question.reject([HookName.fromPrimitives('scan')]);
+
+    expect(question.toPrimitives().question).toEqual({ state: 'abandoned', cause: 'rejected' });
+    expect(holdOf(question)?.hooksRun).toEqual(['loop-guard', 'scan']);
+    expect(question.isUntoldAbandonmentFor(asker)).toBe(true);
+    expect(question.isUntoldAbandonmentFor(asked)).toBe(false);
+  });
+
+  it('keeps the cause of a question already abandoned when rejected', () => {
+    const question = heldFromCoordinator('question');
+    question.withdrawBy(asker);
+
+    question.reject([]);
+
+    expect(question.toPrimitives().question).toEqual({ state: 'abandoned', cause: 'withdrawn' });
+  });
+
+  it('refuses an answer to a question its operator rejected', () => {
+    const question = heldFromCoordinator('question');
+    question.reject([]);
+
+    const answer = () => question.reply(replyOf('builder-1', 'answer'));
+
+    expect(answer).toThrow(
+      expect.objectContaining({
+        code: 'question_abandoned',
+        message: `${question.id.value} was abandoned: the operator rejected it. It needs no answer.`,
+        details: { id: question.id.value, cause: 'rejected' },
+      }),
+    );
+  });
+
+  it('is held again by a later hook, which replaces the hook, reason and tell_sender and clears the told hold', () => {
+    const message = heldFromCoordinator('note');
+    message.tellHoldTo(asker, readAt);
+
+    message.holdAgain({ ...heldBy('scan', ['scan']), tellSender: false });
+
+    expect(holdOf(message)).toEqual({
+      state: 'held',
+      hook: 'scan',
+      reason: 'Held by scan.',
+      tellSender: false,
+      hooksRun: ['loop-guard', 'scan'],
+    });
+  });
+
+  it('records its hold told to its sender once, at the first telling', () => {
+    const message = heldFromCoordinator('note');
+
+    message.tellHoldTo(asked, readAt);
+    const toldToRecipient = holdOf(message)?.heldToldAt;
+    message.tellHoldTo(asker, readAt);
+    message.tellHoldTo(asker, later);
+
+    expect(toldToRecipient).toBeUndefined();
+    expect(holdOf(message)?.heldToldAt).toBe(readAt.toISOString());
+    expect(holdOf(message)?.rejectionToldAt).toBeUndefined();
+  });
+
+  it('records its rejection told to its sender once, telling an untold hold with it', () => {
+    const message = heldFromCoordinator('note');
+    message.reject([]);
+
+    message.tellRejectionTo(asked, readAt);
+    const toldToRecipient = holdOf(message)?.rejectionToldAt;
+    message.tellRejectionTo(asker, readAt);
+    message.tellRejectionTo(asker, later);
+
+    expect(toldToRecipient).toBeUndefined();
+    expect(holdOf(message)).toMatchObject({
+      heldToldAt: readAt.toISOString(),
+      rejectionToldAt: readAt.toISOString(),
+    });
+  });
+
+  it('keeps the time its hold was told when its rejection is told later', () => {
+    const message = heldFromCoordinator('note');
+    message.tellHoldTo(asker, readAt);
+    message.reject([]);
+
+    message.tellRejectionTo(asker, later);
+
+    expect(holdOf(message)).toMatchObject({
+      heldToldAt: readAt.toISOString(),
+      rejectionToldAt: later.toISOString(),
+    });
+  });
+});
+
+describe('The decisions on a hold', () => {
+  const inState = (state: 'held' | 'released' | 'rejected' | 'never held') => {
+    if (state === 'never held') {
+      return sendFromCoordinator('question');
+    }
+    const message = heldFromCoordinator('question');
+    if (state === 'released') {
+      message.release([]);
+    }
+    if (state === 'rejected') {
+      message.reject([]);
+    }
+    return message;
+  };
+  const decisions: [string, (message: Message) => void][] = [
+    ['release', (message) => message.release([])],
+    ['reject', (message) => message.reject([])],
+    ['hold again', (message) => message.holdAgain(heldBy('scan'))],
+  ];
+
+  it.each(
+    decisions.flatMap(([name, decide]) =>
+      (['released', 'rejected', 'never held'] as const).map(
+        (state) => [name, state, decide] as const,
+      ),
+    ),
+  )('refuses to %s a message %s, changing nothing', (_, state, decide) => {
+    const message = inState(state);
+    const before = message.toPrimitives();
+
+    expect(() => decide(message)).toThrow(`${message.id.value} is not held.`);
+    expect(message.toPrimitives()).toEqual(before);
+  });
+
+  it.each(decisions)('lets the operator %s a held message', (_, decide) => {
+    const message = inState('held');
+    const before = message.toPrimitives();
+
+    decide(message);
+
+    expect(message.toPrimitives()).not.toEqual(before);
+  });
+
+  it.each(['held', 'released', 'never held'] as const)(
+    'tells no rejection of a message %s',
+    (state) => {
+      const message = inState(state);
+      const before = holdOf(message);
+
+      message.tellRejectionTo(asker, readAt);
+
+      expect(holdOf(message)).toEqual(before);
+    },
+  );
+
+  it('tells no hold of a message never held', () => {
+    const message = inState('never held');
+    const before = message.toPrimitives();
+
+    message.tellHoldTo(asker, readAt);
+
+    expect(message.toPrimitives()).toEqual(before);
   });
 });

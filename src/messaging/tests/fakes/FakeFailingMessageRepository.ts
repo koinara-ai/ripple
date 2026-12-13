@@ -105,4 +105,8 @@ export class FakeFailingMessageRepository implements MessageRepository {
   findUntoldAbandonments(agent: AgentName): Promise<Message[]> {
     return this.store.findUntoldAbandonments(agent);
   }
+
+  countMessagesBetween(one: AgentName, other: AgentName, since: Date): Promise<number> {
+    return this.store.countMessagesBetween(one, other, since);
+  }
 }

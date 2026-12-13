@@ -5,6 +5,7 @@ import { Body } from '@/messaging/domain/value-objects/Body';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageSearch } from '@/messaging/domain/value-objects/MessageSearch';
 import { SearchText } from '@/messaging/domain/value-objects/SearchText';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 import { refusalOf } from './refusalOf';
 
@@ -13,7 +14,7 @@ const message = (sender: string, recipient: string, kind: string, body: string) 
     sender: AgentName.create(sender),
     recipient: AgentName.create(recipient),
     kind: Kind.createForFirstMessage(kind),
-    body: Body.create(body),
+    ...delivered(Body.create(body)),
     sentAt: new Date('2026-12-11T09:30:12.345Z'),
     idempotencyKey: Maybe.none(),
   });

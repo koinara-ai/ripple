@@ -7,6 +7,7 @@ import { Body } from '@/messaging/domain/value-objects/Body';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 
@@ -29,7 +30,7 @@ const sendLongAgo = (sender: AgentName, recipient: AgentName, kind: 'note' | 'qu
     sender,
     recipient,
     kind: Kind.createForFirstMessage(kind),
-    body: Body.create('Done long ago.'),
+    ...delivered(Body.create('Done long ago.')),
     sentAt: longAgo,
     idempotencyKey: Maybe.none(),
   });
@@ -51,7 +52,7 @@ const answeredQuestion = async (asker: AgentName, asked: AgentName) => {
   const answer = question.reply({
     replier: asked,
     kind: Kind.create('answer'),
-    body: Body.create('Settled long ago.'),
+    ...delivered(Body.create('Settled long ago.')),
     sentAt: longAgo,
     idempotencyKey: Maybe.none(),
   });

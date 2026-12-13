@@ -4,6 +4,7 @@ import { Message } from '@/messaging/domain/entities/Message';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const at = new Date('2026-12-11T09:30:12.345Z');
@@ -15,7 +16,7 @@ const handover = () =>
     sender: coordinator,
     recipient: builder,
     kind: Kind.createForFirstMessage('note'),
-    body: Body.create('Build the parser.'),
+    ...delivered(Body.create('Build the parser.')),
     sentAt: at,
     idempotencyKey: Maybe.none(),
   });
@@ -24,7 +25,7 @@ const replyTo = (message: Message, replier: AgentName, kind: string) =>
   message.reply({
     replier,
     kind: Kind.create(kind),
-    body: Body.create('A reply.'),
+    ...delivered(Body.create('A reply.')),
     sentAt: at,
     idempotencyKey: Maybe.none(),
   });

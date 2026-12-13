@@ -10,6 +10,7 @@ import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Reach } from '@/messaging/domain/value-objects/Reach';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
@@ -71,9 +72,17 @@ export class SendMessageUseCase {
       }
       const send = Send.create({
         sender,
-        recipients: await this.findRecipients(addresses, await this.reachLookup.reachOf(sender)),
+        deliveries: mapNonEmpty(
+          await this.findRecipients(addresses, await this.reachLookup.reachOf(sender)),
+          (recipient) => ({
+            recipient,
+            id: MessageId.generate(),
+            body,
+            trust: Maybe.none(),
+            initialState: { state: 'unread' },
+          }),
+        ),
         kind,
-        body,
         sentAt: this.clock.now(),
         idempotencyKey,
       });

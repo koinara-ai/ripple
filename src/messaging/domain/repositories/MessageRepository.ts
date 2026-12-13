@@ -50,6 +50,9 @@ export interface MessageRepository {
   // Every abandoned question whose abandonment is news for the agent: it did not cause it and was
   // not told of it yet (ADR 0008).
   findUntoldAbandonments(agent: AgentName): Promise<Message[]>;
+  // The messages between two agents, both ways and in any state, sent at or after a time: what
+  // `rate` counts, beside the refusal records (ADR 0025).
+  countMessagesBetween(one: AgentName, other: AgentName, since: Date): Promise<number>;
 }
 
 // The reference implementation. It stores snapshots in commit order, so a change counts only once
@@ -178,6 +181,15 @@ export class InMemoryMessageRepository implements MessageRepository {
     return this.messages
       .map(Message.fromPrimitives)
       .filter((message) => message.isUntoldAbandonmentFor(agent));
+  }
+
+  async countMessagesBetween(one: AgentName, other: AgentName, since: Date): Promise<number> {
+    const isBetween = (sender: string, recipient: string) =>
+      (sender === one.value && recipient === other.value) ||
+      (sender === other.value && recipient === one.value);
+    return this.messages.filter(
+      ({ sender, recipient, sentAt }) => isBetween(sender, recipient) && new Date(sentAt) >= since,
+    ).length;
   }
 
   private unreadMessagesOf(recipient: AgentName): MessagePrimitives[] {

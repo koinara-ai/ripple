@@ -65,7 +65,10 @@ export class ReplyToMessageUseCase {
       const reply = original.reply({
         replier,
         kind,
+        id: MessageId.generate(),
         body,
+        trust: Maybe.none(),
+        initialState: { state: 'unread' },
         sentAt: now,
         idempotencyKey,
       });

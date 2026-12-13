@@ -10,6 +10,7 @@ import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { Maybe } from '@/shared/domain/Maybe';
@@ -39,7 +40,7 @@ const createUseCase = async (signalClock = new FixedClock(now)) => {
       sender: AgentName.create('coordinator'),
       recipient: builderName,
       kind: Kind.create(kind),
-      body: Body.create(body),
+      ...delivered(Body.create(body)),
       sentAt: now,
       idempotencyKey: Maybe.none(),
     });
@@ -53,14 +54,14 @@ const createUseCase = async (signalClock = new FixedClock(now)) => {
       sender: builderName,
       recipient: AgentName.create('coordinator'),
       kind: Kind.create('question'),
-      body: Body.create('Which parser?'),
+      ...delivered(Body.create('Which parser?')),
       sentAt: now,
       idempotencyKey: Maybe.none(),
     });
     const answer = question.reply({
       replier: AgentName.create('coordinator'),
       kind: Kind.create('answer'),
-      body: Body.create(body),
+      ...delivered(Body.create(body)),
       sentAt: now,
       idempotencyKey: Maybe.none(),
     });

@@ -4,11 +4,14 @@ import { Agent } from '@/messaging/domain/entities/Agent';
 import { Message, type MessagePrimitives } from '@/messaging/domain/entities/Message';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
+import { HookName } from '@/messaging/domain/value-objects/HookName';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { Reason } from '@/messaging/domain/value-objects/Reason';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { messageRepositoryContract } from '@/messaging/tests/contracts/messageRepositoryContract';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 
@@ -28,7 +31,7 @@ const replyFrom = (message: Message, replier: string, body: string) =>
   message.reply({
     replier: AgentName.create(replier),
     kind: Kind.create('note'),
-    body: Body.create(body),
+    ...delivered(Body.create(body)),
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
     idempotencyKey: Maybe.none(),
   });
@@ -38,7 +41,7 @@ const noteTo = (recipient: string, body = 'Build the parser.') =>
     sender: AgentName.create('coordinator'),
     recipient: AgentName.create(recipient),
     kind: Kind.createForFirstMessage('note'),
-    body: Body.create(body),
+    ...delivered(Body.create(body)),
     sentAt: new Date('2026-12-11T09:30:12.345Z'),
     idempotencyKey: Maybe.none(),
   });
@@ -143,6 +146,177 @@ describe('The SQLite message repository', () => {
     );
 
     expect(found).toEqual(stored);
+  });
+
+  it('keeps every hold, trust mark, sender copy and rewrite mark through an insert and an update', async () => {
+    const repository = await createRepository();
+    const stored = Message.fromPrimitives({
+      ...noteTo('builder-1').toPrimitives(),
+      kind: 'question',
+      question: { state: 'pending' },
+      hold: {
+        state: 'held',
+        hook: 'loop-guard',
+        reason: 'Loop.',
+        tellSender: true,
+        hooksRun: ['loop-guard'],
+      },
+      trust: 'untrusted',
+      senderBody: 'Build the parser, with the token.',
+      rewritten: true,
+    });
+    const asStored = stored.toPrimitives();
+    await repository.save(stored);
+    const inserted = (await repository.findById(stored.id)).getOrThrow().toPrimitives();
+    stored.tellHoldTo(AgentName.create('coordinator'), new Date('2026-12-11T09:31:00.000Z'));
+    stored.reject([HookName.fromPrimitives('scan')]);
+    stored.tellRejectionTo(AgentName.create('coordinator'), new Date('2026-12-11T09:40:00.000Z'));
+
+    await repository.save(stored);
+
+    const updated = (await repository.findById(stored.id)).getOrThrow().toPrimitives();
+    expect(inserted).toEqual(asStored);
+    expect(inserted).toMatchObject({
+      hold: { state: 'held', hooksRun: ['loop-guard'] },
+      trust: 'untrusted',
+      senderBody: 'Build the parser, with the token.',
+      rewritten: true,
+    });
+    expect(updated).toEqual(stored.toPrimitives());
+    expect(updated).toMatchObject({
+      question: { state: 'abandoned', cause: 'rejected' },
+      hold: {
+        state: 'rejected',
+        tellSender: true,
+        hooksRun: ['loop-guard', 'scan'],
+        heldToldAt: '2026-12-11T09:31:00.000Z',
+        rejectionToldAt: '2026-12-11T09:40:00.000Z',
+      },
+    });
+  });
+
+  it('replaces the hook, reason and tell_sender of a hold saved again', async () => {
+    const repository = await createRepository();
+    const stored = Message.fromPrimitives({
+      ...noteTo('builder-1').toPrimitives(),
+      hold: {
+        state: 'held',
+        hook: 'loop-guard',
+        reason: 'Loop.',
+        tellSender: true,
+        hooksRun: ['loop-guard'],
+        heldToldAt: '2026-12-11T09:31:00.000Z',
+      },
+    });
+    await repository.save(stored);
+    stored.holdAgain({
+      state: 'held',
+      hook: HookName.fromPrimitives('scan'),
+      reason: Reason.parse('Injection.').getOrThrow(),
+      tellSender: false,
+      hooksRun: [HookName.fromPrimitives('scan')],
+    });
+
+    await repository.save(stored);
+
+    const found = (await repository.findById(stored.id)).getOrThrow().toPrimitives();
+    expect(found.hold).toEqual({
+      state: 'held',
+      hook: 'scan',
+      reason: 'Injection.',
+      tellSender: false,
+      hooksRun: ['loop-guard', 'scan'],
+    });
+  });
+
+  it('keeps the rewrite mark as it was saved last, set or not', async () => {
+    const repository = await createRepository();
+    const unmarked = noteTo('builder-1');
+    await repository.save(unmarked);
+    const marked = Message.fromPrimitives({ ...unmarked.toPrimitives(), rewritten: true });
+
+    await repository.save(marked);
+    const afterMark = (await repository.findById(unmarked.id)).getOrThrow().toPrimitives();
+    await repository.save(unmarked);
+    const afterUnmark = (await repository.findById(unmarked.id)).getOrThrow().toPrimitives();
+
+    expect(afterMark.rewritten).toBe(true);
+    expect(afterUnmark.rewritten).toBeUndefined();
+  });
+
+  it('reads a message stored before hooks back with no hold, trust, sender copy or rewrite mark', async () => {
+    const repository = await createRepository();
+    const message = noteTo('builder-1');
+    database
+      .query(
+        `insert into messages (id, kind, sender, recipient, conversation, sent_at, state, body)
+         values ($id, 'note', 'coordinator', 'builder-1', $id, '2026-12-11T09:30:12.345Z',
+           'unread', 'Build it.')`,
+      )
+      .run({ id: message.id.value });
+
+    const found = (await repository.findById(message.id)).getOrThrow().toPrimitives();
+
+    expect(Object.keys(found)).not.toContain('hold');
+    expect(found).toEqual({
+      id: message.id.value,
+      kind: 'note',
+      sender: 'coordinator',
+      recipient: 'builder-1',
+      conversation: message.id.value,
+      sentAt: '2026-12-11T09:30:12.345Z',
+      state: 'unread',
+      body: 'Build it.',
+    });
+  });
+
+  it.each(['hold_hook', 'hold_reason', 'hold_tells_sender', 'hooks_run'])(
+    'fails loudly on a stored hold without its %s, rather than inventing one',
+    async (column) => {
+      const repository = await createRepository();
+      const message = Message.fromPrimitives({
+        ...noteTo('builder-1').toPrimitives(),
+        hold: {
+          state: 'held',
+          hook: 'loop-guard',
+          reason: 'Loop.',
+          tellSender: true,
+          hooksRun: [],
+        },
+      });
+      await repository.save(message);
+      database
+        .query(`update messages set ${column} = null where id = $id`)
+        .run({ id: message.id.value });
+
+      const find = repository.findById(message.id);
+
+      await expect(find).rejects.toThrow(
+        `The stored hold of message ${message.id.value} is incomplete`,
+      );
+    },
+  );
+
+  it('counts the messages of a pair through its index, both ways, without a temporary B-tree', async () => {
+    const repository = await createRepository();
+
+    const plans = await plansOf(() =>
+      repository.countMessagesBetween(
+        AgentName.create('coordinator'),
+        builder,
+        new Date('2026-12-11T09:30:12.345Z'),
+      ),
+    );
+
+    expect(plans).toEqual([
+      [
+        'SCAN CONSTANT ROW',
+        'SCALAR SUBQUERY 1',
+        'SEARCH messages USING COVERING INDEX messages_by_pair (sender=? AND recipient=? AND sent_at>?)',
+        'SCALAR SUBQUERY 2',
+        'SEARCH messages USING COVERING INDEX messages_by_pair (sender=? AND recipient=? AND sent_at>?)',
+      ],
+    ]);
   });
 
   it('refuses a message to an agent it does not know', async () => {

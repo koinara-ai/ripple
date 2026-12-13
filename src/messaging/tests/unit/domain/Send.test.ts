@@ -1,25 +1,29 @@
 import { describe, expect, it } from 'bun:test';
+import { Message } from '@/messaging/domain/entities/Message';
 import { Send, type SendContent } from '@/messaging/domain/entities/Send';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
+import { HookName } from '@/messaging/domain/value-objects/HookName';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { Reason } from '@/messaging/domain/value-objects/Reason';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
-import type { NonEmptyList } from '@/shared/domain/NonEmptyList';
+import { mapNonEmpty, type NonEmptyList } from '@/shared/domain/NonEmptyList';
 
 const sentAt = new Date('2026-12-11T09:30:12.345Z');
 
-const sendTo = (recipients: NonEmptyList<string>, kind = 'note') => {
-  const [first, ...others] = recipients;
-  return Send.create({
+const sendTo = (recipients: NonEmptyList<string>, kind = 'note') =>
+  Send.create({
     sender: AgentName.create('coordinator'),
-    recipients: [AgentName.create(first), ...others.map((name) => AgentName.create(name))],
+    deliveries: mapNonEmpty(recipients, (name) => ({
+      recipient: AgentName.create(name),
+      ...delivered(Body.create('Build the parser.')),
+    })),
     kind: Kind.createForFirstMessage(kind),
-    body: Body.create('Build the parser.'),
     sentAt,
     idempotencyKey: Maybe.some(IdempotencyKey.create('note-1')),
   });
-};
 
 // A send as the store gives it back: its first message, and the later ones that it finds apart.
 const splitFirst = (send: Send) => {
@@ -154,9 +158,13 @@ describe('A send', () => {
   it('is refused for other content under the key given, even when its own messages carry none', () => {
     const send = Send.create({
       sender: AgentName.create('coordinator'),
-      recipients: [AgentName.create('builder-1')],
+      deliveries: [
+        {
+          recipient: AgentName.create('builder-1'),
+          ...delivered(Body.create('Build the parser.')),
+        },
+      ],
       kind: Kind.createForFirstMessage('note'),
-      body: Body.create('Build the parser.'),
       sentAt,
       idempotencyKey: Maybe.none(),
     });
@@ -176,5 +184,85 @@ describe('A send', () => {
         details: { existing: first.id.value },
       }),
     );
+  });
+});
+
+describe('A send as its gates left each message', () => {
+  const draft = {
+    sender: AgentName.create('coordinator'),
+    kind: Kind.createForFirstMessage('note'),
+    sentAt,
+    idempotencyKey: Maybe.some(IdempotencyKey.create('note-1')),
+  };
+
+  it('keeps the id and body each message was given, the second one included', () => {
+    const [first, second] = [delivered(Body.create('Plain.')), delivered(Body.create('Wrapped.'))];
+
+    const send = Send.create({
+      ...draft,
+      deliveries: [
+        { recipient: AgentName.create('builder-1'), ...first },
+        { recipient: AgentName.create('builder-2'), ...second },
+      ],
+    });
+
+    expect(send.messages().map((message) => message.toPrimitives())).toMatchObject([
+      { id: first.id.value, body: 'Plain.' },
+      { id: second.id.value, body: 'Wrapped.', sentWith: first.id.value },
+    ]);
+  });
+
+  it('gives the second message its own trust mark and held state', () => {
+    const send = Send.create({
+      ...draft,
+      deliveries: [
+        { recipient: AgentName.create('builder-1'), ...delivered(Body.create('Plain.')) },
+        {
+          recipient: AgentName.create('builder-2'),
+          ...delivered(Body.create('Plain.')),
+          trust: Maybe.some('untrusted'),
+          initialState: {
+            state: 'held',
+            hook: HookName.fromPrimitives('scan'),
+            reason: Reason.parse('Injection.').getOrThrow(),
+            tellSender: false,
+            hooksRun: [HookName.fromPrimitives('scan')],
+          },
+        },
+      ],
+    });
+
+    const [first, second] = send.messages().map((message) => message.toPrimitives());
+
+    expect(first).not.toHaveProperty('trust');
+    expect(first).not.toHaveProperty('hold');
+    expect(second).toMatchObject({
+      trust: 'untrusted',
+      hold: { state: 'held', hook: 'scan', reason: 'Injection.', tellSender: false },
+    });
+  });
+
+  it('is repeated by another body for every message once its first message carries the rewrite mark', () => {
+    const [first, later] = splitFirst(sendTo(['builder-1', 'builder-2']));
+    const marked = Send.fromStored(
+      Message.fromPrimitives({ ...first.toPrimitives(), rewritten: true }),
+      later,
+    );
+    const content = {
+      to: ['builder-1', 'builder-2'] as NonEmptyList<string>,
+      kind: Kind.createForFirstMessage('note'),
+      body: Body.create('Other words.'),
+      key: IdempotencyKey.create('note-1'),
+    };
+
+    const judged = [
+      content,
+      { ...content, to: ['builder-1', 'builder-3'] as NonEmptyList<string> },
+    ].map((repeat) => judgeRepeat(marked, repeat));
+
+    expect(judged).toEqual([
+      'repeated',
+      expect.objectContaining({ code: 'idempotency_key_conflict' }),
+    ]);
   });
 });

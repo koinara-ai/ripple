@@ -1,11 +1,13 @@
-import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { Body } from '@/messaging/domain/value-objects/Body';
 import type { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import type { Kind } from '@/messaging/domain/value-objects/Kind';
 import type { NonEmptyList } from '@/shared/domain/NonEmptyList';
-import { Message, type MessageDraft } from './Message';
+import { type AddressedDelivery, type Delivery, Message, type MessageDraft } from './Message';
 
-export type SendDraft = Omit<MessageDraft, 'recipient'> & { recipients: NonEmptyList<AgentName> };
+// Every recipient's message, each as its own gates left it (ADR 0025).
+export type SendDraft = Omit<MessageDraft, 'recipient' | keyof Delivery> & {
+  deliveries: NonEmptyList<AddressedDelivery>;
+};
 
 // What makes a send the same send again (ADR 0005): its recipients by the addresses as sent, in
 // order, which a retry repeats before Ripple judges them (ADR 0026). The key is the one the send
@@ -26,8 +28,8 @@ export class Send {
     private readonly later: Message[],
   ) {}
 
-  static create({ recipients: [recipient, ...others], ...draft }: SendDraft): Send {
-    const first = Message.send({ ...draft, recipient });
+  static create({ deliveries: [delivery, ...others], ...draft }: SendDraft): Send {
+    const first = Message.send({ ...draft, ...delivery });
     return new Send(
       first,
       others.map((other) => first.sendAlsoTo(other)),
@@ -42,12 +44,19 @@ export class Send {
     return [this.first, ...this.later];
   }
 
+  // One key covers the whole send, so the rewrite mark of its first message spares the body of
+  // every message from the comparison (ADR 0025).
   checkRepeatedBy({ to, key, ...content }: SendContent): void {
     const messages = this.messages();
+    const isRewritten = this.first.isRewritten();
     const repeated =
       to.length === messages.length &&
-      // Stryker disable next-line OptionalChaining: tsc rejects it; position is always within messages, whose length to.length equals
-      to.every((address, position) => messages[position]?.repeats({ ...content, to: address }));
+      to.every((address, position) => {
+        const message = messages[position];
+        const addressed = { ...content, to: address };
+        // Stryker disable next-line OptionalChaining: tsc rejects it; position is always within messages, whose length to.length equals
+        return isRewritten ? message?.repeatsApartFromBody(addressed) : message?.repeats(addressed);
+      });
     if (!repeated) {
       throw key.conflictWith(this.first.id);
     }

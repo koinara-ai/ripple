@@ -12,6 +12,7 @@ import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { Maybe } from '@/shared/domain/Maybe';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
@@ -39,7 +40,7 @@ const createStore = async () => {
         sender: AgentName.create('coordinator'),
         recipient: builder,
         kind: Kind.create('note'),
-        body: Body.create(body),
+        ...delivered(Body.create(body)),
         sentAt: now,
         idempotencyKey: Maybe.none(),
       }),

@@ -12,6 +12,7 @@ import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const now = new Date('2026-12-11T09:30:12.345Z');
@@ -40,7 +41,7 @@ const sent = async (
     sender: from,
     recipient: to,
     kind: Kind.create(kind),
-    body: Body.create(body),
+    ...delivered(Body.create(body)),
     sentAt: now,
     idempotencyKey: Maybe.none(),
   });

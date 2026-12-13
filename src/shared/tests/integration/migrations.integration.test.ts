@@ -5,6 +5,20 @@ import { join } from 'node:path';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 import { openStore } from '@/shared/infrastructure/sqlite/openStore';
 
+// The columns message hooks add (ADR 0025): a row stored before them has none of their values.
+const noHookColumns = {
+  hold_state: null,
+  hold_hook: null,
+  hold_reason: null,
+  hold_tells_sender: null,
+  hooks_run: null,
+  hold_told_at: null,
+  rejection_told_at: null,
+  trust: null,
+  sender_body: null,
+  rewritten: null,
+};
+
 describe("Ripple's migrations", () => {
   let directory: string;
   let path: string;
@@ -76,7 +90,38 @@ describe("Ripple's migrations", () => {
     const version = upgraded.query<{ user_version: number }, []>('pragma user_version').get();
     const rows = upgraded.query('select * from messages').all();
     expect(version?.user_version).toBe(migrations.length);
-    expect(rows).toEqual(stored.map((row) => ({ ...(row as object), sent_with: null })));
+    expect(rows).toEqual(
+      stored.map((row) => ({ ...(row as object), sent_with: null, ...noHookColumns })),
+    );
+    upgraded.close();
+  });
+
+  it('add the hook columns and refusal records to a store with messages, keeping the check on state', () => {
+    const before = openStore(path, migrations.slice(0, 6));
+    before.run(
+      `insert into agents (name, token_hash, status)
+       values ('coordinator', 'hash-c', 'active'), ('builder-1', 'hash-b', 'active')`,
+    );
+    before.run(
+      `insert into messages (id, kind, sender, recipient, conversation, sent_at, state, body)
+       values ('msg_3h8j2k5m7n9p1q4r6s8t', 'note', 'coordinator', 'builder-1',
+         'msg_3h8j2k5m7n9p1q4r6s8t', '2026-12-11T09:30:12.345Z', 'unread', 'Build it.')`,
+    );
+    const stored = before.query('select * from messages').all();
+    before.close();
+
+    const upgraded = openStore(path, migrations);
+
+    const rows = upgraded.query('select * from messages').all();
+    const table = upgraded
+      .query<{ sql: string }, []>("select sql from sqlite_master where name = 'messages'")
+      .get();
+    const refusals = upgraded.query('select * from refusals').all();
+    expect(rows).toEqual(stored.map((row) => ({ ...(row as object), ...noHookColumns })));
+    expect(table?.sql).toContain(
+      "state text not null check (state in ('unread', 'read', 'acknowledged'))",
+    );
+    expect(refusals).toEqual([]);
     upgraded.close();
   });
 
@@ -100,7 +145,9 @@ describe("Ripple's migrations", () => {
     const version = upgraded.query<{ user_version: number }, []>('pragma user_version').get();
     expect(version?.user_version).toBe(migrations.length);
     expect(upgraded.query('select * from agents').all()).toEqual(agents);
-    expect(upgraded.query('select * from messages').all()).toEqual(messages);
+    expect(upgraded.query('select * from messages').all()).toEqual(
+      messages.map((row) => ({ ...(row as object), ...noHookColumns })),
+    );
     expect(upgraded.query('select * from contacts').all()).toEqual([]);
     expect(upgraded.query('select * from scoped_agents').all()).toEqual([]);
     upgraded.close();

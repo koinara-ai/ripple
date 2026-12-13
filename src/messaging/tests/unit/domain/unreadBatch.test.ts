@@ -4,6 +4,7 @@ import { takeBatch } from '@/messaging/domain/services/unreadBatch';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const noteOf = (body: string) =>
@@ -11,7 +12,7 @@ const noteOf = (body: string) =>
     sender: AgentName.create('coordinator'),
     recipient: AgentName.create('builder-1'),
     kind: Kind.createForFirstMessage('note'),
-    body: Body.create(body),
+    ...delivered(Body.create(body)),
     sentAt: new Date('2026-12-11T09:30:12.345Z'),
     idempotencyKey: Maybe.none(),
   });

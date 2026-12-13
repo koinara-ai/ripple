@@ -10,6 +10,7 @@ import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { MessageSearch } from '@/messaging/domain/value-objects/MessageSearch';
 import { SearchText } from '@/messaging/domain/value-objects/SearchText';
+import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const builder = AgentName.create('builder-1');
@@ -30,7 +31,7 @@ const replyFrom = (message: Message, replier: string, body: string) =>
   message.reply({
     replier: AgentName.create(replier),
     kind: Kind.create('note'),
-    body: Body.create(body),
+    ...delivered(Body.create(body)),
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
     idempotencyKey: Maybe.none(),
   });
@@ -46,7 +47,7 @@ const noteTo = (recipient: string, body = 'Build the parser.') =>
     sender: AgentName.create('coordinator'),
     recipient: AgentName.create(recipient),
     kind: Kind.createForFirstMessage('note'),
-    body: Body.create(body),
+    ...delivered(Body.create(body)),
     sentAt: new Date('2026-12-11T09:30:12.345Z'),
     idempotencyKey: Maybe.none(),
   });
@@ -56,7 +57,7 @@ const question = (sender: string, recipient: string, body: string) =>
     sender: AgentName.create(sender),
     recipient: AgentName.create(recipient),
     kind: Kind.createForFirstMessage('question'),
-    body: Body.create(body),
+    ...delivered(Body.create(body)),
     sentAt: new Date('2026-12-11T09:30:12.345Z'),
     idempotencyKey: Maybe.none(),
   });
@@ -71,7 +72,7 @@ const answerAndSave = async (repository: MessageRepository, asked: Message) => {
   const answer = asked.reply({
     replier: AgentName.create('builder-1'),
     kind: Kind.create('answer'),
-    body: Body.create('The fast one.'),
+    ...delivered(Body.create('The fast one.')),
     sentAt: new Date('2026-12-11T09:31:00.000Z'),
     idempotencyKey: Maybe.none(),
   });
@@ -188,7 +189,7 @@ export const messageRepositoryContract = (create: () => Promise<MessageRepositor
       sender: AgentName.create('coordinator'),
       recipient: builder,
       kind: Kind.createForFirstMessage('question'),
-      body: Body.create('Which parser?'),
+      ...delivered(Body.create('Which parser?')),
       sentAt: new Date('2026-12-11T09:30:12.345Z'),
       idempotencyKey: Maybe.some(IdempotencyKey.create('q-1')),
     });
@@ -209,13 +210,21 @@ export const messageRepositoryContract = (create: () => Promise<MessageRepositor
     const repository = await create();
     const send = Send.create({
       sender: AgentName.create('coordinator'),
-      recipients: [
-        AgentName.create('builder-1'),
-        AgentName.create('builder-2'),
-        AgentName.create('builder-3'),
+      deliveries: [
+        {
+          recipient: AgentName.create('builder-1'),
+          ...delivered(Body.create('Build the parser.')),
+        },
+        {
+          recipient: AgentName.create('builder-2'),
+          ...delivered(Body.create('Build the parser.')),
+        },
+        {
+          recipient: AgentName.create('builder-3'),
+          ...delivered(Body.create('Build the parser.')),
+        },
       ],
       kind: Kind.createForFirstMessage('note'),
-      body: Body.create('Build the parser.'),
       sentAt: new Date('2026-12-11T09:30:12.345Z'),
       idempotencyKey: Maybe.some(IdempotencyKey.create('n-1')),
     });
@@ -429,7 +438,7 @@ export const messageRepositoryContract = (create: () => Promise<MessageRepositor
     const result = handover.reply({
       replier: builder,
       kind: Kind.create('result'),
-      body: Body.create('Done.'),
+      ...delivered(Body.create('Done.')),
       sentAt: new Date('2026-12-11T09:31:00.000Z'),
       idempotencyKey: Maybe.none(),
     });
@@ -690,5 +699,71 @@ export const messageRepositoryContract = (create: () => Promise<MessageRepositor
 
     expect(bodiesOf(all)).toEqual(['Received parser C.', 'Sent parser B?', 'Received parser A.']);
     expect(bodiesOf(limited)).toEqual(['Received parser C.', 'Sent parser B?']);
+  });
+
+  it('counts the messages between two agents, both ways and in any state, sent from a given time on', async () => {
+    const repository = await create();
+    const since = new Date('2026-12-11T09:30:12.345Z');
+    const before = new Date(since.getTime() - 1);
+    await repository.save(noteTo('builder-1'));
+    await repository.save(acknowledged(question('builder-1', 'coordinator', 'Which parser?')));
+    await repository.save(
+      Message.fromPrimitives({
+        ...noteTo('builder-1').toPrimitives(),
+        sentAt: before.toISOString(),
+      }),
+    );
+    await repository.save(noteTo('builder-1'));
+    await repository.save(noteTo('builder-2'));
+    await repository.save(question('builder-2', 'builder-1', 'Which file?'));
+    await repository.save(question('builder-2', 'coordinator', 'Which branch?'));
+    await repository.save(question('builder-1', 'builder-2', 'Which test?'));
+
+    const count = await repository.countMessagesBetween(
+      AgentName.create('coordinator'),
+      builder,
+      since,
+    );
+
+    expect(count).toBe(3);
+  });
+
+  it('counts held and rejected messages between two agents too', async () => {
+    const repository = await create();
+    const held = Message.fromPrimitives({
+      ...noteTo('builder-1').toPrimitives(),
+      hold: {
+        state: 'rejected',
+        hook: 'loop-guard',
+        reason: 'Loop.',
+        tellSender: true,
+        hooksRun: [],
+      },
+    });
+    await repository.save(held);
+
+    const count = await repository.countMessagesBetween(
+      builder,
+      AgentName.create('coordinator'),
+      new Date('2026-12-11T09:30:12.345Z'),
+    );
+
+    expect(count).toBe(1);
+  });
+
+  it('lists the abandonment of a question the operator rejected for its asker only', async () => {
+    const repository = await create();
+    const asked = Message.fromPrimitives({
+      ...question('coordinator', 'builder-1', 'Which parser?').toPrimitives(),
+      hold: { state: 'held', hook: 'loop-guard', reason: 'Loop.', tellSender: true, hooksRun: [] },
+    });
+    asked.reject([]);
+    await repository.save(asked);
+
+    const forAsker = await repository.findUntoldAbandonments(AgentName.create('coordinator'));
+    const forAsked = await repository.findUntoldAbandonments(builder);
+
+    expect(forAsker.map((message) => message.id.value)).toEqual([asked.id.value]);
+    expect(forAsked).toEqual([]);
   });
 };
