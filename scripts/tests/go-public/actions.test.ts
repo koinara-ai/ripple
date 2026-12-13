@@ -5,6 +5,8 @@ import {
   archiveFile,
   gone,
   listed,
+  retryable,
+  retryDelaySeconds,
   stepSummaryProblems,
 } from '../../go-public/actions';
 
@@ -231,25 +233,39 @@ describe('actionsItem', () => {
 
 describe('gone', () => {
   it('counts an archive GitHub answers 404 or 410 for as no longer served', () => {
-    const answers = [
-      '{"message":"Not Found","documentation_url":"https://docs.github.com/rest/actions/workflow-runs#download-workflow-run-attempt-logs","status":"404"}',
-      '{"message":"Artifact has expired","documentation_url":"https://docs.github.com/rest/actions/artifacts#download-an-artifact","status":"410"}',
-    ];
-
-    const verdicts = answers.map(gone);
-
-    expect(verdicts).toEqual([true, true]);
+    expect([404, 410].map(gone)).toEqual([true, true]);
   });
 
   it('never counts another failure as gone, so it stops the audit', () => {
-    const answers = [
-      '{"message":"API rate limit exceeded","status":"403"}',
-      '<?xml version="1.0"?><Error><Code>AuthenticationFailed</Code></Error>',
-      '',
-    ];
+    expect([200, 403, 429, 500].map(gone)).toEqual([false, false, false, false]);
+  });
+});
 
-    const verdicts = answers.map(gone);
+describe('retryable', () => {
+  it('retries a rate limit, a server error and a 403 that asks for a pause', () => {
+    expect([429, 500, 502, 503].map((status) => retryable(status, false))).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(retryable(403, true)).toBe(true);
+  });
 
-    expect(verdicts).toEqual([false, false, false]);
+  it('never retries a refusal or a missing archive', () => {
+    expect([401, 403, 404, 410].map((status) => retryable(status, false))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+});
+
+describe('retryDelaySeconds', () => {
+  it('doubles from 2 s, capped at a minute, unless GitHub names a pause', () => {
+    expect([1, 2, 3, 9].map((attempt) => retryDelaySeconds(attempt, null))).toEqual([2, 4, 8, 60]);
+    expect(retryDelaySeconds(1, 30)).toBe(30);
+    expect(retryDelaySeconds(1, 600)).toBe(60);
   });
 });

@@ -130,14 +130,15 @@ export const actionsItem = ({
   );
 };
 
-// gh writes GitHub's JSON answer where a failed download would have gone. Only 404, and 410 for an
-// artifact that expired since it was listed, mean GitHub no longer serves it: any other failure
-// stops the audit, because counting it as gone could let the item pass.
-export const gone = (answer: string): boolean => {
-  try {
-    const { status } = JSON.parse(answer) as { status?: string };
-    return status === '404' || status === '410';
-  } catch {
-    return false;
-  }
-};
+// Only 404, and 410 for an artifact that expired since it was listed, mean GitHub no longer serves
+// a download: any other failure stops the audit, because counting it as gone could let the item pass.
+export const gone = (status: number): boolean => status === 404 || status === 410;
+
+// A rate limit, a server error or a dropped connection may pass; GitHub's 403 for the secondary
+// rate limit comes with a Retry-After header, and any other 403 is a refusal.
+export const retryable = (status: number, retryAfter: boolean): boolean =>
+  status === 429 || status >= 500 || (status === 403 && retryAfter);
+
+// The pause before try `attempt` (from 1): the seconds GitHub asks for, else doubling from 2 s.
+export const retryDelaySeconds = (attempt: number, retryAfter: number | null): number =>
+  Math.min(60, retryAfter ?? 2 ** attempt);

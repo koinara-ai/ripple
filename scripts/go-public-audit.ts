@@ -15,11 +15,15 @@ import {
   gone,
   type Listing,
   listed,
+  retryable,
+  retryDelaySeconds,
   stepSummaryProblems,
   type WorkflowRun,
 } from './go-public/actions';
 import { type Answer, graphqlCall, pagedRestCall, restAnswer, restCall } from './go-public/github';
+import { mapWithLimit } from './go-public/pool';
 import { exitCode, type Item, renderReport, unreadLists } from './go-public/report';
+import { type Runner, runnerItem } from './go-public/runners';
 import {
   type Activity,
   activityHeads,
@@ -408,25 +412,81 @@ const shownTextItem = async ({
 const pagesOf = async <K extends string, T>(path: string): Promise<Listing<K, T>[]> =>
   JSON.parse(await succeeded(pagedRestCall(path))) as Listing<K, T>[];
 
-// The zip GitHub serves at `path`, written to `file`: false when GitHub no longer serves it.
-const download = async (path: string, file: string): Promise<boolean> => {
-  const child = Bun.spawn(restCall(path), {
-    cwd: root,
-    env: environment,
-    stdout: Bun.file(file),
-    stderr: 'pipe',
+// A download that may pass: a dropped connection, a rate limit or a server error.
+class Transient extends Error {
+  constructor(
+    message: string,
+    readonly retryAfter: number | null = null,
+  ) {
+    super(message);
+  }
+}
+
+// An answer no retry changes: it stops the audit.
+class Refused extends Error {}
+
+// What a failed fetch says, without its URL: the redirect's address is signed.
+const reasonOf = (error: unknown): string =>
+  error instanceof Transient
+    ? error.message
+    : ((error as { code?: string }).code ??
+      (error instanceof Error ? error.name : 'unknown error'));
+
+const downloadOnce = async (
+  address: string,
+  path: string,
+  file: string,
+  token: string,
+): Promise<boolean> => {
+  // biome-ignore lint/plugin: api.github.com is no local server, so the proxy variables apply and the one connection per host is reused; verbose stays off for the token.
+  const api = await fetch(`${address}/${path}`, {
+    redirect: 'manual',
+    verbose: false,
+    headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
   });
-  const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
-  if (exitCode === 0) {
+  // The zip itself is on GitHub's storage, at a signed address: no token goes there.
+  const storage = api.headers.get('location');
+  const response = api.status >= 300 && api.status < 400 && storage ? await fetch(storage) : api;
+  if (response.ok) {
+    await Bun.write(file, response);
     return true;
   }
-  const answer = await Bun.file(file).text();
-  await rm(file);
-  if (gone(answer)) {
+  await response.body?.cancel();
+  if (gone(response.status)) {
     return false;
   }
-  // gh's own reason, never the body: a storage redirect's error can echo its signed address.
-  throw new Error(`GET ${path} failed: ${stderr.trim()}`);
+  const retryAfter = response.headers.get('retry-after');
+  if (retryable(response.status, retryAfter !== null)) {
+    throw new Transient(`HTTP ${response.status}`, retryAfter === null ? null : Number(retryAfter));
+  }
+  throw new Refused(`GET ${path} failed: HTTP ${response.status}`);
+};
+
+const retries = 4;
+
+// The zip GitHub serves at `path`, written to `file`: false when GitHub no longer serves it. A
+// dropped connection or a transient answer is tried again, never counted as gone.
+export const download = async (
+  path: string,
+  file: string,
+  token: string,
+  address = 'https://api.github.com',
+  pause: (seconds: number) => Promise<void> = (seconds) => Bun.sleep(1000 * seconds),
+): Promise<boolean> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await downloadOnce(address, path, file, token);
+    } catch (error) {
+      if (error instanceof Refused) {
+        throw error;
+      }
+      if (attempt > retries) {
+        throw new Error(`GET ${path} failed after ${attempt} tries: ${reasonOf(error)}`);
+      }
+      const asked = error instanceof Transient ? error.retryAfter : null;
+      await pause(retryDelaySeconds(attempt, asked));
+    }
+  }
 };
 
 // A run's logs are a zip of text files, and an artifact may hold a tarball (github-pages) in its
@@ -484,6 +544,10 @@ const summaryWriters = async (mirror: string, commits: string[]): Promise<Map<st
   return writes;
 };
 
+// The connections the downloads hold, and the archives on disk at once.
+const connections = 6;
+const batchSize = 24;
+
 const actionsLogsAndArtifacts = async (
   repository: string,
   mirror: string,
@@ -502,17 +566,28 @@ const actionsLogsAndArtifacts = async (
   const { archives, unread } = actionsArchives(repository, runs.items, artifacts.items);
   const directory = join(auditDirectory, 'actions');
   await mkdir(directory);
-  // One at a time, like the reviews: hundreds of downloads at once can hit the rate limit.
+  const token = (await succeeded(['gh', 'auth', 'token'])).trim();
   const scanned: Archive[] = [];
   const gone: Archive[] = [];
-  for (const archive of archives) {
-    ((await download(archive.path, join(directory, archive.file))) ? scanned : gone).push(archive);
-  }
   const named: string[] = [];
-  for (const { file } of scanned) {
-    if (await namesPrivateRepositoryIn(join(directory, file))) {
-      named.push(file);
+  const leaks: { file: string; rule: string }[] = [];
+  // A few at a time over reused connections, and each batch scanned and deleted before the next,
+  // so the disk holds a batch, never every archive.
+  for (let start = 0; start < archives.length; start += batchSize) {
+    const batch = archives.slice(start, start + batchSize);
+    const served = await mapWithLimit(batch, connections, ({ path, file }) =>
+      download(path, join(directory, file), token),
+    );
+    const fetched = batch.filter((_, index) => served[index]);
+    gone.push(...batch.filter((_, index) => !served[index]));
+    scanned.push(...fetched);
+    for (const { file } of fetched) {
+      if (await namesPrivateRepositoryIn(join(directory, file))) {
+        named.push(file);
+      }
     }
+    leaks.push(...(await scanArchives(directory, join(auditDirectory, `actions-${start}.json`))));
+    await Promise.all(fetched.map(({ file }) => rm(join(directory, file))));
   }
   const writes = await summaryWriters(
     mirror,
@@ -521,7 +596,7 @@ const actionsLogsAndArtifacts = async (
   return actionsItem({
     scanned,
     gone,
-    leaks: await scanArchives(directory, join(auditDirectory, 'actions.json')),
+    leaks,
     named,
     unread: [
       ...runs.unread,
@@ -531,6 +606,14 @@ const actionsLogsAndArtifacts = async (
     ],
   });
 };
+
+// --- A self-hosted runner or its variable ---------------------------------------------------
+
+const runners = async (repository: string): Promise<Item> =>
+  runnerItem(
+    await pagesOf<'runners', Runner>(`repos/${repository}/actions/runners?per_page=100`),
+    await get(`repos/${repository}/actions/variables/CI_RUNNER`),
+  );
 
 // --- After the switch ---------------------------------------------------------------------
 
@@ -587,6 +670,16 @@ const afterSwitchItems = async (
 
 // --- The audit ----------------------------------------------------------------------------
 
+// How long an item took, on stderr beside the report: the downloads of item 4 dominate a run.
+const timed = async (name: string, item: Promise<Item>): Promise<Item> => {
+  const start = performance.now();
+  const done = await item;
+  console.error(
+    `go-public audit: ${name} took ${Math.round((performance.now() - start) / 60000)} min`,
+  );
+  return done;
+};
+
 const audit = async (auditDirectory: string): Promise<number> => {
   const { nameWithOwner: repository } = JSON.parse(
     await succeeded(['gh', 'repo', 'view', '--json', 'nameWithOwner']),
@@ -631,8 +724,9 @@ const audit = async (auditDirectory: string): Promise<number> => {
     }),
     await commitIdentities(mirror, reach, operator),
     await shownTextItem({ repository, mirror, auditDirectory, shown }),
-    await actionsLogsAndArtifacts(repository, mirror, auditDirectory),
+    await timed('item 4', actionsLogsAndArtifacts(repository, mirror, auditDirectory)),
     ...settingsItems(repositoryAnswer),
+    await runners(repository),
   ];
   const after = repositoryAnswer.private
     ? pendingItems()
