@@ -51,6 +51,10 @@ systemctl --user enable --now ripple.service
 journalctl --user -u ripple.service
 ```
 
+## When the daemon nears its open-file limit
+
+Since 0.7.0. The daemon writes its warning to its standard error, so it lands in the log file of the launchd plist above, or in the journal that `journalctl --user -u ripple.service` reads. The [`ripple serve`](/ripple/reference/cli/#ripple-serve) reference has the line, and [Limits](/ripple/reference/limits/#open-files) says what it means.
+
 ## Upgrading
 
 Stop the service, replace the binary, start it again (the daemon migrates its store at startup), then run [`ripple skill install`](/ripple/reference/cli/#ripple-skill-install).

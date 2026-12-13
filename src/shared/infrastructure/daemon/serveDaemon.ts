@@ -5,6 +5,7 @@ import { openStore } from '@/shared/infrastructure/sqlite/openStore';
 import type { DaemonRequestHandler } from './DaemonRequestHandler';
 import { OperatorToken } from './OperatorToken';
 import { preparePrivateDataDirectory } from './preparePrivateDataDirectory';
+import { softLimit, watchDescriptors } from './watchDescriptors';
 
 // `ripple serve` (ADRs 0013, 0015, 0016): private umask and data directory, the store held
 // exclusively, the loopback listener, then the operator token, then the startup line.
@@ -88,7 +89,9 @@ export const serveDaemon = async (settings: ServeSettings): Promise<void> => {
   console.error(
     `ripple ${version} serving http://127.0.0.1:${server.port}/mcp with data in ${dataDirectory}`,
   );
+  const stopWatching = watchDescriptors(softLimit());
   await waitForStopSignal();
+  stopWatching();
   // The token goes first: a request in the gap would find a token, then no listener, and be told
   // the daemon is unreachable instead of not running (#325).
   await operatorToken.removeFrom(dataDirectory);

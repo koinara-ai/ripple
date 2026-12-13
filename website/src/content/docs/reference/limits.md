@@ -32,7 +32,9 @@ Under load with bodies of 19,990 characters, every `read` and `wait` batch staye
 
 Each connected agent holds about 1.6 file descriptors: the socket of its waiting `wait`, and for a 2026-era client the socket of its notification stream. The daemon raises its soft open-file limit to the hard limit when it starts, so launchd's default soft limit of 256 does not bind it: 500 agents under a soft limit of 256 ran with 813 descriptors and no error. Only a hard limit binds. At a hard limit of 256 the daemon serves about 150 agents.
 
-Past the limit the daemon logs nothing. It closes each new connection as soon as it accepts it, so the harnesses see connection resets, and messages for the agents that cannot connect stay unread until they can.
+Since 0.7.0. At 90% of that limit the daemon writes one line on stderr, naming the count and the limit, at most once a minute: see [`ripple serve`](/ripple/reference/cli/#ripple-serve). It keeps writing it at the limit.
+
+Past the limit the daemon closes each new connection as soon as it accepts it, so the harnesses see connection resets, and messages for the agents that cannot connect stay unread until they can.
 
 ## Notification streams
 

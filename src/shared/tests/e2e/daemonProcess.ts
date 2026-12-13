@@ -126,13 +126,22 @@ export const startRipple = (
 // so that the environment or a configuration file decides them.
 export const startDaemon = async (
   dataDirectory?: string,
-  extra: { args?: string[]; environment?: Record<string, string>; bare?: boolean } = {},
+  extra: {
+    args?: string[];
+    environment?: Record<string, string>;
+    bare?: boolean;
+    // Starts the daemon under this open-file limit; a shell sets the hard limit too, so Bun cannot raise it.
+    limit?: number;
+  } = {},
 ): Promise<RunningDaemon> => {
   const settings = extra.bare
     ? []
     : ['--port', '0', '--data-dir', dataDirectory ?? (await createDataDirectory())];
+  const command = [process.execPath, entryPoint, 'serve', ...settings, ...(extra.args ?? [])];
   const child = Bun.spawn(
-    [process.execPath, entryPoint, 'serve', ...settings, ...(extra.args ?? [])],
+    extra.limit === undefined
+      ? command
+      : ['sh', '-c', 'ulimit -n "$0" && exec "$@"', String(extra.limit), ...command],
     {
       stdout: 'pipe',
       stderr: 'pipe',

@@ -189,6 +189,7 @@ To call the tools from a script, a harness extension or your own orchestrator in
 | `401`, `token_missing` | No `Authorization: Bearer` header | Add the header |
 | `401`, `token_invalid` | The token was rotated, the agent removed, or the token is from another daemon | [`ripple agent rotate <name>`](/ripple/reference/cli/#ripple-agent-rotate) and update the configuration |
 | `403` | The request came from a browser, or named a host other than `127.0.0.1`, `localhost` or `[::1]` | Connect from the harness, at `http://127.0.0.1:<port>/mcp` |
+| Since 0.7.0. Connection reset (`ECONNRESET`) for some agents, while `ripple serve` runs with many agents connected | The daemon is at its open-file limit and closes each new connection as it accepts it | Raise the daemon's open-file limit: see [Open files](/ripple/reference/limits/#open-files) |
 | Since 0.7.0. In a session with the plugin, the `ripple` server has no tools, and Claude Code shows it as `failed` | `RIPPLE_TOKEN` is not set, so the plugin sends the text `${RIPPLE_TOKEN}` and the daemon refuses it with `401`, `token_invalid` | Start the session with `RIPPLE_TOKEN` set to the agent's token: see [the plugin](#the-ripple-plugin-for-claude-code-and-omp) |
 
 [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists every status a request can get.
