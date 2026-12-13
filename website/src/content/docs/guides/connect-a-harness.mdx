@@ -5,6 +5,9 @@ sidebar:
   order: 1
 ---
 
+import VerifiedHarnessList from '../../../components/VerifiedHarnessList.astro';
+import UnverifiedHarnessesSentence from '../../../components/UnverifiedHarnessesSentence.astro';
+
 The end result: a [harness](/ripple/learn/agents-and-addresses/#harness) [session](/ripple/learn/agents-and-addresses/#session) acts as one Ripple [agent](/ripple/learn/agents-and-addresses/#agent), through the MCP server `ripple` with that agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token).
 
 What every harness needs:
@@ -56,7 +59,7 @@ Restart a Claude Code session to apply its update. Name the plugin in OMP: `omp 
 - The plugin brings no binary. Install `ripple` and start the daemon as the [quick start](/ripple/start/quick-start/) shows.
 - Add no `ripple` server of your own (`.mcp.json`, `--mcp-config` or `.omp/mcp.json`) for a session with the plugin, or the model sees two servers. `ripple apply` writes such an entry for `claude-code` and `omp` agents, so declare a plugin agent in a `ripple.toml` with `harness = "plugin"`. Since 0.7.0, `ripple apply` then writes only its token file and no `ripple` entry: see [the configuration file](/ripple/reference/configuration-file/#harness).
 - The plugin sends the two Herdr headers and the `Ripple-Claude-Code-Socket` header, so a plugin session needs no edit for [Herdr waking](/ripple/guides/wake-agents-in-herdr/) or [Claude Code waking](/ripple/guides/wake-agents-in-claude-code/).
-- While the repository is private, only people with read access and stored, non-interactive git credentials (for example `gh auth login`, then `gh auth setup-git`) can add the marketplace or install the plugin. The plugin installs from the branch `release`, which moves to each published release. If the install fails because that branch does not exist, use the MCP configuration below.
+- While the repository is private, only people with read access and stored, non-interactive git credentials (for example `gh auth login`, then `gh auth setup-git`) can add the marketplace or install the plugin. The plugin installs from the branch `release`. The release workflow moves that branch to each published release only while a repository ruleset restricts updates to it; without one, the branch stays put. If the install fails because that branch does not exist, use the MCP configuration below.
 
 ## Claude Code
 
@@ -175,9 +178,17 @@ An agent token stops mistakes and other OS users, not a session of the same OS u
 - **One OS user per agent, or per group of agents that may act as each other.** Keep each agent's harness configuration private to its own user, and run that user's harness against `http://127.0.0.1:7475/mcp` with its own agent's token. Run no agent as the user who runs the daemon: that user can read `operator.token` and act as the operator. [Keep the daemon running](/ripple/guides/keep-the-daemon-running/) as a user service, which keeps its port yours while you are logged in.
 - **Where a harness can deny its session reading files,** deny it the daemon's [data directory](/ripple/reference/configuration-file/#data_dir), which holds `operator.token`, and the other agents' harness configurations.
 
+## Verified harnesses
+
+Each of these harnesses completed a real exchange through Ripple, and the record of that run is in the repository:
+
+<VerifiedHarnessList />
+
+<UnverifiedHarnessesSentence />
+
 ## Other harnesses
 
-Any harness that speaks MCP over Streamable HTTP with a static header should work, in either protocol era: Ripple serves both 2026-07-28 and the `initialize` era. The [verified harnesses](/ripple/start/status/#verified-harnesses) each completed a real run, with its record in the repository. Known details:
+Any harness that speaks MCP over Streamable HTTP with a static header should work, in either protocol era: Ripple serves both 2026-07-28 and the `initialize` era. The [verified harnesses](#verified-harnesses) each completed a real run, with its record in the repository. Known details:
 
 - **Codex:** `bearer_token_env_var` or `http_headers` in its MCP configuration. Its default sandbox blocks loopback connections from the shell, but MCP calls run outside the sandbox.
 - **Gemini CLI:** it does not expand environment variables whose names contain `TOKEN` in headers, so write the token literally.

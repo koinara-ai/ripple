@@ -24,7 +24,7 @@
 
 The [quick start](https://ivanzamarro.github.io/ripple/start/quick-start/) goes from download to two agents talking. You install the binary and verify its checksum, start `ripple serve`, register the agents, [connect each harness](https://ivanzamarro.github.io/ripple/guides/connect-a-harness/) and install the skill. It also has a prompt that lets an agent set itself up.
 
-**Status:** the [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs on one machine and wakes idle agents through Herdr or Claude Code. The [status page](https://ivanzamarro.github.io/ripple/start/status/) lists the verified harnesses, each with the record of its run, and the roadmap. Security: loopback only, per-agent tokens, and no encryption at rest.
+**Status:** the [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs on one machine and wakes idle agents through Herdr, Claude Code, OpenCode and OMP. The [verified harnesses](https://ivanzamarro.github.io/ripple/guides/connect-a-harness/#verified-harnesses) each have the record of their run. Security: loopback only, per-agent tokens, and no encryption at rest.
 
 ## This repository
 

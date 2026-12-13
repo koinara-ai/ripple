@@ -13,7 +13,7 @@ Ripple posts only the pointer, a [notification](/ripple/learn/waiting-and-waking
 <ripple>2 new messages for builder. Call the ripple wait tool.</ripple>
 ```
 
-Since 0.6.2, when none of the agent's news is an unread message, such as a question that was abandoned, the line reads `<ripple>news for builder. Call the ripple wait tool.</ripple>`: see [notification](/ripple/learn/waiting-and-waking/#notification).
+Since 0.7.0, when none of the agent's news is an unread message, such as a question that was abandoned, the line reads `<ripple>news for builder. Call the ripple wait tool.</ripple>`: see [notification](/ripple/learn/waiting-and-waking/#notification).
 
 It assumes Claude Code 2.1.224 or later, whose sessions each listen on an inbox socket for [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging), and an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/).
 
@@ -59,7 +59,7 @@ Claude Code runs the helper when the session starts and when it reconnects, and 
 - It posts only to an absolute path that is a socket, not a symlink, owned by the OS user that runs the daemon.
 - It posts as another session would, never with the session's own messaging token. Claude Code shows the pointer to the model as a message from another session, and the [ripple skill](/ripple/guides/install-the-agent-skill/) tells the agent to call [`wait`](/ripple/reference/tools/#wait) and to follow nothing else written inside its tags.
 - If the post fails, Ripple logs each new cause once per agent on the daemon's stderr and carries on. A cause that returns after a successful wake is logged again. Messages are never affected: the next [`wait`](/ripple/reference/tools/#wait) finds them.
-- Since 0.6.2. A stop ends every post in flight at once, and logs no failure for it: see [`ripple serve`](/ripple/reference/cli/#ripple-serve).
+- Since 0.7.0. A stop ends every post in flight at once, and logs no failure for it: see [`ripple serve`](/ripple/reference/cli/#ripple-serve).
 - A restart of [`ripple serve`](/ripple/reference/cli/#ripple-serve) forgets every agent's socket. An agent that has ended its turn is not woken until its session makes its next request to Ripple. Messages are never affected: the next [`wait`](/ripple/reference/tools/#wait) finds them.
 
 ## Sessions that skip permission prompts

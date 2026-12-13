@@ -8,6 +8,11 @@ export default defineConfig({
 	site: 'https://ivanzamarro.github.io',
 	base: '/ripple',
 	trailingSlash: 'always',
+	// The removed status and alternatives pages keep their old URLs working.
+	redirects: {
+		'/start/status/': '/ripple/guides/connect-a-harness/#verified-harnesses',
+		'/start/alternatives/': '/ripple/start/introduction/',
+	},
 	integrations: [
 		starlight({
 			title: 'Ripple',

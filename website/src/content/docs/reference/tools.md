@@ -86,7 +86,7 @@ Starts a [conversation](/ripple/learn/conversations-and-replies/#conversation): 
 | --- | --- | --- |
 | `to` | yes | The recipient's agent name, or, since 0.3.0, a list of 1 to 20 distinct agent names. [`agents`](#agents) lists them. |
 | `kind` | yes | `note`, `question` or `result`: the message's [kind](/ripple/learn/messages-and-kinds/#kind). |
-| `body` | yes | Plain text of 1 to 20,000 UTF-16 code units, with at least one that is not whitespace. Line breaks are line feeds; no other control character but tab is allowed. Since 0.6.2, the schema advertises no `maxLength`, which counts code points. |
+| `body` | yes | Plain text of 1 to 20,000 UTF-16 code units, with at least one that is not whitespace. Line breaks are line feeds; no other control character but tab is allowed. Since 0.7.0, the schema advertises no `maxLength`, which counts code points. |
 | `idempotency_key` | no | Your label for this send: 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `.`, `_`, `:` and `-`. Sending again with the same key and the same arguments stores nothing new: see [Idempotency key](/ripple/learn/retries/#idempotency-key). Since 0.3.0, one key covers a whole send to a list. |
 
 **Result:** a receipt when `to` is a name.
@@ -153,7 +153,7 @@ Replies to a message you received, or, since 0.7.0, to one you sent: a [reply](/
 | --- | --- | --- |
 | `message` | yes | The id of a message you received, or since 0.7.0 of one you sent. |
 | `kind` | yes | `note`, `question`, `answer` or `result`, as in [`send`](#send). An `answer` replies only to a pending question you received. |
-| `body` | yes | Plain text, with the same rules as in [`send`](#send). Since 0.6.2, the schema advertises no `maxLength`, which counts code points. |
+| `body` | yes | Plain text, with the same rules as in [`send`](#send). Since 0.7.0, the schema advertises no `maxLength`, which counts code points. |
 | `idempotency_key` | no | Your label for this reply, with the same rules as in [`send`](#send). Replying again with the same key and the same arguments stores nothing new. |
 
 **Result:** a receipt, as [`send`](#send) returns it. Its `to` is the sender of `message`, or, since 0.7.0 for a message you sent, its recipient. Its `conversation` is the conversation of `message`.
@@ -444,7 +444,7 @@ Since 0.4.0. Finds messages you sent or received, newest first, without their co
 
 | Argument | Required | Value |
 | --- | --- | --- |
-| `text` | no | Words the body must hold, 1 to 200 UTF-16 code units. A body matches when it contains every word, anywhere and in any order, ignoring case, accented letters included. There are no phrases or wildcards: quotes and other symbols are part of a word. Since 0.6.2, the schema advertises no `maxLength`, which counts code points. |
+| `text` | no | Words the body must hold, 1 to 200 UTF-16 code units. A body matches when it contains every word, anywhere and in any order, ignoring case, accented letters included. There are no phrases or wildcards: quotes and other symbols are part of a word. Since 0.7.0, the schema advertises no `maxLength`, which counts code points. |
 | `from` | no | The agent name of the sender, active or removed. Since 0.7.0, a well-formed name no agent has finds nothing. |
 | `kind` | no | `note`, `question`, `answer` or `result`. |
 | `cursor` | no | The `next_cursor` of the previous page. |

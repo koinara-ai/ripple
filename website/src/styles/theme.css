@@ -455,6 +455,18 @@
 	font-weight: 400;
 }
 
+/* On a narrow screen the second name gets its own line, so a name of another width never rewraps the title. */
+@media (max-width: 49.99rem) {
+	.harness-wheel.right {
+		display: block;
+		margin-inline: auto;
+	}
+
+	.meets {
+		margin-inline-end: 0;
+	}
+}
+
 /* ---------- Landing: double harness carousel ---------- */
 
 .harness-carousel {
