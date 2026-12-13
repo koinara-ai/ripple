@@ -34,6 +34,12 @@ describe('Waking through Herdr', () => {
     );
   });
 
+  it('takes an empty HERDR_SOCKET_PATH as unset, as Herdr does', () => {
+    expect(defaultHerdrSocket({ HERDR_SOCKET_PATH: '' }, '/home/ada')).toBe(
+      '/home/ada/.config/herdr/herdr.sock',
+    );
+  });
+
   it('finds the Herdr socket under its config folder when HERDR_SOCKET_PATH is unset', () => {
     expect(defaultHerdrSocket({}, '/home/ada')).toBe('/home/ada/.config/herdr/herdr.sock');
   });

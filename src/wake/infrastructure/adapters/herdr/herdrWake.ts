@@ -10,7 +10,7 @@ import { SocketHerdrClient } from './SocketHerdrClient';
 export const defaultHerdrSocket = (
   environment: Record<string, string | undefined>,
   homeDirectory: string,
-): string => environment.HERDR_SOCKET_PATH ?? join(homeDirectory, '.config', 'herdr', 'herdr.sock');
+): string => environment.HERDR_SOCKET_PATH || join(homeDirectory, '.config', 'herdr', 'herdr.sock');
 
 // RIPPLE_DEBUG makes the notifier say why a wake typed nothing; off, it stays silent.
 export const debugSinkFor = (

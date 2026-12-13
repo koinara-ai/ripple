@@ -66,6 +66,20 @@ export class HerdrNotifier implements WakeRoute {
     this.client.close();
   }
 
+  async deliver(agent: AgentName): Promise<void> {
+    const found = this.hints.hintFor(agent.value);
+    if (found.isNone()) {
+      this.explain(agent, 'skipped: no pane hint');
+      return;
+    }
+    try {
+      await this.wake(agent, found.getOrThrow());
+      this.lastFailure.delete(agent.value);
+    } catch (error) {
+      this.logFailure(agent, error);
+    }
+  }
+
   private watchPane(hint: HerdrHint): void {
     if (this.watches.has(hint.pane)) {
       return;
@@ -102,20 +116,6 @@ export class HerdrNotifier implements WakeRoute {
   private isInPane(agent: AgentName, pane: string): boolean {
     const hint = this.hints.hintFor(agent.value);
     return hint.isSome() && hint.getOrThrow().pane === pane;
-  }
-
-  async deliver(agent: AgentName): Promise<void> {
-    const found = this.hints.hintFor(agent.value);
-    if (found.isNone()) {
-      this.explain(agent, 'skipped: no pane hint');
-      return;
-    }
-    try {
-      await this.wake(agent, found.getOrThrow());
-      this.lastFailure.delete(agent.value);
-    } catch (error) {
-      this.logFailure(agent, error);
-    }
   }
 
   private explain(agent: AgentName, reason: string): void {

@@ -6,10 +6,15 @@ type Answer = {
   result?: Record<string, unknown>;
   error?: { code?: string; message?: string } | null;
 };
-type StatusEvent = { event?: string; data?: { pane_id?: string; agent_status?: HerdrStatus } };
+type StatusEvent = { event?: string; data?: { pane_id?: string; agent_status?: string } };
 type Message = Answer & StatusEvent;
 type Call = { method: string; params: Record<string, unknown> };
 type Listener = { onLine: (message: Message) => void; onFail: (cause: string) => void };
+
+const knownStatuses = new Set<string | undefined>(['idle', 'working', 'blocked', 'done']);
+// A status Herdr may add one day is unknown to us: it must not pass as one of ours.
+const statusOf = (reported: string | undefined): HerdrStatus =>
+  knownStatuses.has(reported) ? (reported as HerdrStatus) : 'unknown';
 
 // A line of Herdr's as an object, or why it is not one.
 const parse = (line: string): Message | string => {
@@ -40,8 +45,8 @@ export class SocketHerdrClient implements HerdrClient {
 
   async status(hint: HerdrHint): Promise<HerdrStatus> {
     const answer = await this.request(hint, 'pane.get', { pane_id: hint.pane });
-    const pane = answer.result?.pane as { agent_status?: HerdrStatus } | undefined;
-    return pane?.agent_status ?? 'unknown';
+    const pane = answer.result?.pane as { agent_status?: string } | undefined;
+    return statusOf(pane?.agent_status);
   }
 
   async prompt(hint: HerdrHint, text: string): Promise<void> {
@@ -74,7 +79,7 @@ export class SocketHerdrClient implements HerdrClient {
             message.data?.pane_id === hint.pane &&
             status
           ) {
-            onStatus(status);
+            onStatus(statusOf(status));
           }
         },
         onFail: onEnd,
@@ -126,6 +131,8 @@ export class SocketHerdrClient implements HerdrClient {
   private exchange(hint: HerdrHint, { method, params }: Call, { onLine, onFail }: Listener) {
     let socket: Socket | undefined;
     let buffered = '';
+    // One decoder per connection, so a character split across two reads is kept whole.
+    const decoder = new TextDecoder();
     const timer = setTimeout(() => fail(`no answer within ${this.timeoutMs} ms`), this.timeoutMs);
     const finish = () => {
       this.openExchanges.delete(fail);
@@ -158,7 +165,7 @@ export class SocketHerdrClient implements HerdrClient {
             opened.write(`${JSON.stringify({ id: 'ripple', method, params })}\n`);
           },
           data: (_socket, data) => {
-            buffered += data.toString();
+            buffered += decoder.decode(data, { stream: true });
             const lines = buffered.split('\n');
             // Stryker disable next-line StringLiteral: split gives at least one part, so pop never gives undefined
             buffered = lines.pop() ?? '';

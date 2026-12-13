@@ -206,6 +206,44 @@ describe('The Herdr socket client', () => {
 
     expect(status).toBe('unknown');
   });
+  it.each(['idle', 'working', 'blocked', 'done'])(
+    'reports the status %s as it is',
+    async (name) => {
+      herdr = startHerdr(() => ({ result: { pane: { agent_status: name } } }));
+      const client = new SocketHerdrClient('/nowhere/herdr.sock');
+
+      expect(await client.status(hintIn(herdr.path))).toBe(name);
+    },
+  );
+  it('reports a status it does not know as unknown', async () => {
+    herdr = startHerdr(() => ({ result: { pane: { agent_status: 'sleeping' } } }));
+    const client = new SocketHerdrClient('/nowhere/herdr.sock');
+
+    expect(await client.status(hintIn(herdr.path))).toBe('unknown');
+  });
+  it('reads a character whose bytes Herdr writes in two parts', async () => {
+    const path = `${tmpdir()}/herdr-utf8-${crypto.randomUUID().slice(0, 8)}.sock`;
+    const bytes = new TextEncoder().encode(
+      `${JSON.stringify({ id: 'ripple', error: { code: 'bad', message: 'café' } })}\n`,
+    );
+    const cut = bytes.indexOf(0xc3) + 1;
+    const server = Bun.listen({
+      unix: path,
+      socket: {
+        data(socket) {
+          socket.write(bytes.slice(0, cut));
+          setTimeout(() => socket.write(bytes.slice(cut)), 20);
+        },
+      },
+    });
+    const client = new SocketHerdrClient('/nowhere/herdr.sock');
+
+    try {
+      await expect(client.status(hintIn(path))).rejects.toThrow('herdr pane.get: bad: café');
+    } finally {
+      server.stop(true);
+    }
+  });
   it('reads an answer that arrives in several pieces, after a blank line', async () => {
     const filler = 'x'.repeat(100_000);
     herdr = startHerdr(() =>
