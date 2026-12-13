@@ -1,11 +1,16 @@
 name: Release
 
 # release-please keeps a release PR open from the conventional commits on main.
-# Merging it tags a draft release; this workflow then builds, smoke-tests and publishes it.
+# Merging it tags a draft release; this workflow then builds it, uploads every asset to the draft,
+# smoke-tests the same assets and publishes the draft.
+# While the repository is private, release-please, release-pr, build and draft run on the
+# self-hosted runner that the CI_RUNNER variable names, else on GitHub's (ADR 0010); smoke and
+# publish always run on GitHub's. When GitHub's runners refuse jobs, a release stays a draft with
+# every asset: "Re-run failed jobs" later smoke-tests and publishes that draft, no rebuild (ADR 0020).
 # Starting it by hand on any branch is a dry run: build and smoke test, no release (ADR 0011).
 # If a release run fails after tagging, use "Re-run failed jobs", or start the workflow by hand
 # with the tag: re-running all jobs re-runs release-please, which then finds no new release.
-# publish refuses a tag whose release is no longer a draft.
+# draft and publish refuse a tag whose release is no longer a draft.
 # release-please opens its PR with GITHUB_TOKEN, and a pull_request run on such a PR waits for a
 # person to approve it. Whenever release-please creates or updates that PR, the release-pr job
 # dispatches CI, Commits and Mutation on its branch, so the checks main's ruleset requires
@@ -36,7 +41,7 @@ concurrency:
 jobs:
   release-please:
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: write
       issues: write
@@ -53,7 +58,7 @@ jobs:
   release-pr:
     needs: release-please
     if: ${{ !cancelled() && ((needs.release-please.outputs.prs_created == 'true' && needs.release-please.outputs.pr != '') || (github.event_name == 'workflow_dispatch' && inputs.tag == '')) }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       actions: write
       pull-requests: read
@@ -80,7 +85,7 @@ jobs:
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true') }}
     env:
       RELEASE_TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -107,6 +112,32 @@ jobs:
           name: release
           path: dist/release/
           if-no-files-found: error
+
+  # The draft holds every asset before any smoke job runs, so a release whose smoke jobs cannot run
+  # yet still has its tag, its CHANGELOG and a complete draft, published by a later re-run (#484).
+  draft:
+    needs: [release-please, build]
+    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') && needs.build.result == 'success' }}
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag_name || inputs.tag }}
+    steps:
+      # A recovery run by hand must never replace the assets of a published release (#283).
+      - name: Refuse a release that is not a draft
+        run: |
+          is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft --repo "$GITHUB_REPOSITORY")" || true
+          if [ "$is_draft" != true ]; then
+            echo "::error::$TAG is not a draft release: published already, or missing. Nothing was uploaded."
+            exit 1
+          fi
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - run: gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
 
   smoke:
     needs: build
@@ -154,8 +185,8 @@ jobs:
           test "$actual" = "$EXPECTED"
 
   publish:
-    needs: [release-please, smoke]
-    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') && needs.smoke.result == 'success' }}
+    needs: [release-please, draft, smoke]
+    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') && needs.draft.result == 'success' && needs.smoke.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -169,15 +200,11 @@ jobs:
         run: |
           is_draft="$(gh release view "$TAG" --json isDraft --jq .isDraft --repo "$GITHUB_REPOSITORY")" || true
           if [ "$is_draft" != true ]; then
-            echo "::error::$TAG is not a draft release: published already, or missing. Nothing was uploaded."
+            echo "::error::$TAG is not a draft release: published already, or missing. Nothing was published."
             exit 1
           fi
-      - uses: actions/download-artifact@v8
-        with:
-          name: release
-          path: release
+      # draft uploaded the assets these smoke jobs ran.
       - run: |
-          gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
           # Recovering an older draft must leave Latest on the newest published release (#370).
           newest="$(gh release list --json tagName,isDraft,isPrerelease --jq '.[] | select(.isDraft or .isPrerelease | not) | .tagName' --repo "$GITHUB_REPOSITORY" | sort -V | tail -n 1)"
           if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$TAG" "$newest" | sort -V | tail -n 1)" != "$TAG" ]; then
