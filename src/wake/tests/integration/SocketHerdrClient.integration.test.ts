@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, jest, type Mock, spyOn } from 'bun:test';
 import { tmpdir } from 'node:os';
 import { Maybe } from '@/shared/domain/Maybe';
 import type { HerdrHint } from '@/wake/infrastructure/adapters/herdr/HerdrHints';
@@ -467,6 +467,17 @@ const ioUntil = async (condition: () => boolean) => {
   }
 };
 
+// The timers a call arms before it returns: the client arms its own there, and jest.getTimerCount()
+// would also count a timer that another test file's leftover work arms meanwhile (#461).
+const armedBy = <Result>(call: () => Result) => {
+  const arming = spyOn(globalThis, 'setTimeout');
+  try {
+    return { result: call(), timers: arming.mock.results.map(({ value }) => value) };
+  } finally {
+    arming.mockRestore();
+  }
+};
+
 // The no-answer row waits for its request, then moves the clock past the timeout.
 const letTheTimeoutPass = async (row: Row) => {
   if ('fails' in row.status && row.status.fails.includes('no answer within')) {
@@ -476,21 +487,30 @@ const letTheTimeoutPass = async (row: Row) => {
 };
 
 describe('Every Herdr call', () => {
+  let clearing: Mock<typeof clearTimeout>;
+  const uncleared = (timers: unknown[]) =>
+    timers.filter((timer) => !clearing.mock.calls.some(([cleared]) => cleared === timer));
   beforeEach(() => {
     jest.useFakeTimers();
+    clearing = spyOn(globalThis, 'clearTimeout');
+  });
+  afterEach(() => {
+    clearing.mockRestore();
   });
   for (const row of rows) {
     it(`settles a status check on ${row.name}, leaving no timer or connection`, async () => {
       const { client, socket } = arrange(row);
       let outcome = '';
 
-      const asking = client.status(hintIn(socket)).then(
-        (status) => {
-          outcome = `is ${status}`;
-        },
-        (error: Error) => {
-          outcome = `fails ${error.message}`;
-        },
+      const { result: asking, timers } = armedBy(() =>
+        client.status(hintIn(socket)).then(
+          (status) => {
+            outcome = `is ${status}`;
+          },
+          (error: Error) => {
+            outcome = `fails ${error.message}`;
+          },
+        ),
       );
       await letTheTimeoutPass(row);
       await ioUntil(() => outcome !== '');
@@ -500,7 +520,8 @@ describe('Every Herdr call', () => {
       expect(outcome).toStartWith(
         'is' in row.status ? `is ${row.status.is}` : `fails ${row.status.fails}`,
       );
-      expect(jest.getTimerCount()).toBe(0);
+      expect(timers).toHaveLength(1);
+      expect(uncleared(timers)).toEqual([]);
       expect(herdr?.openConnections() ?? 0).toBe(0);
     });
     it(`${row.watch === 'ended' ? 'ends' : 'subscribes'} a watch once on ${row.name}, leaving no timer or connection after its unwatch`, async () => {
@@ -508,11 +529,13 @@ describe('Every Herdr call', () => {
       const seen: { returned: boolean; what: string }[] = [];
       let returned = false;
 
-      const unwatch = client.watch(hintIn(socket), {
-        onStatus: () => undefined,
-        onSubscribed: () => seen.push({ returned, what: 'subscribed' }),
-        onEnd: () => seen.push({ returned, what: 'ended' }),
-      });
+      const { result: unwatch, timers } = armedBy(() =>
+        client.watch(hintIn(socket), {
+          onStatus: () => undefined,
+          onSubscribed: () => seen.push({ returned, what: 'subscribed' }),
+          onEnd: () => seen.push({ returned, what: 'ended' }),
+        }),
+      );
       returned = true;
       await letTheTimeoutPass(row);
       await ioUntil(() => seen.length > 0);
@@ -520,7 +543,8 @@ describe('Every Herdr call', () => {
       await ioUntil(() => herdr === undefined || herdr.openConnections() === 0);
 
       expect(seen).toEqual([{ returned: true, what: row.watch }]);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(timers).toHaveLength(1);
+      expect(uncleared(timers)).toEqual([]);
       expect(herdr?.openConnections() ?? 0).toBe(0);
     });
   }
