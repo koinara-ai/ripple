@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.8.0](https://github.com/ivanzamarro/ripple/compare/v0.7.0...v0.8.0) (2026-12-13)
+
+
+### ✨ Features
+
+* **cli:** add ripple call, an agent-side command ([#500](https://github.com/ivanzamarro/ripple/issues/500)) ([ae61e07](https://github.com/ivanzamarro/ripple/commit/ae61e07c6d5d11b2e33b6dd666a305b1fe36d8af))
+* **configuration:** declare command hooks in ripple.toml ([#491](https://github.com/ivanzamarro/ripple/issues/491)) ([573c442](https://github.com/ivanzamarro/ripple/commit/573c442e02b78dc6167ed7444089595f8c2f2870))
+* **messaging:** run audit hooks after each commit ([#497](https://github.com/ivanzamarro/ripple/issues/497)) ([d83f659](https://github.com/ivanzamarro/ripple/commit/d83f6593e7d5e17c6e59d1ddf47af57a63874d35))
+
+
+### 🐛 Bug fixes
+
+* **daemon:** refuse RIPPLE_PORT=0 as a usage error ([#492](https://github.com/ivanzamarro/ripple/issues/492)) ([6bb6f66](https://github.com/ivanzamarro/ripple/commit/6bb6f66c12dd7ed709af2d2d922158840d433933))
+* **wake:** drop an agent whose session is not found ([#493](https://github.com/ivanzamarro/ripple/issues/493)) ([dda962d](https://github.com/ivanzamarro/ripple/commit/dda962d433a034a3827c14c5604b9bab28942158))
+
+
+### 📚 Documentation
+
+* **hooks:** teach message hooks in skill and site ([#501](https://github.com/ivanzamarro/ripple/issues/501)) ([dba869e](https://github.com/ivanzamarro/ripple/commit/dba869e9e7fc0ba521695223bbe0a79133a5f877))
+
 ## [0.7.0](https://github.com/ivanzamarro/ripple/compare/v0.6.1...v0.7.0) (2026-12-13)
 
 
