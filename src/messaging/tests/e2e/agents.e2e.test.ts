@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import {
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type ProtocolEra,
   type RunningDaemon,
@@ -9,6 +10,8 @@ import {
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { version } from '../../../../package.json' with { type: 'json' };
+
+setDefaultTimeout(e2eTimeoutMs);
 
 describe('Registering an agent that then sees itself', () => {
   let daemon: RunningDaemon;

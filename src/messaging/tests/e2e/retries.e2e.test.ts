@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import {
   connectAgent,
   createDataDirectory,
+  e2eTimeoutMs,
   operatorEnvironment,
   type ProtocolEra,
   type RunningDaemon,
@@ -10,6 +11,8 @@ import {
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { refusalOf, successOf } from './toolCalls';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 describe('Retrying a reply with its idempotency key', () => {
   let daemon: RunningDaemon;

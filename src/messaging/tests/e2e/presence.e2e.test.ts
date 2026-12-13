@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   callOperatorApi,
   connectAgent,
+  e2eTimeoutMs,
   logOnceItShows,
   operatorEnvironment,
   type ProtocolEra,
@@ -10,10 +11,13 @@ import {
   readOnceSettled,
   removeDataDirectory,
   runRipple,
+  settleDeadlineMs,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { successOf, timestampFormat } from './toolCalls';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 describe('Telling whether an agent is there (ADR 0023)', () => {
   let daemon: RunningDaemon;
@@ -25,12 +29,12 @@ describe('Telling whether an agent is there (ADR 0023)', () => {
     return agents.find((agent) => agent.name === name)?.waiting;
   };
   // A wait subscribes, and a closed connection reaches the daemon, a moment after the client acts:
-  // this asks agents again until it shows the expected state, for at most five seconds.
+  // this asks agents again until it shows the expected state, for at most settleDeadlineMs.
   const waitingOnceSettled = (observer: Client, name: string, expected: boolean) =>
     readOnceSettled(
       () => isWaiting(observer, name),
       (waiting) => waiting === expected,
-      5_000,
+      settleDeadlineMs,
     );
 
   const agentsAsTheOperatorSees = async () => {

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import {
   access,
   chmod,
@@ -17,11 +17,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type RunningDaemon,
   readOnceSettled,
   removeDataDirectory,
   runRipple,
+  settleDeadlineMs,
   spawnRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
@@ -30,6 +32,8 @@ import { skillText } from '@/skill/infrastructure/skillText';
 import { startScriptedClaudeCodeInbox } from '@/wake/tests/fakes/ScriptedClaudeCodeInbox';
 import { startScriptedHerdr } from '@/wake/tests/fakes/ScriptedHerdr';
 import { version } from '../../../../package.json' with { type: 'json' };
+
+setDefaultTimeout(e2eTimeoutMs);
 
 const team = [
   'version = 1',
@@ -94,7 +98,7 @@ const statusOf = async (daemon: RunningDaemon, token: string) =>
 // Waits, for at most two seconds, until the daemon refuses a token: by then it has rotated it.
 const untilRefused = async (daemon: RunningDaemon, token: string) => {
   const refused = (status: number) => status === 401;
-  if (!refused(await readOnceSettled(() => statusOf(daemon, token), refused, 2_000))) {
+  if (!refused(await readOnceSettled(() => statusOf(daemon, token), refused, settleDeadlineMs))) {
     throw new Error('the daemon still accepts the old token after 2 s');
   }
 };
@@ -167,14 +171,14 @@ describe('Configuration as code', () => {
       started.push(command);
       return command;
     };
-    // The result of an apply, or after 1.5 s one that says it still runs: an apply blocked on a
-    // named pipe then fails its assertion, within Bun's 5 s timeout.
+    // The result of an apply, or after settleDeadlineMs one that says it still runs: an apply
+    // blocked on a named pipe then fails its assertion, within the e2e timeout.
     const settled = (command: ReturnType<typeof spawnRipple>) =>
       Promise.race([
         command.result,
-        Bun.sleep(1_500).then(() => ({
+        Bun.sleep(settleDeadlineMs).then(() => ({
           stdout: '',
-          stderr: 'still running after 1.5 s',
+          stderr: `still running after ${settleDeadlineMs} ms`,
           exitCode: -1,
         })),
       ]);

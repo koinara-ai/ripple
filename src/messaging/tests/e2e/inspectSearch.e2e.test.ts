@@ -1,14 +1,17 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   callOperatorApi,
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type RunningDaemon,
   removeDataDirectory,
   runRipple,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 type Receipt = { id: string; sent_at: string };
 

@@ -1,17 +1,21 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   callOperatorApi,
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type ProtocolEra,
   type RunningDaemon,
   readOnceSettled,
   removeDataDirectory,
   runRipple,
+  settleDeadlineMs,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { refusalOf, successOf } from './toolCalls';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 // Contacts and scoped agents kept by the daemon (ADR 0042), through the CLI and /mcp of a real daemon. Each
 // case names its own agents, so the cases share the daemon without seeing each other's contacts.
@@ -253,7 +257,9 @@ describe('Contacts kept by the daemon', () => {
     const waiting = waiter.callTool({ name: 'wait', arguments: { timeout_seconds: 10 } });
     const waiterIn = (agents: Agents) =>
       agents.some((agent) => agent.name === 'wait-lead' && agent.waiting);
-    expect(waiterIn(await readOnceSettled(() => agentsOf(contact), waiterIn, 2_000))).toBe(true);
+    expect(
+      waiterIn(await readOnceSettled(() => agentsOf(contact), waiterIn, settleDeadlineMs)),
+    ).toBe(true);
 
     const refused = await stranger.callTool(note('wait-lead', 'From a stranger.'));
     await contact.callTool(note('wait-lead', 'From the contact.'));

@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import {
   callOperatorApi,
   connectAgent,
   createDataDirectory,
+  e2eTimeoutMs,
   operatorEnvironment,
   type ProtocolEra,
   type RunningDaemon,
@@ -11,6 +12,8 @@ import {
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { messageIdFormat, refusalOf, successOf, timestampFormat } from './toolCalls';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 describe('Sending messages and listing inboxes', () => {
   let daemon: RunningDaemon;

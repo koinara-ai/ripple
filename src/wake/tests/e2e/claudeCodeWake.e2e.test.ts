@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import {
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type RunningDaemon,
   removeDataDirectory,
@@ -11,6 +12,8 @@ import {
   type ScriptedClaudeCodeInbox,
   startScriptedClaudeCodeInbox,
 } from '@/wake/tests/fakes/ScriptedClaudeCodeInbox';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 let daemon: RunningDaemon | undefined;
 let claude: ScriptedClaudeCodeInbox | undefined;

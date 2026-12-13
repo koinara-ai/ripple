@@ -1,10 +1,20 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  setDefaultTimeout,
+} from 'bun:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type RunningDaemon,
   removeDataDirectory,
@@ -12,6 +22,8 @@ import {
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { version } from '../../../../package.json' with { type: 'json' };
+
+setDefaultTimeout(e2eTimeoutMs);
 
 const skillPath = join(import.meta.dir, '..', '..', '..', '..', 'skills', 'ripple', 'SKILL.md');
 

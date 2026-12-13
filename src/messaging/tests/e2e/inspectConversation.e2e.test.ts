@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   callOperatorApi,
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type RunningDaemon,
   removeDataDirectory,
@@ -10,6 +11,8 @@ import {
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { successOf } from './toolCalls';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 describe('The operator inspecting a conversation', () => {
   let daemon: RunningDaemon;

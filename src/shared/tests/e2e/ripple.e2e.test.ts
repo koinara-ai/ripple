@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { version } from '../../../../package.json' with { type: 'json' };
+import { e2eTimeoutMs } from './daemonProcess';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 const entryPoint = join(import.meta.dir, '..', '..', '..', 'main.ts');
 

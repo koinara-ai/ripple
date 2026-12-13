@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { chmod, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Maybe } from '@/shared/domain/Maybe';
@@ -9,6 +9,7 @@ import {
   callOperatorApi,
   connectAgent,
   createDataDirectory,
+  e2eTimeoutMs,
   logOnceItShows,
   operatorEnvironment,
   type RunningDaemon,
@@ -16,6 +17,8 @@ import {
   runRipple,
   startDaemon,
 } from './daemonProcess';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 const operatorTokenPath = (directory: string) => join(directory, 'operator.token');
 
@@ -466,5 +469,18 @@ describe('The recovery an operator command prints when it sends nothing', () => 
     expect(refused).toEqual({ stdout: '', stderr: noPortRefusal(directory), exitCode: 1 });
     expect(standIn.counted.requests).toBe(0);
     expect(again.exitCode).toBe(0);
+  });
+});
+
+describe('A daemon that does not start in time', () => {
+  it('fails saying it timed out and for how long it waited, and leaves no process', async () => {
+    const dataDirectory = await createDataDirectory();
+    try {
+      await expect(startDaemon(dataDirectory, { startTimeoutMs: 1 })).rejects.toThrow(
+        'daemon did not start within 1 ms',
+      );
+    } finally {
+      await removeDataDirectory(dataDirectory);
+    }
   });
 });

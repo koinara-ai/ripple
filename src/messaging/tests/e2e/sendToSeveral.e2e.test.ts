@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type ProtocolEra,
   type RunningDaemon,
@@ -10,6 +11,8 @@ import {
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { messageIdFormat, refusalOf, successOf, timestampFormat } from './toolCalls';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 // A send that names several agents stores one ordinary message for each (ADR 0026). The client
 // checks every structured result against the tool's output schema, so both forms of the result

@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { connect, type Socket } from 'node:net';
 import {
   createDataDirectory,
+  e2eTimeoutMs,
   logOnceItShows,
   removeDataDirectory,
   startDaemon,
 } from './daemonProcess';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 describe('A daemon that runs short of file descriptors', () => {
   const held: Socket[] = [];

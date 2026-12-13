@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type RunningDaemon,
   removeDataDirectory,
@@ -11,6 +12,8 @@ import {
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { successOf } from './toolCalls';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 // The guide's example, run as the page shows it, so an edit that breaks it fails the build.
 

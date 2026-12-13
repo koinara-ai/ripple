@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import {
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type RunningDaemon,
   removeDataDirectory,
@@ -8,6 +9,8 @@ import {
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { refusalOf, successOf } from './toolCalls';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 describe('The unit of the text limits', () => {
   let daemon: RunningDaemon;

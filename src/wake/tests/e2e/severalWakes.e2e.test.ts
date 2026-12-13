@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type RunningDaemon,
   removeDataDirectory,
@@ -17,6 +18,8 @@ import {
   type ScriptedHerdr,
   startScriptedHerdr,
 } from '@/wake/tests/fakes/ScriptedHerdr';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 // One daemon for the file, waking through Herdr then Claude Code. Budget: at most 20 MCP requests
 // (five agents connect, the coordinator sends four times).

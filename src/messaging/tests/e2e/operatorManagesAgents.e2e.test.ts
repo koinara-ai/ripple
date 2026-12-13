@@ -1,17 +1,21 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import {
   callOperatorApi,
   connectAgent,
+  e2eTimeoutMs,
   operatorEnvironment,
   type ProtocolEra,
   type RunningDaemon,
   readOnceSettled,
   removeDataDirectory,
   runRipple,
+  settleDeadlineMs,
   startDaemon,
 } from '@/shared/tests/e2e/daemonProcess';
 import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import { timestampFormat } from './toolCalls';
+
+setDefaultTimeout(e2eTimeoutMs);
 
 // What /mcp answers a token before any tool runs.
 const mcpAnswerTo = async (daemon: RunningDaemon, token: string) => {
@@ -235,11 +239,11 @@ describe('The operator API for agents, with presence', () => {
       .callTool({ name: 'wait', arguments: { timeout_seconds: 30 } })
       .catch(() => 'disconnected');
     // A wait subscribes a moment after the client sends it: this asks the route again until it
-    // shows the agent waiting, for at most two seconds.
+    // shows the agent waiting, for at most settleDeadlineMs.
     await readOnceSettled(
       () => callOperatorApi(daemon, 'GET', '/operator/agents'),
       (answer) => JSON.stringify(answer).includes('"waiting":true'),
-      2_000,
+      settleDeadlineMs,
     );
 
     const answer = await callOperatorApi(daemon, 'GET', '/operator/agents');

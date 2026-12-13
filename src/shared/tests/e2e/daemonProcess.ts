@@ -11,6 +11,14 @@ import { fetchDirectly } from './fetchDirectly';
 const entryPoint = join(import.meta.dir, '..', '..', '..', 'main.ts');
 const startupLine = /serving (http:\/\/127\.0\.0\.1:(\d+)\/mcp) with data in (.+)$/m;
 
+// Bun's 5 s test timeout fails a loaded machine's e2e cases falsely (#158), so every e2e file
+// sets this default for itself (`setDefaultTimeout` is per file); unit tests keep the 5 s.
+export const e2eTimeoutMs = 30_000;
+const daemonStartTimeoutMs = 20_000;
+// How long a test waits for a fact to show (a line, a state, a command's end) before it gives up:
+// the wait ends the moment the fact shows, and stays under the e2e timeout.
+export const settleDeadlineMs = 10_000;
+
 export type CommandResult = { stdout: string; stderr: string; exitCode: number };
 
 export type RunningDaemon = {
@@ -70,7 +78,7 @@ const collectText = async (
 export type StreamingCommand = {
   stdout: () => string;
   stderr: () => string;
-  // Waits until stdout or stderr holds the text, for at most three seconds: less than a test's
+  // Waits until stdout or stderr holds the text, for at most settleDeadlineMs: less than a test's
   // timeout, so that its own message shows.
   waitFor: (text: string) => Promise<void>;
   kill: (signal: 'SIGINT' | 'SIGTERM') => void;
@@ -104,7 +112,7 @@ export const startRipple = (
     stdout: () => output.stdout,
     stderr: () => output.stderr,
     waitFor: async (text) => {
-      const deadline = Date.now() + 3_000;
+      const deadline = Date.now() + settleDeadlineMs;
       while (!`${output.stdout}${output.stderr}`.includes(text)) {
         if (Date.now() > deadline) {
           throw new Error(
@@ -132,6 +140,8 @@ export const startDaemon = async (
     bare?: boolean;
     // Starts the daemon under this open-file limit; a shell sets the hard limit too, so Bun cannot raise it.
     limit?: number;
+    // How long to wait for the startup line: under the e2e test timeout, so this message shows.
+    startTimeoutMs?: number;
   } = {},
 ): Promise<RunningDaemon> => {
   const settings = extra.bare
@@ -158,7 +168,12 @@ export const startDaemon = async (
     }
   });
   void child.exited.then((code) => ready.reject(new Error(`ripple serve exited ${code}: ${log}`)));
-  const match = await ready.promise;
+  const startTimeoutMs = extra.startTimeoutMs ?? daemonStartTimeoutMs;
+  const timer = setTimeout(() => {
+    child.kill('SIGKILL');
+    ready.reject(new Error(`daemon did not start within ${startTimeoutMs} ms: ${log}`));
+  }, startTimeoutMs);
+  const match = await ready.promise.finally(() => clearTimeout(timer));
   return {
     mcpUrl: match[1] ?? '',
     port: Number(match[2]),
@@ -190,12 +205,12 @@ export const readOnceSettled = async <Reading>(
 };
 
 // The daemon's stderr reaches the test through a pipe, so a line it logged before answering can
-// arrive after the answer. This waits for the line, for at most two seconds, and returns the log.
+// arrive after the answer. This waits for the line, for at most settleDeadlineMs, and returns the log.
 export const logOnceItShows = (daemon: RunningDaemon, line: string): Promise<string> =>
   readOnceSettled(
     async () => daemon.log(),
     (log) => log.includes(line),
-    2_000,
+    settleDeadlineMs,
   );
 
 export const removeDataDirectory = (directory: string) =>
