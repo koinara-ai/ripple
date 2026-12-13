@@ -18,6 +18,9 @@ name: Release
 # the whole of src/: the once-per-release run that gates the release (ADR 0036).
 # Starting the workflow by hand with an empty tag dispatches them again on the open release PR,
 # e.g. right after a workflow fix (#211).
+# While the repository is private, a push dispatches nothing: on the one self-hosted runner, each
+# merge would queue an hour of Mutation for a release PR nobody merges yet. The release task starts
+# the checks by hand right before merging it (ADR 0020, #498).
 
 on:
   push:
@@ -57,7 +60,7 @@ jobs:
 
   release-pr:
     needs: release-please
-    if: ${{ !cancelled() && ((needs.release-please.outputs.prs_created == 'true' && needs.release-please.outputs.pr != '') || (github.event_name == 'workflow_dispatch' && inputs.tag == '')) }}
+    if: ${{ !cancelled() && ((needs.release-please.outputs.prs_created == 'true' && needs.release-please.outputs.pr != '' && !github.event.repository.private) || (github.event_name == 'workflow_dispatch' && inputs.tag == '')) }}
     runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
     permissions:
       actions: write
