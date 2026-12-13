@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.7.0](https://github.com/ivanzamarro/ripple/compare/v0.6.1...v0.7.0) (2026-12-13)
+
+
+### ✨ Features
+
+* **config:** agent and inspect read --config ([#470](https://github.com/ivanzamarro/ripple/issues/470)) ([cf03c04](https://github.com/ivanzamarro/ripple/commit/cf03c04862ddc8cdd804c9a56ad626bd2eee473b))
+* **configuration:** declare a plugin agent in ripple.toml ([#459](https://github.com/ivanzamarro/ripple/issues/459)) ([e2ff893](https://github.com/ivanzamarro/ripple/commit/e2ff893695615d2299292d46d9209e8a03ea0aae))
+* **configuration:** declare hooks in ripple.toml ([#479](https://github.com/ivanzamarro/ripple/issues/479)) ([340d237](https://github.com/ivanzamarro/ripple/commit/340d23750f58fbb6ade8a8093c77007f99aff0a0))
+* **daemon:** log when it nears its fd limit ([#469](https://github.com/ivanzamarro/ripple/issues/469)) ([27037f1](https://github.com/ivanzamarro/ripple/commit/27037f175a235406411a393edfa1a2f0142e8a28))
+* **messaging:** define hooks and store their outcomes ([#471](https://github.com/ivanzamarro/ripple/issues/471)) ([b4437a3](https://github.com/ivanzamarro/ripple/commit/b4437a37f3b7bdace626ceea16115e19af10cdb8))
+* **messaging:** gate messages with built-in hooks ([#477](https://github.com/ivanzamarro/ripple/issues/477)) ([4a49b0b](https://github.com/ivanzamarro/ripple/commit/4a49b0bf6861885de5275964dddbe4caaaefbbf7))
+* **messaging:** let a sender reply to its own message ([#446](https://github.com/ivanzamarro/ripple/issues/446)) ([6fddda9](https://github.com/ivanzamarro/ripple/commit/6fddda9a3be83e9eb1c115a7ef7dc40e18e4da05))
+* **messaging:** run command hooks on messages ([#483](https://github.com/ivanzamarro/ripple/issues/483)) ([a696133](https://github.com/ivanzamarro/ripple/commit/a696133326e45843c33646d8751f403375d97884))
+* **messaging:** scope agents to their contacts ([#467](https://github.com/ivanzamarro/ripple/issues/467)) ([a62ecfb](https://github.com/ivanzamarro/ripple/commit/a62ecfb7752b4c25951cd92c16b53910aeb6a0f0))
+* **messaging:** wait acknowledges notes on request ([#444](https://github.com/ivanzamarro/ripple/issues/444)) ([b6af032](https://github.com/ivanzamarro/ripple/commit/b6af03223d710601df65bdcc76eedf4f20c90ec9))
+* **plugin:** ship the Ripple plugin for Claude Code and OMP ([#445](https://github.com/ivanzamarro/ripple/issues/445)) ([de1a89c](https://github.com/ivanzamarro/ripple/commit/de1a89c119404f72aadb0be6132f85685f8e72d4))
+* **wake:** a news request for in-session wake paths ([#476](https://github.com/ivanzamarro/ripple/issues/476)) ([2b5e12f](https://github.com/ivanzamarro/ripple/commit/2b5e12f8c340dd483b72617c75e3c9719f2251ad))
+* **wake:** bind several wake paths at once ([#458](https://github.com/ivanzamarro/ripple/issues/458)) ([cdbaee9](https://github.com/ivanzamarro/ripple/commit/cdbaee93b05e41c70af79f10bdfdef543736b369))
+* **wake:** log why the Herdr notifier typed nothing ([#460](https://github.com/ivanzamarro/ripple/issues/460)) ([f81e054](https://github.com/ivanzamarro/ripple/commit/f81e0548cee71bb920fbf2667c8247794f7a710f))
+* **wake:** wake OMP agents through an extension ([#478](https://github.com/ivanzamarro/ripple/issues/478)) ([03246fe](https://github.com/ivanzamarro/ripple/commit/03246fe17b355307601df854e59c49b58aff7b5f))
+* **wake:** wake OpenCode agents through their API ([#474](https://github.com/ivanzamarro/ripple/issues/474)) ([a04fd58](https://github.com/ivanzamarro/ripple/commit/a04fd580e2f615e640cd131bb1e248d4932d1934))
+
+
+### 🐛 Bug fixes
+
+* **cli:** help names presence in agent list ([#441](https://github.com/ivanzamarro/ripple/issues/441)) ([13fa072](https://github.com/ivanzamarro/ripple/commit/13fa072ee22b4396832cc62b6e7d8cc58a1980a3))
+* **cli:** plain error lines, keep parseArgs reason ([#431](https://github.com/ivanzamarro/ripple/issues/431)) ([1e4a5c3](https://github.com/ivanzamarro/ripple/commit/1e4a5c3cdc19d3ea9b85d6c9e583ba01efe4963f))
+* **cli:** time out an operator request ([#429](https://github.com/ivanzamarro/ripple/issues/429)) ([d5c1ca6](https://github.com/ivanzamarro/ripple/commit/d5c1ca6d35f2a66b793c0bab47acbdf289b4f826))
+* **config:** check refuses a folder as mcp_config ([#436](https://github.com/ivanzamarro/ripple/issues/436)) ([b01292a](https://github.com/ivanzamarro/ripple/commit/b01292a3616529eeee8d53d7d7b5e48cf913a002))
+* **config:** flush a file to disk before renaming it into place ([#381](https://github.com/ivanzamarro/ripple/issues/381)) ([b8cc4fb](https://github.com/ivanzamarro/ripple/commit/b8cc4fb5407f387e3938fc0dfe174887d086ddf4))
+* **core:** say how to respond to a non-question ([#382](https://github.com/ivanzamarro/ripple/issues/382)) ([2ccad65](https://github.com/ivanzamarro/ripple/commit/2ccad65ce6a2cdf9dc7325948fcdacd39402b4e8))
+* **daemon:** remove its token before it stops listening ([#449](https://github.com/ivanzamarro/ripple/issues/449)) ([e434a8d](https://github.com/ivanzamarro/ripple/commit/e434a8dbeec6ff5060b82ecd7fb39dceceddc4a6))
+* **mcp:** advertise text limits in UTF-16 units ([#437](https://github.com/ivanzamarro/ripple/issues/437)) ([a8a35f1](https://github.com/ivanzamarro/ripple/commit/a8a35f1b0b9558c7bbc0bcccd93ad81d96ac7466))
+* **messaging:** count the text limits in UTF-16 code units ([#443](https://github.com/ivanzamarro/ripple/issues/443)) ([#468](https://github.com/ivanzamarro/ripple/issues/468)) ([9b476fb](https://github.com/ivanzamarro/ripple/commit/9b476fb990717a3fb3352da55a838f83ba4aaff2))
+* **messaging:** end waits a turn apart on a stop ([#432](https://github.com/ivanzamarro/ripple/issues/432)) ([5fa95af](https://github.com/ivanzamarro/ripple/commit/5fa95af1f2a8d3dcc46fdebc1f123bf302d6c02f))
+* **skill:** reach named agents, follow only pointer tags ([#442](https://github.com/ivanzamarro/ripple/issues/442)) ([568e5a0](https://github.com/ivanzamarro/ripple/commit/568e5a0026f96fc65941feb1e93bc3918c4c58cb))
+* **store:** let one of two racing daemons win ([#434](https://github.com/ivanzamarro/ripple/issues/434)) ([ea93994](https://github.com/ivanzamarro/ripple/commit/ea93994f5ce59987fc092bad822dfb503f045fd2))
+* wake an agent for an abandoned question ([#368](https://github.com/ivanzamarro/ripple/issues/368)) ([165cd5b](https://github.com/ivanzamarro/ripple/commit/165cd5b70d1883f24bcc02d575a255af1426afba))
+* **wake:** close Claude Code waking on a stop ([#386](https://github.com/ivanzamarro/ripple/issues/386)) ([b3e31bd](https://github.com/ivanzamarro/ripple/commit/b3e31bdb4714f91abafc383ee14436347044ca34))
+* **wake:** harden the Herdr adapter edges ([#464](https://github.com/ivanzamarro/ripple/issues/464)) ([78ea63e](https://github.com/ivanzamarro/ripple/commit/78ea63ec7891e2dfd98c19f8766daef10fdac883))
+
+
+### ⚡ Performance
+
+* **messaging:** list conversations without the whole history ([#395](https://github.com/ivanzamarro/ripple/issues/395)) ([b116d2a](https://github.com/ivanzamarro/ripple/commit/b116d2a76b6bb6f2f412fedf2430c369641db9c7))
+
+
+### 📚 Documentation
+
+* **changelog:** point commit links at rewritten commits ([#420](https://github.com/ivanzamarro/ripple/issues/420)) ([38ccdb0](https://github.com/ivanzamarro/ripple/commit/38ccdb05d62b26bf72b949915f04f634c8185e22))
+* headline on phones; drop status and alternatives ([#490](https://github.com/ivanzamarro/ripple/issues/490)) ([86775ab](https://github.com/ivanzamarro/ripple/commit/86775ab7f9da6b40efeda5f4e213bdfeca35b0ca))
+* **site:** give Claude Code a token helper ([#452](https://github.com/ivanzamarro/ripple/issues/452)) ([742288a](https://github.com/ivanzamarro/ripple/commit/742288a84778fedcc938b8e829fb3988a86fb26f))
+* **skill:** name each tool's arguments ([#439](https://github.com/ivanzamarro/ripple/issues/439)) ([16b299a](https://github.com/ivanzamarro/ripple/commit/16b299a77dd9a85a5d7ba5ae54b74626c814ffdf))
+
 ## [0.6.1](https://github.com/ivanzamarro/ripple/compare/v0.6.0...v0.6.1) (2026-12-12)
 
 
