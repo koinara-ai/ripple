@@ -158,7 +158,7 @@ Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watc
 A `ripple` of an earlier release cannot use the file of a daemon of this release, and says `Cannot reach the Ripple daemon at http://127.0.0.1:<port>. Start it with ripple serve.` with exit `3`. Run the operator commands with the binary that runs the daemon.
 
 The other operator commands' refusals, each one line on stderr with exit `1` unless noted. `<version>` is this binary's version, `<daemon version>` the daemon's, `<url>` is `http://127.0.0.1:<port>`, `<status>` the HTTP status, `<path>` the operator token file and `<error>` the error the system gives:
-- the daemon runs another version: `This ripple is <version>, but the daemon at <url> runs <daemon version>. Restart the daemon with this binary: stop ripple serve, then start it again.`
+- the daemon runs another version: `This ripple is <version>, but the daemon at <url> runs <daemon version>. Restart the daemon with this binary: stop ripple serve, then start it again.` The daemon refuses the request before it acts.
 - the daemon refuses the operator token: `The Ripple daemon at <url> refused the operator token from <data dir>. It runs on another data directory: set RIPPLE_DATA_DIR and RIPPLE_PORT to match it.`
 - the daemon answers without a Ripple body: `The Ripple daemon at <url> answered HTTP <status> without a Ripple body.`
 - the operator token file cannot be read: `Cannot read <path>: <error>`
@@ -200,6 +200,7 @@ With `--config`, it runs the file's [`[[hook]]`](/ripple/reference/configuration
 - It listens on `127.0.0.1` only.
 - It creates the data directory with mode `700`. On Linux and macOS it refuses to start, with exit `1`, when the directory is open to other users.
 - It holds the store `ripple.db` exclusively, so a second daemon on the same data directory exits `1`.
+- It migrates the store to this release's schema version before it listens. A store that a newer release migrated stops it with exit `1`: `Cannot open the store <path>: The store version <n> is newer than this binary supports (<m>); use a newer ripple.` Here `<n>` is the store's version and `<m>` the highest version this binary supports. [Upgrade Ripple](/ripple/guides/upgrade-ripple/) says how to go back.
 - While it runs, `operator.token` in the data directory, the [operator token](/ripple/learn/agents-and-addresses/#operator-token), lets operator commands reach it. Since 0.6.1, the file also names the port the daemon listens on, the free port it took when started with `--port 0`. Operator commands [send nothing to another port](#refusals). The file is deleted when the daemon stops.
 - With `--wake herdr`, it [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/). Since 0.7.0. With [`RIPPLE_DEBUG`](#ripple_debug) set, it also writes why a wake typed nothing.
 - Since 0.5.0. With `--wake claude-code`, it wakes an idle agent that runs in Claude Code by posting a pointer to its news to the session's inbox socket. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).

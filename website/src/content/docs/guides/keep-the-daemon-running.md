@@ -78,4 +78,4 @@ Since 0.7.0. The daemon writes its warning to its standard error, so it lands in
 
 ## Upgrading
 
-Stop the service, replace the binary, start it again (the daemon migrates its store at startup), then run [`ripple skill install`](/ripple/reference/cli/#ripple-skill-install).
+Stop the service, back up the data directory, replace the binary and start it again, as [Upgrade Ripple](/ripple/guides/upgrade-ripple/) explains: the daemon migrates its store at startup.

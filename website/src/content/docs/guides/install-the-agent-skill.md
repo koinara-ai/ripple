@@ -39,7 +39,7 @@ ripple skill install --dir .claude/skills --dir .agents/skills
 
 ## After every upgrade
 
-Run [`ripple skill install`](/ripple/reference/cli/#ripple-skill-install) again. The skill states the version it was written for, and an agent compares it with the daemon's version at the start of each session: when they differ, the agent asks you to reinstall.
+Run [`ripple skill install`](/ripple/reference/cli/#ripple-skill-install) again. The skill states the version it was written for, and an agent compares it with the daemon's version at the start of each session: when they differ, the agent asks you to reinstall. For the whole upgrade, see [Upgrade Ripple](/ripple/guides/upgrade-ripple/).
 
 Since 0.7.0. A harness with the plugin takes its skill from the plugin instead: update the plugin as [Connect a harness](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) says.
 

@@ -57,18 +57,19 @@ const withBudget = (around: Around, budget: number): Around => {
   };
 };
 
-// The daemon's real request handler over a migrated in-memory store, served in this process on a
-// free loopback port as `ripple serve` serves it, with its operator token written beside a data
-// directory of its own. Stop it from afterAll or afterEach, so a failing test leaves nothing; a
+// The daemon's real request handler over a migrated store, in memory unless a path is given,
+// served in this process on a free loopback port as `ripple serve` serves it, with its operator
+// token written beside a data directory of its own. Stop it from afterAll or afterEach, so a failing test leaves nothing; a
 // test process that is killed leaves its directory.
 export const startInProcessDaemon = async (
   around = passThrough,
   budget = 200,
   hookSet: HookSet = Factory.defaultHooks(),
+  storePath = ':memory:',
 ): Promise<InProcessDaemon> => {
   const bounded = withBudget(around, budget);
   const dataDirectory = await mkdtemp(join(tmpdir(), 'ripple-in-process-'));
-  const store = openStore(':memory:', migrations);
+  const store = openStore(storePath, migrations);
   const operatorToken = OperatorToken.generate();
   // The in-session wake path reaches only an agent that holds a news request, so it serves the
   // news tool and changes nothing for the rest.
