@@ -771,6 +771,13 @@ describe('Configuration as code', () => {
       expect(openCode).toEqual({ type: 'remote', url, headers: { Authorization: bearer } });
     });
 
+    it('adds nothing to any configuration for OpenCode, whose sessions report themselves', async () => {
+      const { url, claudeCode, openCode } = await appliedEntries(['wake = "opencode"']);
+
+      expect(claudeCode).toEqual({ type: 'http', url, headers: { Authorization: bearer } });
+      expect(openCode).toEqual({ type: 'remote', url, headers: { Authorization: bearer } });
+    });
+
     it('adds every listed kind, and changes nothing when the list is reordered', async () => {
       const { url, claudeCode, openCode } = await appliedEntries([
         'wake = ["herdr", "claude-code"]',

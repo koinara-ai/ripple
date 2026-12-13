@@ -146,6 +146,8 @@ Verified with OpenCode 2.4.1 in [the Claude Code and OpenCode run](https://githu
 
 `opencode mcp add ripple --url http://127.0.0.1:7475/mcp --header "Authorization=Bearer <agent token>"` writes the same entry. With the static header, OpenCode does not start OAuth. In its default code mode, the model calls the tools as `tools.ripple.<tool>({...})`. OpenCode loads the skill from `~/.agents/skills/ripple/`. It finds its project, and with it `opencode.json`, from the `PWD` environment variable rather than the process's working directory: when a script starts OpenCode, set `PWD` to the project directory too. It let a 320-second tool call finish, so [`wait`](/ripple/reference/tools/#wait) is never cut short there.
 
+Since 0.7.0. To let Ripple wake this agent, start the daemon with `--wake opencode`, and start the session without `--standalone`, so that it runs on OpenCode's shared service. `opencode.json` needs no change for waking. Verified with OpenCode 2.5.1 in [the OpenCode wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/opencode-wake). See [Wake agents in OpenCode](/ripple/guides/wake-agents-in-opencode/).
+
 ## OMP
 
 Verified with OMP 19.4.11 in [the OMP and OpenCode run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-opencode). Without the plugin, in the project's `.omp/mcp.json` (mode `0600`):

@@ -1,6 +1,27 @@
 import { describe, expect, it } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
-import { listPages, pagesOf, servingPort, toolOutcomeOf } from '../ripple-daemon';
+import {
+  daemonEnvironment,
+  listPages,
+  pagesOf,
+  servingPort,
+  toolOutcomeOf,
+} from '../ripple-daemon';
+
+describe("The daemon's environment", () => {
+  it("adds the launch's variables to the parent's", () => {
+    expect(daemonEnvironment({ PATH: '/bin', RIPPLE_X: '1' }, { env: { HOME: '/h' } })).toEqual({
+      PATH: '/bin',
+      RIPPLE_X: '1',
+      HOME: '/h',
+    });
+  });
+  it("is the launch's whole environment when it gives one, with nothing of the parent's", () => {
+    expect(
+      daemonEnvironment({ PATH: '/bin', RIPPLE_X: '1' }, { environment: { HOME: '/h' } }),
+    ).toEqual({ HOME: '/h' });
+  });
+});
 
 describe('The outcome of a ripple tool call', () => {
   it('is the structured content of a call that succeeded', () => {

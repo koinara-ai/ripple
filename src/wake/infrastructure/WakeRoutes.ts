@@ -19,6 +19,12 @@ export class WakeRoutes implements Notifier {
     }
   }
 
+  recordToolCall(agentName: string, meta: Readonly<Record<string, unknown>>): void {
+    for (const route of this.routes) {
+      route.recordToolCall(agentName, meta);
+    }
+  }
+
   close(): void {
     for (const route of this.routes) {
       route.close();

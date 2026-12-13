@@ -14,10 +14,17 @@ type DaemonLaunch = {
   dataDirectory: string;
   live: LiveProcesses;
   graceMilliseconds?: number;
-  // More of `ripple serve`'s arguments, and variables added to the parent's environment.
+  // More of `ripple serve`'s arguments, and variables added to the parent's environment, or the
+  // whole environment instead of the parent's.
   args?: string[];
   env?: Record<string, string>;
+  environment?: Record<string, string>;
 };
+
+export const daemonEnvironment = (
+  parent: Record<string, string | undefined>,
+  launch: { env?: Record<string, string>; environment?: Record<string, string> },
+) => launch.environment ?? { ...parent, ...launch.env };
 
 // The port of a starting `ripple serve`, from the startup line on its stderr, and all it printed. It
 // is refused when the daemon ends first, or stalls past the timeout.
@@ -64,7 +71,7 @@ export const startDaemon = async (launch: DaemonLaunch) => {
       launch.dataDirectory,
       ...(launch.args ?? []),
     ],
-    { env: { ...process.env, ...launch.env }, stdout: 'ignore', stderr: 'pipe' },
+    { env: daemonEnvironment(process.env, launch), stdout: 'ignore', stderr: 'pipe' },
   );
   // The grace timer is cleared once the daemon ends, so it never keeps a finished run alive.
   const end = async () => {

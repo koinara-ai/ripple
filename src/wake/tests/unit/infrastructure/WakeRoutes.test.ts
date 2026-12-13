@@ -7,7 +7,12 @@ const builder = AgentName.create('builder');
 
 // A route that reaches the agents the test names, and records what it was asked.
 const route = (reached: string[] = []) => {
-  const seen = { notified: [] as string[], hints: [] as string[], closed: 0 };
+  const seen = {
+    notified: [] as string[],
+    hints: [] as string[],
+    toolCalls: [] as string[],
+    closed: 0,
+  };
   const wakeRoute: WakeRoute = {
     reaches: (agent) => reached.includes(agent.value),
     notify: (agent) => {
@@ -15,6 +20,9 @@ const route = (reached: string[] = []) => {
     },
     recordHint: (agentName, headers) => {
       seen.hints.push(`${agentName}:${headers.get('X-Hint') ?? ''}`);
+    },
+    recordToolCall: (agentName, meta) => {
+      seen.toolCalls.push(`${agentName}:${JSON.stringify(meta)}`);
     },
     close: () => {
       seen.closed++;
@@ -84,6 +92,19 @@ describe('The wake routes', () => {
     routes.recordHint('builder', new Headers({ 'X-Hint': 'w1:p2' }));
 
     expect([first.seen.hints, second.seen.hints]).toEqual([['builder:w1:p2'], ['builder:w1:p2']]);
+  });
+
+  it("passes every tool call's metadata to every route", () => {
+    const first = route();
+    const second = route();
+    const routes = new WakeRoutes([first.wakeRoute, second.wakeRoute]);
+
+    routes.recordToolCall('builder', { 'ai.opencode/sessionID': 'ses_a' });
+
+    expect([first.seen.toolCalls, second.seen.toolCalls]).toEqual([
+      ['builder:{"ai.opencode/sessionID":"ses_a"}'],
+      ['builder:{"ai.opencode/sessionID":"ses_a"}'],
+    ]);
   });
 
   it('closes every route', () => {

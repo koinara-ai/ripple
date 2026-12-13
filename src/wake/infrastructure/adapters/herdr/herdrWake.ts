@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { debugSinkFor } from '@/wake/infrastructure/debugSinkFor';
 import type { WakeKind } from '@/wake/infrastructure/WakeKind';
 import { HerdrHints } from './HerdrHints';
 import { HerdrNotifier } from './HerdrNotifier';
@@ -11,11 +12,6 @@ export const defaultHerdrSocket = (
   environment: Record<string, string | undefined>,
   homeDirectory: string,
 ): string => environment.HERDR_SOCKET_PATH || join(homeDirectory, '.config', 'herdr', 'herdr.sock');
-
-// RIPPLE_DEBUG makes the notifier say why a wake typed nothing; off, it stays silent.
-export const debugSinkFor = (
-  environment: Record<string, string | undefined>,
-): ((line: string) => void) | undefined => (environment.RIPPLE_DEBUG ? console.error : undefined);
 
 // Waking through Herdr (ADR 0022): every session reports its pane through two headers that its
 // harness fills from the pane's environment, whatever the harness, and the notifier types a pointer

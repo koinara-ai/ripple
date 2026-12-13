@@ -52,11 +52,11 @@ export class Factory {
   ): DaemonRequestHandler {
     const clock = new SystemClock();
     const newsSignal = new InProcessNewsSignal(clock);
-    // The wake routes the `wake` list binds, in its order (ADRs 0009, 0022, 0028), behind one
+    // The wake routes the `wake` list binds, in its order (ADRs 0009, 0022, 0028, 0037), behind one
     // notifier: for each news it wakes an idle agent through the first route that reaches it. Every
-    // agent's MCP request reports its delivery hints to every route. The routes count news when
-    // they deliver, long after the graph is built, so they can close over the count use case built
-    // from the service that holds the notifier.
+    // agent's MCP request reports its delivery hints to every route, by its headers and, for a tool
+    // call, by its metadata. The routes count news when they deliver, long after the graph is built,
+    // so they can close over the count use case built from the service that holds the notifier.
     const routes = new WakeRoutes(
       wake.map((each) =>
         wakeKinds[each].bind((agent) => useCases.countNews.execute(agent.toPrimitives())),
@@ -71,22 +71,26 @@ export class Factory {
       newsSignal,
       notifier: routes,
     });
-    const mcpEndpoint = new McpEndpoint(version, {
-      agents: new AgentsToolHandler(useCases.listReachableAgents, version),
-      send: new SendToolHandler(useCases.sendMessage),
-      reply: new ReplyToolHandler(useCases.replyToMessage),
-      inbox: new InboxToolHandler(useCases.listInbox),
-      read: new ReadToolHandler(useCases.readMessages),
-      acknowledge: new AcknowledgeToolHandler(useCases.acknowledgeMessages),
-      questions: new QuestionsToolHandler(useCases.listQuestions),
-      withdraw: new WithdrawToolHandler(useCases.withdrawQuestion),
-      conversations: new ConversationsToolHandler(
-        useCases.listConversations,
-        useCases.listConversationMessages,
-      ),
-      search: new SearchToolHandler(useCases.searchMessages),
-      wait: new WaitToolHandler(useCases.waitForNews),
-    });
+    const mcpEndpoint = new McpEndpoint(
+      version,
+      {
+        agents: new AgentsToolHandler(useCases.listReachableAgents, version),
+        send: new SendToolHandler(useCases.sendMessage),
+        reply: new ReplyToolHandler(useCases.replyToMessage),
+        inbox: new InboxToolHandler(useCases.listInbox),
+        read: new ReadToolHandler(useCases.readMessages),
+        acknowledge: new AcknowledgeToolHandler(useCases.acknowledgeMessages),
+        questions: new QuestionsToolHandler(useCases.listQuestions),
+        withdraw: new WithdrawToolHandler(useCases.withdrawQuestion),
+        conversations: new ConversationsToolHandler(
+          useCases.listConversations,
+          useCases.listConversationMessages,
+        ),
+        search: new SearchToolHandler(useCases.searchMessages),
+        wait: new WaitToolHandler(useCases.waitForNews),
+      },
+      (agentName, meta) => routes.recordToolCall(agentName, meta),
+    );
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: useCases.addAgent,
       listAgents: useCases.listAgents,

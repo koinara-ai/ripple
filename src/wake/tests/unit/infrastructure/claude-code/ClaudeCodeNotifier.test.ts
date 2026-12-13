@@ -58,6 +58,19 @@ describe('The Claude Code notifier', () => {
     ]);
   });
 
+  it("keeps an agent's socket when a tool call reports its metadata", () => {
+    const notifier = new ClaudeCodeNotifier(
+      new ClaudeCodeHints(),
+      recordingInbox().inbox,
+      async () => ({ unread: 1, other: 0 }),
+    );
+    notifier.recordHint('builder', new Headers({ 'Ripple-Claude-Code-Socket': '/tmp/cc/41.sock' }));
+
+    notifier.recordToolCall('builder', {});
+
+    expect(notifier.reaches(builder)).toBe(true);
+  });
+
   it("posts a pointer to the news to the agent's inbox socket", async () => {
     const claude = recordingInbox();
     const notifier = new ClaudeCodeNotifier(

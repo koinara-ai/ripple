@@ -9,6 +9,9 @@ export interface WakeRoute {
   notify(agent: AgentName): void;
   // Every authenticated MCP request: a request without the route's headers clears its hint.
   recordHint(agentName: string, headers: Headers): void;
+  // Every tool call, before its tool runs: the `_meta` it carries, or an empty record. A route that
+  // reads no metadata ignores it.
+  recordToolCall(agentName: string, meta: Readonly<Record<string, unknown>>): void;
   // Ends what the route holds open, before the store closes on a stop (ADR 0013).
   close(): void;
 }

@@ -38,7 +38,13 @@
 //   release publishes no checksums, and Herdr needs no login. The run gives its server a HOME of
 //   its own under the temporary folder, removed at its end. RIPPLE_REAL_RUN_COORDINATOR must be
 //   unset or omp in this mode.
-// RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/claude-sonnet-5.5).
+// RIPPLE_REAL_RUN_WAKE=opencode bun run real-run   (scripts/opencode-run.ts, ADR 0037)
+//   Two OpenCode sessions on one shared OpenCode service, waking through it. Needs OpenCode v2.5.1
+//   in dist/harnesses/opencode: opencode-darwin-arm64.zip and SHA256SUMS from its GitHub release in
+//   download/, the zip unpacked into bin/, and the operator's OpenCode login. Run it alone, under
+//   the host lock: sh scripts/host-lock.sh "$(git rev-parse --git-common-dir)/ripple-validate.lock" bun scripts/real-run.ts
+// RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/claude-sonnet-5.5),
+// and both agents' model in the OpenCode mode.
 // Each pair writes its evidence to its own folder under docs/evidence/.
 
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -62,6 +68,7 @@ import {
 } from './headless-harnesses';
 import { runHerdrMode } from './herdr-run';
 import { LiveProcesses, stopOnInterruption } from './live-processes';
+import { runOpenCodeMode } from './opencode-run';
 import { type CommandResult, gitCommonDirectory, run } from './processes';
 import {
   checkFlow,
@@ -97,6 +104,16 @@ const place: Place = { workspace, runDirectory, configuration: harnessConfigurat
 const limits = { timeoutMinutes: 25, graceMilliseconds: sessionGraceMilliseconds };
 const home = homedir();
 const builderHarness = openCode({ model: builderModel, login: openCodeLoginIn(home, process.env) });
+
+// The OpenCode mode: one top-level catch prints what failed, without a stack, and exits 1.
+if (wakeModeOf(process.env.RIPPLE_REAL_RUN_WAKE) === 'opencode') {
+  try {
+    process.exit(await runOpenCodeMode({ root, binary, harnessesRoot, home, model: builderModel }));
+  } catch (error) {
+    console.error(`opencode run failed: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
 
 // The Herdr mode: one top-level catch prints what failed, without a stack, and exits 1.
 if (wakeModeOf(process.env.RIPPLE_REAL_RUN_WAKE) === 'herdr') {

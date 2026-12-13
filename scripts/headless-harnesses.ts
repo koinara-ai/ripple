@@ -156,6 +156,38 @@ export const openCodeConfigurationOf = (url: string, token: string) =>
     },
   });
 
+// A session of OpenCode's shared background service, never standalone: `run` creates it, sends the
+// prompt and ends when the turn ends, and the session lives on in the service, where later turns
+// are started through the service's API (ADR 0037).
+export const openCodeSharedRunCommand = (launch: {
+  binary: string;
+  model: string;
+  title: string;
+  prompt: string;
+}) => [
+  launch.binary,
+  'run',
+  '--auto',
+  '--format',
+  'json',
+  '--model',
+  launch.model,
+  '--title',
+  launch.title,
+  launch.prompt,
+];
+
+// The run's own HOME and XDG folders, for the shared service and every client of it: the service
+// inherits the environment of the client that starts it, so this is the one isolation they share.
+export const openCodeSharedEnvironment = (runDirectory: string) => ({
+  HOME: join(runDirectory, 'home'),
+  XDG_CONFIG_HOME: join(runDirectory, 'config'),
+  XDG_DATA_HOME: join(runDirectory, 'data'),
+  XDG_STATE_HOME: join(runDirectory, 'state'),
+  XDG_CACHE_HOME: join(runDirectory, 'cache'),
+  OPENCODE_DISABLE_CLAUDE_CODE: '1',
+});
+
 // Where OpenCode keeps the operator's provider login: its data folder, under XDG_DATA_HOME.
 export const openCodeLoginIn = (home: string, environment: Record<string, string | undefined>) =>
   join(environment.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode', 'auth.json');

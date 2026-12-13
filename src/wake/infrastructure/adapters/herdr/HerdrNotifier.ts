@@ -38,6 +38,9 @@ export class HerdrNotifier implements WakeRoute {
     this.hints.record(agentName, headers);
   }
 
+  // The pane comes only in headers.
+  recordToolCall(_agentName: string, _meta: Readonly<Record<string, unknown>>): void {}
+
   // Fed by Herdr's status events for a pane.
   async statusChanged(pane: string, status: HerdrStatus): Promise<void> {
     if (status !== 'idle' && status !== 'done') {

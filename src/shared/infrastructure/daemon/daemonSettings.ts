@@ -8,9 +8,10 @@ const highestPort = 65535;
 
 type Environment = Record<string, string | undefined>;
 
-// The ways the daemon can wake an idle agent: through Herdr (ADR 0022) or through the Claude Code
-// session's inbox socket (ADR 0028). The daemon binds a list of them, in order of precedence.
-export const wakes = ['herdr', 'claude-code'] as const;
+// The ways the daemon can wake an idle agent: through Herdr (ADR 0022), through the Claude Code
+// session's inbox socket (ADR 0028) or through OpenCode's shared service (ADR 0037). The daemon
+// binds a list of them, in order of precedence.
+export const wakes = ['herdr', 'claude-code', 'opencode'] as const;
 export type Wake = (typeof wakes)[number];
 
 const isWake = (value: string): value is Wake => wakes.some((wake) => wake === value);
@@ -20,7 +21,8 @@ const isWake = (value: string): value is Wake => wakes.some((wake) => wake === v
 export const parseWakes = (options: readonly string[]): readonly Wake[] =>
   options.map((option, index) => {
     if (!isWake(option)) {
-      throw new Error(`--wake must be ${wakes.map((wake) => `"${wake}"`).join(' or ')}.`);
+      const quoted = wakes.map((wake) => `"${wake}"`);
+      throw new Error(`--wake must be ${quoted.slice(0, -1).join(', ')} or ${quoted.at(-1)}.`);
     }
     if (options.indexOf(option) < index) {
       throw new Error(`--wake must not repeat "${option}".`);

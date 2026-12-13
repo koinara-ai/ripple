@@ -15,7 +15,7 @@ An **Agent** is a participant registered in Ripple under a name. It owns one [**
 
 ### Session
 
-A **Session** is one running conversation in a harness that acts as an agent for a while. Ripple can neither address nor see sessions. When a session ends, its agent and its inbox stay, and the next session that acts as the agent finds its unfinished messages there.
+A **Session** is one running conversation in a harness that acts as an agent for a while. Ripple addresses agents, never sessions. It learns of a session only as a delivery hint that the agent's requests carry, such as a Herdr pane, a Claude Code inbox socket or an OpenCode session id, to [wake](/ripple/learn/waiting-and-waking/#wake) it. When a session ends, its agent and its inbox stay, and the next session that acts as the agent finds its unfinished messages there.
 
 ### Harness
 
@@ -122,7 +122,7 @@ Contacts hold as far as the [agent token](#agent-token) does: against a mistake,
 
 Since 0.3.0.
 
-A builder asks the coordinator a question and waits for the answer. If no session ever acts as the coordinator, the answer never comes, and the builder waits for nothing. Ripple cannot see sessions. It does see every request made with an agent's token, and every [wait](/ripple/learn/waiting-and-waking/#wait) held open.
+A builder asks the coordinator a question and waits for the answer. If no session ever acts as the coordinator, the answer never comes, and the builder waits for nothing. Ripple cannot tell whether a session acts as an agent. It does see every request made with an agent's token, every [wait](/ripple/learn/waiting-and-waking/#wait) held open, and the delivery hints those requests carry.
 
 ### Presence
 

@@ -76,6 +76,18 @@ describe('The Herdr notifier', () => {
     ]);
   });
 
+  it("keeps an agent's pane when a tool call reports its metadata", () => {
+    const { client } = drivenHerdr('idle');
+    const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({
+      unread: 1,
+      other: 0,
+    }));
+
+    notifier.recordToolCall('builder', {});
+
+    expect(notifier.reaches(builder)).toBe(true);
+  });
+
   it('types a pointer to the news into the pane of an idle agent', async () => {
     const { herdr, client } = drivenHerdr('idle');
     const notifier = new HerdrNotifier(hintsWithBuilderIn('w1:p2'), client, async () => ({

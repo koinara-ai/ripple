@@ -165,16 +165,26 @@ describe('Reading the --wake flags', () => {
       ['claude-code', 'herdr'],
       ['claude-code', 'herdr'],
     ],
+    [['opencode'], ['opencode']],
+    [
+      ['opencode', 'herdr', 'claude-code'],
+      ['opencode', 'herdr', 'claude-code'],
+    ],
+    [
+      ['claude-code', 'opencode', 'herdr'],
+      ['claude-code', 'opencode', 'herdr'],
+    ],
   ])('reads --wake %p as the paths in that order', (options, wakes) => {
     expect<readonly string[]>(parseWakes(options)).toEqual(wakes);
   });
 
   it.each([
-    [['tmux'], '--wake must be "herdr" or "claude-code".'],
-    [['herdr-x'], '--wake must be "herdr" or "claude-code".'],
-    [['Herdr'], '--wake must be "herdr" or "claude-code".'],
-    [[''], '--wake must be "herdr" or "claude-code".'],
+    [['tmux'], '--wake must be "herdr", "claude-code" or "opencode".'],
+    [['herdr-x'], '--wake must be "herdr", "claude-code" or "opencode".'],
+    [['Herdr'], '--wake must be "herdr", "claude-code" or "opencode".'],
+    [[''], '--wake must be "herdr", "claude-code" or "opencode".'],
     [['herdr', 'claude-code', 'herdr'], '--wake must not repeat "herdr".'],
+    [['opencode', 'opencode'], '--wake must not repeat "opencode".'],
   ])('refuses --wake %p', (options, message) => {
     const reading = () => parseWakes(options);
 

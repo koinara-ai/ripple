@@ -32,6 +32,9 @@ export class ClaudeCodeNotifier implements WakeRoute {
     this.hints.record(agentName, headers);
   }
 
+  // The socket comes only in headers.
+  recordToolCall(_agentName: string, _meta: Readonly<Record<string, unknown>>): void {}
+
   // Ends every post in flight, as the inbox closes them all: after it, nothing is counted, posted
   // or logged, so a stop waits on no session and reads no closed store (ADR 0013).
   close(): void {

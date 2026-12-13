@@ -1,21 +1,8 @@
-import { describe, expect, it, spyOn } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 import { harnesses } from '@/configuration/domain/value-objects/Harness';
-import {
-  debugSinkFor,
-  defaultHerdrSocket,
-  herdrWake,
-} from '@/wake/infrastructure/adapters/herdr/herdrWake';
+import { defaultHerdrSocket, herdrWake } from '@/wake/infrastructure/adapters/herdr/herdrWake';
 
 describe('Waking through Herdr', () => {
-  it('writes debug lines to stderr only when RIPPLE_DEBUG is set and not empty', () => {
-    const written = spyOn(console, 'error').mockImplementation(() => {});
-
-    debugSinkFor({ RIPPLE_DEBUG: '1' })?.('why');
-    const others = [debugSinkFor({ RIPPLE_DEBUG: '' }), debugSinkFor({})];
-
-    expect([written.mock.calls, others]).toEqual([[['why']], [undefined, undefined]]);
-    written.mockRestore();
-  });
   it('adds both Herdr headers to every harness, filled from the pane environment', () => {
     for (const harness of harnesses) {
       expect(herdrWake.additionsFor(harness)).toEqual({

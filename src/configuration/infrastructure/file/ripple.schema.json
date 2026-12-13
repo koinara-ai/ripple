@@ -28,12 +28,12 @@
           "minLength": 1
         },
         "wake": {
-          "description": "How the daemon wakes an idle agent: one wake path, or a list of them. For each news it wakes the agent through the first path in the list that reaches it, and no other. herdr: through the agent's Herdr pane, and ripple apply adds the two Herdr headers to every harness configuration. claude-code: through the inbox socket of the agent's Claude Code session, and ripple apply adds the headersHelper that reports it to every Claude Code configuration.",
+          "description": "How the daemon wakes an idle agent: one wake path, or a list of them. For each news it wakes the agent through the first path in the list that reaches it, and no other. herdr: through the agent's Herdr pane, and ripple apply adds the two Herdr headers to every harness configuration. claude-code: through the inbox socket of the agent's Claude Code session, and ripple apply adds the headersHelper that reports it to every Claude Code configuration. opencode: through the session of the agent on OpenCode's shared background service, which OpenCode reports on every tool call, so ripple apply adds nothing.",
           "anyOf": [
-            { "type": "string", "enum": ["herdr", "claude-code"] },
+            { "type": "string", "enum": ["herdr", "claude-code", "opencode"] },
             {
               "type": "array",
-              "items": { "type": "string", "enum": ["herdr", "claude-code"] },
+              "items": { "type": "string", "enum": ["herdr", "claude-code", "opencode"] },
               "minItems": 1,
               "uniqueItems": true
             }

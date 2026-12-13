@@ -27,7 +27,7 @@ The instructions a **Harness** loads to teach an **Agent** how to use Ripple. It
 _Avoid_: prompt, plugin, system instructions, guide
 
 **Session**:
-One running conversation in a **Harness** that acts as an **Agent** for a while. Ripple can neither address nor see it.
+One running conversation in a **Harness** that acts as an **Agent** for a while. Ripple addresses **Agents**, never **Sessions**; it learns of a **Session** only as a delivery hint the **Agent**'s requests carry, such as a Herdr pane, a Claude Code inbox socket or an OpenCode session id.
 _Avoid_: connection, instance
 
 **Daemon**:
@@ -177,7 +177,7 @@ To make an idle **Session** start working again from outside it, so that its **A
 _Avoid_: nudge, ping, poke
 
 **Wake path**:
-One way the **Daemon** can **Wake** a **Session**, such as through Herdr or through Claude Code's inbox socket, learned from a hint each request of the **Session** carries. The **Daemon** may hold several in order, and for each piece of **News** it wakes the **Agent** through the first one that reaches it, and no other.
+One way the **Daemon** can **Wake** a **Session**, such as through Herdr, Claude Code's inbox socket or OpenCode's shared service, learned from a hint the **Session**'s requests carry. The **Daemon** may hold several in order, and for each piece of **News** it wakes the **Agent** through the first one that reaches it, and no other.
 _Avoid_: channel, transport, wake method
 
 **Notification**:

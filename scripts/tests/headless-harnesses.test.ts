@@ -11,6 +11,8 @@ import {
   openCodeCommand,
   openCodeConfigurationOf,
   openCodeLoginIn,
+  openCodeSharedEnvironment,
+  openCodeSharedRunCommand,
   sessionEnvironment,
   skillInstallCommand,
   versionEnvironment,
@@ -205,6 +207,37 @@ describe("OpenCode's own places", () => {
   const place = { workspace: '/run/ws', runDirectory: '/run', configuration: '/run/config' };
   const harness = openCode({ model: 'm', login: '/home/ada/.local/share/opencode/auth.json' });
 
+  it('starts a session on the shared service, never standalone, with the model it is given', () => {
+    const command = openCodeSharedRunCommand({
+      binary: '/harnesses/opencode/bin/opencode',
+      model: 'github-copilot/claude-sonnet-5.5',
+      title: 'builder',
+      prompt: 'Go.',
+    });
+
+    expect(command).toEqual([
+      '/harnesses/opencode/bin/opencode',
+      'run',
+      '--auto',
+      '--format',
+      'json',
+      '--model',
+      'github-copilot/claude-sonnet-5.5',
+      '--title',
+      'builder',
+      'Go.',
+    ]);
+  });
+  it("gives the shared service and its clients the run's HOME and every XDG folder", () => {
+    expect(openCodeSharedEnvironment('/run')).toEqual({
+      HOME: '/run/home',
+      XDG_CONFIG_HOME: '/run/config',
+      XDG_DATA_HOME: '/run/data',
+      XDG_STATE_HOME: '/run/state',
+      XDG_CACHE_HOME: '/run/cache',
+      OPENCODE_DISABLE_CLAUDE_CODE: '1',
+    });
+  });
   it("finds the operator's login in their data folder", () => {
     const logins = [
       openCodeLoginIn('/home/ada', {}),

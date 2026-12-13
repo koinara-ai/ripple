@@ -4,6 +4,10 @@ import { callTool, type McpTool } from './McpTool';
 // Every agent tool by its name, in the order tools/list advertises them.
 export type McpTools = Record<string, McpTool>;
 
+// What the daemon learns from each tool call before its tool runs: the call's `_meta`, whatever a
+// harness put there, or an empty record.
+export type ToolCallMetadata = (agentName: string, meta: Readonly<Record<string, unknown>>) => void;
+
 // The agents' interface: MCP over Streamable HTTP, stateless, for both protocol eras (ADR 0003).
 // The daemon authenticates the request first and passes the agent name in as the client id.
 export class McpEndpoint {
@@ -15,6 +19,7 @@ export class McpEndpoint {
   constructor(
     private readonly version: string,
     private readonly tools: McpTools,
+    private readonly onToolCall: ToolCallMetadata,
   ) {}
 
   async handle(request: Request, agentName: string, token: string): Promise<Response> {
@@ -51,6 +56,8 @@ export class McpEndpoint {
     for (const [name, tool] of Object.entries(this.tools)) {
       server.registerTool(name, tool.definition, (args, context) => {
         const authInfo = this.authenticated(context.http?.authInfo);
+        // Before the tool runs: a wait can last minutes.
+        this.onToolCall(authInfo.clientId, context.mcpReq._meta ?? {});
         return callTool(tool, authInfo.clientId, args, {
           token: authInfo.token,
           abort: context.mcpReq.signal,

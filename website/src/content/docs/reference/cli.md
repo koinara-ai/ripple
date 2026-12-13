@@ -49,15 +49,19 @@ Used by `ripple serve --wake herdr`. Herdr's socket, for an agent whose session 
 
 ### `RIPPLE_DEBUG`
 
-Since 0.7.0. Used by `ripple serve --wake herdr`. Any non-empty value makes the daemon write one line on stderr each time a Herdr wake types nothing, naming the reason. Unset or empty, it writes none. In each line, `<agent>` is the agent's name and `<pane>` its Herdr pane. The failure line, `herdr wake for <agent> failed: <cause>`, is written either way. See [Find out why a wake typed nothing](/ripple/guides/wake-agents-in-herdr/#find-out-why-a-wake-typed-nothing). The lines are:
+Since 0.7.0. Used by `ripple serve --wake herdr` and `ripple serve --wake opencode`. Any non-empty value makes the daemon write one line on stderr each time a Herdr wake types nothing, or an OpenCode wake posts nothing, naming the reason. Unset or empty, it writes none. In each Herdr line, `<agent>` is the agent's name and `<pane>` its Herdr pane. In each OpenCode line, `<session>` is the agent's OpenCode session. The failure lines, `herdr wake for <agent> failed: <cause>` and `opencode wake for <agent> failed: <cause>`, are written either way. See [Find out why a wake typed nothing](/ripple/guides/wake-agents-in-herdr/#find-out-why-a-wake-typed-nothing) and [Find out why a wake posted nothing](/ripple/guides/wake-agents-in-opencode/#find-out-why-a-wake-posted-nothing). The lines are:
 
 - `herdr wake for <agent> deferred: pane <pane> is working`: the agent has news, and Ripple waits for Herdr to report the turn over, then types if news remains.
 - `herdr wake for <agent> skipped: pane <pane> is blocked`: Ripple never types into a blocked pane.
 - `herdr wake for <agent> skipped: pane <pane> is unknown`: Ripple never types into a pane whose state Herdr does not know.
 - `herdr wake for <agent> skipped: no unread news`: the agent has no news left to type a pointer for.
 - `herdr wake for <agent> dropped: it left Herdr`: the agent's latest request reported no pane, so Ripple stops waiting to type into its pane.
+- `opencode wake for <agent> deferred: session <session> is running`: the agent has news, and Ripple waits for the session's turn to end, then posts if news remains.
+- `opencode wake for <agent> deferred: session <session> waits on a person`: the session has a pending permission or form. Ripple waits for its turn to end, then posts if news remains.
+- `opencode wake for <agent> skipped: no unread news`: the agent has no news left to post a pointer for.
+- `opencode wake for <agent> dropped: it left its session`: the agent's latest tool call named another session, or none, so Ripple stops waiting to post into the old one.
 
-An agent whose [`wait`](/ripple/reference/tools/#wait) is running when news arrives gets no line, since Ripple does not try to wake it. Nor does an agent whose session reports no pane.
+An agent whose [`wait`](/ripple/reference/tools/#wait) is running when news arrives gets no line, since Ripple does not try to wake it. Nor does an agent whose session reports no pane, or whose latest tool call named no OpenCode session.
 
 ## Flags
 
@@ -107,7 +111,7 @@ Since 0.4.0. Keeps only the messages whose body contains every word, ignoring ca
 
 ### `--wake`
 
-Takes `herdr`, or since 0.5.0 `claude-code`: a way the daemon wakes an idle agent. Since 0.7.0. It repeats, and the order of the flags is the order of precedence, as [`ripple serve`](#ripple-serve) says. Only [`ripple serve`](#ripple-serve) takes it, and its section below says what another value gets. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/) and [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
+Takes `herdr`, since 0.5.0 `claude-code`, or since 0.7.0 `opencode`: a way the daemon wakes an idle agent. Since 0.7.0. It repeats, and the order of the flags is the order of precedence, as [`ripple serve`](#ripple-serve) says. Only [`ripple serve`](#ripple-serve) takes it, and its section below says what another value gets. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/), [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/) and [Wake agents in OpenCode](/ripple/guides/wake-agents-in-opencode/).
 
 ## Refusals
 
@@ -139,7 +143,7 @@ The daemon refuses the arguments of the operator commands with its own messages.
 ## `ripple serve`
 
 ```sh
-ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]...
+ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode]...
 ```
 
 Runs the [daemon](/ripple/learn/agents-and-addresses/#daemon) in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints one line on stderr, where `<version>` is this binary's version, as [`ripple --version`](#ripple---version) prints it:
@@ -154,12 +158,13 @@ ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local
 - While it runs, `operator.token` in the data directory, the [operator token](/ripple/learn/agents-and-addresses/#operator-token), lets operator commands reach it. Since 0.6.1, the file also names the port the daemon listens on, the free port it took when started with `--port 0`. Operator commands [send nothing to another port](#refusals). The file is deleted when the daemon stops.
 - With `--wake herdr`, it [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent that runs in a Herdr pane by typing a pointer to its news into the pane. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/). Since 0.7.0. With [`RIPPLE_DEBUG`](#ripple_debug) set, it also writes why a wake typed nothing.
 - Since 0.5.0. With `--wake claude-code`, it wakes an idle agent that runs in Claude Code by posting a pointer to its news to the session's inbox socket. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/).
-- Any other `--wake` value is a usage error, exit `2`, printed with the usage line: `--wake must be "herdr" or "claude-code".` Since 0.7.0. A value given twice is one too: `--wake must not repeat "herdr".`
+- Since 0.7.0. With `--wake opencode`, it wakes an idle agent whose session runs on OpenCode's shared background service, by queuing a pointer to its news in that session as a user message. It needs OpenCode 2.x (checked on 2.5.1), and a session on the shared service, as [Connect a harness](/ripple/guides/connect-a-harness/#opencode) says. See [Wake agents in OpenCode](/ripple/guides/wake-agents-in-opencode/). With [`RIPPLE_DEBUG`](#ripple_debug) set, it also writes why a wake posted nothing.
+- Since 0.7.0. Any other `--wake` value is a usage error, exit `2`, printed with the usage line: `--wake must be "herdr", "claude-code" or "opencode".` A value given twice is one too: `--wake must not repeat "opencode".`
 - Since 0.7.0. `--wake` repeats: `--wake herdr --wake claude-code` wakes through both, and for each news it wakes the agent through the first of them, in flag order, that reaches it, and through no other. [Wake](/ripple/learn/waiting-and-waking/#wake) says what reaching means. A `--wake` given replaces the whole list of the configuration file, and with none, the file's list applies.
 - Since 0.3.0. With `--config <path>`, it takes its port, data directory and waking from the [`[daemon]`](/ripple/reference/configuration-file/#daemon) table of that configuration file. A flag, then an environment variable, still wins over the file. Since 0.7.0. Its `wake` may list several ways of waking: see [`wake`](/ripple/reference/configuration-file/#wake). A file with errors stops it with exit `1`, as [`ripple config check`](#ripple-config-check) reports them. Without `--config`, it reads no file.
 - It writes one line on stderr for each request it refuses for its `Host`, its `Origin`, its path or its token, `ripple: refused <status> <path> <code>`, such as `ripple: refused 401 /mcp token_invalid`, and never the token or the body. A tool's own refusals write nothing. A request to `/mcp` that fails on its side writes `ripple: a request failed:` and the error. See [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call).
 - Since 0.7.0. When at least 90% of its open-file limit is open, it writes one line on stderr, at most once a minute, for as long as that stays so: `ripple: 59 of 64 file descriptors are open; at the limit every new connection is refused. Raise the open-file limit of the daemon (ulimit -n, LimitNOFILE).` The limit is the soft limit it runs under, which it raises to the hard limit when it starts. See [Open files](/ripple/reference/limits/#open-files).
-- On SIGINT or SIGTERM it stops taking requests, ends every agent's [`wait`](/ripple/reference/tools/#wait) with the no-news result, lets the running requests finish, and exits `0`. Since 0.6.0, with Herdr waking, it also closes every connection to Herdr, so an agent's `working` pane does not hold the stop. Since 0.6.2, with Claude Code waking, it also ends every post to a session's inbox at once, and logs nothing about them. Since 0.6.2, it also exits `0` with 5,000 waits held: see [Limits](/ripple/reference/limits/#stopping-with-thousands-of-waits-held).
+- On SIGINT or SIGTERM it stops taking requests, ends every agent's [`wait`](/ripple/reference/tools/#wait) with the no-news result, lets the running requests finish, and exits `0`. Since 0.6.0, with Herdr waking, it also closes every connection to Herdr, so an agent's `working` pane does not hold the stop. Since 0.6.2, with Claude Code waking, it also ends every post to a session's inbox at once, and logs nothing about them. Since 0.7.0, with OpenCode waking, it also ends every call to OpenCode's service and its event stream at once, and logs nothing for them. Since 0.6.2, it also exits `0` with 5,000 waits held: see [Limits](/ripple/reference/limits/#stopping-with-thousands-of-waits-held).
 
 ## `ripple agent add`
 

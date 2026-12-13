@@ -24,14 +24,17 @@ export const coordinatorChoiceOf = (value: string | undefined): CoordinatorChoic
   return choice;
 };
 
-export type WakeMode = 'headless' | 'herdr';
+export type WakeMode = 'headless' | 'herdr' | 'opencode';
 
-// RIPPLE_REAL_RUN_WAKE, read: headless sessions the script starts when unset, or Herdr panes.
+// RIPPLE_REAL_RUN_WAKE, read: headless sessions the script starts when unset, Herdr panes, or
+// sessions of OpenCode's shared service.
 export const wakeModeOf = (value: string | undefined): WakeMode => {
-  const modes: WakeMode[] = ['headless', 'herdr'];
+  const modes: WakeMode[] = ['headless', 'herdr', 'opencode'];
   const mode = modes.find((each) => each === (value ?? 'headless'));
   if (mode === undefined) {
-    throw new Error(`RIPPLE_REAL_RUN_WAKE must be unset, headless or herdr, not "${value}"`);
+    throw new Error(
+      `RIPPLE_REAL_RUN_WAKE must be unset, headless, herdr or opencode, not "${value}"`,
+    );
   }
   return mode;
 };
@@ -61,7 +64,8 @@ export const builderConfigurationPath = (layout: RunLayout): string =>
 
 // A TOML basic string reads JSON's escapes, and refuses the control characters, which JSON
 // escapes too, except DEL (U+007F): so a JSON string, with DEL escaped, is one for any path.
-const quoteForToml = (text: string): string => JSON.stringify(text).replaceAll('\u007f', '\\u007F');
+export const quoteForToml = (text: string): string =>
+  JSON.stringify(text).replaceAll('\u007f', '\\u007F');
 
 // The run starts its daemon on a free port, and passes RIPPLE_PORT and RIPPLE_DATA_DIR, which
 // outrank the file: so a [daemon] table only for a run that wakes through Herdr, which makes apply
