@@ -5,10 +5,12 @@ import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { Maybe } from '@/shared/domain/Maybe';
+import type { AuditService } from './AuditService';
+import type { CommittedChanges } from './CommittedChanges';
 import type { HeldMessageLookupService } from './HeldMessageLookupService';
 import type { HoldDecisionDto } from './HoldDecisionDto';
 import type { HookGateService, Prepared, Remaining } from './HookGateService';
-import type { CommittedChanges, NewsService } from './NewsService';
+import type { NewsService } from './NewsService';
 
 type Decision = { result: HoldDecisionDto; changes: CommittedChanges };
 
@@ -25,12 +27,14 @@ export class ReleaseHeldMessageUseCase {
     private readonly transaction: Transaction,
     private readonly clock: Clock,
     private readonly news: NewsService,
+    private readonly audit: AuditService,
   ) {}
 
   async execute(id: string): Promise<HoldDecisionDto> {
     const messageId = MessageId.create(id, 'id');
     const { result, changes } = await this.release(messageId);
     this.news.afterCommit(changes);
+    this.audit.afterCommit(changes);
     return result;
   }
 
@@ -66,9 +70,11 @@ export class ReleaseHeldMessageUseCase {
   // A competing release held the message again while these hooks ran: their verdict is about a
   // hold that no longer exists, so nothing is applied and the operator learns the current hold.
   private currentHoldOf(message: Message): Decision {
-    const { hold } = message.toPrimitives();
-    // Stryker disable next-line ConditionalExpression: a message found held always has a hold
-    const stoppedBy = hold === undefined ? {} : { hook: hold.hook, reason: hold.reason };
+    const stoppedBy = message.holdOf().fold(
+      // Stryker disable next-line ArrowFunction: a message found held always has a hold
+      () => ({}),
+      ({ hook, reason }) => ({ hook: hook.value, reason }),
+    );
     return { result: { id: message.id.value, state: 'held', ...stoppedBy }, changes: {} };
   }
 

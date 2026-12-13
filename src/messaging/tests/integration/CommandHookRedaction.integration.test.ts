@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, it, mock } from 'bun:test';
-import type { CommandHookRun } from '@/messaging/application/ports/CommandHooks';
+import type { GateHookRun } from '@/messaging/application/ports/CommandHooks';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { HookReport } from '@/messaging/domain/value-objects/HookReport';
@@ -21,7 +21,7 @@ import { SqliteTransaction } from '@/shared/infrastructure/sqlite/SqliteTransact
 // Built at run time, so no scanner sees a whole secret-looking value in the source.
 const canary = ['pin', 'canary', '7311'].join('-');
 
-const redacting = (command: CommandHookRun) => {
+const redacting = (command: GateHookRun) => {
   const body = command.message.body.value.replaceAll(canary, '[redacted]');
   return HookReport.ended({
     ending: { status: 0 },
@@ -41,7 +41,7 @@ describe('A send hook that redacts', () => {
     for (const name of ['lead', 'builder']) {
       await agentRepository.save(Agent.register(AgentName.create(name), tokenHashOf(name)));
     }
-    const commandHooks = { run: mock(async (command: CommandHookRun) => redacting(command)) };
+    const commandHooks = { run: mock(async (command: GateHookRun) => redacting(command)) };
     const { sendMessage } = MessagingFactory.createUseCases({
       agentRepository,
       contactRepository: new SqliteContactRepository(database),

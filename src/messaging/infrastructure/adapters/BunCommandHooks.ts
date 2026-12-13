@@ -1,5 +1,5 @@
+import { MessageMapper } from '@/messaging/application/MessageMapper';
 import type { CommandHookRun, CommandHooks } from '@/messaging/application/ports/CommandHooks';
-import type { GatedMessage } from '@/messaging/domain/entities/Message';
 import { HookReport } from '@/messaging/domain/value-objects/HookReport';
 import { Reason } from '@/messaging/domain/value-objects/Reason';
 import { HookRun, type Piped, type Timer } from './HookRun';
@@ -16,9 +16,6 @@ export type BunCommandHooksSettings = {
   // Starts the timeout and the end of the grace: setTimeout in the daemon; a test fires them.
   timer?: Timer;
 };
-
-// Stryker disable next-line ArrowFunction: spreading undefined adds no key, as {} does
-const absent = () => ({});
 
 // Runs a command hook as a process (ADR 0025, "The contract of a command hook"): `run` as argv,
 // never through a shell, in a process group of its own, the input on stdin, with the daemon's
@@ -46,7 +43,9 @@ export class BunCommandHooks implements CommandHooks {
     this.running.set(run, finished);
     // Stryker disable next-line ArrowFunction: only memory tells it apart; endAll passes a finished run unchanged
     void finished.then(() => this.running.delete(run));
-    return report;
+    // A gate's sender waits on the report, which comes at the timeout; an audit hook's queue waits
+    // until the process group has ended too, so one audit hook never runs twice at once (ADR 0025).
+    return 'event' in command ? finished.then(() => report) : report;
   }
 
   // Ends every hook group still running, and resolves once each run has ended.
@@ -81,12 +80,16 @@ export class BunCommandHooks implements CommandHooks {
     }
   }
 
-  private inputOf({ hook, message }: CommandHookRun): string {
+  private inputOf(command: CommandHookRun): string {
+    const { hook } = command;
     return JSON.stringify({
       ripple: this.settings.version,
       hook: hook.name.value,
       on: hook.point,
-      message: messageOf(message),
+      message:
+        'event' in command
+          ? command.event
+          : { ...MessageMapper.toHookFields(command.message), body: command.message.body.value },
     });
   }
 
@@ -98,15 +101,3 @@ export class BunCommandHooks implements CommandHooks {
     }
   }
 }
-
-// The Message shape's names at the gates, a missing value left out (ADR 0017).
-const messageOf = (message: GatedMessage) => ({
-  id: message.id.value,
-  kind: message.kind.value,
-  from: message.from.value,
-  to: message.to.value,
-  conversation: message.conversation.value,
-  ...message.replyTo.fold(absent, (replyTo) => ({ reply_to: replyTo.value })),
-  ...message.trust.fold(absent, (trust) => ({ trust })),
-  body: message.body.value,
-});

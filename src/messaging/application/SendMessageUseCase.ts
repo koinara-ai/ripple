@@ -3,7 +3,13 @@ import { type GatedMessage, Message } from '@/messaging/domain/entities/Message'
 import { Send, type SendContent } from '@/messaging/domain/entities/Send';
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
-import { initialStateOf, type Passage, refusalsOf } from '@/messaging/domain/services/passage';
+import {
+  initialStateOf,
+  type Passage,
+  type RefusedMessage,
+  refusalsOf,
+  refusedMessagesOf,
+} from '@/messaging/domain/services/passage';
 import { Address } from '@/messaging/domain/value-objects/Address';
 import { Addresses } from '@/messaging/domain/value-objects/Addresses';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
@@ -19,6 +25,7 @@ import type { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 import { mapNonEmpty, type NonEmptyList } from '@/shared/domain/NonEmptyList';
 import type { AgentLookupService } from './AgentLookupService';
+import type { AuditService } from './AuditService';
 import type { HookGateService, Prepared } from './HookGateService';
 import { MessageMapper } from './MessageMapper';
 import type { NewsService } from './NewsService';
@@ -26,7 +33,9 @@ import type { ReachLookupService } from './ReachLookupService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { SendMessageRequest } from './SendMessageRequest';
 
-type Stored = { receipts: NonEmptyList<ReceiptDto>; sent: Message[] } | { refused: DomainError };
+type Stored =
+  | { receipts: NonEmptyList<ReceiptDto>; sent: Message[] }
+  | { refused: DomainError; messages: RefusedMessage[] };
 
 type SendDraft = {
   sender: AgentName;
@@ -53,17 +62,20 @@ export class SendMessageUseCase {
     private readonly news: NewsService,
     private readonly reachLookup: ReachLookupService,
     private readonly gate: HookGateService,
+    private readonly audit: AuditService,
   ) {}
 
   // The recipients learn of their messages only after they are committed (ADR 0008). A replay
   // stores nothing, so it is no news.
-  // A refusal by a hook is raised only after its refusal records commit (ADR 0025).
+  // A refusal by a hook is audited and raised only after its refusal records commit (ADR 0025).
   async execute(request: SendMessageRequest): Promise<NonEmptyList<ReceiptDto>> {
     const stored = await this.store(await this.draftOf(request));
     if ('refused' in stored) {
+      this.audit.afterCommit({ refused: stored.messages });
       throw stored.refused;
     }
     this.news.afterCommit({ sent: stored.sent });
+    this.audit.afterCommit({ sent: stored.sent });
     return stored.receipts;
   }
 
@@ -200,7 +212,7 @@ export class SendMessageUseCase {
     const [first] = refused;
     if (first !== undefined) {
       await this.gate.recordRefusals(draft.sender, refused);
-      return { refused: this.gate.refusalOf(first) };
+      return { refused: this.gate.refusalOf(first), messages: refusedMessagesOf(passed) };
     }
     const send = Send.create({
       sender: draft.sender,

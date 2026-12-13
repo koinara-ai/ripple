@@ -41,7 +41,7 @@ Since 0.8.0. Set for the program of each [command hook](/ripple/reference/config
 
 ### `RIPPLE_ON`
 
-Since 0.8.0. Set for the program of each [command hook](/ripple/reference/configuration-file/#run), to the hook's gate, `send` or `deliver`, as [`on`](/ripple/reference/configuration-file/#on) gives it.
+Since 0.8.0. Set for the program of each [command hook](/ripple/reference/configuration-file/#run), to the hook's point, as [`on`](/ripple/reference/configuration-file/#on) gives it: `send` or `deliver` at a gate, or the audit point of an [audit hook](/ripple/learn/handling-messages/#audit-hook).
 
 ### `XDG_DATA_HOME`
 
@@ -169,7 +169,7 @@ Runs the [daemon](/ripple/learn/agents-and-addresses/#daemon) in the foreground 
 ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/share/ripple
 ```
 
-Since 0.7.0, two lines come before it, naming the [hooks](/ripple/reference/configuration-file/#hook) of each gate in the order they run: `Send hooks: <name>, <name>.` or `No send hooks.`, then `Deliver hooks: <name>, <name>.` or `No deliver hooks.`. Without `--config`, the daemon runs the default hook `loop-guard` alone:
+Since 0.7.0, two lines come before it, naming the [hooks](/ripple/reference/configuration-file/#hook) of each gate in the order they run: `Send hooks: <name>, <name>.` or `No send hooks.`, then `Deliver hooks: <name>, <name>.` or `No deliver hooks.`. Since 0.8.0, a third line, `Audit hooks: <name>, <name>.`, follows them when the file declares audit hooks, in file order, and is absent otherwise. Without `--config`, the daemon runs the default hook `loop-guard` alone:
 
 ```text
 No send hooks.
@@ -192,6 +192,34 @@ With `--config`, it runs the file's [`[[hook]]`](/ripple/reference/configuration
 - It writes one line on stderr for each request it refuses for its `Host`, its `Origin`, its path or its token, `ripple: refused <status> <path> <code>`, such as `ripple: refused 401 /mcp token_invalid`, and never the token or the body. A tool's own refusals write nothing. A request to `/mcp` that fails on its side writes `ripple: a request failed:` and the error. See [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call).
 - Since 0.7.0. When at least 90% of its open-file limit is open, it writes one line on stderr, at most once a minute, for as long as that stays so: `ripple: 59 of 64 file descriptors are open; at the limit every new connection is refused. Raise the open-file limit of the daemon (ulimit -n, LimitNOFILE).` The limit is the soft limit it runs under, which it raises to the hard limit when it starts. See [Open files](/ripple/reference/limits/#open-files).
 - On SIGINT or SIGTERM it stops taking requests, ends every agent's [`wait`](/ripple/reference/tools/#wait) with the no-news result, lets the running requests finish, and exits `0`. Since 0.6.0, with Herdr waking, it also closes every connection to Herdr, so an agent's `working` pane does not hold the stop. Since 0.7.0, with Claude Code waking, it also ends every post to a session's inbox at once, and logs nothing about them. Since 0.7.0, with OpenCode waking, it also ends every call to OpenCode's service and its event stream at once, and logs nothing for them. Since 0.7.0, with `in-session` waking, it also ends every open [news request](/ripple/learn/waiting-and-waking/#news-request) with no count, before the store closes. Since 0.7.0, it also exits `0` with 5,000 waits held: see [Limits](/ripple/reference/limits/#stopping-with-thousands-of-waits-held).
+
+Since 0.8.0. With hooks, `ripple serve` writes these lines on stderr, where `<hook>` is the hook's name:
+
+```text
+hook <hook> held <id> from <from> to <to>: <reason>
+hook <hook> refused <id> from <from> to <to>: <reason>
+hook <hook> failed on the <point> event of <id>: <cause>
+hook <hook> dropped the <point> event of <id>: 1000 events wait for it already
+hook <hook> dropped <n> waiting events: the daemon is stopping
+hook <hook> dropped the <point> event of <id>: the daemon is stopping
+```
+
+`<id>` is the message's id, `<from>` and `<to>` are its agents, and `<reason>` is the reason of the hook that held or refused it. A `held` line is written for every hold, and a `refused` line for every send a hook refused, even when no audit hook runs. `<point>` is the audit point of the event, and `<cause>` is one of `exited with status <n>`, `was stopped by <signal>`, `timed out after <n> ms`, `printed more than 128 KiB` or `could not start`, where `<n>` is a number and `<signal>` a signal's name, such as `SIGKILL`. A failed run and a full queue change nothing else, and nothing is retried: the `failed` line says that a run failed, and the `dropped` line that an event did not run. At the stop, each audit hook that still has events waiting gets one `dropped` line for them, no audit hook starts another run, and an event published while the stop finishes gets one `dropped` line for each audit hook it matched.
+
+A command hook at a gate that fails writes `hook <hook> failed (on_failure = <on_failure>): <cause>`, where `<on_failure>` is `closed` or `open`.
+
+Every command hook, at a gate or an audit point, can also write these lines as its program runs:
+
+```text
+hook <hook> could not start: <why>
+hook <hook> did not start: the daemon is stopping
+hook <hook> timed out after <n> ms
+hook <hook> printed more than 128 KiB, so it was stopped
+hook <hook> did not end within <n> ms of SIGTERM, so it was killed with SIGKILL
+hook <hook> was stopped by <signal>
+```
+
+`<why>` is the system's reason the program could not start, cut and with its control characters made spaces. A program that passes its timeout or the cap gets `SIGTERM`, then `SIGKILL` once the grace of 1000 ms has passed. `was stopped by` names a signal that Ripple did not send. A deliver hook and an audit hook write each non-empty line they print on stderr as `hook <hook>: <line>`, where `<line>` is that line, cut and with its control characters made spaces. A send hook writes only its size, as `hook <hook> wrote <n> bytes to stderr`.
 
 ## `ripple agent add`
 
@@ -356,13 +384,14 @@ Since 0.7.0.
 ripple hook list
 ```
 
-Lists the [hooks](/ripple/reference/configuration-file/#hook) the daemon runs: the send hooks, then the deliver hooks, each in the order they run. `FROM`, `TO` and `KIND` show `*` when the hook checks every sender, recipient or kind. `ACTION` is `accept`, `refuse` or `hold`, followed by ` at <messages> in <seconds>s` when the hook has a [`rate`](/ripple/reference/configuration-file/#rate). Since 0.8.0, a command hook's `ACTION` is `run`, then the path of its program and its arguments, then its timeout and its [`on_failure`](/ripple/reference/configuration-file/#on_failure) in brackets: `run /home/ada/hooks/review --strict (5000 ms, closed)`. `TELL SENDER` is `yes` when the sender sees the hook's name and reason, as [`tell_sender`](/ripple/reference/configuration-file/#tell_sender) says. `DEFAULT` is `yes` for a default hook, and `no` for a file's hook, one that replaces a default included. `REASON` is the hook's [`reason`](/ripple/reference/configuration-file/#reason), empty for `accept` and for a command hook. It changes nothing:
+Lists the [hooks](/ripple/reference/configuration-file/#hook) the daemon runs: the send hooks, then the deliver hooks, each in the order they run. Since 0.8.0, the audit hooks come last, in file order. `FROM`, `TO` and `KIND` show `*` when the hook checks every sender, recipient or kind. `ACTION` is `accept`, `refuse` or `hold`, followed by ` at <messages> in <seconds>s` when the hook has a [`rate`](/ripple/reference/configuration-file/#rate). Since 0.8.0, a command hook's `ACTION` is `run`, then the path of its program and its arguments, then its timeout in brackets, with its [`on_failure`](/ripple/reference/configuration-file/#on_failure) after it at a gate: `run /home/ada/hooks/review --strict (5000 ms, closed)`. An audit hook has no `on_failure`, as in `run /home/ada/hooks/ledger (2000 ms)`. `TELL SENDER` is `yes` when the sender sees the hook's name and reason, as [`tell_sender`](/ripple/reference/configuration-file/#tell_sender) says. Since 0.8.0, an audit hook shows `no`. `DEFAULT` is `yes` for a default hook, and `no` for a file's hook, one that replaces a default included. `REASON` is the hook's [`reason`](/ripple/reference/configuration-file/#reason), empty for `accept` and for a command hook. It changes nothing:
 
 ```text
-NAME        ON       FROM       TO          KIND    ACTION              TELL SENDER  DEFAULT  REASON
-outside     send     *          external-*  *       refuse              yes          no       No messages leave the team.
-loop-guard  deliver  *          *           *       hold at 60 in 600s  yes          yes      These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject.
-review      deliver  builder-*  *           result  hold                no           no       A lead checks results first.
+NAME        ON       FROM       TO          KIND    ACTION                                TELL SENDER  DEFAULT  REASON
+outside     send     *          external-*  *       refuse                                yes          no       No messages leave the team.
+loop-guard  deliver  *          *           *       hold at 60 in 600s                    yes          yes      These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject.
+review      deliver  builder-*  *           result  hold                                  no           no       A lead checks results first.
+ledger      sent     *          *           *       run /home/ada/hooks/ledger (2000 ms)  no           no
 ```
 
 With no hook loaded, as when the file turns `loop-guard` off and declares no other, it prints nothing on stdout and says `No hooks are loaded.` on stderr. Any other argument exits `2` with `usage: ripple hook list`.

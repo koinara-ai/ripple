@@ -1055,6 +1055,23 @@ describe('A message whose hooks rewrote it', () => {
 });
 
 describe('A held message', () => {
+  it('names the hook that holds it and its reason, the latest hold once held again', () => {
+    const message = heldFromCoordinator('note');
+    const first = message.holdOf().getOrThrow();
+    message.holdAgain({ ...heldBy('scan'), left: leftUnchanged });
+
+    const again = message.holdOf().getOrThrow();
+
+    expect([first.hook.value, first.reason]).toEqual(['loop-guard', 'Held by loop-guard.']);
+    expect([again.hook.value, again.reason]).toEqual(['scan', 'Held by scan.']);
+  });
+
+  it('has no hold when it was never held', () => {
+    const message = sendFromCoordinator('note');
+
+    expect(message.holdOf().isNone()).toBe(true);
+  });
+
   it('is under the same hold as a copy taken before no decision came between', () => {
     const message = heldFromCoordinator('note');
     const judged = Message.fromPrimitives(message.toPrimitives());

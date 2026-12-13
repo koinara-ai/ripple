@@ -18,7 +18,7 @@ const defaultPorts = () => ({
   refusalRepository: new InMemoryRefusalRepository(),
   hookSet: hookSetOf([]),
   commandHooks: { run: mock(async () => HookReport.notStarted()) },
-  auditEvents: { failed: mock() },
+  auditEvents: { publish: mock(), failed: mock() },
   transaction: new ImmediateTransaction(),
   clock: new FixedClock(new Date('2026-12-11T09:30:12.345Z')),
   newsSignal: new QuietNewsSignal(),

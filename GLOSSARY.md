@@ -260,6 +260,14 @@ _Avoid_: rate limiter, throttle
 A **Hook** that runs after something has happened to a **Message**, to record or report it, and never changes it. It is not a **Notification**.
 _Avoid_: notify hook, listener, webhook, observer
 
+**Audit point**:
+A **Hook point** after a change to a **Message** is stored, where **Audit hooks** run: when it is sent, refused by a **Hook**, held, released, rejected, read or acknowledged.
+_Avoid_: event type, trigger, audit gate
+
+**Audit event**:
+What an **Audit hook** learns of one change to a **Message**: which **Message**, between which **Agents**, at which **Hook point**, and its state then, but never its body. Each change gives one, at most once, and a call that changes nothing gives none.
+_Avoid_: notification, log entry, webhook payload, event message
+
 **Hold**:
 What a **Hook** does to stop a **Message** when it arrives, until the **Operator** decides it. It is **News** to the **Sender**.
 _Avoid_: quarantine, block, park

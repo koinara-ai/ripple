@@ -367,6 +367,26 @@ describe('HookSet.create', () => {
   });
 });
 
+describe('The audit hooks of a hook set', () => {
+  it('are every audit hook in file order, whatever its point, and no gate hook', () => {
+    const hookSet = hookSetOf([
+      { name: 'reads', on: 'read', run: ['/bin/log'] },
+      { name: 'scan', on: 'send', run: ['/bin/scan'] },
+      { name: 'sends', on: 'sent', run: ['/bin/log'] },
+      { name: 'review', on: 'deliver', decide: 'hold', reason: 'Check it.' },
+      { name: 'holds', on: 'held', run: ['/bin/log'] },
+    ]);
+
+    expect(namesOf(hookSet.auditHooks())).toEqual(['reads', 'sends', 'holds']);
+  });
+
+  it('are none in a set with gate hooks alone', () => {
+    const hookSet = hookSetOf([{ name: 'scan', on: 'send', run: ['/bin/scan'] }]);
+
+    expect(hookSet.auditHooks()).toEqual([]);
+  });
+});
+
 describe('The tell_sender of a hook', () => {
   it.each([
     ['true on send by default', { on: 'send' }, true],
@@ -404,7 +424,7 @@ describe('The refusals of HookSet.create', () => {
     ],
     [
       { name: 'scan', decide: 'accept' },
-      'hook[0].on is missing: name the hook point, send or deliver.',
+      'hook[0].on is missing: name the hook point, send, deliver or an audit point.',
     ],
     [
       { name: 'scan', on: 'arrive', decide: 'accept' },

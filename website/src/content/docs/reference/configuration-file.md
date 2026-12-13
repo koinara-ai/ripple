@@ -159,7 +159,7 @@ Required in the table. [Skill](/ripple/learn/agents-and-addresses/#skill) folder
 
 ## `[[hook]]`
 
-Since 0.7.0. Optional. The hooks that check messages, one table each. A hook checks a message at one gate: `send`, as its sender sends or replies, or `deliver`, before its recipient gets it. Each gate runs its default hooks first, then the file's hooks in file order; a file hook named after a default hook runs at its own place instead. A hook with [`decide`](#decide) decides once its filters match the message and, when it has a [`rate`](#rate), once the two agents reach it: `accept` lets the message through the rest of that gate, `refuse` refuses the whole send, and `hold` keeps the message from its recipient until the operator [releases](/ripple/learn/handling-messages/#release) or [rejects](/ripple/learn/handling-messages/#reject) it. Since 0.8.0, a hook with [`run`](#run) decides by the answer of its program instead. A refusal or a hold ends its gate. A message passes its send hooks, then its deliver hooks, once for each recipient.
+Since 0.7.0. Optional. The hooks that check messages, one table each. A hook checks a message at one gate: `send`, as its sender sends or replies, or `deliver`, before its recipient gets it. Each gate runs its default hooks first, then the file's hooks in file order; a file hook named after a default hook runs at its own place instead. A hook with [`decide`](#decide) decides once its filters match the message and, when it has a [`rate`](#rate), once the two agents reach it: `accept` lets the message through the rest of that gate, `refuse` refuses the whole send, and `hold` keeps the message from its recipient until the operator [releases](/ripple/learn/handling-messages/#release) or [rejects](/ripple/learn/handling-messages/#reject) it. Since 0.8.0, a hook with [`run`](#run) decides by the answer of its program instead. A refusal or a hold ends its gate. A message passes its send hooks, then its deliver hooks, once for each recipient. Since 0.8.0, a hook can instead run at an [audit point](#on), after a change is stored: an [audit hook](/ripple/learn/handling-messages/#audit-hook) records the change and never changes the message, so it takes `run`, optionally `timeout_ms`, and the filters, and no decision.
 
 ```toml
 [[hook]]
@@ -182,7 +182,7 @@ Unless its file turns it off, every daemon runs the default hook `loop-guard` fi
 
 Each snippet below is a fragment: it shows one key, and [`off`](#off)'s also shows the name it needs. A whole table also needs [`name`](#name-1), [`on`](#on), and [`decide`](#decide) or [`run`](#run), unless it is an `off` table.
 
-`ripple config check` checks the rules below only in a file that passes the schema: a file with a schema error shows those errors alone. An `on` other than `send` and `deliver` is an unknown value, refused as any other.
+`ripple config check` checks the rules below only in a file that passes the schema: a file with a schema error shows those errors alone. Since 0.8.0, an `on` that is neither a gate nor an audit point is an unknown value, refused as any other.
 
 ### `name`
 
@@ -200,7 +200,17 @@ Required. The hook's name, unique in the file: 1 to 32 lowercase letters, digits
 on = "deliver"
 ```
 
-Required, unless [`off`](#off) is set. The gate the hook checks: `send` or `deliver`.
+Required, unless [`off`](#off) is set. The hook point the hook checks: one of the two gates, `send`, which can refuse the message, or `deliver`, which can refuse or hold it.
+
+Since 0.8.0, an audit point is the other kind of hook point. The hook runs after the change that the point names is stored, and cannot change the message:
+
+- `sent`: a message is stored, unread or held, by a send or a reply;
+- `refused`: a send is refused by a hook, or by a hook that failed closed, and no message is stored;
+- `held`: a message is held;
+- `released`: the operator releases a held message;
+- `rejected`: a held message is rejected, by the operator, by the removal of its agent, or by a hook on release;
+- `read`: an agent reads an unread message;
+- `acknowledged`: an agent acknowledges a message or replies to it, or a [`wait`](/ripple/reference/tools/#wait) with `acknowledge` takes a note or an answer. A question or a result that such a wait takes is `read`.
 
 ### `from`
 
@@ -268,15 +278,40 @@ The program reads one JSON object on stdin, then end of file: the daemon's `ripp
 }
 ```
 
-The program answers with its exit status:
+At a gate, the program answers with its exit status:
 
 - exit `0` with nothing but whitespace on stdout allows the message on to the next hook of its gate;
 - exit `0` with one JSON object allows it on the same way, as `{"decision":"allow"}`, optionally with a rewritten `body`, or, at `deliver` only, with `"trust":"untrusted"`; it holds the message as `{"decision":"hold","reason":"..."}` at `deliver`, or refuses it as `{"decision":"refuse","reason":"..."}`;
 - exit `2` refuses the message, with its stderr as the reason, and its stdout ignored. With nothing on stderr but whitespace, it is a failure: `gave an empty reason`, which [`on_failure`](#on_failure) judges.
 
-Any other outcome is a failure: a program that cannot start, that passes its [`timeout_ms`](#timeout_ms), that prints more than 128 KiB, or that answers outside these rules. [`on_failure`](#on_failure) says what a failure does. [ADR 0025](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) gives the rules and the cause of each failure.
+Since 0.8.0, the reason of a refusal or a hold reaches the daemon's log and the audit hooks of `refused` and `held`, so a program's reason never quotes what it refused.
 
-The program runs in the folder that holds the file, with the daemon's environment plus [`RIPPLE_HOOK`](/ripple/reference/cli/#ripple_hook), the hook's name, and [`RIPPLE_ON`](/ripple/reference/cli/#ripple_on), its gate, and without [`RIPPLE_TOKEN`](/ripple/reference/cli/#ripple_token). [`ripple serve`](/ripple/reference/cli/#ripple-serve) reads the file when it starts, so a change to the file needs a restart.
+Any other outcome is a failure: a program that cannot start, that passes its [`timeout_ms`](#timeout_ms), that prints more than 128 KiB, or that answers outside these rules. At a gate, [`on_failure`](#on_failure) says what a failure does. [ADR 0025](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) gives the rules and the cause of each failure.
+
+Since 0.8.0. At an audit point, the program reads the same object, with `on` set to the audit point. Its `message` is the audit event, which never has a `body`:
+
+```json
+{
+  "ripple": "<version>",
+  "hook": "ledger",
+  "on": "sent",
+  "message": {
+    "id": "msg_3h8j2k5m7n9p1q4r6s8t",
+    "kind": "result",
+    "from": "builder-1",
+    "to": "coordinator",
+    "conversation": "msg_3h8j2k5m7n9p1q4r6s8t",
+    "sent_at": "2026-12-11T09:30:12.345Z",
+    "state": "unread"
+  }
+}
+```
+
+The event has the `id`, `kind`, `from`, `to`, `conversation`, `reply_to` and `trust` of the message, where they are set. A stored message's event adds `sent_at` and `state`, the state that its change stored: a held message's `sent` carries `held`, and a released one's `released` carries `unread`. A `held` event adds `hook` and `reason`. A `refused` event adds `hook` and `reason`, and has neither `state` nor `sent_at`. Its `id` is the one drawn for the gates, and no message with it is stored. The `reason` is the one the refusing or holding hook gave, which is why a gate program's reason never quotes the content it refused.
+
+Since 0.8.0. An audit hook succeeds when its program exits `0`, whatever it prints. Any other exit, `2` included, a signal, a timeout, more than 128 KiB on stdout, or a program that cannot start is a failure: Ripple logs it, and nothing else changes. [`on_failure`](#on_failure) does not apply. The program runs under the same argv rules, working directory, caps and timeout as a command hook at a gate, and its stderr is logged as a deliver hook's is. [`ripple serve`](/ripple/reference/cli/#ripple-serve) lists the lines it writes.
+
+The program runs in the folder that holds the file, with the daemon's environment plus [`RIPPLE_HOOK`](/ripple/reference/cli/#ripple_hook), the hook's name, and [`RIPPLE_ON`](/ripple/reference/cli/#ripple_on), its hook point, and without [`RIPPLE_TOKEN`](/ripple/reference/cli/#ripple_token). [`ripple serve`](/ripple/reference/cli/#ripple-serve) reads the file when it starts, so a change to the file needs a restart.
 
 Put no secret in `run`: any user on the machine can read a program's arguments while it runs, and [`ripple hook list`](/ripple/reference/cli/#ripple-hook-list) shows them; keep `ripple.toml` and each program it runs writable by your user only.
 
@@ -287,7 +322,7 @@ Put no secret in `run`: any user on the machine can read a program's arguments w
 decide = "hold"
 ```
 
-One of `decide` and [`run`](#run) is required, unless [`off`](#off) is set. A hook with `decide` is a built-in hook: it decides for a message it matches, with `accept`, `refuse` or `hold`. `hold` is for `deliver` hooks only. A table with both `decide` and `run` is refused.
+One of `decide` and [`run`](#run) is required, unless [`off`](#off) is set. A hook with `decide` is a built-in hook: it decides for a message it matches, with `accept`, `refuse` or `hold`. `hold` is for `deliver` hooks only. A table with both `decide` and `run` is refused. Since 0.8.0, `decide` is for gates only: an audit hook takes `run`, and a table at an audit point with `decide` is refused.
 
 ### `reason`
 
@@ -314,7 +349,7 @@ The hook decides only once the two agents of the message reach a number of messa
 timeout_ms = 2000
 ```
 
-Since 0.8.0. With [`run`](#run) only. How long the program may take, in milliseconds, as a whole number from `1` to `30000`: `5000` when absent. Past it the hook has failed, and [`on_failure`](#on_failure) decides. The gates run inside the sender's tool call, so the gate command hooks of one file may take `45000` ms in all, a hook without `timeout_ms` counting as `5000`. A file that goes past that is refused at the first table that takes the sum past it, at its `timeout_ms` line, or at its `[[hook]]` line when it has none, with `hook[<index>].timeout_ms takes the gate command hooks past 45000 ms in all.`
+Since 0.8.0. With [`run`](#run) only. How long the program may take, in milliseconds, as a whole number from `1` to `30000`: `5000` when absent. Past it the hook has failed: at a gate, [`on_failure`](#on_failure) decides, and at an audit point the failure is logged. The gates run inside the sender's tool call, so the gate command hooks of one file may take `45000` ms in all, a hook without `timeout_ms` counting as `5000`. Audit hooks do not count toward that sum. A file that goes past that is refused at the first table that takes the sum past it, at its `timeout_ms` line, or at its `[[hook]]` line when it has none, with `hook[<index>].timeout_ms takes the gate command hooks past 45000 ms in all.`
 
 ### `on_failure`
 
@@ -323,7 +358,7 @@ Since 0.8.0. With [`run`](#run) only. How long the program may take, in millisec
 on_failure = "open"
 ```
 
-Since 0.8.0. With [`run`](#run) only. What a failed command hook does to the message. `closed`, the default, refuses it at `send` with [`hook_failed`](/ripple/reference/tools/#send), and holds it at `deliver`, with the reason `The hook <name> failed: <cause>.`. `open` lets it through, unchanged by that hook. A hook fails in the cases that [`run`](#run) lists; [ADR 0025](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) names each cause.
+Since 0.8.0. With [`run`](#run) only, at a gate: an audit hook has none, since it changes no message. What a failed command hook does to the message. `closed`, the default, refuses it at `send` with [`hook_failed`](/ripple/reference/tools/#send), and holds it at `deliver`, with the reason `The hook <name> failed: <cause>.`. `open` lets it through, unchanged by that hook. A hook fails in the cases that [`run`](#run) lists; [ADR 0025](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) names each cause.
 
 ### `tell_sender`
 
@@ -332,7 +367,7 @@ Since 0.8.0. With [`run`](#run) only. What a failed command hook does to the mes
 tell_sender = true
 ```
 
-Whether the sender sees the hook's name and reason when it refuses or holds the message. Without it, a `send` hook tells the sender, a `deliver` hook does not, and `loop-guard` does.
+Whether the sender sees the hook's name and reason when it refuses or holds the message. Without it, a `send` hook tells the sender, a `deliver` hook does not, and `loop-guard` does. Since 0.8.0, `tell_sender` is for gates only: an audit hook tells the sender nothing, so a table at an audit point with `tell_sender` is refused.
 
 ### `off`
 

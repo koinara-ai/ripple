@@ -156,7 +156,12 @@ export class Hook {
             ...('reason' in action ? { reason: action.reason.toPrimitives() } : {}),
             ...action.rate.fold(absent, (rate) => ({ rate: rate.toPrimitives() })),
           }
-        : { run: action.run, timeoutMs: action.timeoutMs, onFailure: action.onFailure }),
+        : {
+            run: action.run,
+            timeoutMs: action.timeoutMs,
+            // An audit hook fails without changing anything, so it has no on_failure (ADR 0025).
+            ...(isGatePoint(this.point) ? { onFailure: action.onFailure } : {}),
+          }),
       tellSender: this.tellSender,
       isDefault: this.isDefault,
     };

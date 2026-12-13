@@ -51,7 +51,7 @@ Deliver hooks: loop-guard.
 ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/share/ripple
 ```
 
-Since 0.7.0, the two lines before the last one name the [hooks](/ripple/reference/configuration-file/#hook) the daemon runs, as [`ripple serve`](/ripple/reference/cli/#ripple-serve) describes.
+Since 0.7.0, the lines before the last one name the [hooks](/ripple/reference/configuration-file/#hook) the daemon runs, as [`ripple serve`](/ripple/reference/cli/#ripple-serve) describes. Since 0.8.0, one more line names the [audit hooks](/ripple/learn/handling-messages/#audit-hook), when the file declares any.
 
 Agents reach the daemon at the `/mcp` URL it prints. The operator reaches it with the other `ripple` commands. [Keep the daemon running](/ripple/guides/keep-the-daemon-running/) starts it at login.
 

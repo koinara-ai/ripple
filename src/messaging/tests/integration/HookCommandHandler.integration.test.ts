@@ -97,6 +97,19 @@ describe('The command that lists the hooks', () => {
     });
   });
 
+  it('lists an audit hook after the deliver hooks, with its run and timeout alone', async () => {
+    const listed = await listWith([
+      { name: 'audit', on: 'sent', run: ['/bin/log'], timeout_ms: 800 },
+      { name: 'scan', on: 'deliver', decide: 'hold', reason: 'Check it.' },
+    ]);
+
+    expect(listed.stdout.split('\n').slice(1, 4)).toEqual([
+      'loop-guard  deliver  *     *   *     hold at 60 in 600s     yes          yes      These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject.',
+      'scan        deliver  *     *   *     hold                   no           no       Check it.',
+      'audit       sent     *     *   *     run /bin/log (800 ms)  no           no',
+    ]);
+  });
+
   it('lists a run with its control and format characters as spaces', async () => {
     const listed = await listWith([
       { name: 'loop-guard', off: true },

@@ -3,7 +3,9 @@ import type { MessageRepository } from '@/messaging/domain/repositories/MessageR
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { AgentLookupService } from './AgentLookupService';
 import type { AgentRemovalDto } from './AgentRemovalDto';
-import type { CommittedChanges, NewsService } from './NewsService';
+import type { AuditService } from './AuditService';
+import type { CommittedChanges } from './CommittedChanges';
+import type { NewsService } from './NewsService';
 
 type Removal = { result: AgentRemovalDto; changes: CommittedChanges };
 
@@ -20,11 +22,13 @@ export class RemoveAgentUseCase {
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
     private readonly news: NewsService,
+    private readonly audit: AuditService,
   ) {}
 
   async execute(name: string): Promise<AgentRemovalDto> {
     const removal = await this.remove(name);
     this.news.afterCommit(removal.changes);
+    this.audit.afterCommit(removal.changes);
     return removal.result;
   }
 

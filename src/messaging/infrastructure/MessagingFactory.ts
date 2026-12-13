@@ -1,6 +1,7 @@
 import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeMessagesUseCase';
 import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
+import { AuditService } from '@/messaging/application/AuditService';
 import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
 import { AwaitNewsUseCase } from '@/messaging/application/AwaitNewsUseCase';
 import { CountNewsUseCase } from '@/messaging/application/CountNewsUseCase';
@@ -85,6 +86,7 @@ export class MessagingFactory {
     const messageLookup = new MessageLookupService(messageRepository);
     const reachLookup = new ReachLookupService(contactRepository);
     const news = new NewsService(messageRepository, newsSignal, notifier, clock);
+    const audit = new AuditService(hookSet, auditEvents);
     const gate = new HookGateService(
       hookSet,
       messageRepository,
@@ -122,6 +124,7 @@ export class MessagingFactory {
         messageRepository,
         transaction,
         news,
+        audit,
       ),
       listHeldMessages: new ListHeldMessagesUseCase(messageRepository, transaction),
       listHooks: new ListHooksUseCase(hookSet),
@@ -132,12 +135,14 @@ export class MessagingFactory {
         transaction,
         clock,
         news,
+        audit,
       ),
       rejectHeldMessage: new RejectHeldMessageUseCase(
         heldLookup,
         messageRepository,
         transaction,
         news,
+        audit,
       ),
       sendMessage: new SendMessageUseCase(
         agentLookup,
@@ -148,6 +153,7 @@ export class MessagingFactory {
         news,
         reachLookup,
         gate,
+        audit,
       ),
       replyToMessage: new ReplyToMessageUseCase(
         agentLookup,
@@ -158,6 +164,7 @@ export class MessagingFactory {
         clock,
         news,
         gate,
+        audit,
       ),
       listInbox: new ListInboxUseCase(agentLookup, messageLookup, messageRepository, transaction),
       readMessages: new ReadMessagesUseCase(
@@ -166,6 +173,7 @@ export class MessagingFactory {
         messageRepository,
         transaction,
         news,
+        audit,
       ),
       acknowledgeMessages: new AcknowledgeMessagesUseCase(
         agentLookup,
@@ -173,6 +181,7 @@ export class MessagingFactory {
         messageRepository,
         transaction,
         clock,
+        audit,
       ),
       listQuestions: new ListQuestionsUseCase(messageRepository, transaction),
       withdrawQuestion: new WithdrawQuestionUseCase(
@@ -198,7 +207,7 @@ export class MessagingFactory {
         messageRepository,
         transaction,
       ),
-      waitForNews: new WaitForNewsUseCase(agentLookup, news, transaction, clock),
+      waitForNews: new WaitForNewsUseCase(agentLookup, news, transaction, clock, audit),
       showMessage: new ShowMessageUseCase(messageRepository, transaction),
       listMessages: new ListMessagesUseCase(messageRepository, transaction),
       showConversation: new ShowConversationUseCase(messageRepository, transaction),

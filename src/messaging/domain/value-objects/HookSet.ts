@@ -84,7 +84,7 @@ const nameFault = ({ name }: HookTable) =>
 
 const onFault = ({ on }: HookTable) => {
   if (on === undefined) {
-    return ['on is missing: name the hook point, send or deliver.'];
+    return ['on is missing: name the hook point, send, deliver or an audit point.'];
   }
   return isGate(on) || isAuditPoint(on)
     ? []
@@ -330,5 +330,10 @@ export class HookSet {
   // The hooks of one gate, in the order they run.
   chainOf(gate: GatePoint): Hook[] {
     return this.hooks.filter((hook) => hook.point === gate);
+  }
+
+  // The audit hooks, in file order, whatever their audit point (ADR 0025).
+  auditHooks(): Hook[] {
+    return this.hooks.filter((hook) => isAuditPoint(hook.point));
   }
 }

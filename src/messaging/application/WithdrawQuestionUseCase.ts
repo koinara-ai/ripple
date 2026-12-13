@@ -4,10 +4,11 @@ import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { AgentLookupService } from './AgentLookupService';
+import type { CommittedChanges } from './CommittedChanges';
 import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
 import type { MessageSummaryDto } from './MessageSummaryDto';
-import type { CommittedChanges, NewsService } from './NewsService';
+import type { NewsService } from './NewsService';
 
 type Withdrawal = { question: MessageSummaryDto; changes: CommittedChanges };
 

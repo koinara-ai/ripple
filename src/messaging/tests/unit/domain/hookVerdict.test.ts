@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { verdictOf } from '@/messaging/domain/services/hookVerdict';
+import { auditFailureOf, verdictOf } from '@/messaging/domain/services/hookVerdict';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import type { GatePoint, Verdict } from '@/messaging/domain/value-objects/Hook';
 import { HookReport } from '@/messaging/domain/value-objects/HookReport';
@@ -254,5 +254,34 @@ describe('The verdict of a command hook', () => {
       cause: 'could not start',
       onFailure: 'open',
     });
+  });
+});
+
+describe('The outcome of an audit hook', () => {
+  it.each([
+    ['empty stdout', ''],
+    ['garbage', 'not json at all'],
+    ['a decision', '{"decision":"refuse"}'],
+  ])('succeeds when it exits 0, whatever it printed: %s', (_, stdout) => {
+    expect(auditFailureOf(exitedZero(stdout)).isNone()).toBe(true);
+  });
+
+  it.each([
+    [
+      'exit 1',
+      HookReport.ended({ ending: { status: 1 }, stdout: bytesOf(''), stderr: '' }),
+      'exited with status 1',
+    ],
+    ['exit 2', exitedTwo('a reason'), 'exited with status 2'],
+    [
+      'a signal',
+      HookReport.ended({ ending: { signal: 'SIGKILL' }, stdout: bytesOf(''), stderr: '' }),
+      'was stopped by SIGKILL',
+    ],
+    ['the timeout', HookReport.timedOut(5000), 'timed out after 5000 ms'],
+    ['a passed cap', HookReport.passedCap(), 'printed more than 128 KiB'],
+    ['a hook that could not start', HookReport.notStarted(), 'could not start'],
+  ])('fails on %s, naming the cause as a gate hook would', (_, report, cause) => {
+    expect(auditFailureOf(report).getOrThrow()).toBe(cause);
   });
 });

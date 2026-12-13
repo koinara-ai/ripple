@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
-import type { CommandHookRun } from '@/messaging/application/ports/CommandHooks';
+import type { GateHookRun } from '@/messaging/application/ports/CommandHooks';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryContactRepository } from '@/messaging/domain/repositories/ContactRepository';
@@ -28,7 +28,7 @@ const allows = answered('');
 const refuses = (reason: string) =>
   HookReport.ended({ ending: { status: 2 }, stdout: new Uint8Array(), stderr: reason });
 
-type Answer = (command: CommandHookRun) => HookReport | Promise<HookReport>;
+type Answer = (command: GateHookRun) => HookReport | Promise<HookReport>;
 
 // The use cases with every hook set to judge one send, over in-memory stores. The command hooks are
 // a stub that answers each run, and may change the stores while the hooks run, between the send's
@@ -45,8 +45,8 @@ const createWorld = (tables: HookTable[], answer: Answer = () => allows) => {
     clock: new FixedClock(now),
   };
   const transaction = new FakeCountingTransaction();
-  const commandHooks = { run: mock(async (command: CommandHookRun) => answer(command)) };
-  const auditEvents = { failed: mock() };
+  const commandHooks = { run: mock(async (command: GateHookRun) => answer(command)) };
+  const auditEvents = { publish: mock(), failed: mock() };
   const useCases = inMemoryUseCases({
     ...ports,
     transaction,
@@ -404,7 +404,7 @@ describe('Sending with command hooks', () => {
   });
 
   describe('a retry after a rewrite', () => {
-    const rewritingFor = (recipient: string) => (command: CommandHookRun) =>
+    const rewritingFor = (recipient: string) => (command: GateHookRun) =>
       command.message.to.value === recipient
         ? answered('{"decision":"allow","body":"Ready for [redacted]."}')
         : allows;

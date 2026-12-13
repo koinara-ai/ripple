@@ -5,7 +5,9 @@ import {
   initialStateOf,
   type Passage,
   type Refused,
+  type RefusedMessage,
   refusalsOf,
+  refusedMessagesOf,
 } from '@/messaging/domain/services/passage';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
@@ -18,6 +20,8 @@ import type { Transaction } from '@/shared/application/ports/Transaction';
 import type { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 import type { AgentLookupService } from './AgentLookupService';
+import type { AuditService } from './AuditService';
+import type { CommittedChanges } from './CommittedChanges';
 import type { HookGateService, Prepared } from './HookGateService';
 import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
@@ -25,7 +29,11 @@ import type { NewsService } from './NewsService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { ReplyToMessageRequest } from './ReplyToMessageRequest';
 
-type Stored = { receipt: ReceiptDto; sent: Message[] } | { refused: DomainError };
+type Stored =
+  | { receipt: ReceiptDto; changes: CommittedChanges }
+  | { refused: DomainError; messages: RefusedMessage[] };
+
+type Passed = { message: GatedMessage; passage: Passage };
 
 type ReplyDraft = {
   replier: AgentName;
@@ -50,17 +58,20 @@ export class ReplyToMessageUseCase {
     private readonly clock: Clock,
     private readonly news: NewsService,
     private readonly gate: HookGateService,
+    private readonly audit: AuditService,
   ) {}
 
   // The recipient learns of a new reply only after it is committed (ADR 0008). A replay stores
   // nothing, so it is no news.
-  // A refusal by a hook is raised only after its refusal record commits (ADR 0025).
+  // A refusal by a hook is audited and raised only after its refusal record commits (ADR 0025).
   async execute(request: ReplyToMessageRequest): Promise<ReceiptDto> {
     const stored = await this.store(await this.draftOf(request));
     if ('refused' in stored) {
+      this.audit.afterCommit({ refused: stored.messages });
       throw stored.refused;
     }
-    this.news.afterCommit({ sent: stored.sent });
+    this.news.afterCommit(stored.changes);
+    this.audit.afterCommit(stored.changes);
     return stored.receipt;
   }
 
@@ -105,10 +116,13 @@ export class ReplyToMessageUseCase {
     const [refused] = refusalsOf([{ message, passage }]);
     if (refused !== undefined) {
       const earlier = await this.earlierReply(draft);
+      const passed = { message, passage };
       return earlier.fold(
-        () => this.refuse(draft, refused),
+        () => this.refuse(draft, refused, passed),
         async (found) =>
-          found.repeats(this.contentOf(draft)) ? this.replay(found) : this.refuse(draft, refused),
+          found.repeats(this.contentOf(draft))
+            ? this.replay(found)
+            : this.refuse(draft, refused, passed),
       );
     }
     const checked = await this.check(draft);
@@ -166,7 +180,7 @@ export class ReplyToMessageUseCase {
   ): Promise<Stored> {
     const [refused] = refusalsOf([{ message, passage }]);
     if (refused !== undefined) {
-      return this.refuse(draft, refused);
+      return this.refuse(draft, refused, { message, passage });
     }
     const now = this.clock.now();
     const reply = original.reply({
@@ -181,23 +195,25 @@ export class ReplyToMessageUseCase {
       sentAt: now,
       idempotencyKey: draft.idempotencyKey,
     });
+    // What acknowledging moves, asked before it moves anything (CQS).
+    const acknowledged = [original].filter((message) => message.isOpenFor(draft.replier));
     if (original.isAddressedTo(draft.replier)) {
       original.acknowledgeBy(draft.replier, now);
     }
     original.settleBy(reply);
     await this.messageRepository.save(reply);
     await this.messageRepository.save(original);
-    return { receipt: MessageMapper.toReceipt(reply), sent: [reply] };
+    return { receipt: MessageMapper.toReceipt(reply), changes: { sent: [reply], acknowledged } };
   }
 
-  private async refuse(draft: ReplyDraft, refused: Refused): Promise<Stored> {
+  private async refuse(draft: ReplyDraft, refused: Refused, passed: Passed): Promise<Stored> {
     await this.gate.recordRefusals(draft.replier, [refused]);
-    return { refused: this.gate.refusalOf(refused) };
+    return { refused: this.gate.refusalOf(refused), messages: refusedMessagesOf([passed]) };
   }
 
   // ADR 0005: the same content stores nothing new and answers the first receipt, even when the
   // reply was an answer that has since settled its question.
   private replay(earlier: Message): Stored {
-    return { receipt: { ...MessageMapper.toReceipt(earlier), replay: true }, sent: [] };
+    return { receipt: { ...MessageMapper.toReceipt(earlier), replay: true }, changes: {} };
   }
 }

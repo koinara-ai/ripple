@@ -218,7 +218,7 @@ describe('Configuration as code', () => {
         ].join('\n'),
       );
       const refusal = [
-        `${configurationPath}:16: hook[0].on is missing: name the hook point, send or deliver.`,
+        `${configurationPath}:16: hook[0].on is missing: name the hook point, send, deliver or an audit point.`,
         `${configurationPath}:24: hook[1].decide cannot be hold on send: refuse instead.`,
         '',
       ].join('\n');

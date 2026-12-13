@@ -105,6 +105,7 @@ export class Factory {
       graceMs: 1_000,
       log: console.error,
     });
+    const auditEvents = new QueuedAuditEvents(commandHooks, console.error);
     const useCases = MessagingFactory.createUseCases({
       agentRepository: new SqliteAgentRepository(store),
       contactRepository: new SqliteContactRepository(store),
@@ -112,7 +113,7 @@ export class Factory {
       refusalRepository: new SqliteRefusalRepository(store),
       hookSet: hooks.hookSet,
       commandHooks,
-      auditEvents: new QueuedAuditEvents(console.error),
+      auditEvents,
       transaction: new SqliteTransaction(store),
       clock,
       newsSignal,
@@ -165,7 +166,10 @@ export class Factory {
         return mcpEndpoint.handle(request, agentName, token);
       },
       serveOperator: (request, keepOpen) => operatorController.handle(request, keepOpen),
+      // The audit queues start no run once stopped, and drop what waits with one line per queue,
+      // not one failure per event (ADR 0025, "Delivery").
       closeMcp: () => {
+        auditEvents.stop();
         void commandHooks.endAll();
         newsSignal.stop();
         routes.close();

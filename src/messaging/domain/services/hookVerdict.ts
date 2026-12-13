@@ -1,6 +1,10 @@
 import { Body } from '@/messaging/domain/value-objects/Body';
 import type { Failure, GatePoint, Verdict } from '@/messaging/domain/value-objects/Hook';
-import type { HookEnding, HookReport } from '@/messaging/domain/value-objects/HookReport';
+import type {
+  HookEnding,
+  HookHappening,
+  HookReport,
+} from '@/messaging/domain/value-objects/HookReport';
 import { Reason } from '@/messaging/domain/value-objects/Reason';
 import { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
@@ -32,31 +36,50 @@ export const verdictOf = (report: HookReport, point: GatePoint, onFailure: Failu
   return 'cause' in judged ? { decision: 'fail', cause: judged.cause, onFailure } : judged;
 };
 
-const verdictFromReport = ({ happening }: HookReport, point: GatePoint): Judged => {
-  if (happening.happened === 'not-started') {
-    return { cause: 'could not start' };
+// An audit hook succeeds when it exits 0, whatever it prints; anything else fails, with the cause
+// a gate hook's failure would name, exit 2 included (ADR 0025, "Delivery").
+export const auditFailureOf = ({ happening }: HookReport): Maybe<string> => {
+  if (happening.happened !== 'ended') {
+    return Maybe.some(unendedCause(happening));
   }
-  if (happening.happened === 'timed-out') {
-    return { cause: `timed out after ${happening.afterMs} ms` };
+  const { ending } = happening;
+  if ('signal' in ending) {
+    return Maybe.some(signalCause(ending.signal));
   }
-  if (happening.happened === 'passed-cap') {
-    return { cause: 'printed more than 128 KiB' };
-  }
-  return judgeEnding(happening, point);
+  return ending.status === 0 ? Maybe.none() : Maybe.some(statusCause(ending.status));
 };
+
+const verdictFromReport = ({ happening }: HookReport, point: GatePoint): Judged =>
+  happening.happened === 'ended'
+    ? judgeEnding(happening, point)
+    : { cause: unendedCause(happening) };
+
+// A start failure, a timeout or a passed cap ends the report, whatever the process did next.
+const unendedCause = (happening: Exclude<HookHappening, { happened: 'ended' }>): string => {
+  if (happening.happened === 'not-started') {
+    return 'could not start';
+  }
+  return happening.happened === 'timed-out'
+    ? `timed out after ${happening.afterMs} ms`
+    : 'printed more than 128 KiB';
+};
+
+const signalCause = (signal: string) => `was stopped by ${signal}`;
+
+const statusCause = (status: number) => `exited with status ${status}`;
 
 const judgeEnding = (
   { ending, stdout, stderr }: { ending: HookEnding; stdout: Uint8Array; stderr: string },
   point: GatePoint,
 ): Judged => {
   if ('signal' in ending) {
-    return { cause: `was stopped by ${ending.signal}` };
+    return { cause: signalCause(ending.signal) };
   }
   if (ending.status === 2) {
     return reasoned('refuse', stderr);
   }
   if (ending.status !== 0) {
-    return { cause: `exited with status ${ending.status}` };
+    return { cause: statusCause(ending.status) };
   }
   return judgeStdout(stdout, point);
 };

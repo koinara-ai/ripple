@@ -562,6 +562,11 @@ export class Message {
     );
   }
 
+  // The hook of its latest hold and the reason it gave, held, released or rejected since.
+  holdOf(): Maybe<{ hook: HookName; reason: string }> {
+    return this.handling.hold.map(({ hook, reason }) => ({ hook, reason }));
+  }
+
   // The hooks a release must not run on it: those that already ran, the one that held it included.
   hooksAlreadyRun(): HookName[] {
     return this.handling.hold.fold(
@@ -671,6 +676,11 @@ export class Message {
 
   isNoteOrAnswer(): boolean {
     return this.envelope.kind.isNoteOrAnswer();
+  }
+
+  // Its recipient has not read it yet, so reading it would move its state (ADR 0004).
+  isUnreadFor(agent: AgentName): boolean {
+    return agent.equals(this.envelope.recipient) && this.handling.state === 'unread';
   }
 
   // An open message is one in its recipient's inbox that it has not acknowledged (ADR 0004).

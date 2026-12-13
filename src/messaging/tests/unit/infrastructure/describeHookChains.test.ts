@@ -26,4 +26,19 @@ describe('The startup lines of the hook chains', () => {
 
     expect(lines).toEqual(['No send hooks.', 'No deliver hooks.']);
   });
+
+  it('names the audit hooks in file order after the deliver line', () => {
+    const hookSet = hookSetOf([
+      { name: 'audit-read', on: 'read', run: ['/bin/log'] },
+      { name: 'audit-sent', on: 'sent', run: ['/bin/log'] },
+    ]);
+
+    const lines = describeHookChains(hookSet);
+
+    expect(lines).toEqual([
+      'No send hooks.',
+      'Deliver hooks: loop-guard.',
+      'Audit hooks: audit-read, audit-sent.',
+    ]);
+  });
 });

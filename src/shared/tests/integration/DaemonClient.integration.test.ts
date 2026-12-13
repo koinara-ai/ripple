@@ -219,7 +219,7 @@ describe('The daemon client', () => {
     );
   });
 
-  it('refuses a command hook without its timeout or its on_failure', async () => {
+  it('refuses a command hook without its timeout', async () => {
     const hook = {
       name: 'scan',
       on: 'send',
@@ -228,7 +228,7 @@ describe('The daemon client', () => {
       run: ['/bin/scan'],
     };
     const failures: unknown[] = [];
-    for (const partial of [{ on_failure: 'open' }, { timeout_ms: 800 }]) {
+    for (const partial of [{ on_failure: 'open' }, {}]) {
       answer = () => Response.json({ hooks: [{ ...hook, ...partial }] });
       failures.push(
         await createClient()

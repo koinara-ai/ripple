@@ -11,26 +11,15 @@ import {
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import type { Clock } from '@/shared/application/ports/Clock';
 import { Maybe } from '@/shared/domain/Maybe';
+import type { CommittedChanges } from './CommittedChanges';
 import { MessageMapper } from './MessageMapper';
 import type { NewsCountDto } from './NewsCountDto';
 import type { NewsDto } from './NewsDto';
 import type { NewsSignal, SignalEnd } from './ports/NewsSignal';
 import type { Notifier } from './ports/Notifier';
 
-// What a commit changed that can be news (ADR 0008), reported by a use case right after the commit.
-export type CommittedChanges = {
-  // Messages the commit stored: news for their recipients, or for their senders when held
-  // (ADR 0025).
-  sent?: Message[];
-  // Messages the commit held again, or rejected: news for their senders (ADR 0025).
-  heldOrRejected?: Message[];
-  // Messages the commit released: news for their recipients (ADR 0025).
-  released?: Message[];
-  // Questions the commit abandoned: news for the agent that did not cause it.
-  abandoned?: Message[];
-  // Agents whose token the commit revoked: their waits check it again. No news.
-  revoked?: AgentName[];
-};
+// What a take returns, and what it moved from unread.
+export type Taken = { news: NewsDto; changes: CommittedChanges };
 
 // More held entries than fit in one result, so a wait never reads a runaway sender's every hold:
 // an entry takes at least about 170 characters of the 50,000.
@@ -70,28 +59,28 @@ export class NewsService {
   // Wait's result (ADR 0008): every untold abandonment, and a batch of unread messages within the
   // budget, the batch marked read and the abandonments told; none when the agent has no news. A
   // take marks what it returns, in the same transaction (ADR 0008): the two takes are the only
-  // commands here that answer.
-  take(waiter: AgentName): Promise<Maybe<NewsDto>> {
-    return this.takeMarking(waiter, sizeInResult, async () => {});
+  // commands here that answer. It also gives what it moved, for the caller to report once the
+  // transaction commits (ADR 0025).
+  take(waiter: AgentName): Promise<Maybe<Taken>> {
+    // Stryker disable next-line ArrowFunction: undefined filters as false does
+    return this.takeMarking(waiter, sizeInResult, () => false);
   }
 
   // The same take, which also acknowledges the notes and answers it returns (ADR 0008, amended).
   // Questions and results stay open.
-  takeAcknowledging(waiter: AgentName): Promise<Maybe<NewsDto>> {
-    return this.takeMarking(waiter, sizeAcknowledgedInResult, async (taken) => {
-      const acknowledgedAt = this.clock.now();
-      for (const message of taken.filter((each) => each.isNoteOrAnswer())) {
-        message.acknowledgeBy(waiter, acknowledgedAt);
-        await this.messageRepository.save(message);
-      }
-    });
+  takeAcknowledging(waiter: AgentName): Promise<Maybe<Taken>> {
+    return this.takeMarking(waiter, sizeAcknowledgedInResult, (message) =>
+      message.isNoteOrAnswer(),
+    );
   }
 
+  // Every message taken is unread: one it acknowledges moves to acknowledged alone, the others to
+  // read (ADR 0025).
   private async takeMarking(
     waiter: AgentName,
     sizeOf: MessageSize,
-    afterReading: (taken: Message[]) => Promise<void>,
-  ): Promise<Maybe<NewsDto>> {
+    acknowledges: (message: Message) => boolean,
+  ): Promise<Maybe<Taken>> {
     const { abandoned, unread, holds } = await this.find(waiter);
     if (unread.length === 0 && abandoned.length === 0 && holds.length === 0) {
       return Maybe.none();
@@ -104,8 +93,13 @@ export class NewsService {
       unread_left: Number.MAX_SAFE_INTEGER,
     };
     const { taken } = this.batchWithin(unread, frame, sizeOf);
+    const acknowledged = taken.filter(acknowledges);
     await this.markRead(waiter, taken);
-    await afterReading(taken);
+    const acknowledgedAt = this.clock.now();
+    for (const message of acknowledged) {
+      message.acknowledgeBy(waiter, acknowledgedAt);
+      await this.messageRepository.save(message);
+    }
     const toldAt = this.clock.now();
     for (const question of abandoned) {
       question.tellAbandonmentTo(waiter, toldAt);
@@ -120,10 +114,13 @@ export class NewsService {
       await this.messageRepository.save(message);
     }
     return Maybe.some({
-      messages: taken.map(MessageMapper.toMessage),
-      abandoned: abandoned.map(MessageMapper.toSummary),
-      held: held.map(({ entry }) => entry),
-      unread_left: await this.messageRepository.countUnreadMessages(waiter),
+      news: {
+        messages: taken.map(MessageMapper.toMessage),
+        abandoned: abandoned.map(MessageMapper.toSummary),
+        held: held.map(({ entry }) => entry),
+        unread_left: await this.messageRepository.countUnreadMessages(waiter),
+      },
+      changes: { read: taken.filter((message) => !acknowledges(message)), acknowledged },
     });
   }
 

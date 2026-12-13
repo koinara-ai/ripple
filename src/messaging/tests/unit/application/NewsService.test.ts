@@ -75,7 +75,7 @@ describe('News', () => {
 
     const taken = await news.take(builder);
 
-    expect(taken.getOrThrow()).toEqual({
+    expect(taken.getOrThrow().news).toEqual({
       messages: [
         {
           id: message.id.value,
@@ -119,7 +119,7 @@ describe('News', () => {
     question.withdrawBy(coordinator);
     await messageRepository.save(question);
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(taken).toMatchObject({
       messages: [],
@@ -198,7 +198,7 @@ describe('News', () => {
     await messageRepository.save(question);
     news.afterCommit({ abandoned: [question] });
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(taken.messages).toMatchObject([{ id: question.id.value, state: 'read' }]);
     expect(taken.abandoned).toMatchObject([
@@ -293,7 +293,7 @@ describe('News', () => {
     await withdrawnAndNote(messageRepository);
     await news.count(builder);
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect([taken.messages.length, taken.abandoned.length]).toEqual([2, 1]);
   });
@@ -355,7 +355,7 @@ describe('News taken within the budget', () => {
       await sent(messageRepository, { body: `Step ${count}.` });
     }
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(taken.messages.map((message) => message.body)).toEqual(
       Array.from({ length: 10 }, (_, position) => `Step ${position + 1}.`),
@@ -367,7 +367,7 @@ describe('News taken within the budget', () => {
     const { messageRepository, news } = createNews();
     await notesOf(messageRepository, [16_454, 16_454, 16_445]);
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(JSON.stringify(taken).length).toBe(49_978);
     expect(taken.messages).toHaveLength(3);
@@ -377,7 +377,7 @@ describe('News taken within the budget', () => {
     const { messageRepository, news } = createNews();
     await notesOf(messageRepository, [16_454, 16_454, 16_446]);
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(taken.messages).toHaveLength(2);
     expect(taken.unread_left).toBe(1);
@@ -388,7 +388,7 @@ describe('News taken within the budget', () => {
     const { messageRepository, news } = createNews();
     await notesOf(messageRepository, [16_448, 16_448, 16_439]);
 
-    const taken = (await news.takeAcknowledging(builder)).getOrThrow();
+    const taken = (await news.takeAcknowledging(builder)).getOrThrow().news;
 
     expect(JSON.stringify(taken).length).toBe(49_984);
     expect(taken.messages.map((message) => message.state)).toEqual([
@@ -402,7 +402,7 @@ describe('News taken within the budget', () => {
     const { messageRepository, news } = createNews();
     await notesOf(messageRepository, [16_454, 16_454, 16_455]);
 
-    const taken = (await news.takeAcknowledging(builder)).getOrThrow();
+    const taken = (await news.takeAcknowledging(builder)).getOrThrow().news;
 
     expect(JSON.stringify(taken).length).toBeLessThanOrEqual(50_000);
     expect([taken.messages.length, taken.unread_left]).toEqual([2, 1]);
@@ -417,7 +417,7 @@ describe('News taken within the budget', () => {
       const { messageRepository, news } = createNews();
       await notesOf(messageRepository, [...lengths], kind);
 
-      const taken = (await news.takeAcknowledging(builder)).getOrThrow();
+      const taken = (await news.takeAcknowledging(builder)).getOrThrow().news;
 
       expect(taken.messages.map((message) => message.state)).toEqual(['read', 'read', 'read']);
     });
@@ -427,7 +427,7 @@ describe('News taken within the budget', () => {
     const { messageRepository, news } = createNews();
     await notesOf(messageRepository, [16_448, 16_448, 16_440]);
 
-    const taken = (await news.takeAcknowledging(builder)).getOrThrow();
+    const taken = (await news.takeAcknowledging(builder)).getOrThrow().news;
 
     expect([taken.messages.length, taken.unread_left]).toEqual([2, 1]);
   });
@@ -437,7 +437,7 @@ describe('News taken within the budget', () => {
     await abandonedByRemoval(messageRepository);
     await notesOf(messageRepository, [16_369, 16_369, 16_359]);
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(JSON.stringify(taken).length).toBe(49_978);
     expect([taken.abandoned.length, taken.messages.length]).toEqual([1, 3]);
@@ -448,7 +448,7 @@ describe('News taken within the budget', () => {
     await abandonedByRemoval(messageRepository);
     await notesOf(messageRepository, [16_369, 16_369, 16_360]);
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect([taken.abandoned.length, taken.messages.length, taken.unread_left]).toEqual([1, 2, 1]);
   });
@@ -467,7 +467,7 @@ describe('News taken within the budget', () => {
     }
     await sent(messageRepository);
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(taken.abandoned).toHaveLength(210);
     expect(taken.messages.map((message) => message.body)).toEqual(['Build the parser.']);
@@ -598,8 +598,8 @@ describe('Holds taken within the budget', () => {
     }
     await abandonedTo(messageRepository, abandonmentsLeavingRoomFor(2, sample, held[0]) - 1);
 
-    const first = (await news.take(builder)).getOrThrow();
-    const second = (await news.take(builder)).getOrThrow();
+    const first = (await news.take(builder)).getOrThrow().news;
+    const second = (await news.take(builder)).getOrThrow().news;
 
     expect(idsOf(first.held)).toEqual(held.slice(0, 2).map(({ id }) => id.value));
     expect(idsOf(second.held)).toEqual(held.slice(2).map(({ id }) => id.value));
@@ -631,7 +631,7 @@ describe('Holds taken within the budget', () => {
     }
     const held = await heldFrom(messageRepository, 3, reason);
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(room - 2 * entrySize(reason)).toBeLessThan(18);
     expect(idsOf(taken.held)).toEqual(held.slice(0, 2).map(({ id }) => id.value));
@@ -660,7 +660,7 @@ describe('Holds taken within the budget', () => {
     await abandonedTo(messageRepository, count - 1);
     expect(roomAfter(count)).toBeLessThan(entrySize);
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(idsOf(taken.held)).toEqual([held[0].id.value]);
   });
@@ -676,8 +676,8 @@ describe('Holds taken within the budget', () => {
     await heldFrom(withHold.messageRepository, 1);
 
     const taken = [
-      (await without.news.take(builder)).getOrThrow(),
-      (await withHold.news.take(builder)).getOrThrow(),
+      (await without.news.take(builder)).getOrThrow().news,
+      (await withHold.news.take(builder)).getOrThrow().news,
     ];
 
     expect(taken.map(({ messages }) => messages.length)).toEqual([3, 2]);
@@ -703,7 +703,7 @@ describe('Holds taken within the budget', () => {
       (_, position) => sizes.slice(0, position + 1).reduce((sum, size) => sum + size, 0) <= room,
     ).length;
 
-    const taken = (await news.take(builder)).getOrThrow();
+    const taken = (await news.take(builder)).getOrThrow().news;
 
     expect(messageRepository.untoldHoldLimits()).toEqual([300]);
     expect(taken.held).toHaveLength(fitting);

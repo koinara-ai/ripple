@@ -54,6 +54,20 @@ A **Release** is what the operator does to let a held message reach its recipien
 
 A **Reject** is what the operator does to decide that a held message never reaches its recipient. The message is then a rejected message, which its recipient never sees. Its sender learns of the rejection as news, and a rejected question is [abandoned](/ripple/learn/questions/#abandoned-question) instead. The operator does this with [`ripple hold reject`](/ripple/reference/cli/#ripple-hold-reject).
 
+## Recording what happens to messages
+
+Since 0.8.0. An operator who needs a record of what happens to messages, or an alert when something does, needs a check that runs after the change. A hook at a gate decides, so it can refuse or hold a message. A record should not be able to change what it records, so it runs after the change instead.
+
+### Audit hook
+
+Since 0.8.0.
+
+An **Audit hook** is a [hook](/ripple/reference/configuration-file/#hook) that runs after Ripple stores a change to a message, at one of the [audit points](/ripple/reference/configuration-file/#on). It runs its program with that change and never changes the message. It wakes no agent, so it is not a [notification](/ripple/learn/waiting-and-waking/#notification).
+
+The program never sees the body: a refused body may hold the very secret that its hook refused. The [fields of the event](/ripple/reference/configuration-file/#run) name the message and the change, but carry no text. An operator who needs the body reads the message with [`ripple inspect message`](/ripple/reference/cli/#ripple-inspect-message).
+
+Each change gives one event, at most once: a call that changes nothing, a replay included, gives none. Each audit hook has its own queue, of up to 1,000 events that wait behind the one it runs, and runs them one at a time in the order the changes happened, so a slow program delays no other hook. Delivery is best effort. A full queue drops the event, a failed run is logged and never retried, and the events still waiting when the daemon stops are dropped. [`ripple serve`](/ripple/reference/cli/#ripple-serve) writes a log line for each of these.
+
 ## Reading, then handling
 
 ### Read

@@ -116,4 +116,23 @@ describe('The operator listing the hooks', () => {
       ['review', true],
     ]);
   });
+
+  it('lists the audit hooks after the deliver hooks, in file order, with no on_failure', () => {
+    const hooks = listed([
+      { name: 'audit-read', on: 'read', run: ['/bin/log'] },
+      { name: 'scan', on: 'deliver', decide: 'hold', reason: 'Check it.' },
+      { name: 'audit-sent', on: 'sent', run: ['/bin/log', 'sent'], timeout_ms: 800 },
+    ]).hooks;
+
+    expect(hooks.map((hook) => hook.name)).toEqual([
+      'loop-guard',
+      'scan',
+      'audit-read',
+      'audit-sent',
+    ]);
+    expect(JSON.stringify(hooks[3])).toBe(
+      '{"name":"audit-sent","on":"sent","run":["/bin/log","sent"],"timeout_ms":800,"tell_sender":false,"default":false}',
+    );
+    expect(Object.keys(hooks[3] ?? {})).not.toContain('on_failure');
+  });
 });

@@ -1,15 +1,44 @@
-import type { Message } from '@/messaging/domain/entities/Message';
+import type { GatedMessage, Message } from '@/messaging/domain/entities/Message';
 import type { Page } from '@/messaging/domain/services/messagePage';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import type { AuditEventDto } from './AuditEventDto';
 import type { HeldEntryDto } from './HeldEntryDto';
 import type { HoldSummaryDto } from './HoldSummaryDto';
 import type { MessageDto } from './MessageDto';
 import type { MessageSummaryDto } from './MessageSummaryDto';
 import type { ReceiptDto } from './ReceiptDto';
 
+// Stryker disable next-line ArrowFunction: spreading undefined adds no key, as {} does
+const absent = () => ({});
+
 // Builds the wire's shapes of a message once, for the tools and the operator API alike, with the
 // envelope before anything else and no field that has no value.
 export class MessageMapper {
+  // The fields a command hook reads of a message at every hook point (ADR 0025, "Input"): a gate
+  // adds the body, and an audit event what its point adds, never the body.
+  static toHookFields({
+    id,
+    kind,
+    from,
+    to,
+    conversation,
+    replyTo,
+    trust,
+  }: GatedMessage): Pick<
+    AuditEventDto,
+    'id' | 'kind' | 'from' | 'to' | 'conversation' | 'reply_to' | 'trust'
+  > {
+    return {
+      id: id.value,
+      kind: kind.value,
+      from: from.value,
+      to: to.value,
+      conversation: conversation.value,
+      ...replyTo.fold(absent, (repliedTo) => ({ reply_to: repliedTo.value })),
+      ...trust.fold(absent, (mark) => ({ trust: mark })),
+    };
+  }
+
   static toSummary(message: Message): MessageSummaryDto {
     const primitives = message.toPrimitives();
     return {

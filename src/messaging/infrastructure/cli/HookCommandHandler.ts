@@ -11,7 +11,7 @@ const textOr = (text: Maybe<string>, absent: string): string =>
   );
 
 // A built-in hook's decision with its rate, or the program a command hook runs with its timeout
-// and its on_failure.
+// and, at a gate, its on_failure.
 // A run is printed on a terminal: no character of it can move the cursor or break the row.
 const actionOf = ({ decide, rate, command }: HookEntry): string =>
   command.fold(
@@ -22,7 +22,11 @@ const actionOf = ({ decide, rate, command }: HookEntry): string =>
       )}`,
     ({ run, timeoutMs, onFailure }) => {
       const argv = run.join(' ');
-      return `run ${Reason.cleaned(argv, argv.length)} (${timeoutMs} ms, ${onFailure})`;
+      const failure = onFailure.fold(
+        () => '',
+        (value) => `, ${value}`,
+      );
+      return `run ${Reason.cleaned(argv, argv.length)} (${timeoutMs} ms${failure})`;
     },
   );
 

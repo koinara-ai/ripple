@@ -28,7 +28,7 @@ On Windows, the archives are `.zip` files: check the archive with `Get-FileHash 
 ripple serve
 ```
 
-Leave it running in its own terminal. Once it is ready it prints `ripple <version> serving http://127.0.0.1:7475/mcp with data in <directory>`. Since 0.7.0, two lines naming its hooks come before it, as [`ripple serve`](/ripple/reference/cli/#ripple-serve) shows. To keep it running across logins, see [Keep the daemon running](/ripple/guides/keep-the-daemon-running/).
+Leave it running in its own terminal. Once it is ready it prints `ripple <version> serving http://127.0.0.1:7475/mcp with data in <directory>`. Since 0.7.0, the lines naming its hooks come before it, as [`ripple serve`](/ripple/reference/cli/#ripple-serve) shows. To keep it running across logins, see [Keep the daemon running](/ripple/guides/keep-the-daemon-running/).
 
 ## 3. Register the agents
 

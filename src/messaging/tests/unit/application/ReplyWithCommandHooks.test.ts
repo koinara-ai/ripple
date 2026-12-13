@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
-import type { CommandHookRun } from '@/messaging/application/ports/CommandHooks';
+import type { GateHookRun } from '@/messaging/application/ports/CommandHooks';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
@@ -26,7 +26,7 @@ const refuses = (reason: string) =>
 
 const scan: HookTable = { name: 'scan', on: 'send', run: ['/bin/scan'] };
 
-type Answer = (command: CommandHookRun) => HookReport | Promise<HookReport>;
+type Answer = (command: GateHookRun) => HookReport | Promise<HookReport>;
 
 // The lead asks the builder a question with no hook; the builder's replies then meet the hooks.
 // The command hooks are a stub that may change the stores between the reply's two transactions;
@@ -49,7 +49,7 @@ const askedWith = async (tables: HookTable[], answer: Answer = () => allows) => 
     body: 'Which parser?',
   });
   const transaction = new FakeCountingTransaction();
-  const commandHooks = { run: mock(async (command: CommandHookRun) => answer(command)) };
+  const commandHooks = { run: mock(async (command: GateHookRun) => answer(command)) };
   return {
     ...ports,
     question: question.id,
@@ -104,7 +104,7 @@ describe('Replying with command hooks', () => {
     const receipt = await world.replyToMessage.execute(answer(world.question));
 
     expect(world.transaction.count()).toBe(2);
-    const [[run]] = world.commandHooks.run.mock.calls as [[CommandHookRun]];
+    const [[run]] = world.commandHooks.run.mock.calls as [[GateHookRun]];
     expect(run.message).toMatchObject({
       id: { value: receipt.id },
       conversation: { value: world.question },

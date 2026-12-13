@@ -81,8 +81,8 @@ export type HookEntry = {
   decide: Maybe<string>;
   reason: Maybe<string>;
   rate: Maybe<{ messages: number; seconds: number }>;
-  // A command hook's program, which always comes with its timeout and its on_failure.
-  command: Maybe<{ run: string[]; timeoutMs: number; onFailure: string }>;
+  // A command hook's program, which always comes with its timeout, and at a gate its on_failure.
+  command: Maybe<{ run: string[]; timeoutMs: number; onFailure: Maybe<string> }>;
   tellSender: boolean;
   isDefault: boolean;
 };
@@ -277,7 +277,8 @@ export class DaemonClient {
       const command = hook.readOptionalTexts('run').map((run) => ({
         run,
         timeoutMs: hook.readNumber('timeout_ms'),
-        onFailure: hook.readText('on_failure'),
+        // Absent for an audit hook, which has none (ADR 0025).
+        onFailure: hook.readOptionalText('on_failure'),
       }));
       return {
         name: hook.readText('name'),

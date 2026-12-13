@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AuditEventDto } from '@/messaging/application/AuditEventDto';
 import type { CommandHookRun } from '@/messaging/application/ports/CommandHooks';
 import type { GatedMessage } from '@/messaging/domain/entities/Message';
 import { verdictOf } from '@/messaging/domain/services/hookVerdict';
@@ -926,5 +927,59 @@ describe('A command hook run as a process', () => {
         }
       },
     );
+  });
+
+  describe('at an audit point', () => {
+    const event: AuditEventDto = {
+      id: 'msg_aaaaaaaaaaaaaaaaaaaa',
+      kind: 'note',
+      from: 'lead',
+      to: 'builder',
+      conversation: 'msg_aaaaaaaaaaaaaaaaaaaa',
+      sent_at: '2026-12-13T10:00:00.000Z',
+      state: 'held',
+      hook: 'review',
+      reason: 'Check it.',
+    };
+    const auditRun = (run: string[]): CommandHookRun => ({
+      hook: { name: HookName.parse('audit').getOrThrow(), point: 'held', run, timeoutMs: 2_000 },
+      event,
+    });
+
+    it("reads the event on stdin, with RIPPLE_ON its audit point and no agent's token", async () => {
+      const stdinFile = join(folder, 'stdin');
+      const environmentFile = join(folder, 'environment');
+      const hook = script(
+        'hook.sh',
+        `cat > '${stdinFile}'\n/usr/bin/env -0 > '${environmentFile}'`,
+      );
+      process.env.RIPPLE_TOKEN = ['rpl', 'agent', 'token'].join('_');
+
+      const report = await adapter()
+        .run(auditRun([hook]))
+        .finally(() => {
+          delete process.env.RIPPLE_TOKEN;
+        });
+
+      expect(report.happening).toMatchObject({ happened: 'ended', ending: { status: 0 } });
+      expect(JSON.parse(readFileSync(stdinFile, 'utf8'))).toEqual({
+        ripple: '9.9.9',
+        hook: 'audit',
+        on: 'held',
+        message: event,
+      });
+      const environment = readFileSync(environmentFile, 'utf8').split('\0');
+      expect(environment).toContain('RIPPLE_ON=held');
+      expect(environment).toContain('RIPPLE_HOOK=audit');
+      expect(environment.some((entry) => entry.startsWith('RIPPLE_TOKEN='))).toBe(false);
+    });
+
+    it('logs its stderr prefixed with its name, its control characters made spaces', async () => {
+      const hook = script('hook.sh', 'printf "\\033[31mred\\rback\\n" >&2\nexit 0');
+
+      await adapter().run(auditRun([hook]));
+
+      expect(logged).toEqual(['hook audit:  [31mred', 'hook audit: back']);
+    });
   });
 });

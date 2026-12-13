@@ -616,7 +616,10 @@ describe('Parsing the hooks of a configuration file', () => {
     expect(parsed).toEqual({
       kind: 'invalid',
       errors: [
-        { line: 2, message: 'hook[0].on is missing: name the hook point, send or deliver.' },
+        {
+          line: 2,
+          message: 'hook[0].on is missing: name the hook point, send, deliver or an audit point.',
+        },
         { line: 9, message: 'hook[1].decide cannot be hold on send: refuse instead.' },
         { line: 12, message: 'hook[2].name "outside" is already the name of hook[0].' },
       ],
@@ -699,7 +702,7 @@ describe('Parsing the hooks of a configuration file', () => {
       'on = 1',
       ['name = "wait"', 'on = 1', 'decide = "accept"'],
       4,
-      'hook[0].on must be "send" or "deliver".',
+      'hook[0].on must be "send", "deliver", "sent", "refused", "held", "released", "rejected", "read" or "acknowledged".',
     ],
     ['from = 1', [...accepted, 'from = 1'], 7, 'hook[0].from must be a string.'],
     [
@@ -876,6 +879,65 @@ describe('Parsing the hooks of a configuration file', () => {
     expect(parsed).toMatchObject({
       kind: 'invalid',
       errors: [{ line: 9, message: expect.stringMatching(/^hook\[1\]\.on must be /) }],
+    });
+  });
+});
+
+describe('Parsing the audit hooks of a configuration file', () => {
+  const auditHook = (on: string, ...keys: string[]) =>
+    lines('version = 1', '[[hook]]', 'name = "audit"', `on = "${on}"`, ...keys);
+
+  it.each(['sent', 'refused', 'held', 'released', 'rejected', 'read', 'acknowledged'])(
+    'takes an audit hook on %s, with run resolved against the file folder',
+    (on) => {
+      const parsed = parseConfiguration(auditHook(on, 'run = ["./hooks/scan", "-v"]'), location);
+
+      expect(parsed.kind).toBe('valid');
+      const hooks = parsed.kind === 'valid' ? parsed.configuration.hooks.auditHooks() : [];
+      expect(hooks.map((hook) => hook.toPrimitives())).toEqual([
+        expect.objectContaining({ name: 'audit', on, run: ['/work/team/hooks/scan', '-v'] }),
+      ]);
+    },
+  );
+
+  it('refuses on = "sending" as a value the schema does not know', () => {
+    const parsed = parseConfiguration(auditHook('sending', 'run = ["./hooks/scan"]'), location);
+
+    expect(parsed).toMatchObject({
+      kind: 'invalid',
+      errors: [{ line: 4, message: expect.stringMatching(/^hook\[0\]\.on must be "send", /) }],
+    });
+  });
+
+  it('refuses an audit hook that decides, at its line', () => {
+    const parsed = parseConfiguration(auditHook('read', 'decide = "accept"'), location);
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [
+        { line: 5, message: 'hook[0].decide is for gates only: an audit hook runs a command.' },
+      ],
+    });
+  });
+
+  it.each([
+    ['tell_sender = true', 'hook[0].tell_sender is for gates only.'],
+    ['on_failure = "open"', 'hook[0].on_failure goes only with run, on a gate.'],
+    ['rate = { messages = 3, seconds = 60 }', 'hook[0].rate goes only with decide.'],
+  ])('refuses an audit hook with %s at its line', (key, message) => {
+    const parsed = parseConfiguration(auditHook('read', 'run = ["./hooks/scan"]', key), location);
+
+    expect(parsed).toEqual({ kind: 'invalid', errors: [{ line: 6, message }] });
+  });
+
+  it('refuses an audit hook whose run names no program, as a gate hook', () => {
+    const parsed = parseConfiguration(auditHook('read', 'run = ["./hooks/missing"]'), location);
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [
+        { line: 5, message: 'hook[0].run names /work/team/hooks/missing, which does not exist.' },
+      ],
     });
   });
 });

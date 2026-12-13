@@ -97,8 +97,18 @@
             "type": "string"
           },
           "on": {
-            "description": "The gate the hook checks: send, when the sender sends, or deliver, before each recipient gets the message. Required unless off is set.",
-            "enum": ["send", "deliver"]
+            "description": "The hook point: send, the gate when the sender sends, or deliver, the gate before each recipient gets the message; or an audit point, after a change is stored: sent, refused (a send refused by a hook), held, released, rejected, read or acknowledged. An audit hook runs a program on an event that never carries the body, and changes nothing. Required unless off is set.",
+            "enum": [
+              "send",
+              "deliver",
+              "sent",
+              "refused",
+              "held",
+              "released",
+              "rejected",
+              "read",
+              "acknowledged"
+            ]
           },
           "from": {
             "description": "The senders it checks. The agent names it matches: a valid agent name, or a prefix of one followed by *, which matches every agent whose name starts with it. A bare * matches every agent. Absent, every agent.",
@@ -113,7 +123,7 @@
             "type": "string"
           },
           "run": {
-            "description": "The program the hook runs on each message it matches, as an argv array, never a shell string: the message reaches it as JSON on stdin, and it answers with its exit and its output (ADR 0025). Its first element is a path, resolved from this file's folder (or the home directory with ~/), when it holds a / or \\; otherwise a command looked up on PATH, among its absolute entries. ripple config check, ripple apply and ripple serve --config refuse a run that names no program. Put no secret in run: any user on the machine can read a program's arguments while it runs, and ripple hook list shows them. Keep ripple.toml and the programs it runs writable by your user only. One of run and decide.",
+            "description": "The program the hook runs on each message it matches, as an argv array, never a shell string: the message reaches it as JSON on stdin, and it answers with its exit and its output (ADR 0025). At an audit point it reads the event, which has no body, and only its exit counts: 0 succeeds, anything else is logged as a failure. Its first element is a path, resolved from this file's folder (or the home directory with ~/), when it holds a / or \\; otherwise a command looked up on PATH, among its absolute entries. ripple config check, ripple apply and ripple serve --config refuse a run that names no program. Put no secret in run: any user on the machine can read a program's arguments while it runs, and ripple hook list shows them. Keep ripple.toml and the programs it runs writable by your user only. One of run and decide; an audit hook takes run.",
             "type": "array",
             "minItems": 1,
             "items": { "type": "string", "minLength": 1 }
@@ -143,15 +153,15 @@
             }
           },
           "timeout_ms": {
-            "description": "How long run may take, in milliseconds, from 1 to 30000; 5000 when absent. Past it the hook has failed, and on_failure decides. The command hooks of one file may take 45000 ms in all. With run only.",
+            "description": "How long run may take, in milliseconds, from 1 to 30000; 5000 when absent. Past it the hook has failed, and on_failure decides; an audit hook's failure is logged. The gate command hooks of one file may take 45000 ms in all; audit hooks do not count. With run only.",
             "type": "integer"
           },
           "on_failure": {
-            "description": "What a failed command hook does to the message: closed, the default, refuses it at send and holds it at deliver; open lets it through, unchanged by that hook. A hook fails when it cannot start, takes past its timeout, prints more than 128 KiB or answers wrong. With run only.",
+            "description": "What a failed command hook does to the message: closed, the default, refuses it at send and holds it at deliver; open lets it through, unchanged by that hook. A hook fails when it cannot start, takes past its timeout, prints more than 128 KiB or answers wrong. With run only, on a gate: an audit hook changes no message, so it has none.",
             "enum": ["closed", "open"]
           },
           "tell_sender": {
-            "description": "Whether the sender sees the hook's name and reason when it refuses or holds. Default true on send, false on deliver, true on loop-guard.",
+            "description": "Whether the sender sees the hook's name and reason when it refuses or holds. Default true on send, false on deliver, true on loop-guard. Gates only: an audit hook tells the sender nothing.",
             "type": "boolean"
           },
           "off": {
