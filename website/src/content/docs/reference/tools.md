@@ -39,7 +39,7 @@ The HTTP routes under `/operator/`, which only the `ripple` command of the same 
 
 ## `agents`
 
-Says which [agent](/ripple/learn/agents-and-addresses/#agent) you are, the [daemon](/ripple/learn/agents-and-addresses/#daemon)'s version, and lists every agent with its status and, since 0.3.0, its [presence](/ripple/learn/agents-and-addresses/#presence).
+Says which [agent](/ripple/learn/agents-and-addresses/#agent) you are, the [daemon](/ripple/learn/agents-and-addresses/#daemon)'s version, and lists you and the agents you can send to with their status and, since 0.3.0, their [presence](/ripple/learn/agents-and-addresses/#presence). Since 0.7.0, it lists your [reach](/ripple/learn/agents-and-addresses/#reach): a scoped agent lists itself and its contacts, and any other agent lists itself and every agent that is not scoped.
 
 **Arguments:** none.
 
@@ -63,7 +63,7 @@ Says which [agent](/ripple/learn/agents-and-addresses/#agent) you are, the [daem
 | `you` | Your agent name. |
 | `version` | The daemon's version. |
 | `now` | Since 0.3.0. The daemon's time when it listed the agents. Compare `last_seen_at` with it. |
-| `agents` | Every agent, you included, in name order. |
+| `agents` | You and the agents you can send to, in name order. Since 0.7.0, your [reach](/ripple/learn/agents-and-addresses/#reach); when no agent is scoped, every agent. |
 | `agents[].status` | `active` or `removed`. |
 | `agents[].last_seen_at` | Since 0.3.0. When a request made as that agent last reached the daemon, to within a minute. Left out when no request ever came: that agent was never seen. A removed agent keeps it. |
 | `agents[].waiting` | Since 0.3.0. `true` while a [`wait`](#wait) of that agent is open: from the call until the wait returns or ends early, as [`wait`](#wait) describes. |
@@ -118,9 +118,9 @@ Since 0.3.0, when `to` is a list, even of one name, the result is `receipts`: on
 }
 ```
 
-For an idempotency key, the same arguments mean the same kind, the same body and the same agents in the same order. Since 0.3.0, a name and a list of that one name are the same. A repeated send answers its receipts in the form that this call's `to` asks for, all with `replay: true`.
+For an idempotency key, the same arguments mean the same kind, the same body and the same agents in the same order. Since 0.3.0, a name and a list of that one name are the same. A repeated send answers its receipts in the form that this call's `to` asks for, all with `replay: true`. Since 0.7.0, a repeat answers the earlier receipts even when your [reach](/ripple/learn/agents-and-addresses/#reach) has changed since the first send.
 
-**Refusals:** the whole send is refused and nothing is stored. Since 0.3.0, that holds even when only one name of a list fails. Ripple checks the arguments, then, since 0.6.0, your token, then the idempotency key, then every name of `to` for `@`, then looks up every agent in the order of `to`, and only then checks for your own name. So a list that holds your own name and an unknown name is refused with `recipient_unknown`, and a repeat of an earlier key after your token was rotated or your agent removed is refused with `token_invalid`, not answered with `replay: true`.
+**Refusals:** the whole send is refused and nothing is stored. Since 0.3.0, that holds even when only one name of a list fails. Ripple checks the arguments, then, since 0.6.0, your token, then the idempotency key, then every name of `to` for `@`, then looks up every agent in the order of `to`, and only then checks for your own name. So a list that holds your own name and an unknown name is refused with `recipient_unknown`, or, since 0.7.0, with `recipient_not_contact` when you are scoped. Since 0.7.0, Ripple judges each name against your [reach](/ripple/learn/agents-and-addresses/#reach) before it reads what the lookup found. A scoped agent gets `recipient_not_contact` for a name outside its contacts, whether or not an agent has it; any other agent gets `recipient_unknown` for the name of a scoped agent, as for a name no agent has. A repeat of an earlier key after your token was rotated or your agent removed is refused with `token_invalid`, not answered with `replay: true`.
 
 | Code | When |
 | --- | --- |
@@ -128,9 +128,10 @@ For an idempotency key, the same arguments mean the same kind, the same body and
 | `body_too_long` | The body has more than 20,000 UTF-16 code units. `limit` gives the limit. |
 | `token_invalid` | Since 0.6.0. Your token was rotated or your agent removed after your call reached Ripple. Tell your operator. |
 | `address_unsupported` | A name in `to` contains `@`, which is kept for later address forms. |
-| `recipient_unknown` | No agent has exactly that name. The message names it. |
+| `recipient_unknown` | No agent has exactly that name, or, since 0.7.0, you are not scoped and it names a scoped agent, outside your [reach](/ripple/learn/agents-and-addresses/#reach). The message names it. |
 | `recipient_removed` | The agent was removed and will never read a message. |
 | `recipient_self` | `to` is your own name, or, since 0.3.0, a list that holds it. |
+| `recipient_not_contact` | Since 0.7.0. You are a scoped agent, and the name is outside your [reach](/ripple/learn/agents-and-addresses/#reach). Its message lists your contacts in name order: `You can send only to your contacts (<contacts>): "<to>" is not one of them.`. With none left, it reads `You have no contacts, so you cannot send to "<to>" or any other agent.` |
 | `idempotency_key_conflict` | You already sent another message with this key. `existing` names it, the first message of that send. Repeat the first send exactly, or use a new key. |
 
 ## `reply`
@@ -431,7 +432,7 @@ Since 0.4.0. Finds messages you sent or received, newest first, without their co
 | Argument | Required | Value |
 | --- | --- | --- |
 | `text` | no | Words the body must hold, 1 to 200 UTF-16 code units. A body matches when it contains every word, anywhere and in any order, ignoring case, accented letters included. There are no phrases or wildcards: quotes and other symbols are part of a word. Since 0.6.2, the schema advertises no `maxLength`, which counts code points. |
-| `from` | no | The agent name of the sender, active or removed. |
+| `from` | no | The agent name of the sender, active or removed. Since 0.7.0, a well-formed name no agent has finds nothing. |
 | `kind` | no | `note`, `question`, `answer` or `result`. |
 | `cursor` | no | The `next_cursor` of the previous page. |
 
@@ -460,7 +461,7 @@ A page holds at most 50 messages. `next_cursor` is there when more follow: call 
 
 | Code | When |
 | --- | --- |
-| `invalid_argument` | None of `text`, `from` and `kind` is given (`argument` is `text`), `text` is empty, blank or longer than 200 UTF-16 code units, `from` is not an agent's name, `kind` is not one of the four kinds, `cursor` is not a message you sent or received, or an argument is unknown. `argument` names it. |
+| `invalid_argument` | None of `text`, `from` and `kind` is given (`argument` is `text`), `text` is empty, blank or longer than 200 UTF-16 code units, `from` is a name no agent can have (since 0.7.0; before, any name no agent had), `kind` is not one of the four kinds, `cursor` is not a message you sent or received, or an argument is unknown. `argument` names it. |
 
 ## `wait`
 

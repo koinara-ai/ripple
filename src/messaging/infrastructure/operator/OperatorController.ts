@@ -5,6 +5,8 @@ import type { ListMessagesUseCase } from '@/messaging/application/ListMessagesUs
 import type { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import type { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
 import type { SearchMessagesUseCase } from '@/messaging/application/SearchMessagesUseCase';
+import type { SetContactsUseCase } from '@/messaging/application/SetContactsUseCase';
+import type { ShowContactsUseCase } from '@/messaging/application/ShowContactsUseCase';
 import type { ShowConversationUseCase } from '@/messaging/application/ShowConversationUseCase';
 import type { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
 import { DomainError, type RefusalCode } from '@/shared/domain/DomainError';
@@ -24,6 +26,8 @@ export type OperatorUseCases = {
   listAgents: ListAgentsUseCase;
   rotateAgentToken: RotateAgentTokenUseCase;
   removeAgent: RemoveAgentUseCase;
+  setContacts: SetContactsUseCase;
+  showContacts: ShowContactsUseCase;
   listInbox: ListInboxUseCase;
   showMessage: ShowMessageUseCase;
   searchMessages: SearchMessagesUseCase;
@@ -32,7 +36,7 @@ export type OperatorUseCases = {
 };
 
 type Route = {
-  method: 'GET' | 'POST';
+  method: 'GET' | 'POST' | 'PUT';
   path: RegExp;
   answer: (request: Request, segments: string[]) => Promise<Response>;
 };
@@ -67,6 +71,17 @@ export class OperatorController {
       path: /^\/operator\/agents\/([^/]+)\/remove$/,
       answer: async (_request, [name = '']) =>
         Response.json(await this.useCases.removeAgent.execute(name)),
+    },
+    {
+      method: 'GET',
+      path: /^\/operator\/agents\/([^/]+)\/contacts$/,
+      answer: async (_request, [name = '']) =>
+        Response.json(await this.useCases.showContacts.execute(name)),
+    },
+    {
+      method: 'PUT',
+      path: /^\/operator\/agents\/([^/]+)\/contacts$/,
+      answer: (request, [name = '']) => this.setContacts(request, name),
     },
     {
       method: 'GET',
@@ -171,6 +186,21 @@ export class OperatorController {
     return Response.json({ name, token });
   }
 
+  // The replace is a command; the answer is the query run after it, so the CLI prints what the
+  // daemon holds with one request (ADR 0042).
+  private async setContacts(request: Request, name: string): Promise<Response> {
+    const { contacts } = await this.readJsonObject(request);
+    if (!Array.isArray(contacts) || !contacts.every((contact) => typeof contact === 'string')) {
+      throw DomainError.createValidation(
+        'invalid_argument',
+        'contacts must be a list of agent names.',
+        { argument: 'contacts' },
+      );
+    }
+    await this.useCases.setContacts.execute(name, contacts);
+    return Response.json(await this.useCases.showContacts.execute(name));
+  }
+
   private async listInbox(request: Request, agent: string): Promise<Response> {
     const cursor = new URL(request.url).searchParams.get('cursor');
     const inbox =
@@ -252,6 +282,7 @@ export class OperatorController {
       agent_name_taken: 409,
       agent_removed: 409,
       recipient_removed: 409,
+      recipient_not_contact: 409,
       idempotency_key_conflict: 409,
       not_recipient: 409,
       question_answered: 409,

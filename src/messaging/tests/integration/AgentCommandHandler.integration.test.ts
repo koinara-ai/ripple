@@ -128,4 +128,68 @@ describe('The agent commands', () => {
       '',
     ]);
   });
+
+  it('set the contacts of an agent and print them, one per line in name order, as show does', async () => {
+    for (const name of ['lead-7', 'impl-7', 'coordinator']) {
+      await daemon.addAgent(name);
+    }
+
+    const set = await commands().setContacts('lead-7', ['impl-7', 'coordinator']);
+
+    expect(set).toEqual({ stdout: 'coordinator\nimpl-7\n', stderr: '' });
+    expect(await commands().showContacts('lead-7')).toEqual(set);
+    expect(await commands().showContacts('impl-7')).toEqual({ stdout: 'lead-7\n', stderr: '' });
+  });
+
+  it('clear the contacts of an agent, saying on stderr that it is not scoped', async () => {
+    for (const name of ['lead-7', 'impl-7']) {
+      await daemon.addAgent(name);
+    }
+    await commands().setContacts('lead-7', ['impl-7']);
+
+    const cleared = await commands().clearContacts('lead-7');
+
+    expect(cleared).toEqual({
+      stdout: '',
+      stderr: 'lead-7 is not scoped: it sees and sends to every agent that is not scoped.\n',
+    });
+  });
+
+  it('say on stderr that an agent is not scoped, and print nothing on stdout', async () => {
+    await daemon.addAgent('lead-7');
+
+    const shown = await commands().showContacts('lead-7');
+
+    expect(shown).toEqual({
+      stdout: '',
+      stderr: 'lead-7 is not scoped: it sees and sends to every agent that is not scoped.\n',
+    });
+  });
+
+  it('say on stderr that a scoped agent has no contacts left, and print nothing on stdout', async () => {
+    for (const name of ['coordinator', 'lead-7', 'lead-8']) {
+      await daemon.addAgent(name);
+    }
+    await commands().setContacts('coordinator', ['lead-7', 'lead-8']);
+    await commands().setContacts('coordinator', ['lead-7']);
+
+    const shown = await commands().showContacts('lead-8');
+
+    expect(shown).toEqual({
+      stdout: '',
+      stderr:
+        'lead-8 is scoped and has no contacts left: it sees and sends to no other agent until you set or clear its contacts.\n',
+    });
+  });
+
+  it("refuse contacts with the daemon's own message", async () => {
+    await daemon.addAgent('lead-7');
+
+    const set = commands().setContacts('lead-7', ['nobody']);
+
+    await expect(set).rejects.toMatchObject({
+      message: 'No agent is named "nobody". ripple agent list shows the agents.',
+      exitCode: 1,
+    });
+  });
 });

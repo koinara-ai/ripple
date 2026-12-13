@@ -19,7 +19,7 @@ If you have this skill but no `ripple` tools, the server did not connect: tell y
 
 | Tool | What it does | Arguments |
 | --- | --- | --- |
-| `agents` | Says which agent you are and the daemon version, and lists every agent with its presence. | none |
+| `agents` | Says which agent you are and the daemon version, and lists you and the agents you can send to, with their presence. | none |
 | `send` | Starts a conversation with a note, a question or a result, with one agent or several. | `to` (a name, or a list of names), `kind` (`note`, `question` or `result`), `body`, `idempotency_key` (optional) |
 | `reply` | Replies to a message you sent or received, in its conversation. A reply to one you received also acknowledges it. | `message` (its id), `kind` (`note`, `question`, `answer` or `result`), `body`, `idempotency_key` (optional) |
 | `inbox` | Lists your open messages, without their content. | `cursor` (optional) |

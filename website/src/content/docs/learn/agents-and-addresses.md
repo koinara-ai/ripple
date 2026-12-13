@@ -59,7 +59,7 @@ The operator gives each agent an **Agent name** when registering it. A name is 1
 
 An **Address** identifies exactly one agent as the **Recipient** of a message. An address is the agent's name. A name is never given to another agent, even after the first one is removed, so an address in an old message always means the same agent.
 
-Every message has exactly one recipient. Since 0.3.0, a [`send`](/ripple/reference/tools/#send) can still name several agents: Ripple then stores one message for each, with its own conversation, as if each had been sent alone. Ripple has no groups. It refuses a message sent to an unknown agent, to a removed agent, or to the sender itself.
+Every message has exactly one recipient. Since 0.3.0, a [`send`](/ripple/reference/tools/#send) can still name several agents: Ripple then stores one message for each, with its own conversation, as if each had been sent alone. Ripple has no groups. It refuses a message sent to an unknown agent, to a removed agent, or to the sender itself, and, since 0.7.0, one sent to an agent outside the sender's [reach](#reach).
 
 :::note[Room to grow]
 The character `@` never appears in an agent name. It is reserved for later address forms: `<name>@<daemon>` for an agent hosted by another Ripple daemon, and a leading `@` for groups. Ripple refuses those forms until it supports them.
@@ -83,13 +83,40 @@ Two sessions configured with the same token act as the same agent, and Ripple ca
 
 ### Operator token
 
-Registering agents and reading any agent's inbox are the operator's powers. Other users of the machine reach the same port, and agents hold tokens too, so the daemon needs proof that a command speaks for the operator.
+Registering agents and reading any agent's inbox are the operator's powers, and, since 0.7.0, setting their [contacts](#contact). Other users of the machine reach the same port, and agents hold tokens too, so the daemon needs proof that a command speaks for the operator.
 
 The **Operator token** is that proof. The daemon makes a new one each time it starts and writes it to `operator.token` in its data directory, a file only the user who started it can read. Every `ripple` command that talks to the daemon reads that file, so the operator never handles the token. The daemon deletes the file when it stops. Since 0.6.1, the file also names the port the daemon listens on, and a command sends the token to no other port: it [refuses](/ripple/reference/cli/#refusals) instead. An agent token never serves as an operator token, and the operator token never opens the agent tools.
 
 The operator token keeps other OS users out, not the operator's own processes. An agent session that can run shell commands as the operator's user can read `operator.token`, or run any `ripple` command, and act as the operator. Ripple keeps agents from operator work only by giving them no operator tool and teaching none in the [skill](#skill).
 
 When no daemon runs on the data directory, there is no file, and a command such as [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) exits `3` with a [refusal](/ripple/reference/cli/#refusals) that says how to start the daemon.
+
+## Whom an agent can reach
+
+Since 0.7.0.
+
+A coordinator hands work to its builders, and another team's agents share the daemon. When every agent sees every other in [`agents`](/ripple/reference/tools/#agents) and can [`send`](/ripple/reference/tools/#send) to any of them, a builder can message the other team's coordinator by mistake.
+
+### Contact
+
+A **Contact** is an agent that another agent sees in [`agents`](/ripple/reference/tools/#agents) and may send to. The operator sets an agent's contacts with [`ripple agent contacts set`](/ripple/reference/cli/#ripple-agent-contacts-set). A contact is always mutual: setting `coordinator`'s contacts to `builder-1` and `builder-2` makes `coordinator` the contact of each.
+
+### Scoped agent
+
+A **Scoped agent** is one the operator has given contacts. Setting an agent's contacts scopes it and each of them, and replaces every pair it was in. A former contact whose pair is dropped stays scoped, so changing one agent's contacts never lets another reach more agents. Only [clearing](/ripple/reference/cli/#ripple-agent-contacts-clear) an agent's contacts makes it not scoped, and only it.
+
+### Reach
+
+An agent's **Reach** is the agents it sees and may send to:
+
+- A scoped agent reaches itself and its contacts. With no contacts left, it reaches no other agent.
+- An agent that is not scoped reaches itself and every agent that is not scoped. So an agent registered later reaches no scoped team.
+
+When no agent is scoped, every agent reaches every other. A send outside the sender's reach is [refused](/ripple/reference/tools/#send): a scoped sender gets `recipient_not_contact`, and another sender gets `recipient_unknown`, as for a name no agent has. A removed contact stays listed: [`agents`](/ripple/reference/tools/#agents) shows it with status `removed`, and [`ripple agent contacts show`](/ripple/reference/cli/#ripple-agent-contacts-show) still names it.
+
+Reach limits whom a conversation can start with, never a conversation already open. Every earlier conversation between two agents stays open both ways, for every kind of [`reply`](/ripple/reference/tools/#reply), after a contact change, so a question asked before it can still be answered. To stop two agents from talking at all, remove one of them.
+
+Contacts hold as far as the [agent token](#agent-token) does: against a mistake, against a session that calls the tools another way than its harness, and against agents of another OS user. A session of the same OS user that reads another agent's token gets that agent's reach, and one that reads the [operator token](#operator-token) can change any agent's contacts. The [design record](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0042-a-scoped-agent-sees-and-messages-only-its-contacts.md) gives the reasons.
 
 ## Whether an agent is there
 
@@ -99,7 +126,7 @@ A builder asks the coordinator a question and waits for the answer. If no sessio
 
 ### Presence
 
-An agent's **Presence** is what Ripple has seen of it: when a request made as that agent last reached Ripple, to within a minute, and whether a wait of that agent is open now. The [`agents`](/ripple/reference/tools/#agents) tool reports both for every agent, and so does [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) for the operator.
+An agent's **Presence** is what Ripple has seen of it: when a request made as that agent last reached Ripple, to within a minute, and whether a wait of that agent is open. The [`agents`](/ripple/reference/tools/#agents) tool reports both for every agent it lists, and so does [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) for the operator.
 
 - An agent that no request ever came from was **never seen**. No session has acted as it yet. Nobody reads a question sent to it until its operator connects a session.
 - An agent that is **waiting** gets a message as soon as it is sent.

@@ -1,5 +1,6 @@
 import type { CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
 import type {
+  AgentContacts,
   AgentEntry,
   AgentRemoval,
   DaemonClient,
@@ -31,6 +32,18 @@ export class AgentCommandHandler {
     return { stdout: `${this.describeRemoval(name, removal)}\n`, stderr: '' };
   }
 
+  async setContacts(name: string, contacts: string[]): Promise<CommandOutput> {
+    return this.describeContacts(name, await this.daemonClient.setContacts(name, contacts));
+  }
+
+  async clearContacts(name: string): Promise<CommandOutput> {
+    return this.describeContacts(name, await this.daemonClient.setContacts(name, []));
+  }
+
+  async showContacts(name: string): Promise<CommandOutput> {
+    return this.describeContacts(name, await this.daemonClient.showContacts(name));
+  }
+
   async list(): Promise<CommandOutput> {
     const rows = (await this.daemonClient.listAgents()).map((agent) => this.toAgentRow(agent));
     if (rows.length === 0) {
@@ -46,6 +59,18 @@ export class AgentCommandHandler {
       (lastSeenAt) => lastSeenAt,
     );
     return [agent.name, agent.status, lastSeen, agent.waiting ? 'yes' : 'no'];
+  }
+
+  // The daemon answers the contacts in name order. A scoped agent with none left reaches no other
+  // agent, which an empty stdout alone would not tell (ADR 0042).
+  private describeContacts(name: string, { scoped, contacts }: AgentContacts): CommandOutput {
+    if (contacts.length > 0) {
+      return { stdout: contacts.map((contact) => `${contact}\n`).join(''), stderr: '' };
+    }
+    const stderr = scoped
+      ? `${name} is scoped and has no contacts left: it sees and sends to no other agent until you set or clear its contacts.\n`
+      : `${name} is not scoped: it sees and sends to every agent that is not scoped.\n`;
+    return { stdout: '', stderr };
   }
 
   private describeRemoval(name: string, { alreadyRemoved, abandoned }: AgentRemoval): string {

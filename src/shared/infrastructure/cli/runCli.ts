@@ -26,6 +26,9 @@ Commands:
   agent rotate <name>                      print a new token; the old one stops working
   agent remove <name>                      revoke an agent's token, keeping its messages
   agent list                               list the agents with their status and presence
+  agent contacts set <agent> <name>...     set an agent's contacts, the only agents it sees and sends to
+  agent contacts clear <agent>             clear an agent's contacts, so it reaches every agent not scoped
+  agent contacts show <agent>              print an agent's contacts
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
   inspect conversation <id>                show every message of the conversation of a message
@@ -127,11 +130,20 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
 const serveUsage =
   'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code]...';
 
+const contactsUsage = new Map([
+  ['set', 'agent contacts set <agent> <name>...'],
+  ['clear', 'agent contacts clear <agent>'],
+  ['show', 'agent contacts show <agent>'],
+]);
+
+const everyContactsUsage = [...contactsUsage.values()].join('\n       ripple ');
+
 const agentUsage = new Map([
   ['add', 'agent add <name>'],
   ['rotate', 'agent rotate <name>'],
   ['remove', 'agent remove <name>'],
   ['list', 'agent list'],
+  ['contacts', everyContactsUsage],
 ]);
 
 const agentUsageFailure = (subcommand: string) =>
@@ -144,8 +156,27 @@ const createAgentCommands = () =>
     version,
   );
 
+// `set` needs a name: an empty list from a script would otherwise clear the agent without a word.
+// Clearing is its own subcommand (ADR 0042).
+const contacts = (args: string[]): Promise<CommandOutput> => {
+  const [subcommand = '', agent, ...names] = args;
+  if (subcommand === 'set' && agent !== undefined && names.length > 0) {
+    return createAgentCommands().setContacts(agent, names);
+  }
+  if (subcommand === 'clear' && agent !== undefined && names.length === 0) {
+    return createAgentCommands().clearContacts(agent);
+  }
+  if (subcommand === 'show' && agent !== undefined && names.length === 0) {
+    return createAgentCommands().showContacts(agent);
+  }
+  throw usageFailure(contactsUsage.get(subcommand) ?? everyContactsUsage);
+};
+
 const agent = (args: string[]): Promise<CommandOutput> => {
   const [subcommand = '', ...operands] = args;
+  if (subcommand === 'contacts') {
+    return contacts(operands);
+  }
   if (subcommand === 'list' && operands.length === 0) {
     return createAgentCommands().list();
   }

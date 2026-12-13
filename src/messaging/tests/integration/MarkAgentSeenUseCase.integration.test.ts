@@ -3,6 +3,7 @@ import { describe, expect, it, mock } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
+import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/SqliteContactRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
@@ -22,6 +23,7 @@ const createStore = async () => {
   const markSeenAt = (time: string) =>
     MessagingFactory.createUseCases({
       agentRepository,
+      contactRepository: new SqliteContactRepository(database),
       messageRepository: new SqliteMessageRepository(database),
       transaction: new SqliteTransaction(database),
       clock: new FixedClock(new Date(`2026-12-11T${time}Z`)),

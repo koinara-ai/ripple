@@ -8,7 +8,7 @@ import { DaemonAnswer } from './DaemonAnswer';
 // directory and its own version (ADRs 0013, 0016, 0019). It turns transport failures into the
 // operator's words; the daemon's refusals keep the daemon's message.
 
-type HttpMethod = 'GET' | 'POST';
+type HttpMethod = 'GET' | 'POST' | 'PUT';
 
 const agentStatuses = ['active', 'removed'] as const;
 
@@ -19,6 +19,9 @@ export type AgentEntry = {
   lastSeenAt: Maybe<string>;
   waiting: boolean;
 };
+
+// Whether an agent is scoped, and its contacts in name order (ADR 0042).
+export type AgentContacts = { scoped: boolean; contacts: string[] };
 
 // What removing an agent did: the pending questions it abandoned.
 export type AgentRemoval = { abandoned: number; alreadyRemoved: boolean };
@@ -142,6 +145,19 @@ export class DaemonClient {
     };
   }
 
+  // Both answer whether the agent is scoped, and its contacts, as the daemon holds them after the call (ADR 0042).
+  async setContacts(name: string, contacts: string[]): Promise<AgentContacts> {
+    return this.contactsOf(
+      await this.send('PUT', this.agentPath(name, 'contacts'), { body: { contacts } }),
+    );
+  }
+
+  async showContacts(name: string): Promise<AgentContacts> {
+    // Stryker disable next-line StringLiteral: tsc rejects it
+    const answer = await this.send('GET', this.agentPath(name, 'contacts'));
+    return this.contactsOf(answer);
+  }
+
   async listAgents(): Promise<AgentEntry[]> {
     const path = '/operator/agents';
     // Stryker disable next-line StringLiteral: tsc rejects it
@@ -245,7 +261,14 @@ export class DaemonClient {
     );
   }
 
-  private agentPath(name: string, route: 'rotate' | 'remove' | 'inbox' | 'search'): string {
+  private contactsOf(answer: DaemonAnswer): AgentContacts {
+    return { scoped: answer.readBoolean('scoped'), contacts: answer.readTexts('contacts') };
+  }
+
+  private agentPath(
+    name: string,
+    route: 'rotate' | 'remove' | 'inbox' | 'search' | 'contacts',
+  ): string {
     return `/operator/agents/${encodeURIComponent(name)}/${route}`;
   }
 

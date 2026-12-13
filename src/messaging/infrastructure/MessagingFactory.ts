@@ -9,22 +9,27 @@ import { ListConversationsUseCase } from '@/messaging/application/ListConversati
 import { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
 import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
+import { ListReachableAgentsUseCase } from '@/messaging/application/ListReachableAgentsUseCase';
 import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsService } from '@/messaging/application/NewsService';
 import type { NewsSignal } from '@/messaging/application/ports/NewsSignal';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
+import { ReachLookupService } from '@/messaging/application/ReachLookupService';
 import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
 import { ReplyToMessageUseCase } from '@/messaging/application/ReplyToMessageUseCase';
 import { RotateAgentTokenUseCase } from '@/messaging/application/RotateAgentTokenUseCase';
 import { SearchMessagesUseCase } from '@/messaging/application/SearchMessagesUseCase';
 import { SendMessageUseCase } from '@/messaging/application/SendMessageUseCase';
+import { SetContactsUseCase } from '@/messaging/application/SetContactsUseCase';
+import { ShowContactsUseCase } from '@/messaging/application/ShowContactsUseCase';
 import { ShowConversationUseCase } from '@/messaging/application/ShowConversationUseCase';
 import { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
 import { WaitForNewsUseCase } from '@/messaging/application/WaitForNewsUseCase';
 import { WithdrawQuestionUseCase } from '@/messaging/application/WithdrawQuestionUseCase';
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import type { ContactRepository } from '@/messaging/domain/repositories/ContactRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
@@ -32,6 +37,7 @@ import type { Transaction } from '@/shared/application/ports/Transaction';
 // What the messaging use cases run on: SQLite adapters in the daemon, in-memory ones in tests.
 export type MessagingPorts = {
   agentRepository: AgentRepository;
+  contactRepository: ContactRepository;
   messageRepository: MessageRepository;
   transaction: Transaction;
   clock: Clock;
@@ -44,6 +50,7 @@ export type MessagingPorts = {
 export class MessagingFactory {
   static createUseCases({
     agentRepository,
+    contactRepository,
     messageRepository,
     transaction,
     clock,
@@ -52,13 +59,23 @@ export class MessagingFactory {
   }: MessagingPorts) {
     const agentLookup = new AgentLookupService(agentRepository);
     const messageLookup = new MessageLookupService(messageRepository);
+    const reachLookup = new ReachLookupService(contactRepository);
     const news = new NewsService(messageRepository, newsSignal, notifier, clock);
     return {
       authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
       markAgentSeen: new MarkAgentSeenUseCase(agentLookup, agentRepository, transaction, clock),
       countNews: new CountNewsUseCase(news, transaction),
       listAgents: new ListAgentsUseCase(agentRepository, newsSignal, transaction, clock),
+      listReachableAgents: new ListReachableAgentsUseCase(
+        agentRepository,
+        reachLookup,
+        newsSignal,
+        transaction,
+        clock,
+      ),
       addAgent: new AddAgentUseCase(agentRepository, transaction),
+      setContacts: new SetContactsUseCase(agentLookup, contactRepository, transaction),
+      showContacts: new ShowContactsUseCase(agentLookup, contactRepository, transaction),
       rotateAgentToken: new RotateAgentTokenUseCase(
         agentLookup,
         agentRepository,
@@ -79,6 +96,7 @@ export class MessagingFactory {
         transaction,
         clock,
         news,
+        reachLookup,
       ),
       replyToMessage: new ReplyToMessageUseCase(
         agentLookup,
@@ -125,7 +143,6 @@ export class MessagingFactory {
       searchMessages: new SearchMessagesUseCase(
         agentLookup,
         messageLookup,
-        agentRepository,
         messageRepository,
         transaction,
       ),

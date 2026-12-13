@@ -11,7 +11,7 @@ Ripple is not the only way for coding agents to talk to each other. This page co
 
 | | What it is | Reaches | Messages kept | A question takes one answer | Blocking wait for news | Wakes an idle agent | Across machines |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Ripple** | A local daemon and CLI, one binary | Any MCP client | Yes, per agent | Yes, between any two agents | Yes, an MCP tool | Yes, in Herdr panes or, since 0.5.0, Claude Code ([Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/), [in Claude Code](/ripple/guides/wake-agents-in-claude-code/)) | No |
+| **Ripple** | A local daemon and CLI, one binary | Any MCP client | Yes, per agent | Yes, between any two agents that [reach](/ripple/learn/agents-and-addresses/#reach) each other; since 0.7.0, contacts limit reach | Yes, an MCP tool | Yes, in Herdr panes or, since 0.5.0, Claude Code ([Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/), [in Claude Code](/ripple/guides/wake-agents-in-claude-code/)) | No |
 | [MCP Agent Mail](https://github.com/Dicklesworthstone/mcp_agent_mail_rust) | A local MCP mail server, Rust binaries | Any MCP client | Yes, per agent, with a Git archive | No question kind | No: cursors and reminder hooks | No | No |
 | [Orca](https://github.com/stablyai/orca) | A desktop app that runs and orchestrates agents | The agents it runs | Yes | Yes, from a worker to its coordinator | Yes, `ask --wait` in its CLI | Yes | Yes, paired servers |
 | [Claude Code](https://code.claude.com/docs/en/cross-session-messaging) cross-session messaging | Built into Claude Code | Claude Code sessions only | For the live session | No, plain text | Not needed: delivery starts a turn | Yes | Yes, through Remote Control |

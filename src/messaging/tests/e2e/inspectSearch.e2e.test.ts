@@ -241,12 +241,14 @@ describe('The operator searching messages', () => {
     });
   });
 
-  it('refuses a sender no agent has with a message the operator can act on', async () => {
+  it('finds nothing from a sender no agent has, and refuses a name no agent can have', async () => {
     const inspected = await ripple('inspect', 'search', 'quiet', '--from', 'ghost');
+    const malformed = await ripple('inspect', 'search', 'quiet', '--from', 'Ghost');
 
-    expect(inspected).toEqual({
+    expect(inspected).toEqual({ stdout: '', stderr: 'No messages of quiet match.\n', exitCode: 0 });
+    expect(malformed).toEqual({
       stdout: '',
-      stderr: 'No agent is named "ghost". The agents tool and ripple agent list show the names.\n',
+      stderr: 'No agent is named "Ghost".\n',
       exitCode: 1,
     });
   });

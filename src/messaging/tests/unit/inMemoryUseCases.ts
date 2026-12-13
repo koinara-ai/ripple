@@ -1,5 +1,6 @@
 import { mock } from 'bun:test';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { InMemoryContactRepository } from '@/messaging/domain/repositories/ContactRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { MessagingFactory, type MessagingPorts } from '@/messaging/infrastructure/MessagingFactory';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
@@ -8,6 +9,7 @@ import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
 
 const defaultPorts = () => ({
   agentRepository: new InMemoryAgentRepository(),
+  contactRepository: new InMemoryContactRepository(),
   messageRepository: new InMemoryMessageRepository(),
   transaction: new ImmediateTransaction(),
   clock: new FixedClock(new Date('2026-12-11T09:30:12.345Z')),

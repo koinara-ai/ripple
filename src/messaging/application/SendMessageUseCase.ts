@@ -10,14 +10,15 @@ import { AgentToken } from '@/messaging/domain/value-objects/AgentToken';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { IdempotencyKey } from '@/messaging/domain/value-objects/IdempotencyKey';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
+import type { Reach } from '@/messaging/domain/value-objects/Reach';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
-import { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 import { mapNonEmpty, type NonEmptyList } from '@/shared/domain/NonEmptyList';
 import type { AgentLookupService } from './AgentLookupService';
 import { MessageMapper } from './MessageMapper';
 import type { NewsService } from './NewsService';
+import type { ReachLookupService } from './ReachLookupService';
 import type { ReceiptDto } from './ReceiptDto';
 import type { SendMessageRequest } from './SendMessageRequest';
 
@@ -33,6 +34,7 @@ export class SendMessageUseCase {
     private readonly transaction: Transaction,
     private readonly clock: Clock,
     private readonly news: NewsService,
+    private readonly reachLookup: ReachLookupService,
   ) {}
 
   // The recipients learn of their messages only after they are committed (ADR 0008). A replay
@@ -69,7 +71,7 @@ export class SendMessageUseCase {
       }
       const send = Send.create({
         sender,
-        recipients: await this.findRecipients(addresses),
+        recipients: await this.findRecipients(addresses, await this.reachLookup.reachOf(sender)),
         kind,
         body,
         sentAt: this.clock.now(),
@@ -87,13 +89,21 @@ export class SendMessageUseCase {
   }
 
   // Every address is judged for `@` first. Then each recipient is judged in the order given, so
-  // the first one that fails names the refusal.
-  private async findRecipients(addresses: Addresses): Promise<NonEmptyList<AgentName>> {
+  // the first one that fails names the refusal: outside the sender's reach, judged before what the
+  // lookup found, then unknown, then removed (ADR 0042). The reach is read in the send's own
+  // transaction, so a contact change that commits before it counts.
+  private async findRecipients(
+    addresses: Addresses,
+    reach: Reach,
+  ): Promise<NonEmptyList<AgentName>> {
     const judged = mapNonEmpty(addresses.list(), Address.create);
     const found = await Promise.all(
       mapNonEmpty(judged, async (address) => ({ address, agent: await this.findAgent(address) })),
     );
-    return mapNonEmpty(found, ({ address, agent }) => this.judgeRecipient(address, agent));
+    return mapNonEmpty(found, ({ address, agent }) => {
+      reach.checkAddressed(address);
+      return this.judgeRecipient(address, agent);
+    });
   }
 
   private findAgent(address: Address): Promise<Maybe<Agent>> {
@@ -105,10 +115,7 @@ export class SendMessageUseCase {
 
   private judgeRecipient(address: Address, found: Maybe<Agent>): AgentName {
     if (found.isNone()) {
-      throw DomainError.createNotFound(
-        'recipient_unknown',
-        `No agent is named "${address.value}". Call agents for the names you can send to.`,
-      );
+      throw address.unknownRecipient();
     }
     const recipient = found.getOrThrow();
     recipient.checkReceivesMessages();

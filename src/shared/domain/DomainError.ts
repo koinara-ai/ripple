@@ -10,6 +10,7 @@ export type RefusalCode =
   | 'recipient_unknown'
   | 'recipient_removed'
   | 'recipient_self'
+  | 'recipient_not_contact'
   | 'idempotency_key_conflict'
   | 'message_unknown'
   | 'not_recipient'

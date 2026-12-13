@@ -102,24 +102,24 @@ describe('Searching messages', () => {
     });
   });
 
-  it('refuses a from that no agent has, naming from', async () => {
+  it('finds nothing from a well-formed name no agent has, as from an agent that never wrote', async () => {
     const { searchMessages } = createUseCases();
 
-    const refusals = await Promise.all(
-      ['builder-9', 'Not A Name'].map((from) =>
-        searchMessages.execute({ agent: 'builder-1', from }).catch((error: unknown) => error),
-      ),
-    );
+    const found = await searchMessages.execute({ agent: 'builder-1', from: 'builder-9' });
 
-    expect(refusals).toMatchObject([
-      {
-        code: 'invalid_argument',
-        details: { argument: 'from' },
-        message:
-          'No agent is named "builder-9". The agents tool and ripple agent list show the names.',
-      },
-      { code: 'invalid_argument', details: { argument: 'from' } },
-    ]);
+    expect(found).toEqual({ messages: [] });
+  });
+
+  it('refuses a from that no agent can have, naming from', async () => {
+    const { searchMessages } = createUseCases();
+
+    const refused = searchMessages.execute({ agent: 'builder-1', from: 'Not A Name' });
+
+    await expect(refused).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'from' },
+      message: 'No agent is named "Not A Name".',
+    });
   });
 
   it("finds a removed agent's messages by from, and narrows by kind", async () => {

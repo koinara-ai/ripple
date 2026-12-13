@@ -81,7 +81,7 @@ Prints the plan of [`ripple apply`](#ripple-apply) and changes nothing, as its s
 
 ### `--from`
 
-Since 0.4.0. Keeps only the messages the named agent sent. Only [`ripple inspect search`](#ripple-inspect-search) takes it.
+Since 0.4.0. Keeps only the messages the named agent sent. Since 0.7.0, a name no agent has finds nothing, and a name no agent can have is refused: see [Refusals](#refusals). Only [`ripple inspect search`](#ripple-inspect-search) takes it.
 
 ### `--kind`
 
@@ -130,8 +130,9 @@ The other operator commands' refusals, each one line on stderr with exit `1` unl
 The daemon refuses the arguments of the operator commands with its own messages. The CLI prints each one as the daemon words it, on stderr, with exit `1`:
 - `ripple agent add`: `The name "<name>" is taken. Names are never reissued, even after removal: choose another.`; `"<name>" is not a valid agent name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-".`; and `"<name>" is a reserved name.`, for a reserved name such as `ripple`.
 - `ripple agent rotate`: `<name> was removed, so it cannot get a new token. Register a new name with ripple agent add.`
+- `ripple agent contacts set`: since 0.7.0, `contacts names <agent> itself: an agent is always within its own reach.` when the agent is among its own names, and `contacts names <name> twice.` for a name given twice.
 - `ripple inspect message` and `ripple inspect conversation`: `id must be a message id: msg_ and 20 characters of 0-9 and a-z, without i, l, o and u.` for an id of another form, and `No message has the id <id>.` for a well-formed id that no message has.
-- `ripple inspect search`: `Give text, from or kind: search needs at least one.` when it gets no option; `No agent is named "<from>". The agents tool and ripple agent list show the names.` for an unknown `--from`; `text must hold at least one character that is not whitespace.` for a blank `--text`; `text has <n> UTF-16 code units, more than the limit of 200.` for a longer one; and `kind must be note, question, answer or result.` for any other `--kind`. Since 0.7.0, the `text` message counts UTF-16 code units, not characters.
+- `ripple inspect search`: `Give text, from or kind: search needs at least one.` when it gets no option; `No agent is named "<from>".` for a `--from` no agent can have (since 0.7.0; before, any name no agent had); `text must hold at least one character that is not whitespace.` for a blank `--text`; `text has <n> UTF-16 code units, more than the limit of 200.` for a longer one; and `kind must be note, question, answer or result.` for any other `--kind`. Since 0.7.0, the `text` message counts UTF-16 code units, not characters.
 
 ## `ripple serve`
 
@@ -212,6 +213,47 @@ coordinator  removed  2026-12-10T17:05:44.902Z  no
 
 Before any agent is registered, it prints nothing on stdout and says so on stderr.
 
+## `ripple agent contacts set`
+
+Since 0.7.0.
+
+```sh
+ripple agent contacts set <agent> <name>...
+```
+
+Replaces the [contacts](/ripple/learn/agents-and-addresses/#contact) of `<agent>` with the agents named, all at once: a refused name changes nothing. Contacts are mutual, so each `<name>` gets `<agent>` as a contact, and every other pair `<agent>` was in is dropped. The agent and each `<name>` become [scoped](/ripple/learn/agents-and-addresses/#scoped-agent), and a dropped contact stays scoped. A removed agent may be named. It prints the agent's contacts, one per line in name order:
+
+```sh
+ripple agent contacts set coordinator builder-1 builder-2
+```
+
+```text
+builder-1
+builder-2
+```
+
+Running the same command again changes nothing and prints the same. A name no agent has, the agent among its own names, or a name given twice is [refused](#refusals), and nothing changes. It needs at least one `<name>`: without one, it prints its usage and exits `2`, so an empty list from a script never clears an agent. To clear one, run [`ripple agent contacts clear`](#ripple-agent-contacts-clear).
+
+## `ripple agent contacts clear`
+
+Since 0.7.0.
+
+```sh
+ripple agent contacts clear <agent>
+```
+
+Clears the [contacts](/ripple/learn/agents-and-addresses/#contact) of `<agent>`: it drops every pair the agent was in, and the agent is no longer [scoped](/ripple/learn/agents-and-addresses/#scoped-agent). Its former contacts stay scoped. It prints, on stderr, `<agent> is not scoped: it sees and sends to every agent that is not scoped.`
+
+## `ripple agent contacts show`
+
+Since 0.7.0.
+
+```sh
+ripple agent contacts show <agent>
+```
+
+Prints the [contacts](/ripple/learn/agents-and-addresses/#contact) of `<agent>`, as [`ripple agent contacts set`](#ripple-agent-contacts-set) prints them. With none, it prints nothing on stdout, and on stderr `<agent> is scoped and has no contacts left: it sees and sends to no other agent until you set or clear its contacts.` for a scoped agent, or `<agent> is not scoped: it sees and sends to every agent that is not scoped.` for another. Changes nothing.
+
 ## `ripple inspect inbox`
 
 ```sh
@@ -242,7 +284,7 @@ msg_7k2m9x4q8r1t5v3w6y0z  2026-12-11T09:31:02.118Z  builder-1    coordinator  qu
 msg_3h8j2k5m7n9p1q4r6s8t  2026-12-11T09:30:12.345Z  coordinator  builder-1    note      acknowledged  msg_3h8j2k5m7n9p1q4r6s8t
 ```
 
-`QUESTION` reads as in [`inspect inbox`](#ripple-inspect-inbox). When nothing matches, it prints nothing on stdout and says so on stderr. The daemon judges the values: a bad `--kind`, or no option at all, is refused with its message and exit 1. Words that start with a dash go after an `=`, as in `--text=-1`.
+`QUESTION` reads as in [`inspect inbox`](#ripple-inspect-inbox). When nothing matches, it prints nothing on stdout and says so on stderr: `No messages of <agent> match.` The daemon judges the values: a bad `--kind`, or no option at all, is refused with its message and exit 1. Words that start with a dash go after an `=`, as in `--text=-1`.
 
 ## `ripple inspect message`
 

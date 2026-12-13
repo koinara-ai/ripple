@@ -71,6 +71,9 @@ describe('ripple', () => {
     expect(result.stdout).toContain(
       '  watch                                    print every message as it is sent, from the last ten\n',
     );
+    expect(result.stdout).toContain(
+      "  agent contacts set <agent> <name>...     set an agent's contacts, the only agents it sees and sends to\n  agent contacts clear <agent>             clear an agent's contacts, so it reaches every agent not scoped\n  agent contacts show <agent>              print an agent's contacts\n",
+    );
   });
 
   it('exits with a usage error for malformed agent and serve commands', async () => {
@@ -147,6 +150,9 @@ describe('ripple', () => {
         '       ripple agent rotate <name>',
         '       ripple agent remove <name>',
         '       ripple agent list',
+        '       ripple agent contacts set <agent> <name>...',
+        '       ripple agent contacts clear <agent>',
+        '       ripple agent contacts show <agent>',
         '',
       ].join('\n'),
     ]);

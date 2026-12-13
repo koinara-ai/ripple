@@ -77,6 +77,19 @@ describe('An answer of the daemon', () => {
     expect(fields).toEqual(['builder-1', 2, false, ['active'], 'msg_7k2m9x4q8r1t5v3w6y0z']);
   });
 
+  it('reads a list of texts, and refuses one that holds anything else as no Ripple body', () => {
+    const answers = [{ contacts: ['impl-7', 'coordinator'] }, { contacts: ['impl-7', 7] }, {}].map(
+      (fields) => new DaemonAnswer(fields, origin),
+    );
+
+    const [texts, ...refused] = answers.map((answer) => () => answer.readTexts('contacts'));
+
+    expect(texts?.()).toEqual(['impl-7', 'coordinator']);
+    for (const reading of refused) {
+      expect(reading).toThrow(notRippleBody);
+    }
+  });
+
   it('refuses a list that holds anything but objects as no Ripple body', () => {
     const answer = new DaemonAnswer({ agents: [{ name: 'a' }, 1] }, origin);
 

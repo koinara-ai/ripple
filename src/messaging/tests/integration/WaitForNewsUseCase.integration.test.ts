@@ -6,6 +6,7 @@ import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Body } from '@/messaging/domain/value-objects/Body';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
+import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/SqliteContactRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
@@ -45,6 +46,7 @@ const createStore = async () => {
     );
   const { waitForNews } = MessagingFactory.createUseCases({
     agentRepository,
+    contactRepository: new SqliteContactRepository(database),
     messageRepository,
     transaction: new SqliteTransaction(database),
     clock,

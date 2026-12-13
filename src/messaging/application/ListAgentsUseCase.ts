@@ -1,13 +1,13 @@
-import type { Agent } from '@/messaging/domain/entities/Agent';
 import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { Transaction } from '@/shared/application/ports/Transaction';
-import type { AgentDto } from './AgentDto';
 import type { AgentListDto } from './AgentListDto';
+import { AgentMapper } from './AgentMapper';
 import type { NewsSignal } from './ports/NewsSignal';
 
-// Every agent with its presence: when the store last saw it, and whether a wait of it is open in
-// this daemon now (ADR 0023).
+// Every agent with its presence, for the operator: when the store last saw it, and whether a wait
+// of it is open in this daemon now (ADR 0023). The agents tool lists through
+// ListReachableAgentsUseCase instead (ADR 0042).
 export class ListAgentsUseCase {
   constructor(
     private readonly agentRepository: AgentRepository,
@@ -20,17 +20,9 @@ export class ListAgentsUseCase {
     const agents = await this.transaction.run(() => this.agentRepository.findAll());
     return {
       now: this.clock.now().toISOString(),
-      agents: agents.map((agent) => this.toAgentDto(agent)),
-    };
-  }
-
-  private toAgentDto(agent: Agent): AgentDto {
-    const { name, status, lastSeenAt } = agent.toPrimitives();
-    return {
-      name,
-      status,
-      ...(lastSeenAt === undefined ? {} : { last_seen_at: lastSeenAt }),
-      waiting: this.newsSignal.isWaiting(agent.name),
+      agents: agents.map((agent) =>
+        AgentMapper.toDto(agent, this.newsSignal.isWaiting(agent.name)),
+      ),
     };
   }
 }

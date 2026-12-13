@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { describe, expect, it, mock } from 'bun:test';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
+import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/SqliteContactRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { AcknowledgeToolHandler } from '@/messaging/infrastructure/mcp/AcknowledgeToolHandler';
@@ -37,6 +38,7 @@ const createStore = async () => {
   const clock = new FixedClock(new Date('2026-12-11T09:30:00.000Z'));
   const ports = {
     agentRepository,
+    contactRepository: new SqliteContactRepository(database),
     messageRepository,
     clock,
     newsSignal: new QuietNewsSignal(),

@@ -52,6 +52,18 @@ _Avoid_: API key, password, session id
 The secret that proves a request speaks for the **Operator**. A **Daemon** makes a new one each time it starts and shows it only to programs of the user who started it. An **Agent token** never serves as one.
 _Avoid_: admin token, API key, cookie, operator password
 
+**Contact**:
+An **Agent** that another **Agent** sees and may send to, set by the **Operator**. It is always mutual: each of the two is the other's contact.
+_Avoid_: friend, peer, allow-list, group
+
+**Scoped agent**:
+An **Agent** the **Operator** has given **Contacts**, limited to them; it stays scoped when it has none left, until the **Operator** clears its contacts.
+_Avoid_: limited agent, restricted agent
+
+**Reach**:
+The **Agents** an **Agent** sees and may send to: for a **Scoped agent**, itself and its **Contacts**; for any other, itself and every **Agent** that is not a **Scoped agent**.
+_Avoid_: scope, visibility, audience
+
 ### Messages
 
 **Message**:

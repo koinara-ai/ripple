@@ -45,6 +45,8 @@ Nothing to change.
 
 So the same file sets up another machine the same way, and a change to the setup is an edit to the file, reviewed like any other.
 
+Since 0.7.0, the file declares no [contacts](/ripple/learn/agents-and-addresses/#contact), and `ripple apply` never sets or clears them: after applying a hierarchy, set its contacts with [`ripple agent contacts set`](/ripple/reference/cli/#ripple-agent-contacts-set).
+
 ### Plan
 
 A **Plan** is the changes that applying would make, worked out before any of them is made. [`ripple apply`](/ripple/reference/cli/#ripple-apply) checks the whole plan first and refuses it whole, changing nothing, when one step cannot be done. [`ripple apply --dry-run`](/ripple/reference/cli/#--dry-run) prints the plan and stops there:

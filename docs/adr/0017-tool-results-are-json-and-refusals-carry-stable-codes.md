@@ -29,4 +29,4 @@ The shapes of each tool, the catalogue of codes with their messages, and the ope
 - Every tool needs an `outputSchema`, and a test checks each result that the tests produce against it.
 - Message bodies reach the model as JSON strings, with line breaks written as `\n`. Models read them well, and the escaping is what keeps one message's body from posing as another message.
 - A new field, a new code or a new kind is not a breaking change for clients, but a renamed or removed one is (ADR 0019).
-- The skill teaches the model to act on the `code` and read the `message`, and lists what to do for each code.
+- The skill teaches the model to act on the `code` and read the `message`, lists what to do for each code it has a row for, and points to the message for the rest. (Amended: `recipient_not_contact` has no row, ADR 0042.)

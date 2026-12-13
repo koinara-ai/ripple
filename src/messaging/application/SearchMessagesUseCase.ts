@@ -1,4 +1,3 @@
-import type { AgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { pageOf } from '@/messaging/domain/services/messagePage';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
@@ -15,12 +14,12 @@ import { MessageMapper } from './MessageMapper';
 import type { SearchMessagesRequest } from './SearchMessagesRequest';
 import type { SearchResultDto } from './SearchResultDto';
 
+// Only a from that no agent can have is refused: refusing a well-formed one no agent has would tell
+// any agent which names exist beyond its reach (ADR 0042), so that one finds nothing.
 const refuseSender = (from: string): never => {
-  throw DomainError.createValidation(
-    'invalid_argument',
-    `No agent is named "${from}". The agents tool and ripple agent list show the names.`,
-    { argument: 'from' },
-  );
+  throw DomainError.createValidation('invalid_argument', `No agent is named "${from}".`, {
+    argument: 'from',
+  });
 };
 
 // Finds the messages an agent sent or received by words of the body, sender and kind, newest
@@ -30,7 +29,6 @@ export class SearchMessagesUseCase {
   constructor(
     private readonly agentLookup: AgentLookupService,
     private readonly messageLookup: MessageLookupService,
-    private readonly agentRepository: AgentRepository,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
   ) {}
@@ -50,7 +48,6 @@ export class SearchMessagesUseCase {
     return this.transaction.run(async () => {
       const agent = (await this.agentLookup.findNamed(request.agent)).name;
       const search = MessageSearch.create({ agent, text, sender, kind });
-      await this.checkSender(sender);
       await this.messageLookup.checkCursor(agent, before);
       // One more than a page tells whether another page follows.
       const found = await this.messageRepository.findMatchingMessages(search, before, pageSize + 1);
@@ -60,17 +57,5 @@ export class SearchMessagesUseCase {
         ...MessageMapper.toNextCursor(page),
       };
     });
-  }
-
-  // A sender no agent has is refused rather than found to have sent nothing, so a typo shows.
-  private async checkSender(sender: Maybe<AgentName>): Promise<void> {
-    if (sender.isNone()) {
-      return;
-    }
-    const name = sender.getOrThrow();
-    const found = await this.agentRepository.findByName(name);
-    if (found.isNone()) {
-      refuseSender(name.value);
-    }
   }
 }

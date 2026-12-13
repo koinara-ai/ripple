@@ -56,4 +56,18 @@ export const migrations = [
     where question_state = 'abandoned' and abandonment_told_at is null;
   create index messages_untold_by_recipient on messages (recipient, sequence)
     where question_state = 'abandoned' and abandonment_told_at is null;`,
+  // Contacts are mutual (ADR 0042): each pair is stored once from each side, so an agent's contacts
+  // are one search of the primary key, and the index on contact serves the replace, which drops
+  // every row naming the agent on either side. Whether an agent is scoped is its own row, so it
+  // outlives the agent's last pair. A store made before has no contacts and no scoped agent.
+  `create table contacts (
+    agent text not null references agents (name),
+    contact text not null references agents (name),
+    primary key (agent, contact),
+    check (agent != contact)
+  ) strict, without rowid;
+  create index contacts_by_contact on contacts (contact);
+  create table scoped_agents (
+    agent text primary key references agents (name)
+  ) strict, without rowid;`,
 ];

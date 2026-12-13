@@ -88,7 +88,7 @@ describe('Searching messages', () => {
         { text: 'parser', cursor: others.id },
         {},
         { text: 'parser', query: 'parser' },
-        { from: `${era}-nobody` },
+        { from: 'Not-A-Name' },
         { kind: 'task' },
         { text: ' ' },
       ];
@@ -112,7 +112,7 @@ describe('Searching messages', () => {
         },
         {
           code: 'invalid_argument',
-          message: `No agent is named "${era}-nobody". The agents tool and ripple agent list show the names.`,
+          message: 'No agent is named "Not-A-Name".',
           argument: 'from',
         },
         expect.objectContaining({ code: 'invalid_argument', argument: 'kind' }),

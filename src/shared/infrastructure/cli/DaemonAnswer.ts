@@ -52,6 +52,14 @@ export class DaemonAnswer {
     return value;
   }
 
+  readTexts(field: string): string[] {
+    const value = this.fields[field];
+    if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+      throw this.notRippleBody();
+    }
+    return value;
+  }
+
   readObjects(field: string): DaemonAnswer[] {
     const value = this.fields[field];
     if (!Array.isArray(value) || !value.every(isObject)) {

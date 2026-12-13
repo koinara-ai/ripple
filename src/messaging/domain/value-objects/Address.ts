@@ -17,6 +17,15 @@ export class Address {
     return new Address(value);
   }
 
+  // One wording for a name no agent has and a name outside an unscoped caller's reach, so the
+  // refusal never tells them apart (ADR 0042).
+  unknownRecipient(): DomainError {
+    return DomainError.createNotFound(
+      'recipient_unknown',
+      `No agent is named "${this.value}". Call agents for the names you can send to.`,
+    );
+  }
+
   agentName(): Maybe<AgentName> {
     return AgentName.parse(this.value);
   }

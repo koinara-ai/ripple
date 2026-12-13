@@ -79,4 +79,30 @@ describe("Ripple's migrations", () => {
     expect(rows).toEqual(stored.map((row) => ({ ...(row as object), sent_with: null })));
     upgraded.close();
   });
+
+  it('add contacts to a store of the 0.6.1 schema, keeping its agents and messages, none scoped', () => {
+    const released = openStore(path, migrations.slice(0, 5));
+    released.run(
+      `insert into agents (name, token_hash, status)
+       values ('coordinator', 'hash-c', 'active'), ('builder-1', 'hash-b', 'active')`,
+    );
+    released.run(
+      `insert into messages (id, kind, sender, recipient, conversation, sent_at, state, body)
+       values ('msg_3h8j2k5m7n9p1q4r6s8t', 'note', 'coordinator', 'builder-1',
+         'msg_3h8j2k5m7n9p1q4r6s8t', '2026-12-11T09:30:12.345Z', 'unread', 'Build it.')`,
+    );
+    const agents = released.query('select * from agents').all();
+    const messages = released.query('select * from messages').all();
+    released.close();
+
+    const upgraded = openStore(path, migrations);
+
+    const version = upgraded.query<{ user_version: number }, []>('pragma user_version').get();
+    expect(version?.user_version).toBe(migrations.length);
+    expect(upgraded.query('select * from agents').all()).toEqual(agents);
+    expect(upgraded.query('select * from messages').all()).toEqual(messages);
+    expect(upgraded.query('select * from contacts').all()).toEqual([]);
+    expect(upgraded.query('select * from scoped_agents').all()).toEqual([]);
+    upgraded.close();
+  });
 });

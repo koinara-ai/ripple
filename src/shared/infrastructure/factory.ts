@@ -10,6 +10,7 @@ import { ConfigurationFile } from '@/configuration/infrastructure/file/Configura
 import type { Configuration, Home } from '@/configuration/infrastructure/file/parseConfiguration';
 import { InProcessNewsSignal } from '@/messaging/infrastructure/adapters/InProcessNewsSignal';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
+import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/SqliteContactRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
 import { InspectCommandHandler } from '@/messaging/infrastructure/cli/InspectCommandHandler';
@@ -63,6 +64,7 @@ export class Factory {
     );
     const useCases = MessagingFactory.createUseCases({
       agentRepository: new SqliteAgentRepository(store),
+      contactRepository: new SqliteContactRepository(store),
       messageRepository: new SqliteMessageRepository(store),
       transaction: new SqliteTransaction(store),
       clock,
@@ -70,7 +72,7 @@ export class Factory {
       notifier: routes,
     });
     const mcpEndpoint = new McpEndpoint(version, {
-      agents: new AgentsToolHandler(useCases.listAgents, version),
+      agents: new AgentsToolHandler(useCases.listReachableAgents, version),
       send: new SendToolHandler(useCases.sendMessage),
       reply: new ReplyToolHandler(useCases.replyToMessage),
       inbox: new InboxToolHandler(useCases.listInbox),
@@ -90,6 +92,8 @@ export class Factory {
       listAgents: useCases.listAgents,
       rotateAgentToken: useCases.rotateAgentToken,
       removeAgent: useCases.removeAgent,
+      setContacts: useCases.setContacts,
+      showContacts: useCases.showContacts,
       listInbox: useCases.listInbox,
       showMessage: useCases.showMessage,
       searchMessages: useCases.searchMessages,

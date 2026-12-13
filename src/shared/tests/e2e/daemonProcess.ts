@@ -200,7 +200,7 @@ export const operatorEnvironment = (daemon: RunningDaemon) => ({
 // A request to the operator API as the CLI sends it: the operator token and the same version.
 export const callOperatorApi = async (
   daemon: RunningDaemon,
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT',
   path: string,
   body?: object,
 ) => {
