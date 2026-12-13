@@ -230,6 +230,7 @@ describe('The wake mode of a real run', () => {
     ['headless', 'headless', 'headless'],
     ['herdr', 'herdr', 'herdr'],
     ['opencode', 'opencode', 'opencode'],
+    ['omp', 'omp', 'omp'],
   ] as const)('is %s for RIPPLE_REAL_RUN_WAKE %p', (_case, value, expected) => {
     const mode = wakeModeOf(value);
 
@@ -244,7 +245,7 @@ describe('The wake mode of a real run', () => {
     const choose = () => wakeModeOf(value);
 
     expect(choose).toThrow(
-      `RIPPLE_REAL_RUN_WAKE must be unset, headless, herdr or opencode, not "${value}"`,
+      `RIPPLE_REAL_RUN_WAKE must be unset, headless, herdr, opencode or omp, not "${value}"`,
     );
   });
 });

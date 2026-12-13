@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'bun:test';
-import { resolve } from 'node:path';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import type { FileSink } from 'bun';
 import {
   claudeCode,
   claudeCodeCommand,
@@ -7,6 +10,7 @@ import {
   mcpConfigurationOf,
   omp,
   ompCommand,
+  ompRpcCommand,
   openCode,
   openCodeCommand,
   openCodeConfigurationOf,
@@ -15,8 +19,12 @@ import {
   openCodeSharedRunCommand,
   sessionEnvironment,
   skillInstallCommand,
+  stampLines,
+  startSession,
+  stopSession,
   versionEnvironment,
 } from '../headless-harnesses';
+import { LiveProcesses } from '../live-processes';
 import { gitIsolation } from '../processes';
 
 describe('The harnesses folder', () => {
@@ -89,6 +97,66 @@ describe('The command of a harness', () => {
       '/run/ws',
       'Go.',
     ]);
+  });
+  it('writes each stdout line stamped, across chunks, the last one without a newline too', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'ripple-stamped-'));
+    const path = join(folder, 'session.jsonl');
+    const chunks = ['{"type":"a"}\n{"ty', 'pe":"b"}\n', 'tail'].map((text) =>
+      new TextEncoder().encode(text),
+    );
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of chunks) {
+          controller.enqueue(chunk);
+        }
+        controller.close();
+      },
+    });
+
+    await stampLines(stream, path);
+
+    const written = (await readFile(path, 'utf8'))
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line));
+    await rm(folder, { recursive: true, force: true });
+    expect(written.map((entry) => entry.line)).toEqual(['{"type":"a"}', '{"type":"b"}', 'tail']);
+    expect(written.every((entry) => typeof entry.at === 'number')).toBe(true);
+  });
+  it('keeps a piped stdin open and stamps each stdout line of a session', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'ripple-session-'));
+    const live = new LiveProcesses();
+    const session = startSession({
+      name: 'echo',
+      command: ['sh', '-c', 'while read line; do echo "got $line"; done'],
+      place: { workspace: folder, runDirectory: folder, configuration: folder },
+      live,
+      stdin: 'pipe',
+      stamped: true,
+    });
+    const stdin = session.process.stdin as FileSink;
+
+    stdin.write('one\ntwo\n');
+    await stdin.flush();
+    const lines = async () =>
+      (await readFile(session.transcript, 'utf8').catch(() => ''))
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line).line);
+    for (let attempt = 0; attempt < 200 && (await lines()).length < 2; attempt++) {
+      await Bun.sleep(10);
+    }
+    const written = await lines();
+    await stopSession(session, 1_000);
+    await rm(folder, { recursive: true, force: true });
+
+    expect(written).toEqual(['got one', 'got two']);
+  });
+
+  it('runs a long-lived OMP session on its RPC wire, in the workspace', () => {
+    const command = ompRpcCommand({ binary: '/h/omp/omp', workspace: '/run/ws' });
+
+    expect(command).toEqual(['/h/omp/omp', '--mode', 'rpc', '--auto-approve', '--cwd', '/run/ws']);
   });
   it('runs OpenCode standalone, with the model it is given', () => {
     const command = openCodeCommand({ model: 'github-copilot/claude-sonnet-5.5', prompt: 'Go.' });

@@ -1,4 +1,5 @@
-import { CommandFailure, type CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
+import type { CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
+import { installCopies } from '@/shared/infrastructure/embeddedCopies';
 import { FileSkillCopies } from '@/skill/infrastructure/adapters/FileSkillCopies';
 import { skillText } from '@/skill/infrastructure/skillText';
 
@@ -16,29 +17,16 @@ export class SkillCommandHandler {
     return { stdout: skillText, stderr: '' };
   }
 
-  async install(skillDirectories: string[]): Promise<CommandOutput> {
+  install(skillDirectories: string[]): Promise<CommandOutput> {
     const targets =
       skillDirectories.length > 0
         ? skillDirectories
         : FileSkillCopies.userFolders(this.homeDirectory);
-    const written = await targets.reduce<Promise<string[]>>(async (previous, directory) => {
-      const paths = await previous;
-      return [...paths, await this.installIn(directory, paths)];
-    }, Promise.resolve([]));
-    const lines = written.map((path) => `Installed the ripple skill ${this.version} at ${path}\n`);
-    return { stdout: lines.join(''), stderr: '' };
-  }
-
-  private async installIn(directory: string, alreadyWritten: string[]): Promise<string> {
-    const path = FileSkillCopies.pathOf(directory);
-    try {
-      await this.skillCopies.install(directory);
-      return path;
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      const done =
-        alreadyWritten.length === 0 ? '' : ` Already installed at ${alreadyWritten.join(', ')}.`;
-      throw new CommandFailure(`Cannot install the ripple skill at ${path}: ${reason}.${done}`, 1);
-    }
+    return installCopies(targets, {
+      what: 'the ripple skill',
+      version: this.version,
+      pathOf: FileSkillCopies.pathOf,
+      install: (folder) => this.skillCopies.install(folder),
+    });
   }
 }

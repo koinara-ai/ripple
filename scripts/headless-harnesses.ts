@@ -117,6 +117,18 @@ export const ompCommand = (launch: { binary: string; workspace: string; prompt: 
   launch.prompt,
 ];
 
+// A long-lived OMP session on stdin and stdout (OMP 19.4.11's RPC mode), for the OMP wake run:
+// unlike `-p`, it does not end after one turn, so a pointer its extension sends can start another.
+// Every tool is approved: no person answers a dialog on the RPC wire.
+export const ompRpcCommand = (launch: { binary: string; workspace: string }) => [
+  launch.binary,
+  '--mode',
+  'rpc',
+  '--auto-approve',
+  '--cwd',
+  launch.workspace,
+];
+
 export const omp = (ompRoot: string): HeadlessHarness => {
   const binary = ompBinaryIn(ompRoot);
   return {
@@ -259,6 +271,35 @@ type SessionStart = {
   place: Place;
   environment?: Record<string, string>;
   live: LiveProcesses;
+  // A session that takes its prompts on stdin (OMP's RPC mode) keeps it open as a pipe.
+  stdin?: 'pipe';
+  // Each stdout line written with the time the run read it (stampedLine), so the run can order
+  // the session's events against the daemon's own times.
+  stamped?: boolean;
+};
+
+// A stdout line of a session with the time the run read it, so every time a verdict compares is
+// the run's own clock, the clock of the daemon's `sent_at` on the same machine.
+export const stampedLine = (at: number, line: string): string =>
+  `${JSON.stringify({ at, line })}\n`;
+
+// Writes each line of a stream to the file as a stamped line, as it arrives.
+export const stampLines = async (stream: ReadableStream<Uint8Array>, path: string) => {
+  const writer = Bun.file(path).writer();
+  const decoder = new TextDecoder();
+  let pending = '';
+  for await (const chunk of stream) {
+    const lines = (pending + decoder.decode(chunk, { stream: true })).split('\n');
+    pending = lines.pop() ?? '';
+    for (const line of lines) {
+      writer.write(stampedLine(Date.now(), line));
+    }
+    await writer.flush();
+  }
+  if (pending !== '') {
+    writer.write(stampedLine(Date.now(), pending));
+  }
+  await writer.end();
 };
 
 const signalGroup = (leader: number, signal: NodeJS.Signals) => {
@@ -303,10 +344,14 @@ export const startSession = (start: SessionStart): Session => {
   const child = Bun.spawn(start.command, {
     cwd: start.place.workspace,
     env: sessionEnvironment(process.env, start.place, start.environment ?? {}),
-    stdout: Bun.file(transcript),
+    stdin: start.stdin ?? null,
+    stdout: start.stamped ? 'pipe' : Bun.file(transcript),
     stderr: Bun.file(errors),
     detached: true,
   });
+  if (start.stamped && child.stdout instanceof ReadableStream) {
+    void stampLines(child.stdout, transcript);
+  }
   const forget = start.live.track(() => endGroup(child.pid, sessionGraceMilliseconds));
   return { name: start.name, process: child, transcript, errors, forget };
 };

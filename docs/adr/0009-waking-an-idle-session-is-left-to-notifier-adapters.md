@@ -11,7 +11,7 @@ Making an idle session start a turn takes a mechanism specific to one harness or
 ## Considered Options
 
 - **Build the Herdr adapter now:** no harness has been run under Herdr, and its open questions (typing into a busy session, a person's unfinished draft, an approval dialog reported as idle) need a real run per harness.
-- **MCP push as the notifier:** no harness shows it to the model by default (ADR 0008). It can come back as one more adapter for harnesses that opt in, such as OMP with `mcp.notifications`.
+- **MCP push as the notifier:** no harness shows it to the model by default (ADR 0008). It can come back as one more adapter for harnesses that opt in, though not for OMP, whose `mcp.notifications` would inject into a working turn: OMP wakes through an extension instead (ADR 0043). (Amended: OMP with `mcp.notifications` was named as such an adapter, #297.)
 - **Notify on every piece of news, waiting or not:** it types into a session that is already handling its news.
 - **No port until the first adapter:** the brief asks for notification separate from storage, and ADR 0004's rule that a failed notification changes nothing needs one place where failures stop.
 

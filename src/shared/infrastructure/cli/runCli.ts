@@ -44,6 +44,7 @@ Commands:
                                            bring the daemon and harness files in line with ripple.toml
   skill install [--dir <path>]...          install the agent skill for the harnesses
   skill print                              print the agent skill
+  wake install omp [--dir <path>]...       install the OMP extension that wakes an idle OMP agent
   --version                                print the version
   agent, hold, hook and inspect commands take --config <path>, to reach the daemon its [daemon] table names
   --help                                   print this help
@@ -490,6 +491,30 @@ const runSkillCommand = (args: string[]): Promise<CommandOutput> => {
   return handler.install(parsed.values.dir ?? []);
 };
 
+const wakeUsage = 'wake install omp [--dir <path>]...';
+
+// One harness so far: the usage line says what the command accepts.
+const runWakeCommand = (args: string[]): Promise<CommandOutput> => {
+  const [subcommand, harness, ...rest] = args;
+  if (subcommand !== 'install' || harness !== 'omp') {
+    throw usageFailure(wakeUsage);
+  }
+  const parsed = (() => {
+    try {
+      return parseArgs({
+        args: rest,
+        options: { dir: { type: 'string', multiple: true } },
+        strict: true,
+      });
+    } catch (error) {
+      throw optionsFailure(error, wakeUsage);
+    }
+  })();
+  return Factory.createWakeCommandHandler(version, homedir(), process.env).installOmp(
+    parsed.values.dir ?? [],
+  );
+};
+
 const runCommand = (args: string[]): Promise<CommandOutput> => {
   const [command, ...rest] = args;
   switch (command) {
@@ -515,6 +540,8 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return watch(rest);
     case 'skill':
       return runSkillCommand(rest);
+    case 'wake':
+      return runWakeCommand(rest);
     default:
       throw new CommandFailure(usage.trimEnd(), 2);
   }

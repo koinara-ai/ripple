@@ -24,16 +24,16 @@ export const coordinatorChoiceOf = (value: string | undefined): CoordinatorChoic
   return choice;
 };
 
-export type WakeMode = 'headless' | 'herdr' | 'opencode';
+export type WakeMode = 'headless' | 'herdr' | 'opencode' | 'omp';
 
-// RIPPLE_REAL_RUN_WAKE, read: headless sessions the script starts when unset, Herdr panes, or
-// sessions of OpenCode's shared service.
+// RIPPLE_REAL_RUN_WAKE, read: headless sessions the script starts when unset, Herdr panes,
+// sessions of OpenCode's shared service, or OMP sessions with the Ripple extension.
 export const wakeModeOf = (value: string | undefined): WakeMode => {
-  const modes: WakeMode[] = ['headless', 'herdr', 'opencode'];
+  const modes: WakeMode[] = ['headless', 'herdr', 'opencode', 'omp'];
   const mode = modes.find((each) => each === (value ?? 'headless'));
   if (mode === undefined) {
     throw new Error(
-      `RIPPLE_REAL_RUN_WAKE must be unset, headless, herdr or opencode, not "${value}"`,
+      `RIPPLE_REAL_RUN_WAKE must be unset, headless, herdr, opencode or omp, not "${value}"`,
     );
   }
   return mode;

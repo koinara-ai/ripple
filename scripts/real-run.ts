@@ -7,7 +7,7 @@
 // harness configuration and installs the skill, as an operator would. Each harness plan is then
 // carried out without the configuration it would write, so the sessions use what apply wrote.
 //
-// It runs in one of two modes, chosen by RIPPLE_REAL_RUN_WAKE; any other value is refused.
+// It runs in one of four modes, chosen by RIPPLE_REAL_RUN_WAKE; any other value is refused.
 // Headless (unset): the sessions are headless and nothing wakes an idle one (ADR 0009), so the run
 // plays the operator: it starts the coordinator, and starts the builder once the builder has work
 // in its inbox, as an operator would.
@@ -43,6 +43,9 @@
 //   in dist/harnesses/opencode: opencode-darwin-arm64.zip and SHA256SUMS from its GitHub release in
 //   download/, the zip unpacked into bin/, and the operator's OpenCode login. Run it alone, under
 //   the host lock: sh scripts/host-lock.sh "$(git rev-parse --git-common-dir)/ripple-validate.lock" bun scripts/real-run.ts
+// RIPPLE_REAL_RUN_WAKE=omp bun run real-run   (scripts/omp-run.ts, ADR 0043)
+//   Two long-lived OMP sessions (RPC mode) with Ripple's OMP extension, waking through the
+//   daemon's in-session route. Needs OMP as above (the installed version, logged in).
 // RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/claude-sonnet-5.5),
 // and both agents' model in the OpenCode mode.
 // Each pair writes its evidence to its own folder under docs/evidence/.
@@ -68,6 +71,7 @@ import {
 } from './headless-harnesses';
 import { runHerdrMode } from './herdr-run';
 import { LiveProcesses, stopOnInterruption } from './live-processes';
+import { runOmpMode } from './omp-run';
 import { runOpenCodeMode } from './opencode-run';
 import { type CommandResult, gitCommonDirectory, run } from './processes';
 import {
@@ -111,6 +115,16 @@ if (wakeModeOf(process.env.RIPPLE_REAL_RUN_WAKE) === 'opencode') {
     process.exit(await runOpenCodeMode({ root, binary, harnessesRoot, home, model: builderModel }));
   } catch (error) {
     console.error(`opencode run failed: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(1);
+  }
+}
+
+// The OMP mode: one top-level catch prints what failed, without a stack, and exits 1.
+if (wakeModeOf(process.env.RIPPLE_REAL_RUN_WAKE) === 'omp') {
+  try {
+    process.exit(await runOmpMode({ root, binary, harnessesRoot, home }));
+  } catch (error) {
+    console.error(`omp run failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
   }
 }

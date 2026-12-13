@@ -38,6 +38,9 @@ import { OperatorController } from '@/messaging/infrastructure/operator/Operator
 import { FileSkillCopies } from '@/skill/infrastructure/adapters/FileSkillCopies';
 import { SkillCommandHandler } from '@/skill/infrastructure/cli/SkillCommandHandler';
 import { skillText } from '@/skill/infrastructure/skillText';
+import { FileOmpExtension } from '@/wake/infrastructure/adapters/omp/FileOmpExtension';
+import { WakeCommandHandler } from '@/wake/infrastructure/cli/WakeCommandHandler';
+import { ompExtensionText } from '@/wake/infrastructure/ompExtensionText';
 import { WakeRoutes } from '@/wake/infrastructure/WakeRoutes';
 import { wakeKinds } from '@/wake/infrastructure/wakeKinds';
 import { DaemonClient } from './cli/DaemonClient';
@@ -240,5 +243,18 @@ export class Factory {
 
   static createSkillCommandHandler(version: string, homeDirectory: string): SkillCommandHandler {
     return new SkillCommandHandler(version, homeDirectory, new FileSkillCopies(skillText));
+  }
+
+  static createWakeCommandHandler(
+    version: string,
+    homeDirectory: string,
+    environment: Readonly<Record<string, string | undefined>>,
+  ): WakeCommandHandler {
+    return new WakeCommandHandler(
+      version,
+      homeDirectory,
+      environment,
+      new FileOmpExtension(ompExtensionText),
+    );
   }
 }

@@ -166,6 +166,8 @@ Verified with OMP 19.4.11 in [the OMP and OpenCode run](https://github.com/ivanz
 
 OMP also reads the MCP servers of other tools' project files, such as `opencode.json` and `.claude/`, but `.omp/mcp.json` comes first and the first definition of a name wins. So an OMP agent and an OpenCode agent can share a project, each with its own token. OMP loads the skill from the project's `.agents/skills/ripple/`, or from `~/.agents/skills/ripple/`, where [`ripple skill install`](/ripple/reference/cli/#ripple-skill-install) puts it. Its model calls the tools as shell commands, `mcp__ripple_<tool>`, which its shell runs for up to 300 seconds, so [`wait`](/ripple/reference/tools/#wait) is never cut short. `omp -p "<prompt>"` runs one prompt without the interface.
 
+Since 0.7.0. To let Ripple wake this agent, or to stop it, follow [Wake agents in OMP](/ripple/guides/wake-agents-in-omp/), which turns it on with the daemon's `in-session` wake and [`ripple wake install omp`](/ripple/reference/cli/#ripple-wake-install-omp), and says how to turn it off.
+
 ## Keep agents apart on one machine
 
 An agent token stops mistakes and other OS users, not a session of the same OS user that reads another agent's configuration: see [Agent token](/ripple/learn/agents-and-addresses/#agent-token). To keep agents from acting as each other:

@@ -25,7 +25,6 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { $ } from 'bun';
-import { Maybe } from '@/shared/domain/Maybe';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 import { FetchOpenCodeClient } from '@/wake/infrastructure/adapters/opencode/FetchOpenCodeClient';
 import type { OpenCodeService } from '@/wake/infrastructure/adapters/opencode/OpenCodeClient';
@@ -59,7 +58,6 @@ import {
   operatorOpenCodeFolders,
   type RunSessions,
   runPassed,
-  secretFileCount,
   secretsOf,
   sessionIdIn,
   sessionMessagesOf,
@@ -70,6 +68,7 @@ import { prepareWorkspace, task } from './real-run-preparation';
 import { findToken } from './real-run-setup';
 import { redactRun, runPlacesOf } from './redaction';
 import { callTool, connect, rippleEnvironment, startDaemon } from './ripple-daemon';
+import { commandOf, operatorSummaries, secretFilesIn, until } from './run-helpers';
 
 export type OpenCodeRunOptions = {
   root: string;
@@ -80,7 +79,6 @@ export type OpenCodeRunOptions = {
 };
 
 const version = '2.5.1';
-const pollMilliseconds = 2_000;
 // OpenCode's own default port for its service, which the operator's service holds.
 const operatorServicePort = 49_374;
 
@@ -160,25 +158,6 @@ const freePort = () => {
   const { port } = listener;
   listener.stop(true);
   return port;
-};
-
-const commandOf = async (pid: number) =>
-  (await run(['ps', '-E', '-ww', '-p', String(pid), '-o', 'command='])).stdout;
-
-// Polls a condition until it holds, the run starts stopping, or the time is up.
-const until = async (
-  what: string,
-  condition: () => Promise<boolean>,
-  limits: { timeoutMs: number; live?: LiveProcesses },
-) => {
-  const deadline = performance.now() + limits.timeoutMs;
-  while (performance.now() < deadline && !limits.live?.isStopping()) {
-    if (await condition()) {
-      return;
-    }
-    await Bun.sleep(pollMilliseconds);
-  }
-  throw new Error(`the run waited ${limits.timeoutMs / 1000} s for ${what}, or began stopping`);
 };
 
 type Evidence = {
@@ -488,22 +467,6 @@ const messagesOf = async (service: OpenCodeService, id: string) => {
   return sessionMessagesOf(answer);
 };
 
-// Every message with its state, read as the operator: a tool call as an agent carries no OpenCode
-// session, so it would clear that agent's hint (ADR 0037), and the run's agents would go unwoken.
-const operatorSummaries = async (operator: DaemonClient): Promise<MessageSummary[]> => {
-  const entries = await operator.messagesAfter(Maybe.none(), AbortSignal.timeout(10_000));
-  return Promise.all(
-    entries.map(async (entry) => ({
-      id: entry.id,
-      kind: entry.kind,
-      from: entry.from,
-      to: entry.to,
-      sent_at: entry.sentAt,
-      state: (await operator.showMessage(entry.id)).state,
-    })),
-  );
-};
-
 // The flow: the builder's setup prompt, the busy note, the coordinator's setup prompt, and then
 // only pointers, until the run is over or its 15 minutes are up. Each session's client process is
 // checked for its isolation while it runs.
@@ -623,20 +586,6 @@ const removeSecrets = async (prepared: Prepared) => {
   ]) {
     await rm(path, { recursive: true, force: true });
   }
-};
-
-// How many files of the run folder hold a secret: read and searched in this process, so no secret
-// is ever on a command line.
-const secretFilesIn = async (runDirectory: string, secrets: string[]): Promise<number> => {
-  const entries = await readdir(runDirectory, { recursive: true, withFileTypes: true }).catch(
-    () => [],
-  );
-  const files = await Promise.all(
-    entries
-      .filter((entry) => entry.isFile())
-      .map((entry) => Bun.file(join(entry.parentPath, entry.name)).bytes()),
-  );
-  return secretFileCount(files, secrets);
 };
 
 // What is left after every stop: processes that name the run folder, and the operator's files.

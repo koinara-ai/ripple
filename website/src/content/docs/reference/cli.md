@@ -29,11 +29,11 @@ Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `rippl
 
 ### `RIPPLE_PORT`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0), `ripple hold` and `ripple hook` (since 0.7.0). The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too.
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0), `ripple hold` and `ripple hook` (since 0.7.0). The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too, and so does the [OMP extension](/ripple/guides/wake-agents-in-omp/).
 
 ### `RIPPLE_TOKEN`
 
-Since 0.7.0. No `ripple` command reads it. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server sends it as `Authorization: Bearer`, so a session started with it acts as that [agent](/ripple/learn/agents-and-addresses/#agent). Set it to the agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token). Unset, the session has no Ripple tools.
+Since 0.7.0. No `ripple` command reads it. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server sends it as `Authorization: Bearer`, so a session started with it acts as that [agent](/ripple/learn/agents-and-addresses/#agent). The [OMP extension](/ripple/guides/wake-agents-in-omp/) reads it too, to ask the daemon for news. Set it to the agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token). Unset, the session has no Ripple tools.
 
 ### `XDG_DATA_HOME`
 
@@ -63,6 +63,14 @@ Since 0.7.0. Used by `ripple serve --wake herdr` and `ripple serve --wake openco
 
 An agent whose [`wait`](/ripple/reference/tools/#wait) is running when news arrives gets no line, since Ripple does not try to wake it. Nor does an agent whose session reports no pane, or whose latest tool call named no OpenCode session.
 
+### `PI_CODING_AGENT_DIR`
+
+Since 0.7.0. Used by [`ripple wake install omp`](#ripple-wake-install-omp) when [`--dir`](#--dir) is not given: the OMP agent folder it writes `extensions/ripple.ts` into, when set and not empty. Unset or empty, its folder rule applies, as that entry says.
+
+### `PI_CONFIG_DIR`
+
+Since 0.7.0. Used by [`ripple wake install omp`](#ripple-wake-install-omp), when [`PI_CODING_AGENT_DIR`](#pi_coding_agent_dir) is unset or empty: it takes the place of `.omp` in that folder rule.
+
 ## Flags
 
 Each flag has one entry, whichever commands take it. Each command's section below says what it does with the flags it takes.
@@ -79,7 +87,7 @@ The path of the daemon's data directory, where the store `ripple.db` and the [op
 
 ### `--dir`
 
-A folder for [`ripple skill install`](#ripple-skill-install) to write the skill into, as its section below says. Repeat it for each folder. Only `ripple skill install` takes it.
+A folder for [`ripple skill install`](#ripple-skill-install) to write the skill into. Since 0.7.0, [`ripple wake install omp`](#ripple-wake-install-omp) takes it too, to write the OMP extension into, as its section below says. Repeat it for each folder. Only those two commands take it.
 
 ### `--dry-run`
 
@@ -515,6 +523,14 @@ Writes the agent [skill](/ripple/learn/agents-and-addresses/#skill) embedded in 
 ## `ripple skill print`
 
 Writes the agent [skill](/ripple/learn/agents-and-addresses/#skill) embedded in this binary to stdout.
+
+## `ripple wake install omp`
+
+```sh
+ripple wake install omp [--dir <path>]...
+```
+
+Since 0.7.0. Writes the OMP extension embedded in this binary to `extensions/ripple.ts` in OMP's user agent folder: the folder `PI_CODING_AGENT_DIR` names when it is set and not empty, or else `~/.omp/agent`, with `PI_CONFIG_DIR` in place of `.omp` when that is set. With `--dir`, it writes `<path>/extensions/ripple.ts` for each `--dir` instead, such as a named profile's `~/.omp/profiles/<name>/agent` or a project's `.omp`. It replaces an earlier copy whole, needs no daemon and no token, and prints one line for each file it wrote, with the version. OMP loads the extension in its next new session. A folder it cannot write fails with exit code 1 and a line that names the file and the reason, and leaves an earlier copy whole. `omp` is the only harness it takes; any other word is a usage error (exit code 2). See [Wake agents in OMP](/ripple/guides/wake-agents-in-omp/).
 
 ## `ripple --version`
 

@@ -1,11 +1,8 @@
-import { mkdir, readFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import type { SkillCopies } from '@/configuration/application/ports/SkillCopies';
-import {
-  replaceFile,
-  type TemporaryPathOf,
-  temporaryPathFor,
-} from '@/shared/infrastructure/temporaryPath';
+import { writeEmbeddedFile } from '@/shared/infrastructure/embeddedCopies';
+import { type TemporaryPathOf, temporaryPathFor } from '@/shared/infrastructure/temporaryPath';
 
 // The copies of the skill embedded in this binary (ADR 0007): `ripple skill install` writes them,
 // and `ripple apply` keeps the ones its configuration file names current (ADR 0024).
@@ -35,9 +32,7 @@ export class FileSkillCopies implements SkillCopies {
     );
   }
 
-  async install(folder: string): Promise<void> {
-    const path = FileSkillCopies.pathOf(folder);
-    await mkdir(dirname(path), { recursive: true });
-    await replaceFile(path, this.skillText, { temporaryPathOf: this.temporaryPathOf });
+  install(folder: string): Promise<void> {
+    return writeEmbeddedFile(FileSkillCopies.pathOf(folder), this.skillText, this.temporaryPathOf);
   }
 }
