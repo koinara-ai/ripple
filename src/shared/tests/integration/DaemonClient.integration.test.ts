@@ -127,9 +127,12 @@ describe('The daemon client', () => {
     });
     await writeFile(join(directory, 'operator.token'), `${restarted}\n${port}\n`);
 
-    await client.listAgents();
-    first.stop(true);
-    await second.stop(true);
+    try {
+      await client.listAgents();
+    } finally {
+      first.stop(true);
+      await second.stop(true);
+    }
 
     expect(firstSaw).toEqual([`Bearer ${token}`]);
     expect(secondSaw).toEqual([`Bearer ${restarted}`]);

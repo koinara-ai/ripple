@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
+import { tracked } from '@/shared/tests/spawnedChildren';
 import { version } from '../../../../package.json' with { type: 'json' };
 import { fetchDirectly } from './fetchDirectly';
 
@@ -25,6 +26,7 @@ export type RunningDaemon = {
   mcpUrl: string;
   port: number;
   dataDirectory: string;
+  pid: number;
   log: () => string;
   stop: () => Promise<number>;
   kill: () => void;
@@ -40,12 +42,14 @@ export const spawnRipple = (
   environment: Record<string, string> = {},
   workingDirectory?: string,
 ) => {
-  const child = Bun.spawn([process.execPath, entryPoint, ...args], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: { ...process.env, ...environment },
-    ...(workingDirectory === undefined ? {} : { cwd: workingDirectory }),
-  });
+  const child = tracked(
+    Bun.spawn([process.execPath, entryPoint, ...args], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, ...environment },
+      ...(workingDirectory === undefined ? {} : { cwd: workingDirectory }),
+    }),
+  );
   const result: Promise<CommandResult> = Promise.all([
     new Response(child.stdout).text(),
     new Response(child.stderr).text(),
@@ -93,11 +97,13 @@ export const startRipple = (
   args: string[],
   environment: Record<string, string> = {},
 ): StreamingCommand => {
-  const child = Bun.spawn([process.execPath, entryPoint, ...args], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: { ...process.env, ...environment },
-  });
+  const child = tracked(
+    Bun.spawn([process.execPath, entryPoint, ...args], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, ...environment },
+    }),
+  );
   const output = { stdout: '', stderr: '' };
   const stdout = child.stdout.getReader();
   const drained = Promise.all([
@@ -148,15 +154,17 @@ export const startDaemon = async (
     ? []
     : ['--port', '0', '--data-dir', dataDirectory ?? (await createDataDirectory())];
   const command = [process.execPath, entryPoint, 'serve', ...settings, ...(extra.args ?? [])];
-  const child = Bun.spawn(
-    extra.limit === undefined
-      ? command
-      : ['sh', '-c', 'ulimit -n "$0" && exec "$@"', String(extra.limit), ...command],
-    {
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env: { ...process.env, ...extra.environment },
-    },
+  const child = tracked(
+    Bun.spawn(
+      extra.limit === undefined
+        ? command
+        : ['sh', '-c', 'ulimit -n "$0" && exec "$@"', String(extra.limit), ...command],
+      {
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: { ...process.env, ...extra.environment },
+      },
+    ),
   );
   let log = '';
   const ready = Promise.withResolvers<RegExpMatchArray>();
@@ -178,6 +186,7 @@ export const startDaemon = async (
     mcpUrl: match[1] ?? '',
     port: Number(match[2]),
     dataDirectory: match[3] ?? '',
+    pid: child.pid,
     log: () => log,
     stop: async () => {
       child.kill('SIGTERM');

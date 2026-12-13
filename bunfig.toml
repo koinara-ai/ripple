@@ -4,3 +4,4 @@ exact = true
 [test]
 root = "./src"
 randomize = true
+preload = ["./src/shared/tests/spawnedChildren.ts"]

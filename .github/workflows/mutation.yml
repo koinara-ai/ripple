@@ -23,8 +23,8 @@ concurrency:
 jobs:
   mutation:
     runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
-    # The whole of src/ took 2 min 14 s on 4 local workers.
-    timeout-minutes: 20
+    # The whole of src/ (7,117 mutants on 2026-12-13) reached 5,661 in 20 min on the shared runner.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:

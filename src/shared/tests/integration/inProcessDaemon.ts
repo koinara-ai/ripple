@@ -109,6 +109,8 @@ export const startInProcessDaemon = async (
     mcpUrl: `http://127.0.0.1:${port}/mcp`,
     port,
     dataDirectory,
+    // It serves from the test's own process.
+    pid: process.pid,
     log: () => '',
     stop,
     kill: () => void stop(),
