@@ -77,7 +77,7 @@ export const startInProcessDaemon = async (
     operatorToken,
     version,
     ['in-session'],
-    hookSet,
+    { hookSet, folder: dataDirectory },
   );
   const server = listen(
     { handle: (request, bunServer) => bounded(request, () => handler.handle(request, bunServer)) },

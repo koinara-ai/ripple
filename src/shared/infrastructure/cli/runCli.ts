@@ -2,7 +2,6 @@ import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { Maybe } from '@/shared/domain/Maybe';
 import {
-  type DaemonSettings,
   parseWakes,
   resolveDataDirectory,
   resolvePort,
@@ -80,20 +79,6 @@ const configurationFileOption = { config: { type: 'string' } } as const;
 
 const defaultConfigurationFile = 'ripple.toml';
 
-const noDaemonSettings: DaemonSettings = {
-  port: Maybe.none(),
-  dataDirectory: Maybe.none(),
-  wake: [],
-};
-
-// `ripple serve` and the operator commands read a configuration file only when --config names
-// one (ADR 0024).
-const daemonSettingsFrom = async (path: Maybe<string>): Promise<DaemonSettings> =>
-  path.fold<Promise<DaemonSettings>>(
-    () => Promise.resolve(noDaemonSettings),
-    async (file) => (await Factory.readConfiguration(file, homedir())).daemon,
-  );
-
 const serve = async (args: string[]): Promise<CommandOutput> => {
   const parsed = (() => {
     try {
@@ -118,9 +103,9 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       throw optionsFailure(error, serveUsage);
     }
   })();
-  const { daemon: configured, hooks } = await Maybe.fromNullable(parsed.values.config).fold(
-    async () => ({ daemon: noDaemonSettings, hooks: Factory.defaultHooks() }),
-    (file) => Factory.readConfiguration(file, homedir()),
+  const { daemon: configured, hooks } = await Factory.readServeSettings(
+    Maybe.fromNullable(parsed.values.config),
+    homedir(),
   );
   // --wake replaces the file's whole list, as every flag wins over the file (ADR 0024).
   const wake = wakeOptions.length > 0 ? wakeOptions : configured.wake;
@@ -134,7 +119,7 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       dataDirectory,
       port,
       version,
-      announcements: Factory.describeHooks(hooks),
+      announcements: Factory.describeHooks(hooks.hookSet),
       createRequestHandler: (store, operatorToken) =>
         Factory.createDaemonRequestHandler(store, operatorToken, version, wake, hooks),
     });
@@ -193,7 +178,7 @@ const daemonAddressFrom = async (
           : [token.index, token.index + 1],
     ),
   );
-  const configured = await daemonSettingsFrom(Maybe.fromNullable(values.config));
+  const configured = await Factory.readDaemonSettings(Maybe.fromNullable(values.config), homedir());
   return {
     args: args.filter((_, index) => !taken.has(index)),
     dataDirectory: dataDirectoryFrom(Maybe.none(), configured.dataDirectory),

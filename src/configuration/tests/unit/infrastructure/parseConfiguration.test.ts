@@ -1,16 +1,31 @@
 import { describe, expect, it } from 'bun:test';
 import {
   type ParsedConfiguration,
+  type ProgramKind,
   parseConfiguration,
 } from '@/configuration/infrastructure/file/parseConfiguration';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { Maybe } from '@/shared/domain/Maybe';
 
+// The programs this machine has, by path, and the commands on its PATH.
+const programs = new Map<string, ProgramKind>([
+  ['/work/team/hooks/scan', 'program'],
+  ['/work/hooks/scan', 'program'],
+  ['/home/ada/bin/scan', 'program'],
+  ['/usr/local/bin/gitleaks', 'program'],
+  ['/work/team/hooks/plain', 'not executable'],
+  ['/work/team/hooks', 'folder'],
+  ['/work/team/hooks\\scan', 'program'],
+]);
+const onPath = new Map([['gitleaks', '/usr/local/bin/gitleaks']]);
+
 const location = {
   directory: '/work/team',
   homeDirectory: '/home/ada',
   userSkillFolders: ['/home/ada/.agents/skills', '/home/ada/.claude/skills'],
+  programAt: (path: string): ProgramKind => programs.get(path) ?? 'missing',
+  which: (name: string) => Maybe.fromNullable(onPath.get(name)),
 };
 
 const lines = (...text: string[]) => `${text.join('\n')}\n`;
@@ -28,6 +43,7 @@ describe('Parsing a configuration file', () => {
         agents: [],
         skillFolders: [],
         hooks: hookSetOf([]),
+        directory: '/work/team',
       },
     });
   });
@@ -613,7 +629,7 @@ describe('Parsing the hooks of a configuration file', () => {
       '[[hook]]',
       'name = "scan"',
       'on = "send"',
-      'run = ["scan"]',
+      'command = ["scan"]',
       '[[hook]]',
       'name = "wait"',
       'on = "deliver"',
@@ -626,7 +642,7 @@ describe('Parsing the hooks of a configuration file', () => {
     expect(parsed).toMatchObject({
       kind: 'invalid',
       errors: [
-        { line: 5, message: expect.stringMatching(/^Unknown key hook\[0\]\.run: use /) },
+        { line: 5, message: expect.stringMatching(/^Unknown key hook\[0\]\.command: use /) },
         { line: 10, message: expect.stringMatching(/^Unknown key hook\[1\]\.reson: use /) },
       ],
     });
@@ -800,7 +816,7 @@ describe('Parsing the hooks of a configuration file', () => {
         {
           line: 4,
           message:
-            'Unknown key hook[0].reson: use name, on, from, to, kind, decide, reason, rate, tell_sender or off.',
+            'Unknown key hook[0].reson: use name, on, from, to, kind, run, decide, reason, rate, timeout_ms, on_failure, tell_sender or off.',
         },
       ],
     });
@@ -860,6 +876,157 @@ describe('Parsing the hooks of a configuration file', () => {
     expect(parsed).toMatchObject({
       kind: 'invalid',
       errors: [{ line: 9, message: expect.stringMatching(/^hook\[1\]\.on must be /) }],
+    });
+  });
+});
+
+describe('Parsing the command hooks of a configuration file', () => {
+  const hook = (...keys: string[]) =>
+    lines('version = 1', '[[hook]]', 'name = "scan"', 'on = "send"', ...keys);
+
+  const commandOf = (parsed: ParsedConfiguration) => {
+    if (parsed.kind === 'invalid') {
+      throw new Error(parsed.errors.map(({ message }) => message).join('\n'));
+    }
+    return parsed.configuration.hooks.chainOf('send').map((each) => each.toPrimitives());
+  };
+
+  it.each([
+    ['run = []', 5, 'hook[0].run must not be empty.'],
+    ['run = [""]', 5, 'hook[0].run[0] must not be empty.'],
+    ['run = "scan"', 5, 'hook[0].run must be an array.'],
+    ['run = [5]', 5, 'hook[0].run[0] must be a string.'],
+    ['timeout_ms = "5"', 6, 'hook[0].timeout_ms must be an integer.'],
+    ['on_failure = "maybe"', 6, 'hook[0].on_failure must be "closed" or "open".'],
+  ])('refuses %s at its line', (key, line, message) => {
+    const keys = key.startsWith('run') ? [key] : ['run = ["./hooks/scan"]', key];
+
+    const parsed = parseConfiguration(hook(...keys), location);
+
+    expect(parsed).toEqual({ kind: 'invalid', errors: [{ line, message }] });
+  });
+
+  it('takes run, timeout_ms and on_failure, with run resolved against the file folder', () => {
+    const parsed = parseConfiguration(
+      hook('run = ["./hooks/scan", "--strict"]', 'timeout_ms = 800', 'on_failure = "open"'),
+      location,
+    );
+
+    expect(commandOf(parsed)).toEqual([
+      expect.objectContaining({
+        name: 'scan',
+        run: ['/work/team/hooks/scan', '--strict'],
+        timeoutMs: 800,
+        onFailure: 'open',
+      }),
+    ]);
+  });
+
+  it("still gives messaging's rules on a command hook at their lines", () => {
+    const parsed = parseConfiguration(
+      hook('run = ["./hooks/scan"]', 'decide = "accept"', 'timeout_ms = 40000'),
+      location,
+    );
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [
+        {
+          line: 5,
+          message:
+            'hook[0].run cannot go with decide: a hook runs a command or decides itself, not both.',
+        },
+        { line: 7, message: 'hook[0].timeout_ms must be a whole number from 1 to 30000.' },
+      ],
+    });
+  });
+
+  it('gives a run that names no program beside the other refusals of its hooks, in line order', () => {
+    const parsed = parseConfiguration(
+      hook('run = ["./hooks/missing"]', 'timeout_ms = 40000'),
+      location,
+    );
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [
+        { line: 5, message: 'hook[0].run names /work/team/hooks/missing, which does not exist.' },
+        { line: 6, message: 'hook[0].timeout_ms must be a whole number from 1 to 30000.' },
+      ],
+    });
+  });
+
+  it.each([
+    ['an absolute path', '/work/team/hooks/scan', '/work/team/hooks/scan'],
+    ['a path from the file folder', './hooks/scan', '/work/team/hooks/scan'],
+    ['a path up from the file folder', '../hooks/scan', '/work/hooks/scan'],
+    ['a path from the home directory', '~/bin/scan', '/home/ada/bin/scan'],
+    ['a path with a separator', 'hooks/scan', '/work/team/hooks/scan'],
+    ['a bare name on PATH', 'gitleaks', '/usr/local/bin/gitleaks'],
+    ['a path with a Windows separator', 'hooks\\scan', '/work/team/hooks\\scan'],
+  ])('resolves %s', (_case, first, resolved) => {
+    const parsed = parseConfiguration(hook(`run = ['${first}']`), location);
+
+    expect(commandOf(parsed)).toEqual([expect.objectContaining({ run: [resolved] })]);
+  });
+
+  it.each([
+    [
+      'a missing path',
+      './hooks/missing',
+      'hook[0].run names /work/team/hooks/missing, which does not exist.',
+    ],
+    [
+      'a file without the execute bit',
+      './hooks/plain',
+      'hook[0].run names /work/team/hooks/plain, which is not executable.',
+    ],
+    [
+      'a folder',
+      './hooks',
+      'hook[0].run names /work/team/hooks, which is a folder, not a program.',
+    ],
+    [
+      'a bare name not on PATH',
+      'trufflehog',
+      'hook[0].run names trufflehog, which is not on PATH.',
+    ],
+  ])('refuses %s at the line of run', (_case, first, message) => {
+    const parsed = parseConfiguration(hook(`run = ["${first}"]`), location);
+
+    expect(parsed).toEqual({ kind: 'invalid', errors: [{ line: 5, message }] });
+  });
+
+  it('refuses each hook whose run names no program at its own line', () => {
+    const parsed = parseConfiguration(
+      lines(
+        hook('run = ["./hooks/missing"]'),
+        '[[hook]]',
+        'name = "lint"',
+        'on = "send"',
+        'run = ["trufflehog"]',
+      ),
+      location,
+    );
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [
+        { line: 5, message: 'hook[0].run names /work/team/hooks/missing, which does not exist.' },
+        { line: 10, message: 'hook[1].run names trufflehog, which is not on PATH.' },
+      ],
+    });
+  });
+
+  it.each([
+    ['a path', './hooks/\\u001b[2Jscan\\u202e', '/work/team/hooks/ [2Jscan , which does not exist'],
+    ['a bare name', 'scan\\u0007\\nnext', 'scan  next, which is not on PATH'],
+  ])('names %s with its control and format characters as spaces', (_case, first, named) => {
+    const parsed = parseConfiguration(hook(`run = ["${first}"]`), location);
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [{ line: 5, message: `hook[0].run names ${named}.` }],
     });
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { parseConfiguration } from '@/configuration/infrastructure/file/parseConfiguration';
+import { Maybe } from '@/shared/domain/Maybe';
 import { claudeCode, omp, openCode } from '../headless-harnesses';
 import {
   builderConfigurationPath,
@@ -20,6 +21,9 @@ const parsedAgents = (text: string) => {
     directory: '/runs/r1',
     homeDirectory: '/home/ada',
     userSkillFolders: [],
+    // These files declare no command hook, so no program is looked up.
+    programAt: () => 'missing',
+    which: () => Maybe.none(),
   });
   if (parsed.kind !== 'valid') {
     throw new Error(JSON.stringify(parsed.errors));

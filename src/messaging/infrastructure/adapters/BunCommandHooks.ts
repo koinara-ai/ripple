@@ -7,7 +7,8 @@ import { HookRun, type Piped, type Timer } from './HookRun';
 export type BunCommandHooksSettings = {
   // The daemon's version, which every input names.
   version: string;
-  // Where every hook runs: the folder that holds ripple.toml (ADR 0025, "Process").
+  // Where every hook runs: the folder that holds ripple.toml (ADR 0025, "Process"). A daemon that
+  // reads no file has none, and runs no command hook.
   workingDirectory: string;
   // How long a hook has to end after SIGTERM before SIGKILL: 1,000 ms in the daemon.
   graceMs: number;

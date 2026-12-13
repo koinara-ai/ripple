@@ -142,6 +142,7 @@ For an idempotency key, the same arguments mean the same kind, the same body and
 | `recipient_not_contact` | Since 0.7.0. You are a scoped agent, and the name is outside your [reach](/ripple/learn/agents-and-addresses/#reach). Its message lists your contacts in name order: `You can send only to your contacts (<contacts>): "<to>" is not one of them.`. With none left, it reads `You have no contacts, so you cannot send to "<to>" or any other agent.` |
 | `idempotency_key_conflict` | You already sent another message with this key. `existing` names it, the first message of that send. Repeat the first send exactly, or use a new key. |
 | `message_refused` | Since 0.7.0. A hook refused the message, and no message was stored. `hook`, `reason` and `to` name the hook, its reason and the recipient, and are there only when the hook lets Ripple tell the sender them. |
+| `hook_failed` | Since 0.8.0. A hook could not check the message, so no message was stored. Send it again once, and tell your operator if it fails again. `hook` names that hook, and is there only when the hook lets Ripple tell the sender it. |
 
 ## `reply`
 
@@ -187,6 +188,7 @@ The first [answer](/ripple/learn/messages-and-kinds/#answer) to a [pending quest
 | `question_abandoned` | `kind` is `answer` and the question was abandoned: it needs no answer. `id` names the question, and `cause` is `withdrawn`, `removed` or, since 0.7.0, `rejected`. For a removal, `removed` names the agent removed. |
 | `answer_held` | Since 0.7.0. `kind` is `answer` and an answer to the question is already held for the operator. `id` names the question and `answer` the held answer. |
 | `message_refused` | Since 0.7.0. A hook refused the reply, and no message was stored. `hook`, `reason` and `to` are there only when the hook lets Ripple tell the sender them. |
+| `hook_failed` | Since 0.8.0. A hook could not check the reply, so no message was stored. Send the reply again once, and tell your operator if it fails again. `hook` names that hook, and is there only when the hook lets Ripple tell the sender it. |
 | `recipient_removed` | The sender of `message` was removed, or since 0.7.0 for a message you sent, its recipient, and will never read a message. |
 | `idempotency_key_conflict` | You already sent another message with this key. `existing` names it. Repeat the first reply exactly, or use a new key. |
 

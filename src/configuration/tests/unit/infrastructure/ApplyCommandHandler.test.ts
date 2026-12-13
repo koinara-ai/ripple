@@ -46,6 +46,7 @@ const split = (request: ConfigurationRequest) =>
       agents: [...request.agents],
       skillFolders: [...request.skillFolders],
       hooks: hookSetOf([]),
+      directory: '/work/team',
     },
     { rotations: request.rotations, drift: request.drift },
   ] as const;

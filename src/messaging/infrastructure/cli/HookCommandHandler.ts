@@ -1,3 +1,4 @@
+import { Reason } from '@/messaging/domain/value-objects/Reason';
 import type { Maybe } from '@/shared/domain/Maybe';
 import type { CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
 import type { DaemonClient, HookEntry } from '@/shared/infrastructure/cli/DaemonClient';
@@ -9,13 +10,21 @@ const textOr = (text: Maybe<string>, absent: string): string =>
     (value) => value,
   );
 
-// shortcut: no reader loads a command hook, which has no decide, before #195, which names its
-// command here.
-const actionOf = ({ decide, rate }: HookEntry): string =>
-  `${decide.getOrThrow()}${rate.fold(
-    () => '',
-    ({ messages, seconds }) => ` at ${messages} in ${seconds}s`,
-  )}`;
+// A built-in hook's decision with its rate, or the program a command hook runs with its timeout
+// and its on_failure.
+// A run is printed on a terminal: no character of it can move the cursor or break the row.
+const actionOf = ({ decide, rate, command }: HookEntry): string =>
+  command.fold(
+    () =>
+      `${decide.getOrThrow()}${rate.fold(
+        () => '',
+        ({ messages, seconds }) => ` at ${messages} in ${seconds}s`,
+      )}`,
+    ({ run, timeoutMs, onFailure }) => {
+      const argv = run.join(' ');
+      return `run ${Reason.cleaned(argv, argv.length)} (${timeoutMs} ms, ${onFailure})`;
+    },
+  );
 
 // `ripple hook list`: the hooks the daemon runs, as a client of the operator API (ADR 0025).
 export class HookCommandHandler {

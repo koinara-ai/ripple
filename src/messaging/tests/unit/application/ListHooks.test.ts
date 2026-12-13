@@ -26,6 +26,28 @@ describe('The operator listing the hooks', () => {
     });
   });
 
+  it('lists a command hook with what it runs, its timeout and its on_failure', () => {
+    const hooks = listed([
+      {
+        name: 'scan',
+        on: 'send',
+        run: ['/bin/scan', '--strict'],
+        timeout_ms: 800,
+        on_failure: 'open',
+      },
+    ]).hooks;
+
+    expect(JSON.stringify(hooks[0])).toBe(
+      '{"name":"scan","on":"send","run":["/bin/scan","--strict"],"timeout_ms":800,"on_failure":"open","tell_sender":true,"default":false}',
+    );
+  });
+
+  it('lists the default timeout and on_failure of a command hook that gives only run', () => {
+    const hooks = listed([{ name: 'scan', on: 'send', run: ['/bin/scan'] }]).hooks;
+
+    expect(hooks[0]).toMatchObject({ run: ['/bin/scan'], timeout_ms: 5000, on_failure: 'closed' });
+  });
+
   it('lists the send chain, then the deliver chain, each key only when it has a value', () => {
     const hooks = listed([
       { name: 'review', on: 'deliver', kind: 'result', decide: 'hold', reason: 'Check it.' },

@@ -37,6 +37,7 @@ import { SendToolHandler } from '@/messaging/infrastructure/mcp/SendToolHandler'
 import { WaitToolHandler } from '@/messaging/infrastructure/mcp/WaitToolHandler';
 import { WithdrawToolHandler } from '@/messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '@/messaging/infrastructure/operator/OperatorController';
+import { Maybe } from '@/shared/domain/Maybe';
 import { FileSkillCopies } from '@/skill/infrastructure/adapters/FileSkillCopies';
 import { SkillCommandHandler } from '@/skill/infrastructure/cli/SkillCommandHandler';
 import { skillText } from '@/skill/infrastructure/skillText';
@@ -47,10 +48,19 @@ import { WakeRoutes } from '@/wake/infrastructure/WakeRoutes';
 import { wakeKinds } from '@/wake/infrastructure/wakeKinds';
 import { DaemonClient } from './cli/DaemonClient';
 import { DaemonRequestHandler } from './daemon/DaemonRequestHandler';
-import type { Wake } from './daemon/daemonSettings';
+import type { DaemonSettings, Wake } from './daemon/daemonSettings';
 import type { OperatorToken } from './daemon/OperatorToken';
 import { SystemClock } from './SystemClock';
 import { SqliteTransaction } from './sqlite/SqliteTransaction';
+
+const noDaemonSettings: DaemonSettings = {
+  port: Maybe.none(),
+  dataDirectory: Maybe.none(),
+  wake: [],
+};
+
+// The hooks a daemon serves, and the folder its command hooks run in: ripple.toml's (ADR 0025).
+export type ServedHooks = { hookSet: HookSet; folder: string };
 
 // The composition root. `ripple serve` builds the daemon's graph once; an operator command builds
 // only a client of the daemon (ADR 0013).
@@ -75,7 +85,7 @@ export class Factory {
     operatorToken: OperatorToken,
     version: string,
     wake: readonly Wake[],
-    hookSet: HookSet,
+    hooks: ServedHooks,
   ): DaemonRequestHandler {
     const clock = new SystemClock();
     const newsSignal = new InProcessNewsSignal(clock);
@@ -89,11 +99,9 @@ export class Factory {
         wakeKinds[each].bind((agent) => useCases.countNews.execute(agent.toPrimitives())),
       ),
     );
-    // shortcut: no reader loads a command hook before ripple.toml takes run (#195's second pull
-    // request), which gives the folder that holds the file as the working directory.
     const commandHooks = new BunCommandHooks({
       version,
-      workingDirectory: process.cwd(),
+      workingDirectory: hooks.folder,
       graceMs: 1_000,
       log: console.error,
     });
@@ -102,7 +110,7 @@ export class Factory {
       contactRepository: new SqliteContactRepository(store),
       messageRepository: new SqliteMessageRepository(store),
       refusalRepository: new SqliteRefusalRepository(store),
-      hookSet,
+      hookSet: hooks.hookSet,
       commandHooks,
       auditEvents: new QueuedAuditEvents(console.error),
       transaction: new SqliteTransaction(store),
@@ -232,12 +240,39 @@ export class Factory {
   }
 
   // `ripple apply` and `ripple serve --config` need the file before they can build anything else.
+  // A hook's run is resolved on this process's own PATH (ADR 0025, "The reader").
   static readConfiguration(path: string, homeDirectory: string): Promise<Configuration> {
-    return ConfigurationFile.read(path, Factory.homeOf(homeDirectory));
+    return ConfigurationFile.read(path, Factory.homeOf(homeDirectory), process.env.PATH ?? '');
+  }
+
+  // The operator commands read --config's [daemon] alone, checking no program (ADR 0024).
+  static readDaemonSettings(path: Maybe<string>, homeDirectory: string): Promise<DaemonSettings> {
+    return path.fold(
+      async () => noDaemonSettings,
+      (file) => ConfigurationFile.readSettings(file, Factory.homeOf(homeDirectory)),
+    );
+  }
+
+  // What `ripple serve` reads: --config's [daemon] and its hooks, which run in the file's folder.
+  // Without a file it serves the default hooks, none of which runs a program (ADRs 0024, 0025).
+  static async readServeSettings(
+    path: Maybe<string>,
+    homeDirectory: string,
+  ): Promise<{ daemon: DaemonSettings; hooks: ServedHooks }> {
+    return path.fold(
+      async () => ({
+        daemon: noDaemonSettings,
+        hooks: { hookSet: Factory.defaultHooks(), folder: homeDirectory },
+      }),
+      async (file) => {
+        const { daemon, hooks, directory } = await Factory.readConfiguration(file, homeDirectory);
+        return { daemon, hooks: { hookSet: hooks, folder: directory } };
+      },
+    );
   }
 
   static createConfigCommandHandler(homeDirectory: string): ConfigCommandHandler {
-    return new ConfigCommandHandler(Factory.homeOf(homeDirectory));
+    return new ConfigCommandHandler(Factory.homeOf(homeDirectory), process.env.PATH ?? '');
   }
 
   // The configuration file's "user" names the skill folders the skill module installs by default.

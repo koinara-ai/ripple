@@ -24,7 +24,7 @@ describe('ripple config check', () => {
     const path = join(folder, 'ripple.toml');
     await writeFile(path, 'version = 1\n');
 
-    const output = await new ConfigCommandHandler(home).check(path);
+    const output = await new ConfigCommandHandler(home, '/usr/bin:/bin').check(path);
 
     expect(output).toEqual({ stdout: `${path} is valid.\n`, stderr: '' });
   });
@@ -33,7 +33,7 @@ describe('ripple config check', () => {
     const path = join(folder, 'ripple.toml');
     await writeFile(path, 'version = 1\n[[agent]]\nname = "Builder"\n');
 
-    const checking = new ConfigCommandHandler(home).check(path);
+    const checking = new ConfigCommandHandler(home, '/usr/bin:/bin').check(path);
 
     await expect(checking).rejects.toMatchObject({
       exitCode: 1,
@@ -50,7 +50,7 @@ describe('ripple config check', () => {
     const repeated = join(folder, 'repeated.toml');
     await writeFile(valid, 'version = 1\n[daemon]\nwake = ["herdr", "claude-code"]\n');
     await writeFile(repeated, 'version = 1\n[daemon]\nwake = ["herdr", "herdr"]\n');
-    const handler = new ConfigCommandHandler(home);
+    const handler = new ConfigCommandHandler(home, '/usr/bin:/bin');
 
     const output = await handler.check(valid);
     const checking = handler.check(repeated);

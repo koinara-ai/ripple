@@ -81,6 +81,10 @@ export class DaemonAnswer {
     return this.fields[field] === undefined ? Maybe.none() : Maybe.some(this.readText(field));
   }
 
+  readOptionalTexts(field: string): Maybe<string[]> {
+    return this.fields[field] === undefined ? Maybe.none() : Maybe.some(this.readTexts(field));
+  }
+
   readOptionalObject(field: string): Maybe<DaemonAnswer> {
     const value = this.fields[field];
     if (value === undefined) {

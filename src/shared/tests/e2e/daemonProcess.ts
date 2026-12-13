@@ -148,6 +148,8 @@ export const startDaemon = async (
     limit?: number;
     // How long to wait for the startup line: under the e2e test timeout, so this message shows.
     startTimeoutMs?: number;
+    // The folder it runs in: a test's own, so nothing it runs reaches the repository.
+    cwd?: string;
   } = {},
 ): Promise<RunningDaemon> => {
   const settings = extra.bare
@@ -163,6 +165,7 @@ export const startDaemon = async (
         stdout: 'pipe',
         stderr: 'pipe',
         env: { ...process.env, ...extra.environment },
+        ...(extra.cwd === undefined ? {} : { cwd: extra.cwd }),
       },
     ),
   );

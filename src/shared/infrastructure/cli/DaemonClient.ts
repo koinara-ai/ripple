@@ -81,6 +81,8 @@ export type HookEntry = {
   decide: Maybe<string>;
   reason: Maybe<string>;
   rate: Maybe<{ messages: number; seconds: number }>;
+  // A command hook's program, which always comes with its timeout and its on_failure.
+  command: Maybe<{ run: string[]; timeoutMs: number; onFailure: string }>;
   tellSender: boolean;
   isDefault: boolean;
 };
@@ -271,21 +273,30 @@ export class DaemonClient {
   async listHooks(): Promise<HookEntry[]> {
     // Stryker disable next-line StringLiteral: tsc rejects it
     const answer = await this.send('GET', '/operator/hooks');
-    return answer.readObjects('hooks').map((hook) => ({
-      name: hook.readText('name'),
-      on: hook.readText('on'),
-      from: hook.readOptionalText('from'),
-      to: hook.readOptionalText('to'),
-      kind: hook.readOptionalText('kind'),
-      decide: hook.readOptionalText('decide'),
-      reason: hook.readOptionalText('reason'),
-      rate: hook.readOptionalObject('rate').map((rate) => ({
-        messages: rate.readNumber('messages'),
-        seconds: rate.readNumber('seconds'),
-      })),
-      tellSender: hook.readBoolean('tell_sender'),
-      isDefault: hook.readBoolean('default'),
-    }));
+    return answer.readObjects('hooks').map((hook) => {
+      const command = hook.readOptionalTexts('run').map((run) => ({
+        run,
+        timeoutMs: hook.readNumber('timeout_ms'),
+        onFailure: hook.readText('on_failure'),
+      }));
+      return {
+        name: hook.readText('name'),
+        on: hook.readText('on'),
+        from: hook.readOptionalText('from'),
+        to: hook.readOptionalText('to'),
+        kind: hook.readOptionalText('kind'),
+        // A hook runs a program or decides itself: one without either is no hook Ripple serves.
+        decide: command.isSome() ? Maybe.none<string>() : Maybe.some(hook.readText('decide')),
+        reason: hook.readOptionalText('reason'),
+        rate: hook.readOptionalObject('rate').map((rate) => ({
+          messages: rate.readNumber('messages'),
+          seconds: rate.readNumber('seconds'),
+        })),
+        command,
+        tellSender: hook.readBoolean('tell_sender'),
+        isDefault: hook.readBoolean('default'),
+      };
+    });
   }
 
   async rejectHold(id: string): Promise<void> {

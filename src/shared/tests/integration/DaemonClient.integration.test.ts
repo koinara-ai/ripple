@@ -205,6 +205,49 @@ describe('The daemon client', () => {
     });
   });
 
+  it('refuses a hook with neither run nor decide', async () => {
+    answer = () =>
+      Response.json({ hooks: [{ name: 'scan', on: 'send', tell_sender: true, default: false }] });
+
+    const listing = createClient().listHooks();
+
+    await expect(listing).rejects.toEqual(
+      new CommandFailure(
+        `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 200 without a Ripple body.`,
+        1,
+      ),
+    );
+  });
+
+  it('refuses a command hook without its timeout or its on_failure', async () => {
+    const hook = {
+      name: 'scan',
+      on: 'send',
+      tell_sender: true,
+      default: false,
+      run: ['/bin/scan'],
+    };
+    const failures: unknown[] = [];
+    for (const partial of [{ on_failure: 'open' }, { timeout_ms: 800 }]) {
+      answer = () => Response.json({ hooks: [{ ...hook, ...partial }] });
+      failures.push(
+        await createClient()
+          .listHooks()
+          .catch((error: unknown) => error),
+      );
+    }
+
+    expect(failures).toEqual(
+      [1, 2].map(
+        () =>
+          new CommandFailure(
+            `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 200 without a Ripple body.`,
+            1,
+          ),
+      ),
+    );
+  });
+
   it('refuses an answer that is not a Ripple body, whatever its status', async () => {
     const answers = [
       () => new Response('<html>', { status: 200 }),

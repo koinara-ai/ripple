@@ -1,4 +1,4 @@
-import type { HookPoint } from '@/messaging/domain/value-objects/Hook';
+import type { Failure, HookPoint } from '@/messaging/domain/value-objects/Hook';
 import type { KindName } from '@/messaging/domain/value-objects/Kind';
 import type { RatePrimitives } from '@/messaging/domain/value-objects/Rate';
 
@@ -13,6 +13,9 @@ export type HookDto = {
   decide?: 'accept' | 'refuse' | 'hold';
   reason?: string;
   rate?: RatePrimitives;
+  run?: readonly string[];
+  timeout_ms?: number;
+  on_failure?: Failure;
   tell_sender: boolean;
   default: boolean;
 };

@@ -112,8 +112,14 @@
             "description": "The kind of message it checks: note, question, answer or result. Absent, every kind.",
             "type": "string"
           },
+          "run": {
+            "description": "The program the hook runs on each message it matches, as an argv array, never a shell string: the message reaches it as JSON on stdin, and it answers with its exit and its output (ADR 0025). Its first element is a path, resolved from this file's folder (or the home directory with ~/), when it holds a / or \\; otherwise a command looked up on PATH, among its absolute entries. ripple config check, ripple apply and ripple serve --config refuse a run that names no program. Put no secret in run: any user on the machine can read a program's arguments while it runs, and ripple hook list shows them. Keep ripple.toml and the programs it runs writable by your user only. One of run and decide.",
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
           "decide": {
-            "description": "What the hook decides for a message it matches: accept ends its gate's chain and lets the message through it, refuse refuses the send, hold keeps the message from its recipient until the operator releases or rejects it (deliver only).",
+            "description": "What a built-in hook decides for a message it matches, with no program to run: accept ends its gate's chain and lets the message through it, refuse refuses the send, hold keeps the message from its recipient until the operator releases or rejects it (deliver only). One of run and decide.",
             "enum": ["accept", "refuse", "hold"]
           },
           "reason": {
@@ -135,6 +141,14 @@
                 "type": "integer"
               }
             }
+          },
+          "timeout_ms": {
+            "description": "How long run may take, in milliseconds, from 1 to 30000; 5000 when absent. Past it the hook has failed, and on_failure decides. The command hooks of one file may take 45000 ms in all. With run only.",
+            "type": "integer"
+          },
+          "on_failure": {
+            "description": "What a failed command hook does to the message: closed, the default, refuses it at send and holds it at deliver; open lets it through, unchanged by that hook. A hook fails when it cannot start, takes past its timeout, prints more than 128 KiB or answers wrong. With run only.",
+            "enum": ["closed", "open"]
           },
           "tell_sender": {
             "description": "Whether the sender sees the hook's name and reason when it refuses or holds. Default true on send, false on deliver, true on loop-guard.",

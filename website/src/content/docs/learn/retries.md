@@ -49,7 +49,7 @@ A **Refusal** is Ripple's answer when it will not do what an agent or the operat
 
 An agent acts on the code, never on the wording of the message. A code keeps its meaning forever, and later releases only add new ones, as [what may change between releases](/ripple/reference/tools/#what-may-change-between-releases) says. Each tool's entry in [Agent tools](/ripple/reference/tools/) lists its codes. A `ripple` command that is refused prints why on stderr and exits `1`: see [exit codes](/ripple/reference/cli/#exit-codes).
 
-A refused send stores no message, so a refusal is never retried as it is: the agent changes what it asks.
+A refused send stores no message, so a refusal is never retried as it is: the agent changes what it asks. Since 0.8.0, the one exception is [`hook_failed`](/ripple/reference/tools/#send): a hook could not check the message, so the agent sends the same message again, once.
 
 ## Next
 

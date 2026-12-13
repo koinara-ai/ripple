@@ -35,6 +35,14 @@ Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `rippl
 
 Since 0.7.0. No `ripple` command reads it. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server sends it as `Authorization: Bearer`, so a session started with it acts as that [agent](/ripple/learn/agents-and-addresses/#agent). The [OMP extension](/ripple/guides/wake-agents-in-omp/) reads it too, to ask the daemon for news. Set it to the agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token). Unset, the session has no Ripple tools.
 
+### `RIPPLE_HOOK`
+
+Since 0.8.0. Set for the program of each [command hook](/ripple/reference/configuration-file/#run), to the hook's [`name`](/ripple/reference/configuration-file/#name-1).
+
+### `RIPPLE_ON`
+
+Since 0.8.0. Set for the program of each [command hook](/ripple/reference/configuration-file/#run), to the hook's gate, `send` or `deliver`, as [`on`](/ripple/reference/configuration-file/#on) gives it.
+
 ### `XDG_DATA_HOME`
 
 Used by the commands that read `RIPPLE_DATA_DIR`, on Linux and macOS. The default data directory is `$XDG_DATA_HOME/ripple`. A value that is not an absolute path is ignored. Default `~/.local/share`.
@@ -79,7 +87,7 @@ Each flag has one entry, whichever commands take it. Each command's section belo
 
 Since 0.3.0. Names a [configuration file](/ripple/learn/configuration-as-code/#configuration-file). [`ripple serve`](#ripple-serve), [`ripple config check`](#ripple-config-check) and [`ripple apply`](#ripple-apply) take it, and each section below says what it reads from the file.
 
-Since 0.7.0. [`ripple agent`](#ripple-agent-add), [`ripple hold`](#ripple-hold-list), [`ripple hook`](#ripple-hook-list) and [`ripple inspect`](#ripple-inspect-inbox) take it too, as `--config <path>` or `--config=<path>`, anywhere among their arguments. [`ripple watch`](#ripple-watch) does not. They reach the daemon at the port and data directory of the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) table, after [`RIPPLE_PORT`](#ripple_port) and [`RIPPLE_DATA_DIR`](#ripple_data_dir), as [`ripple apply`](#ripple-apply) does. Without `--config`, they read no file. A file that is missing or has errors stops them with exit `1`, as [`ripple config check`](#ripple-config-check) reports it. A `--config` with no path, or an empty one, exits `2` with `Option '--config <path>' argument missing` and its usage line on stderr. Given twice, the last path wins.
+Since 0.7.0. [`ripple agent`](#ripple-agent-add), [`ripple hold`](#ripple-hold-list), [`ripple hook`](#ripple-hook-list) and [`ripple inspect`](#ripple-inspect-inbox) take it too, as `--config <path>` or `--config=<path>`, anywhere among their arguments. [`ripple watch`](#ripple-watch) does not. They reach the daemon at the port and data directory of the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) table, after [`RIPPLE_PORT`](#ripple_port) and [`RIPPLE_DATA_DIR`](#ripple_data_dir), as [`ripple apply`](#ripple-apply) does. Without `--config`, they read no file. A file that is missing or has errors stops them with exit `1`, as [`ripple config check`](#ripple-config-check) reports it. Since 0.8.0, they do not check that a hook's [`run`](/ripple/reference/configuration-file/#run) names a program, so they still reach a daemon whose hook cannot start. A `--config` with no path, or an empty one, exits `2` with `Option '--config <path>' argument missing` and its usage line on stderr. Given twice, the last path wins.
 
 ### `--data-dir`
 
@@ -139,7 +147,7 @@ The other operator commands' refusals, each one line on stderr with exit `1` unl
 - the operator token file cannot be read: `Cannot read <path>: <error>`
 - no daemon runs on the data directory, exit `3`: `No Ripple daemon is running on <data dir>. Start it with ripple serve, or set RIPPLE_DATA_DIR to its data directory.`
 - the daemon cannot be reached, exit `3`: `Cannot reach the Ripple daemon at <url>. Start it with ripple serve.`
-- the daemon does not answer, exit `3`: `The Ripple daemon at <url> did not answer within 10 s. Restart ripple serve.` Since 0.7.0. See [Operator requests](/ripple/reference/limits/#operator-requests).
+- the daemon does not answer, exit `3`: `The Ripple daemon at <url> did not answer within 10 s. Restart ripple serve.` Since 0.7.0. See [Operator requests](/ripple/reference/limits/#operator-requests). `ripple hold release` waits 60 s, and its message says `within 60 s`.
 
 The daemon refuses the arguments of the operator commands with its own messages. The CLI prints each one as the daemon words it, on stderr, with exit `1`:
 - `ripple agent add`: `The name "<name>" is taken. Names are never reissued, even after removal: choose another.`; `"<name>" is not a valid agent name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-".`; and `"<name>" is a reserved name.`, for a reserved name such as `ripple`.
@@ -168,7 +176,7 @@ No send hooks.
 Deliver hooks: loop-guard.
 ```
 
-With `--config`, it runs the file's [`[[hook]]`](/ripple/reference/configuration-file/#hook) tables. A file whose hooks break a rule stops it with exit `1` before it listens, with the errors [`ripple config check`](#ripple-config-check) prints.
+With `--config`, it runs the file's [`[[hook]]`](/ripple/reference/configuration-file/#hook) tables. Since 0.8.0, its command hooks run in the folder that holds the file. A file whose hooks break a rule stops it with exit `1` before it listens, with the errors [`ripple config check`](#ripple-config-check) prints.
 
 - It listens on `127.0.0.1` only.
 - It creates the data directory with mode `700`. On Linux and macOS it refuses to start, with exit `1`, when the directory is open to other users.
@@ -308,7 +316,7 @@ Since 0.7.0.
 ripple hold release <id>
 ```
 
-[Releases](/ripple/learn/handling-messages/#release) a [held message](/ripple/learn/handling-messages/#held-message) to its recipient, where `<id>` is its message id, as [`ripple hold list`](#ripple-hold-list) shows it. Ripple first runs the deliver hooks that the message has not met. Then:
+[Releases](/ripple/learn/handling-messages/#release) a [held message](/ripple/learn/handling-messages/#held-message) to its recipient, where `<id>` is its message id, as [`ripple hold list`](#ripple-hold-list) shows it. Ripple first runs the deliver hooks that the message has not met, which may take up to 45 s in all ([the budget of `timeout_ms`](/ripple/reference/configuration-file/#timeout_ms)), so the command waits up to 60 s for the daemon. Then:
 
 - when they all pass, the recipient has the message as [news](/ripple/learn/waiting-and-waking/#news), and the command prints `Released <id>.`;
 - when one holds it again, it stays held, and the command prints `<id> is held again by <hook>: <reason>`;
@@ -348,7 +356,7 @@ Since 0.7.0.
 ripple hook list
 ```
 
-Lists the [hooks](/ripple/reference/configuration-file/#hook) the daemon runs: the send hooks, then the deliver hooks, each in the order they run. `FROM`, `TO` and `KIND` show `*` when the hook checks every sender, recipient or kind. `ACTION` is `accept`, `refuse` or `hold`, followed by ` at <messages> in <seconds>s` when the hook has a [`rate`](/ripple/reference/configuration-file/#rate). `TELL SENDER` is `yes` when the sender sees the hook's name and reason, as [`tell_sender`](/ripple/reference/configuration-file/#tell_sender) says. `DEFAULT` is `yes` for a default hook, and `no` for a file's hook, one that replaces a default included. `REASON` is the hook's [`reason`](/ripple/reference/configuration-file/#reason), empty for `accept`. It changes nothing:
+Lists the [hooks](/ripple/reference/configuration-file/#hook) the daemon runs: the send hooks, then the deliver hooks, each in the order they run. `FROM`, `TO` and `KIND` show `*` when the hook checks every sender, recipient or kind. `ACTION` is `accept`, `refuse` or `hold`, followed by ` at <messages> in <seconds>s` when the hook has a [`rate`](/ripple/reference/configuration-file/#rate). Since 0.8.0, a command hook's `ACTION` is `run`, then the path of its program and its arguments, then its timeout and its [`on_failure`](/ripple/reference/configuration-file/#on_failure) in brackets: `run /home/ada/hooks/review --strict (5000 ms, closed)`. `TELL SENDER` is `yes` when the sender sees the hook's name and reason, as [`tell_sender`](/ripple/reference/configuration-file/#tell_sender) says. `DEFAULT` is `yes` for a default hook, and `no` for a file's hook, one that replaces a default included. `REASON` is the hook's [`reason`](/ripple/reference/configuration-file/#reason), empty for `accept` and for a command hook. It changes nothing:
 
 ```text
 NAME        ON       FROM       TO          KIND    ACTION              TELL SENDER  DEFAULT  REASON
@@ -463,7 +471,7 @@ ripple.toml:3: Missing key agent[0].mcp_config.
 ripple.toml:5: agent[0].harness must be "claude-code", "opencode", "omp" or "plugin".
 ```
 
-Since 0.7.0, the harness list names `plugin`. Since 0.7.0, it checks the rules of each [`[[hook]]`](/ripple/reference/configuration-file/#hook) table too, but only in a file that passes the schema: a file with a schema error shows those errors alone. A TOML syntax error is reported alone, since the file cannot be read past it, at the line where the reading stopped, which can be several lines after the mistake. A missing file prints `There is no configuration file at ripple.toml. Write one, or name it with --config.` and exits `1`.
+Since 0.7.0, the harness list names `plugin`. Since 0.7.0, it checks the rules of each [`[[hook]]`](/ripple/reference/configuration-file/#hook) table too, but only in a file that passes the schema: a file with a schema error shows those errors alone. Since 0.8.0, it also refuses a hook's `run` that names no program, at the line of `run`: see [`run`](/ripple/reference/configuration-file/#run). A TOML syntax error is reported alone, since the file cannot be read past it, at the line where the reading stopped, which can be several lines after the mistake. A missing file prints `There is no configuration file at ripple.toml. Write one, or name it with --config.` and exits `1`.
 
 ## `ripple apply`
 

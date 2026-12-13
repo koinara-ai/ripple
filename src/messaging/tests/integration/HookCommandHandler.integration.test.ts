@@ -75,6 +75,37 @@ describe('The command that lists the hooks', () => {
     });
   });
 
+  it('lists a command hook with what it runs, its timeout and its on_failure', async () => {
+    const listed = await listWith([
+      { name: 'loop-guard', off: true },
+      {
+        name: 'scan',
+        on: 'send',
+        run: ['/bin/scan', '--strict'],
+        timeout_ms: 800,
+        on_failure: 'open',
+      },
+    ]);
+
+    expect(listed).toEqual({
+      stdout: [
+        'NAME  ON    FROM  TO  KIND  ACTION                                 TELL SENDER  DEFAULT  REASON',
+        'scan  send  *     *   *     run /bin/scan --strict (800 ms, open)  yes          no',
+        '',
+      ].join('\n'),
+      stderr: '',
+    });
+  });
+
+  it('lists a run with its control and format characters as spaces', async () => {
+    const listed = await listWith([
+      { name: 'loop-guard', off: true },
+      { name: 'scan', on: 'send', run: ['/bin/scan', '--mark=\u001b[2J‮', 'a\nb'] },
+    ]);
+
+    expect(listed.stdout).toContain('run /bin/scan --mark= [2J  a b (5000 ms, closed)');
+  });
+
   it('says on stderr that no hook is loaded once loop-guard is off', async () => {
     const listed = await listWith([{ name: 'loop-guard', off: true }]);
 
@@ -121,6 +152,7 @@ describe('The hooks route', () => {
           rate: { messages: 3, seconds: 60 },
           tell_sender: false,
         },
+        { name: 'scan', on: 'send', run: ['/bin/scan'], timeout_ms: 800, on_failure: 'open' },
       ],
       (operator) => operator,
     );
@@ -139,6 +171,15 @@ describe('The hooks route', () => {
             reason: 'No.',
             rate: { messages: 3, seconds: 60 },
             tell_sender: false,
+            default: false,
+          },
+          {
+            name: 'scan',
+            on: 'send',
+            run: ['/bin/scan'],
+            timeout_ms: 800,
+            on_failure: 'open',
+            tell_sender: true,
             default: false,
           },
           {

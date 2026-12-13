@@ -11,6 +11,7 @@ import {
 } from '@/configuration/infrastructure/file/schemaViolations';
 import { TomlDocument } from '@/configuration/infrastructure/file/TomlDocument';
 import { HookSet, type HookTable } from '@/messaging/domain/value-objects/HookSet';
+import { Reason } from '@/messaging/domain/value-objects/Reason';
 import { Maybe } from '@/shared/domain/Maybe';
 import type { DaemonSettings, Wake } from '@/shared/infrastructure/daemon/daemonSettings';
 import schema from './ripple.schema.json' with { type: 'json' };
@@ -26,6 +27,8 @@ export type Configuration = {
   readonly agents: readonly DeclaredAgent[];
   readonly skillFolders: readonly string[];
   readonly hooks: HookSet;
+  // The folder that holds the file: where its command hooks run (ADR 0025, "Process").
+  readonly directory: string;
 };
 
 export type ConfigurationError = { line: number; message: string };
@@ -37,7 +40,17 @@ export type ParsedConfiguration =
 // The home directory, and the skill folders that "user" names: the skill module owns those.
 export type Home = { homeDirectory: string; userSkillFolders: string[] };
 
-type Location = Home & { directory: string };
+// What a path names, as a hook's run needs it.
+export type ProgramKind = 'program' | 'missing' | 'folder' | 'not executable' | 'unreadable';
+
+// How the reader finds the program a hook runs: what is at a path, and where a bare command is on
+// the reading process's PATH. Injected, so the parse stays a function of its input.
+export type Programs = {
+  programAt: (path: string) => ProgramKind;
+  which: (command: string) => Maybe<string>;
+};
+
+type Location = Home & Programs & { directory: string };
 
 // The shape the schema guarantees once a file passes it.
 type ValidFile = {
@@ -96,7 +109,45 @@ const configurationOf = (file: ValidFile, location: Location, hooks: HookSet): C
     ...new Set((file.skill?.install ?? []).flatMap((entry) => skillFoldersOf(entry, location))),
   ],
   hooks,
+  directory: location.directory,
 });
+
+const programFaults: Record<Exclude<ProgramKind, 'program'>, string> = {
+  missing: 'does not exist',
+  folder: 'is a folder, not a program',
+  'not executable': 'is not executable',
+  unreadable: 'cannot be read',
+};
+
+// The table with its run resolved, or as written with the fault that refuses it.
+type Resolved = { table: HookTable; faults: SchemaViolation[] };
+
+// A run's first element is a path, resolved like every path of the file, when it holds a
+// / or \ (./, ../ and ~/ included); otherwise a command on PATH (ADR 0025). Either way the hook
+// runs the program found, by its absolute path, or the file is refused at the line of run.
+const resolveRun = (table: HookTable, index: number, location: Location): Resolved => {
+  const [first, ...rest] = table.run ?? [];
+  if (first === undefined) {
+    return { table, faults: [] };
+  }
+  const path = ['hook', index, 'run'];
+  const refusal = (what: string): Resolved => ({
+    table,
+    // The name as written, printed on a terminal: no character of it can move the cursor.
+    faults: [{ path, message: `hook[${index}].run names ${Reason.cleaned(what, what.length)}.` }],
+  });
+  if (!/[\\/]/.test(first)) {
+    return location.which(first).fold(
+      () => refusal(`${first}, which is not on PATH`),
+      (found): Resolved => ({ table: { ...table, run: [found, ...rest] }, faults: [] }),
+    );
+  }
+  const resolved = resolvePath(first, location);
+  const kind = location.programAt(resolved);
+  return kind === 'program'
+    ? { table: { ...table, run: [resolved, ...rest] }, faults: [] }
+    : refusal(`${resolved}, which ${programFaults[kind]}`);
+};
 
 const textOf = (value: unknown): Maybe<string> =>
   typeof value === 'string' ? Maybe.some(value) : Maybe.none();
@@ -139,15 +190,19 @@ export const parseConfiguration = (source: string, location: Location): ParsedCo
     return invalidAt(document, violations);
   }
   const valid = file as ValidFile;
-  const creation = HookSet.create(valid.hook ?? []);
+  const resolved = (valid.hook ?? []).map((table, index) => resolveRun(table, index, location));
+  const runFaults = resolved.flatMap(({ faults }) => faults);
+  // A run that names no program is refused here; its table still meets messaging's rules as written.
+  const creation = HookSet.create(resolved.map(({ table }) => table));
   if ('refusals' in creation) {
-    return invalidAt(
-      document,
-      creation.refusals.map(({ message, details }) => ({
-        path: ['hook', Number(details.hook), String(details.key)],
-        message,
-      })),
-    );
+    const refusals = creation.refusals.map(({ message, details }) => ({
+      path: ['hook', Number(details.hook), String(details.key)],
+      message,
+    }));
+    return invalidAt(document, [...runFaults, ...refusals]);
+  }
+  if (runFaults.length > 0) {
+    return invalidAt(document, runFaults);
   }
   return { kind: 'valid', configuration: configurationOf(valid, location, creation.hookSet) };
 };

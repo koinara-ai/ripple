@@ -414,7 +414,10 @@ describe('The refusals of HookSet.create', () => {
       { name: 'scan', on: 'send', run: ['check'], decide: 'accept' },
       'hook[0].run cannot go with decide: a hook runs a command or decides itself, not both.',
     ],
-    [{ name: 'scan', on: 'send' }, 'hook[0].decide is missing: give accept, refuse or hold.'],
+    [
+      { name: 'scan', on: 'send' },
+      'hook[0].decide is missing: give run, a program to run, or decide, accept, refuse or hold.',
+    ],
     [
       { name: 'scan', on: 'send', decide: 'allow' },
       'hook[0].decide must be accept, refuse or hold.',

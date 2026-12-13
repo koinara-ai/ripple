@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test';
+import { Maybe } from '@/shared/domain/Maybe';
 import { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
 import { DaemonAnswer } from '@/shared/infrastructure/cli/DaemonAnswer';
 
@@ -88,6 +89,18 @@ describe('An answer of the daemon', () => {
     for (const reading of refused) {
       expect(reading).toThrow(notRippleBody);
     }
+  });
+
+  it('reads an optional list of texts, and refuses one that holds anything else', () => {
+    const answers = [{ run: ['/bin/scan', '-x'] }, {}, { run: ['/bin/scan', 7] }].map(
+      (fields) => new DaemonAnswer(fields, origin),
+    );
+
+    const [texts, absent, refused] = answers.map((answer) => () => answer.readOptionalTexts('run'));
+
+    expect(texts?.()).toEqual(Maybe.some(['/bin/scan', '-x']));
+    expect(absent?.()).toEqual(Maybe.none());
+    expect(refused).toThrow(notRippleBody);
   });
 
   it('refuses a list that holds anything but objects as no Ripple body', () => {
