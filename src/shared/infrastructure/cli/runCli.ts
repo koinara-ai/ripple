@@ -41,6 +41,7 @@ Commands:
   skill install [--dir <path>]...          install the agent skill for the harnesses
   skill print                              print the agent skill
   --version                                print the version
+  agent and inspect commands take --config <path>, to reach the daemon its [daemon] table names
   --help                                   print this help
 `;
 
@@ -149,16 +150,47 @@ const agentUsage = new Map([
 const agentUsageFailure = (subcommand: string) =>
   usageFailure(agentUsage.get(subcommand) ?? [...agentUsage.values()].join('\n       ripple '));
 
-const createAgentCommands = () =>
-  Factory.createAgentCommandHandler(
-    dataDirectoryFrom(Maybe.none(), Maybe.none()),
-    portFrom(Maybe.none(), Maybe.none()),
-    version,
+// Takes --config out of an operator command's arguments, wherever it stands, and reads the
+// daemon's address from its [daemon] table; the environment still wins over the file (ADR 0024).
+const daemonAddressFrom = async (
+  args: string[],
+): Promise<{ args: string[]; dataDirectory: string; port: number }> => {
+  const { values, tokens } = parseArgs({
+    args,
+    options: configurationFileOption,
+    strict: false,
+    allowPositionals: true,
+    tokens: true,
+  });
+  if (typeof values.config === 'boolean' || values.config === '') {
+    throw new CommandFailure(
+      "Option '--config <path>' argument missing\nusage: ripple agent|inspect <command> --config <path>",
+      2,
+    );
+  }
+  const taken = new Set(
+    tokens.flatMap((token) =>
+      token.kind !== 'option' || token.name !== 'config'
+        ? []
+        : token.inlineValue
+          ? [token.index]
+          : [token.index, token.index + 1],
+    ),
   );
+  const configured = await daemonSettingsFrom(Maybe.fromNullable(values.config));
+  return {
+    args: args.filter((_, index) => !taken.has(index)),
+    dataDirectory: dataDirectoryFrom(Maybe.none(), configured.dataDirectory),
+    port: portFrom(Maybe.none(), configured.port),
+  };
+};
 
 // `set` needs a name: an empty list from a script would otherwise clear the agent without a word.
 // Clearing is its own subcommand (ADR 0042).
-const contacts = (args: string[]): Promise<CommandOutput> => {
+const contacts = (
+  args: string[],
+  createAgentCommands: () => AgentCommands,
+): Promise<CommandOutput> => {
   const [subcommand = '', agent, ...names] = args;
   if (subcommand === 'set' && agent !== undefined && names.length > 0) {
     return createAgentCommands().setContacts(agent, names);
@@ -172,10 +204,14 @@ const contacts = (args: string[]): Promise<CommandOutput> => {
   throw usageFailure(contactsUsage.get(subcommand) ?? everyContactsUsage);
 };
 
-const agent = (args: string[]): Promise<CommandOutput> => {
+type AgentCommands = ReturnType<typeof Factory.createAgentCommandHandler>;
+
+const agent = async (commandArgs: string[]): Promise<CommandOutput> => {
+  const { args, dataDirectory, port } = await daemonAddressFrom(commandArgs);
+  const createAgentCommands = () => Factory.createAgentCommandHandler(dataDirectory, port, version);
   const [subcommand = '', ...operands] = args;
   if (subcommand === 'contacts') {
-    return contacts(operands);
+    return contacts(operands, createAgentCommands);
   }
   if (subcommand === 'list' && operands.length === 0) {
     return createAgentCommands().list();
@@ -206,15 +242,10 @@ const inspectUsage = new Map([
   ['search', inspectSearchUsage],
 ]);
 
-const createInspectCommands = () =>
-  Factory.createInspectCommandHandler(
-    dataDirectoryFrom(Maybe.none(), Maybe.none()),
-    portFrom(Maybe.none(), Maybe.none()),
-    version,
-  );
+type InspectCommands = ReturnType<typeof Factory.createInspectCommandHandler>;
 
 // The CLI reads the options only; the daemon judges their values (ADR 0027).
-const inspectSearch = (args: string[]): Promise<CommandOutput> => {
+const inspectSearch = (args: string[], commands: InspectCommands): Promise<CommandOutput> => {
   const parsed = (() => {
     try {
       return parseArgs({
@@ -239,12 +270,14 @@ const inspectSearch = (args: string[]): Promise<CommandOutput> => {
   const criteria = Object.entries(parsed.values).flatMap(([name, value]): [string, string][] =>
     typeof value === 'string' ? [[name, value]] : [],
   );
-  return createInspectCommands().inspectSearch(agent, criteria);
+  return commands.inspectSearch(agent, criteria);
 };
 
-const inspect = (args: string[]): Promise<CommandOutput> => {
+const inspect = async (commandArgs: string[]): Promise<CommandOutput> => {
+  const { args, dataDirectory, port } = await daemonAddressFrom(commandArgs);
+  const commands = Factory.createInspectCommandHandler(dataDirectory, port, version);
   if (args[0] === 'search') {
-    return inspectSearch(args.slice(1));
+    return inspectSearch(args.slice(1), commands);
   }
   const [subcommand = '', operand, ...extra] = args;
   if (!inspectUsage.has(subcommand) || operand === undefined || extra.length > 0) {
@@ -252,7 +285,6 @@ const inspect = (args: string[]): Promise<CommandOutput> => {
       inspectUsage.get(subcommand) ?? [...inspectUsage.values()].join('\n       ripple '),
     );
   }
-  const commands = createInspectCommands();
   switch (subcommand) {
     case 'inbox':
       return commands.inspectInbox(operand);

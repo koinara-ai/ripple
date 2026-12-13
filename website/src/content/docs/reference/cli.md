@@ -65,7 +65,9 @@ Each flag has one entry, whichever commands take it. Each command's section belo
 
 ### `--config`
 
-Since 0.3.0. Names a [configuration file](/ripple/learn/configuration-as-code/#configuration-file). Only [`ripple serve`](#ripple-serve), [`ripple config check`](#ripple-config-check) and [`ripple apply`](#ripple-apply) take it, and each section below says what it reads from the file.
+Since 0.3.0. Names a [configuration file](/ripple/learn/configuration-as-code/#configuration-file). [`ripple serve`](#ripple-serve), [`ripple config check`](#ripple-config-check) and [`ripple apply`](#ripple-apply) take it, and each section below says what it reads from the file.
+
+Since 0.7.0. [`ripple agent`](#ripple-agent-add) and [`ripple inspect`](#ripple-inspect-inbox) take it too, as `--config <path>` or `--config=<path>`, anywhere among their arguments. [`ripple watch`](#ripple-watch) does not. They reach the daemon at the port and data directory of the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) table, after [`RIPPLE_PORT`](#ripple_port) and [`RIPPLE_DATA_DIR`](#ripple_data_dir), as [`ripple apply`](#ripple-apply) does. Without `--config`, they read no file. A file that is missing or has errors stops them with exit `1`, as [`ripple config check`](#ripple-config-check) reports it. A `--config` with no path, or an empty one, exits `2` with `Option '--config <path>' argument missing` and its usage line on stderr. Given twice, the last path wins.
 
 ### `--data-dir`
 
@@ -111,7 +113,7 @@ Takes `herdr`, or since 0.5.0 `claude-code`: a way the daemon wakes an idle agen
 
 A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`, except [`ripple apply`](#ripple-apply)'s, which prints one line for each reason. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.` `ripple inspect search` checks its options first, so with none it gets the message listed below instead.
 
-Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
+Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Since 0.7.0, `ripple agent` and `ripple inspect` take their port from the file too when given [`--config`](#--config). Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
 
 - the file names another port: `The Ripple daemon on <data dir> started on port <recorded>, not <port>: nothing was sent. Set RIPPLE_PORT=<recorded>, or restart the daemon on port <port>.` When `<port>` is `0`, the line ends after `Set RIPPLE_PORT=<recorded>.`, since no restart keeps port `0`.
 - the file names no port, as a daemon of an earlier release writes it: `The Ripple daemon on <data dir> did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.`

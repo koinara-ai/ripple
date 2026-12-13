@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import {
   access,
   chmod,
+  link,
   mkdir,
   mkdtemp,
   open,
@@ -584,6 +585,19 @@ describe('Configuration as code', () => {
       });
     });
 
+    // The write renames a new file over each path, which ends the hard link: no token overwrites another.
+    it('gives two agents on hard links of one file a file each, with its own token', async () => {
+      await writeFile(join(folder, 'a.json'), '{}');
+      await link(join(folder, 'a.json'), join(folder, 'b.json'));
+      await writeFile(configurationPath, twoAgents('a.json', 'b.json'));
+
+      const applied = await apply();
+
+      expect(applied.exitCode).toBe(0);
+      expect(await whoIs(daemon, await tokenInClaudeCode(join(folder, 'a.json')))).toBe('alice');
+      expect(await whoIs(daemon, await tokenInClaudeCode(join(folder, 'b.json')))).toBe('bob');
+    });
+
     it('refuses a harness configuration declared as a folder, registering no one', async () => {
       await mkdir(join(folder, 'app'));
       await writeFile(
@@ -834,6 +848,63 @@ describe('Configuration as code', () => {
     await daemon.stop();
 
     expect(daemon.dataDirectory).toBe(chosen);
+  });
+
+  describe("operator commands reach the daemon of the file's [daemon] table", () => {
+    let daemon: RunningDaemon;
+    let path: string;
+
+    beforeEach(async () => {
+      daemon = await startDaemon();
+      path = join(folder, 'ripple.toml');
+      await writeFile(
+        path,
+        `version = 1\n[daemon]\nport = ${daemon.port}\ndata_dir = "${daemon.dataDirectory}"\n`,
+      );
+    });
+
+    afterEach(async () => {
+      await daemon.stop();
+      await removeDataDirectory(daemon.dataDirectory);
+    });
+
+    const withoutEnvironment = { RIPPLE_PORT: '', RIPPLE_DATA_DIR: '' };
+
+    it('registers an agent with --config', async () => {
+      const added = await ripple(['agent', 'add', 'builder', '--config', path], withoutEnvironment);
+      const listed = await ripple(['agent', '--config', path, 'list'], withoutEnvironment);
+
+      expect(added.exitCode).toBe(0);
+      expect(listed.stdout).toContain('builder');
+    });
+
+    it('inspects an inbox with --config=<path>', async () => {
+      await ripple(['agent', 'add', 'builder'], operatorEnvironment(daemon));
+
+      const inspected = await ripple(
+        ['inspect', 'inbox', 'builder', `--config=${path}`],
+        withoutEnvironment,
+      );
+
+      expect(inspected).toEqual({
+        stdout: '',
+        stderr: 'builder has no open messages.\n',
+        exitCode: 0,
+      });
+    });
+
+    for (const option of [['--config'], ['--config=']]) {
+      it(`refuses ${option.join(' ')} with no path`, async () => {
+        const listed = await ripple(['agent', 'list', ...option], withoutEnvironment);
+
+        expect(listed).toEqual({
+          stdout: '',
+          stderr:
+            "Option '--config <path>' argument missing\nusage: ripple agent|inspect <command> --config <path>\n",
+          exitCode: 2,
+        });
+      });
+    }
   });
 
   it('says it cannot reach the daemon and writes no file', async () => {
