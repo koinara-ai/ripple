@@ -1,5 +1,10 @@
 import { Maybe } from '@/shared/domain/Maybe';
-import type { OpenCodeClient, OpenCodeService, OpenCodeWatch } from './OpenCodeClient';
+import {
+  type OpenCodeClient,
+  type OpenCodeService,
+  OpenCodeSessionNotFound,
+  type OpenCodeWatch,
+} from './OpenCodeClient';
 import { splitServerSentEvents } from './splitServerSentEvents';
 
 type ServiceFile = { url: string; pid: number; password: string | undefined };
@@ -67,6 +72,18 @@ const parseEvent = (event: string): Record<string, unknown> | string => {
   }
   return isRecord(parsed) ? parsed : 'an event is not a JSON object';
 };
+
+// OpenCode's answer to any call about a deleted session: its SessionNotFoundError, tagged so.
+// Stryker disable BlockStatement: an empty catch returns undefined, as falsy as false
+const isSessionNotFound = (text: string): boolean => {
+  try {
+    const answer: unknown = JSON.parse(text);
+    return isRecord(answer) && answer._tag === 'SessionNotFoundError';
+  } catch {
+    return false;
+  }
+};
+// Stryker restore BlockStatement
 
 // OpenCode's service file, an untrusted file: the fields Ripple uses, or why it is refused. Never
 // names the password.
@@ -386,6 +403,9 @@ export class FetchOpenCodeClient implements OpenCodeClient {
         this.init(service, call, controller.signal),
       );
       const text = await this.textOf(response);
+      if (response.status === 404 && isSessionNotFound(text)) {
+        throw new OpenCodeSessionNotFound(`${label}: session not found`);
+      }
       if (!response.ok) {
         throw new Error(`${label}: HTTP ${response.status}`);
       }

@@ -38,7 +38,7 @@ Ripple reaches an agent only in an OpenCode session that the shared service runs
 
 - It posts when news arrives and the agent has no [`wait`](/ripple/reference/tools/#wait) running.
 - If the session is idle, it queues the pointer as a user message. OpenCode delivers a queued message when the session's current work ends, so the pointer never joins a turn that is already running.
-- If the session is running, or waits on a person's permission or form, it posts nothing then, and the agent is pending: the [turn-end rule](/ripple/learn/waiting-and-waking/#wake) says when Ripple checks it again. A check that fails keeps a pending agent pending. A check of news that fails while the agent is not yet pending leaves it unpending: Ripple checks it again only when more news arrives, and the agent's next [`wait`](/ripple/reference/tools/#wait) finds the news in any case.
+- If the session is running, or waits on a person's permission or form, it posts nothing then, and the agent is pending: the [turn-end rule](/ripple/learn/waiting-and-waking/#wake) says when Ripple checks it again. A check that fails keeps a pending agent pending. Since 0.8.0, a session deleted in OpenCode is the exception: Ripple drops the agent from the pending set, logs `opencode wake for builder failed: opencode GET /api/session/ses_example1/permission: session not found` once, and does not restart the event stream, so the other pending agents are still woken at their turn ends. Its news waits for the agent's next [`wait`](/ripple/reference/tools/#wait). A check of news that fails while the agent is not yet pending leaves it unpending: Ripple checks it again only when more news arrives, and the agent's next [`wait`](/ripple/reference/tools/#wait) finds the news in any case.
 - It counts the news right before it posts, and posts nothing when none is left. So a pointer can arrive after a [`wait`](/ripple/reference/tools/#wait) has taken the news. The agent's next `wait` then finds no news, and nothing is lost.
 - It posts one pointer for each batch of news. Messages that arrive while a turn runs share one pointer, whose count covers them. The turn that a pointer starts gets no second pointer for the same news, so Ripple does not loop.
 - While an agent is pending, Ripple holds one connection to the service's event stream, and opens it again after a wait of 1 to 30 seconds if it ends. It closes the connection when no agent is pending.
@@ -65,7 +65,7 @@ Since 0.7.0. To see why, start the daemon with [`RIPPLE_DEBUG`](/ripple/referenc
 RIPPLE_DEBUG=1 ripple serve --wake opencode
 ```
 
-Then the daemon writes one line on its stderr for each wake that posts nothing; the [`RIPPLE_DEBUG` entry](/ripple/reference/cli/#ripple_debug) lists the reasons. For example, when news reaches `builder` while its session `ses_example1` is running:
+Then the daemon writes one line on its stderr for each wake that posts nothing for a reason the [`RIPPLE_DEBUG` entry](/ripple/reference/cli/#ripple_debug) lists. For example, when news reaches `builder` while its session `ses_example1` is running:
 
 ```text
 opencode wake for builder deferred: session ses_example1 is running

@@ -6,7 +6,10 @@ import {
   FetchOpenCodeClient,
   type FetchOpenCodeClientOptions,
 } from '@/wake/infrastructure/adapters/opencode/FetchOpenCodeClient';
-import type { OpenCodeService } from '@/wake/infrastructure/adapters/opencode/OpenCodeClient';
+import {
+  type OpenCodeService,
+  OpenCodeSessionNotFound,
+} from '@/wake/infrastructure/adapters/opencode/OpenCodeClient';
 import {
   answeringAs,
   json,
@@ -451,6 +454,42 @@ describe('The OpenCode client', () => {
       const failure = await failureOf(client.prompt(await client.service(), 'ses_a', 'x'));
 
       expect(failure).toBe(`opencode POST /api/session/ses_a/prompt: HTTP ${status}`);
+    },
+  );
+  it.each([
+    ['permission', 'GET', 404, 'SessionNotFoundError', 'session not found'],
+    ['form', 'GET', 404, 'SessionNotFoundError', 'session not found'],
+    ['prompt', 'POST', 404, 'SessionNotFoundError', 'session not found'],
+    ['permission', 'GET', 404, 'LocationNotFoundError', 'HTTP 404'],
+    ['permission', 'GET', 500, 'SessionNotFoundError', 'HTTP 500'],
+    ['permission', 'GET', 404, undefined, 'HTTP 404'],
+  ])(
+    'tells an answer of %s (%s) %i tagged %s as session not found only when it is a tagged 404',
+    async (route, method, status, tag, cause) => {
+      // No tag: an answer that is not JSON.
+      const openCode = scripted((request) =>
+        request.path.endsWith(`/${route}`)
+          ? tag === undefined
+            ? new Response('Not Found', { status })
+            : json({ _tag: tag, sessionID: 'ses_a', message: 'not found' }, status)
+          : healthy()(request),
+      );
+      const client = await clientFor(openCode);
+      const service = await client.service();
+      const call =
+        route === 'prompt'
+          ? client.prompt(service, 'ses_a', 'x')
+          : client.waitsOnPerson(service, 'ses_a');
+
+      const failure = await call.then(
+        () => undefined,
+        (error: Error) => error,
+      );
+
+      expect([failure instanceof OpenCodeSessionNotFound, failure?.message]).toEqual([
+        cause === 'session not found',
+        `opencode ${method} /api/session/ses_a/${route}: ${cause}`,
+      ]);
     },
   );
   it('reads an answer of exactly its byte cap', async () => {

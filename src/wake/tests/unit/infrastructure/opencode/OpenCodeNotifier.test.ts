@@ -1,9 +1,10 @@
 import { describe, expect, it, spyOn } from 'bun:test';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
-import type {
-  OpenCodeClient,
-  OpenCodeService,
-  OpenCodeWatch,
+import {
+  type OpenCodeClient,
+  type OpenCodeService,
+  OpenCodeSessionNotFound,
+  type OpenCodeWatch,
 } from '@/wake/infrastructure/adapters/opencode/OpenCodeClient';
 import { OpenCodeHints } from '@/wake/infrastructure/adapters/opencode/OpenCodeHints';
 import { OpenCodeNotifier } from '@/wake/infrastructure/adapters/opencode/OpenCodeNotifier';
@@ -1304,6 +1305,39 @@ describe('The OpenCode notifier', () => {
     expect([held.scheduled.map((entry) => entry.cancelled), openCode.watches.length]).toEqual([
       [true],
       2,
+    ]);
+  });
+  it('drops a pending agent whose session is not found, logs once, and keeps the others’ stream', async () => {
+    const hints = hintsWith({ builder: session, coordinator: 'ses_coordinator' });
+    const { openCode, client } = drivenOpenCode();
+    const held = heldSchedule();
+    const lines: string[] = [];
+    openCode.active.add(session).add('ses_coordinator');
+    const notifier = notifierOver(client, { hints, lines, schedule: held.schedule });
+    await notifier.deliver(builder);
+    await notifier.deliver(coordinator);
+    const deleted = new OpenCodeSessionNotFound(
+      'opencode GET /api/session/ses_builder/permission: session not found',
+    );
+    client.waitsOnPerson = async (_service, target) => {
+      if (target === session) {
+        throw deleted;
+      }
+      return false;
+    };
+    openCode.active.delete(session);
+
+    await openCode.watches[0]?.onSubscribed();
+    await notifier.deliver(builder);
+    openCode.active.clear();
+    await openCode.watches[0]?.onTurnEnd('ses_coordinator');
+
+    expect(lines).toEqual([`opencode wake for builder failed: ${deleted.message}`]);
+    expect([openCode.watches.length, openWatches(openCode.watches).length, held.scheduled]).toEqual(
+      [1, 0, []],
+    );
+    expect(openCode.prompts).toEqual([
+      { session: 'ses_coordinator', text: pointer.replace('builder', 'coordinator') },
     ]);
   });
 });

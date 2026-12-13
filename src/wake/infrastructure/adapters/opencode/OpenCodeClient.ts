@@ -26,3 +26,6 @@ export interface OpenCodeClient {
   // Ends every call in flight and the stream; every later call fails at once.
   close(): void;
 }
+
+// A session-scoped call the service answered with "session not found": the session was deleted.
+export class OpenCodeSessionNotFound extends Error {}

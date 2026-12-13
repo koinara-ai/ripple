@@ -3,7 +3,11 @@ import { Maybe } from '@/shared/domain/Maybe';
 import type { CountNews } from '@/wake/infrastructure/CountNews';
 import { NewsPointer } from '@/wake/infrastructure/NewsPointer';
 import type { WakeRoute } from '@/wake/infrastructure/WakeRoute';
-import type { OpenCodeClient, OpenCodeService } from './OpenCodeClient';
+import {
+  type OpenCodeClient,
+  type OpenCodeService,
+  OpenCodeSessionNotFound,
+} from './OpenCodeClient';
 import type { OpenCodeHints } from './OpenCodeHints';
 
 type Pending = { agent: AgentName; session: string };
@@ -50,7 +54,8 @@ const scheduleWithTimer = (step: () => void, waitMs: number) => {
 // its session idle and unblocked (it then posts, or finds no news, and leaves) or its hint leaves
 // that session; a check that defers keeps it pending, and so does one that fails before it finds
 // the session idle, which also ends the stream so that its next subscription checks the agent
-// again. An event of its session that arrives during its check runs it once more if that check
+// again. A check that finds the session deleted drops the agent, and leaves the stream as it is.
+// An event of its session that arrives during its check runs it once more if that check
 // deferred or failed, and is covered by the pointer otherwise; news that arrives during it runs it
 // once more whatever it found.
 export class OpenCodeNotifier implements WakeRoute {
@@ -157,6 +162,12 @@ export class OpenCodeNotifier implements WakeRoute {
       return outcome;
     } catch (error) {
       this.logFailure(agent, error);
+      if (error instanceof OpenCodeSessionNotFound) {
+        // A deleted session is one the agent left: no later check of it can succeed.
+        this.pending.delete(agent.value);
+        // Stryker disable next-line StringLiteral: only 'deferred', 'failed' and 'failed after idle' steer the flight loop
+        return 'left';
+      }
       return 'failed';
     }
   }
