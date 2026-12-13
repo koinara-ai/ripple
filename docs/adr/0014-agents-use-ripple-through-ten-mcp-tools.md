@@ -35,5 +35,5 @@ ADR 0027 adds an eleventh tool, `search`, which finds the messages you sent or r
 ## Consequences
 
 - The skill teaches session start as `agents`, `inbox` and `questions`, and teaches `conversations` when a session resumes work or follows up on work it handed out.
-- The skill's test that compares the tools it names with the tools the daemon registers (ADR 0007) pins this list. A new tool, or a renamed one, is a change to the skill and is released as `feat(skill)`.
+- The skill's test that compares the tools it names with the tools the daemon registers (ADR 0007) pins this list. A new tool, or a renamed one, is a change to the skill and is released as `feat(skill)`. (Amended: the test compares the skill with the committed public contract, which an e2e test proves equal to the tools the daemon registers, and checks each tool's arguments too, issue #503.)
 - Wire format and versioning names each tool's arguments and results, and the fields of a conversation in the listing.

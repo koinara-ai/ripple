@@ -115,6 +115,29 @@ refactor(mcp): extract the wait handler
 
 Merge commits and the reverts git writes (`Revert "…"`) are exempt, but a pull request title is not: title a revert `revert: <header>`. `fixup!` and `squash!` commits pass the local hook, but fold them with `git rebase --autosquash` before you open the pull request.
 
+## The public contract
+
+Harnesses, skills and scripts of other releases call Ripple, so what they rely on changes only by growing ([ADR 0019](docs/adr/0019-versions-are-checked-where-they-meet-and-the-wire-only-grows.md)). `src/shared/tests/e2e/fixtures/public-contract.json` holds that contract, and the e2e test `src/shared/tests/e2e/publicContract.e2e.test.ts` fails when a daemon and the binary built from your branch serve anything else:
+- **the agent tools:** each tool's name, input schema, output schema and annotations. Titles and descriptions, a schema property's included, are prose for the model and stay out;
+- **the refusal codes:** every code Ripple can return, and the HTTP status and JSON-RPC code of each refusal of a `/mcp` request;
+- **the CLI:** the `ripple --help` text, and the usage error of each command group;
+- **the exit codes.**
+
+The operator HTTP routes stay out: they serve only the CLI of the same release. Unit tests check ADR 0017's schema rules over the file, and that the agent skill names exactly its tools, arguments, kinds and codes.
+
+To change the contract on purpose, regenerate the file, then read its diff:
+
+```sh
+RIPPLE_UPDATE_CONTRACT=1 bun test src/shared/tests/e2e/publicContract.e2e.test.ts
+```
+
+With it, the test rewrites the file and fails on purpose, so a variable left exported cannot keep the suite green; CI refuses it. Run the test again without it once the diff is what you meant. Without the variable the test never writes. Each change in the diff is one of three classes:
+- **additive:** a new tool; a new optional input property; a new output property; a new input `enum` value; a widened bound; a new refusal code; a new command, subcommand or optional flag; a new exit code;
+- **breaking:** anything removed or renamed; a changed type; a newly required argument; a narrowed bound or a removed `enum` value; a changed annotation; a changed meaning of a value, a code or an exit code; a removed or renamed command or flag;
+- **neither,** but still a change to the file, reviewed as such: the wording or order of the `--help` text.
+
+A pull request that changes the file names each change and its class in its body. A breaking one has a `!` title, and when it changes the agent tools it changes the agent skill in the same pull request; after 1.0, no breaking change is made.
+
 ## Secrets and personal data
 
 Secrets and personal data never enter the repository. [gitleaks](https://github.com/gitleaks/gitleaks) refuses a commit that stages a token, an API key, a home path, an email address or raw harness session metadata, the push hook scans every commit the push sends, and CI scans the whole history again. `bun run secrets:scan` scans every local ref on demand. The rules are in [`.gitleaks.toml`](.gitleaks.toml). If a scan flags a false positive, fix the content. If the content is legitimate, widen the allowlist in its own reviewed change.

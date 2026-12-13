@@ -1,7 +1,9 @@
 // A command that cannot finish: its message goes to stderr and its exit code to the shell (ADR 0013).
 // A `ripple apply` that SIGINT or SIGTERM interrupted exits 128 plus the signal's number: 130 or
 // 143 (ADR 0024).
-export type ExitCode = 0 | 1 | 2 | 3 | 130 | 143;
+export const exitCodes = [0, 1, 2, 3, 130, 143] as const;
+
+export type ExitCode = (typeof exitCodes)[number];
 
 // The signals that stop an apply at its next step, and its exit for each: 128 plus the signal's
 // number, as a shell reports a process the signal killed. runCli listens to exactly these.

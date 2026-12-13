@@ -35,7 +35,7 @@ Every harness Ripple targets loads skills in the Agent Skills format (`SKILL.md`
 ## Consequences
 
 - OpenCode and goose read both folders and find two `ripple` skills. `ripple skill install` writes both from the same bytes, so either copy is right. A copy in a project folder overrides the user copy in every harness and goes stale unless it is reinstalled after an upgrade. The docs recommend the user folders.
-- Two tests keep the skill matched to the binary. One fails when the tools that the skill names differ from the tools that the daemon registers. The other fails when `metadata.version` differs from the package version.
+- Two tests keep the skill matched to the binary. One fails when the tools that the skill names differ from the tools that the daemon registers. (Amended: it compares the skill's tools, arguments, kinds and codes with the committed public contract, which an e2e test proves equal to what the daemon registers, issue #503.) The other fails when `metadata.version` differs from the package version.
 - After an upgrade, installed skills keep the old version until `ripple skill install` runs. Wire format and versioning decides how the daemon tells an agent that its skill is stale.
 - Waiting and waking in v1 writes the skill's section on waiting. Wire format and versioning supplies the refusals that the skill maps to actions.
 - Commits that change the skill use the scope `skill`, so the changelog tells operators when to reinstall.

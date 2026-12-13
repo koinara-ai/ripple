@@ -1,39 +1,13 @@
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  setDefaultTimeout,
-} from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Client } from '@modelcontextprotocol/client';
-import {
-  connectAgent,
-  e2eTimeoutMs,
-  operatorEnvironment,
-  type RunningDaemon,
-  removeDataDirectory,
-  runRipple,
-  startDaemon,
-} from '@/shared/tests/e2e/daemonProcess';
+import { e2eTimeoutMs, runRipple } from '@/shared/tests/e2e/daemonProcess';
 import { version } from '../../../../package.json' with { type: 'json' };
 
 setDefaultTimeout(e2eTimeoutMs);
 
 const skillPath = join(import.meta.dir, '..', '..', '..', '..', 'skills', 'ripple', 'SKILL.md');
-
-// The tools table is the one under "Reaching the tools"; other tables list kinds and codes.
-const toolsNamedBySkill = (skill: string) => {
-  const section = skill.split('## Reaching the tools')[1]?.split('\n## ')[0] ?? '';
-  return [...section.matchAll(/^\| `([a-z]+)` \| /gm)]
-    .map((match) => match[1])
-    .filter((name) => name !== undefined);
-};
 
 describe('ripple skill', () => {
   let directory: string;
@@ -110,32 +84,5 @@ describe('ripple skill', () => {
       },
       { stdout: '', stderr: `Option '--dir <value>' argument missing\n${install}`, exitCode: 2 },
     ]);
-  });
-});
-
-describe('The tools the skill names', () => {
-  let daemon: RunningDaemon;
-  let client: Client;
-
-  beforeAll(async () => {
-    daemon = await startDaemon();
-    const token = (
-      await runRipple(['agent', 'add', 'reader'], operatorEnvironment(daemon))
-    ).stdout.trim();
-    client = await connectAgent(daemon, token, 'modern');
-  });
-
-  afterAll(async () => {
-    await client.close();
-    await daemon.stop();
-    await removeDataDirectory(daemon.dataDirectory);
-  });
-
-  it('are exactly the tools the daemon registers', async () => {
-    const { tools } = await client.listTools();
-
-    const registered = tools.map((tool) => tool.name).toSorted();
-
-    expect(toolsNamedBySkill(await readFile(skillPath, 'utf8')).toSorted()).toEqual(registered);
   });
 });

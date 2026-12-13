@@ -38,9 +38,9 @@ Commands:
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
   inspect conversation <id>                show every message of the conversation of a message
-  watch                                    print every message as it is sent, from the last ten
   inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]
                                            find an agent's messages, without content
+  watch                                    print every message as it is sent, from the last ten
   call <tool> ['<json arguments>'] [--body-file <path> | --body-stdin] [--token-file <path>]
                                            call an agent tool as the agent whose token it reads
   config check [--config <path>]           check ripple.toml, naming the line of every error
@@ -50,8 +50,8 @@ Commands:
   skill print                              print the agent skill
   wake install omp [--dir <path>]...       install the OMP extension that wakes an idle OMP agent
   --version                                print the version
-  agent, hold, hook and inspect commands take --config <path>, to reach the daemon its [daemon] table names
   --help                                   print this help
+  agent, hold, hook and inspect commands take --config <path>, to reach the daemon its [daemon] table names
 `;
 
 const usageFailure = (commandUsage: string) =>

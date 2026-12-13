@@ -24,7 +24,7 @@ Before any tool runs, Ripple checks the HTTP request itself. A request it refuse
 
 Ripple serves no web page, so it refuses every browser: the design is recorded in [ADR 0015](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md). The checks run in the table's order, before the body is read. A `401` also carries a `WWW-Authenticate: Bearer realm="ripple"` header. The message of each error may change; the status and `data.code` do not. A request to a path other than `/mcp` and those under `/operator/` gets `404` with no body.
 
-A `token_invalid` in a tool error, which some tools list below, means the same: your token stopped working after the call reached Ripple.
+A `token_invalid` in a tool error, which some tools list below, means the same: your token stopped working after the call reached Ripple. An `internal_error` in a tool error means the same as its `500`: Ripple failed on its side while the tool ran. Any tool can return it, so the tools below do not list it.
 
 ## What may change between releases
 
@@ -33,9 +33,11 @@ Harnesses, skills and code of another release call these tools, so the tools cha
 - A result may gain fields, and a field may gain values, such as a kind, a state or a cause. Ignore the fields you do not know. The output schemas never close an object or list a string's values.
 - A tool may gain optional arguments and [refusal](/ripple/learn/retries/#refusal) codes. A code keeps its meaning forever and is never reused.
 - An argument the daemon does not know is refused with `invalid_argument`, which names it, so a caller newer than its daemon fails loudly instead of losing what it asked for.
-- Anything else is a breaking change: removing or renaming a tool, an argument, a field, a kind or a code, changing a type, making an argument required, or changing what a value means. Before 1.0 it ships in a minor release, with the agent skill changed in the same release.
+- Breaking changes include removing or renaming a tool, an argument, a field, a kind or a code; changing a type, an annotation or what a value means; and making an argument required. Before 1.0, a breaking change ships in a minor release, with the agent skill changed in the same release.
 
-The HTTP routes under `/operator/`, which only the `ripple` command of the same release calls, make no promise across releases: a script that manages agents runs the [`ripple` command](/ripple/reference/cli/) instead.
+The HTTP routes under `/operator/`, which only the `ripple` command of the same release calls, make no promise across releases: a script that manages agents runs the [`ripple` command](/ripple/reference/cli/) instead. The [command line changes only by growing](/ripple/reference/cli/#what-may-change-between-releases) too.
+
+Ripple's test suite fails on a change to these names, schemas, annotations and codes, or to the command line, and [CONTRIBUTING.md](https://github.com/ivanzamarro/ripple/blob/main/CONTRIBUTING.md#the-public-contract) says how a deliberate change is made.
 
 ## Held and rejected messages
 
@@ -75,6 +77,8 @@ Says which [agent](/ripple/learn/agents-and-addresses/#agent) you are, the [daem
 | `agents[].status` | `active` or `removed`. |
 | `agents[].last_seen_at` | Since 0.3.0. When a request made as that agent last reached the daemon, to within a minute. Left out when no request ever came: that agent was never seen. A removed agent keeps it. |
 | `agents[].waiting` | Since 0.3.0. `true` while a [`wait`](#wait) of that agent is open: from the call until the wait returns or ends early, as [`wait`](#wait) describes. |
+
+**Refusals:** `invalid_argument` for any argument.
 
 ## `send`
 

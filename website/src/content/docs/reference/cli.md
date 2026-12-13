@@ -18,6 +18,17 @@ One `ripple` binary is both the daemon and the operator's command line. Since 0.
 | | Since 0.8.0, [`ripple call`](#ripple-call) uses the same four codes, with a refusal's JSON on stdout too. |
 | `130`, `143` | Since 0.6.0, on Linux and macOS. SIGINT (`130`) or SIGTERM (`143`) [interrupted `ripple apply`](#ripple-apply): 128 plus the signal's number. Since 0.8.0, also a [`ripple call`](#ripple-call) that SIGINT or SIGTERM ended, as the shell reports it. |
 
+## What may change between releases
+
+Since 0.8.1. Scripts call `ripple` across upgrades, so its commands, flags and exit codes change only by growing:
+
+- A release may add commands, subcommands, optional flags and exit codes.
+- Removing or renaming a command or a flag, or changing what a flag or an exit code means, is a breaking change.
+
+The wording and order of `ripple --help` and of a usage line may change, so match on the exit code, never on that text.
+
+The agent tools follow the same rule: [What may change between releases](/ripple/reference/tools/#what-may-change-between-releases).
+
 ## Environment
 
 An empty `RIPPLE_DATA_DIR`, `RIPPLE_PORT`, `XDG_DATA_HOME` or `LOCALAPPDATA` counts as unset. `ripple config check`, `ripple skill`, `ripple --version` and `ripple --help` read none of them.

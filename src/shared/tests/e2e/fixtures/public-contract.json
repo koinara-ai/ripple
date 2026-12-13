@@ -1,0 +1,1327 @@
+{
+  "tools": [
+    {
+      "name": "acknowledge",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^msg_[0-9a-hjkmnp-tv-z]{20}$"
+            },
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true
+          }
+        },
+        "required": ["ids"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "acknowledged": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["acknowledged"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "agents",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "you": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "now": {
+            "type": "string"
+          },
+          "agents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "last_seen_at": {
+                  "type": "string"
+                },
+                "waiting": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["name", "status", "waiting"]
+            }
+          }
+        },
+        "required": ["you", "version", "now", "agents"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "conversations",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "conversation": {
+            "type": "string",
+            "pattern": "^msg_[0-9a-hjkmnp-tv-z]{20}$"
+          },
+          "cursor": {
+            "type": "string",
+            "pattern": "^msg_[0-9a-hjkmnp-tv-z]{20}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "conversations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "conversation": {
+                  "type": "string"
+                },
+                "with": {
+                  "type": "string"
+                },
+                "first": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "sent_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id", "from", "kind", "sent_at"]
+                },
+                "latest": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "sent_at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id", "from", "kind", "sent_at"]
+                },
+                "count": {
+                  "type": "integer"
+                },
+                "open": {
+                  "type": "integer"
+                },
+                "has_result": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["conversation", "with", "first", "latest", "count", "open", "has_result"]
+            }
+          },
+          "conversation": {
+            "type": "string"
+          },
+          "with": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "cause": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"]
+                }
+              },
+              "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state"]
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "inbox",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "cursor": {
+            "type": "string",
+            "pattern": "^msg_[0-9a-hjkmnp-tv-z]{20}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "cause": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"]
+                }
+              },
+              "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state"]
+            }
+          },
+          "open": {
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "required": ["messages", "open"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "news",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "news": {
+            "type": ["object", "null"],
+            "properties": {
+              "unread": {
+                "type": "integer"
+              },
+              "other": {
+                "type": "integer"
+              }
+            },
+            "required": ["unread", "other"]
+          },
+          "replaced": {
+            "type": "boolean"
+          }
+        },
+        "required": ["news", "replaced"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "questions",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "owed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "cause": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"]
+                }
+              },
+              "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state"]
+            }
+          },
+          "asked": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "cause": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"]
+                }
+              },
+              "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state"]
+            }
+          },
+          "owed_more": {
+            "type": "integer"
+          },
+          "asked_more": {
+            "type": "integer"
+          }
+        },
+        "required": ["owed", "asked"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^msg_[0-9a-hjkmnp-tv-z]{20}$"
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "uniqueItems": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "cause": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"]
+                },
+                "trust": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state", "body"]
+            }
+          },
+          "unread_left": {
+            "type": "integer"
+          },
+          "not_returned": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["messages", "unread_left"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "reply",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "pattern": "^msg_[0-9a-hjkmnp-tv-z]{20}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["note", "question", "answer", "result"]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          }
+        },
+        "required": ["message", "kind", "body"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "conversation": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "sent_at": {
+            "type": "string"
+          },
+          "replay": {
+            "type": "boolean"
+          }
+        },
+        "required": ["id", "conversation", "to", "sent_at", "replay"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "search",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["note", "question", "answer", "result"]
+          },
+          "cursor": {
+            "type": "string",
+            "pattern": "^msg_[0-9a-hjkmnp-tv-z]{20}$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "cause": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"]
+                }
+              },
+              "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state"]
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        },
+        "required": ["messages"]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "send",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 20,
+                "uniqueItems": true
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["note", "question", "result"]
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotency_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+          }
+        },
+        "required": ["to", "kind", "body"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "conversation": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "sent_at": {
+            "type": "string"
+          },
+          "replay": {
+            "type": "boolean"
+          },
+          "receipts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "replay": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["id", "conversation", "to", "sent_at", "replay"]
+            }
+          }
+        },
+        "anyOf": [
+          {
+            "required": ["id", "conversation", "to", "sent_at", "replay"]
+          },
+          {
+            "required": ["receipts"]
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "wait",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "timeout_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600,
+            "default": 50
+          },
+          "acknowledge": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "cause": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"]
+                },
+                "trust": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state", "body"]
+            }
+          },
+          "abandoned": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "cause": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"]
+                }
+              },
+              "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state"]
+            }
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "conversation": {
+                  "type": "string"
+                },
+                "reply_to": {
+                  "type": "string"
+                },
+                "sent_at": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string"
+                    },
+                    "answer": {
+                      "type": "string"
+                    },
+                    "cause": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["state"]
+                },
+                "hook": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state"]
+            }
+          },
+          "unread_left": {
+            "type": "integer"
+          }
+        },
+        "required": ["messages", "abandoned", "held", "unread_left"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "withdraw",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "pattern": "^msg_[0-9a-hjkmnp-tv-z]{20}$"
+          }
+        },
+        "required": ["question"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "conversation": {
+                "type": "string"
+              },
+              "reply_to": {
+                "type": "string"
+              },
+              "sent_at": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "question": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string"
+                  },
+                  "answer": {
+                    "type": "string"
+                  },
+                  "cause": {
+                    "type": "string"
+                  },
+                  "removed": {
+                    "type": "string"
+                  }
+                },
+                "required": ["state"]
+              }
+            },
+            "required": ["id", "kind", "from", "to", "conversation", "sent_at", "state"]
+          }
+        },
+        "required": ["question"]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ],
+  "refusals": {
+    "codes": [
+      "address_unsupported",
+      "agent_name_taken",
+      "agent_removed",
+      "agent_unknown",
+      "answer_held",
+      "body_too_long",
+      "hook_failed",
+      "idempotency_key_conflict",
+      "internal_error",
+      "invalid_argument",
+      "message_not_held",
+      "message_refused",
+      "message_unknown",
+      "message_withheld",
+      "not_a_question",
+      "not_recipient",
+      "not_sender",
+      "question_abandoned",
+      "question_answered",
+      "recipient_not_contact",
+      "recipient_removed",
+      "recipient_self",
+      "recipient_unknown",
+      "route_unknown",
+      "token_invalid",
+      "token_missing",
+      "version_mismatch",
+      "wake_not_bound"
+    ],
+    "requests": [
+      {
+        "why": "an Origin header, or a Host other than loopback",
+        "status": 403,
+        "jsonrpc": -32000
+      },
+      {
+        "why": "no agent token",
+        "status": 401,
+        "jsonrpc": -32001,
+        "code": "token_missing"
+      },
+      {
+        "why": "an agent token Ripple refuses",
+        "status": 401,
+        "jsonrpc": -32001,
+        "code": "token_invalid"
+      },
+      {
+        "why": "a failure on its side",
+        "status": 500,
+        "jsonrpc": -32603,
+        "code": "internal_error"
+      }
+    ]
+  },
+  "cli": {
+    "help": [
+      "usage: ripple <command>",
+      "",
+      "Commands:",
+      "  serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode|in-session]...",
+      "                                           run the daemon in the foreground",
+      "  agent add <name>                         register an agent and print its token",
+      "  agent rotate <name>                      print a new token; the old one stops working",
+      "  agent remove <name>                      revoke an agent's token, keeping its messages",
+      "  agent list                               list the agents with their status and presence",
+      "  agent contacts set <agent> <name>...     set an agent's contacts, the only agents it sees and sends to",
+      "  agent contacts clear <agent>             clear an agent's contacts, so it reaches every agent not scoped",
+      "  agent contacts show <agent>              print an agent's contacts",
+      "  hold list                                list the messages hooks hold, oldest first",
+      "  hold release <id>                        run the message's remaining hooks and deliver it if they pass",
+      "  hold reject <id>                         reject a held message for good",
+      "  hook list                                list the hooks the daemon runs, in chain order",
+      "  inspect inbox <agent>                    list an agent's open messages, without content",
+      "  inspect message <id>                     show one message with its content and states",
+      "  inspect conversation <id>                show every message of the conversation of a message",
+      "  inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]",
+      "                                           find an agent's messages, without content",
+      "  watch                                    print every message as it is sent, from the last ten",
+      "  call <tool> ['<json arguments>'] [--body-file <path> | --body-stdin] [--token-file <path>]",
+      "                                           call an agent tool as the agent whose token it reads",
+      "  config check [--config <path>]           check ripple.toml, naming the line of every error",
+      "  apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...",
+      "                                           bring the daemon and harness files in line with ripple.toml",
+      "  skill install [--dir <path>]...          install the agent skill for the harnesses",
+      "  skill print                              print the agent skill",
+      "  wake install omp [--dir <path>]...       install the OMP extension that wakes an idle OMP agent",
+      "  --version                                print the version",
+      "  --help                                   print this help",
+      "  agent, hold, hook and inspect commands take --config <path>, to reach the daemon its [daemon] table names"
+    ],
+    "usage": [
+      {
+        "command": "ripple agent",
+        "stdout": [],
+        "stderr": [
+          "usage: ripple agent add <name>",
+          "       ripple agent rotate <name>",
+          "       ripple agent remove <name>",
+          "       ripple agent list",
+          "       ripple agent contacts set <agent> <name>...",
+          "       ripple agent contacts clear <agent>",
+          "       ripple agent contacts show <agent>"
+        ],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple agent contacts",
+        "stdout": [],
+        "stderr": [
+          "usage: ripple agent contacts set <agent> <name>...",
+          "       ripple agent contacts clear <agent>",
+          "       ripple agent contacts show <agent>"
+        ],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple hold",
+        "stdout": [],
+        "stderr": [
+          "usage: ripple hold list",
+          "       ripple hold release <id>",
+          "       ripple hold reject <id>"
+        ],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple hook",
+        "stdout": [],
+        "stderr": ["usage: ripple hook list"],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple inspect",
+        "stdout": [],
+        "stderr": [
+          "usage: ripple inspect inbox <agent>",
+          "       ripple inspect message <id>",
+          "       ripple inspect conversation <id>",
+          "       ripple inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]"
+        ],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple config",
+        "stdout": [],
+        "stderr": ["usage: ripple config check [--config <path>]"],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple apply --bogus",
+        "stdout": [],
+        "stderr": [
+          "Unknown option '--bogus'",
+          "usage: ripple apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]..."
+        ],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple watch extra",
+        "stdout": [],
+        "stderr": ["usage: ripple watch"],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple call",
+        "stdout": [],
+        "stderr": [
+          "usage: ripple call <tool> ['<json arguments>'] [--body-file <path> | --body-stdin] [--token-file <path>]"
+        ],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple skill",
+        "stdout": [],
+        "stderr": ["usage: ripple skill install [--dir <path>]...", "       ripple skill print"],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple wake",
+        "stdout": [],
+        "stderr": ["usage: ripple wake install omp [--dir <path>]..."],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple serve --bogus",
+        "stdout": [],
+        "stderr": [
+          "Unknown option '--bogus'",
+          "usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode|in-session]..."
+        ],
+        "exitCode": 2
+      },
+      {
+        "command": "ripple bogus",
+        "stdout": [],
+        "stderr": [
+          "usage: ripple <command>",
+          "",
+          "Commands:",
+          "  serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode|in-session]...",
+          "                                           run the daemon in the foreground",
+          "  agent add <name>                         register an agent and print its token",
+          "  agent rotate <name>                      print a new token; the old one stops working",
+          "  agent remove <name>                      revoke an agent's token, keeping its messages",
+          "  agent list                               list the agents with their status and presence",
+          "  agent contacts set <agent> <name>...     set an agent's contacts, the only agents it sees and sends to",
+          "  agent contacts clear <agent>             clear an agent's contacts, so it reaches every agent not scoped",
+          "  agent contacts show <agent>              print an agent's contacts",
+          "  hold list                                list the messages hooks hold, oldest first",
+          "  hold release <id>                        run the message's remaining hooks and deliver it if they pass",
+          "  hold reject <id>                         reject a held message for good",
+          "  hook list                                list the hooks the daemon runs, in chain order",
+          "  inspect inbox <agent>                    list an agent's open messages, without content",
+          "  inspect message <id>                     show one message with its content and states",
+          "  inspect conversation <id>                show every message of the conversation of a message",
+          "  inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]",
+          "                                           find an agent's messages, without content",
+          "  watch                                    print every message as it is sent, from the last ten",
+          "  call <tool> ['<json arguments>'] [--body-file <path> | --body-stdin] [--token-file <path>]",
+          "                                           call an agent tool as the agent whose token it reads",
+          "  config check [--config <path>]           check ripple.toml, naming the line of every error",
+          "  apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...",
+          "                                           bring the daemon and harness files in line with ripple.toml",
+          "  skill install [--dir <path>]...          install the agent skill for the harnesses",
+          "  skill print                              print the agent skill",
+          "  wake install omp [--dir <path>]...       install the OMP extension that wakes an idle OMP agent",
+          "  --version                                print the version",
+          "  --help                                   print this help",
+          "  agent, hold, hook and inspect commands take --config <path>, to reach the daemon its [daemon] table names"
+        ],
+        "exitCode": 2
+      }
+    ],
+    "exits": [
+      {
+        "command": "ripple --help",
+        "exitCode": 0
+      },
+      {
+        "command": "ripple agent list, with no daemon",
+        "exitCode": 3
+      }
+    ]
+  },
+  "exitCodes": [0, 1, 2, 3, 130, 143]
+}
