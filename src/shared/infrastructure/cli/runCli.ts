@@ -20,7 +20,7 @@ import { stopForWriteError } from './stopForWriteError';
 const usage = `usage: ripple <command>
 
 Commands:
-  serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode]...
+  serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode|in-session]...
                                            run the daemon in the foreground
   agent add <name>                         register an agent and print its token
   agent rotate <name>                      print a new token; the old one stops working
@@ -129,7 +129,7 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
 };
 
 const serveUsage =
-  'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode]...';
+  'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode|in-session]...';
 
 const contactsUsage = new Map([
   ['set', 'agent contacts set <agent> <name>...'],

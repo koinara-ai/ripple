@@ -23,7 +23,7 @@ It assumes OpenCode 2.x (checked on 2.5.1), whose sessions of one OS user share 
 ripple serve --wake opencode
 ```
 
-[`--wake`](/ripple/reference/cli/#--wake) takes `herdr`, `claude-code` or `opencode`. It repeats, so `ripple serve --wake herdr --wake opencode` tries Herdr first and OpenCode after it: see [Wake](/ripple/learn/waiting-and-waking/#wake). With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "opencode"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon), or a list that holds it, and start the daemon with `ripple serve --config ripple.toml`.
+[`--wake`](/ripple/reference/cli/#--wake) takes `herdr`, `claude-code`, `opencode` or, since 0.7.0, `in-session` (see [News request](/ripple/learn/waiting-and-waking/#news-request)). It repeats, so `ripple serve --wake herdr --wake opencode` tries Herdr first and OpenCode after it: see [Wake](/ripple/learn/waiting-and-waking/#wake). With a [configuration file](/ripple/guides/configure-ripple-as-code/), set [`wake = "opencode"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon), or a list that holds it, and start the daemon with `ripple serve --config ripple.toml`.
 
 ## 2. Run each agent's session on OpenCode's shared service
 

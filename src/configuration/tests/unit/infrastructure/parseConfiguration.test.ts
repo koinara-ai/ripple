@@ -280,6 +280,7 @@ describe('Parsing a configuration file', () => {
     ['["herdr", "claude-code"]', ['herdr', 'claude-code']],
     ['["claude-code", "herdr"]', ['claude-code', 'herdr']],
     ['"opencode"', ['opencode']],
+    ['"in-session"', ['in-session']],
     ['["herdr", "opencode", "claude-code"]', ['herdr', 'opencode', 'claude-code']],
   ])('reads wake = %s as the wake paths in that order', (value, wake) => {
     const parsed = parseConfiguration(
@@ -293,9 +294,9 @@ describe('Parsing a configuration file', () => {
   it.each([
     ['[]', 'daemon.wake must not be empty.'],
     ['["herdr", "herdr"]', 'daemon.wake must not repeat "herdr".'],
-    ['"tmux"', 'daemon.wake must be "herdr", "claude-code" or "opencode".'],
-    ['["tmux"]', 'daemon.wake[0] must be "herdr", "claude-code" or "opencode".'],
-    ['[""]', 'daemon.wake[0] must be "herdr", "claude-code" or "opencode".'],
+    ['"tmux"', 'daemon.wake must be "herdr", "claude-code", "opencode" or "in-session".'],
+    ['["tmux"]', 'daemon.wake[0] must be "herdr", "claude-code", "opencode" or "in-session".'],
+    ['[""]', 'daemon.wake[0] must be "herdr", "claude-code", "opencode" or "in-session".'],
     ['1', 'daemon.wake must be a string or an array.'],
     ['[1]', 'daemon.wake[0] must be a string.'],
     ['{}', 'daemon.wake must be a string or an array.'],

@@ -10,7 +10,7 @@ This page ties Ripple's decision records together for whoever builds it. It cove
    │  Authorization: Bearer rpl_...                    │  Authorization: Bearer rpo_... (operator token)
    ▼                                                   ▼
  ┌────────────────────────── ripple serve: the daemon ──────────────────────────┐
- │   /mcp: MCP endpoint, eleven tools         /operator/: operator API          │
+ │   /mcp: MCP endpoint, twelve tools         /operator/: operator API          │
  │          │                                         │                         │
  │          └─────────── messaging use cases ─────────┘                         │
  │                                 │                                            │
@@ -31,7 +31,7 @@ This page ties Ripple's decision records together for whoever builds it. It cove
 - **The CLI** is the same binary run with an operator command. It is an HTTP client of the daemon and never opens the store ([ADR 0013](../adr/0013-the-cli-is-a-client-of-a-daemon-the-operator-starts.md)). It proves that it speaks for the operator with the operator token, which it reads from the data directory and sends only to the port that the daemon recorded beside it ([ADR 0016](../adr/0016-the-operator-token-is-a-file-only-its-os-user-can-read.md)).
 - **The skill** is embedded in the binary. `ripple skill install` writes it to the harnesses' skill folders and needs no daemon ([ADR 0007](../adr/0007-the-agent-skill-ships-inside-the-binary.md)).
 - **The configuration file**, `ripple.toml`, declares the daemon's settings, the agents with their harness configurations, and the skill folders. `ripple apply` is an operator client of `/operator/` that registers the agents, writes each harness configuration and installs the skill, and `ripple serve --config` takes the daemon's settings from it ([ADR 0024](../adr/0024-a-ripple-toml-declares-the-setup-and-ripple-apply-converges-to-it.md)).
-- **Notifier adapters** run inside the daemon, behind the `Notifier` port, which one adapter implements: `WakeRoutes`, over the wake routes the `wake` list binds, in its order ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md), [ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)). With no wake path it holds none and does nothing. `ripple serve --wake herdr` (repeatable), or `wake = "herdr"` or `wake = ["herdr", "claude-code"]` under `[daemon]` with `ripple serve --config`, binds the routes: `HerdrNotifier` wakes an idle agent in its Herdr pane (ADR 0022), `ClaudeCodeNotifier` posts the pointer to the inbox socket of the agent's Claude Code session ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)), and `OpenCodeNotifier` queues it in the agent's session on OpenCode's shared service ([ADR 0037](../adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md)). Each route learns where the agent lives from headers its MCP requests carry, or, for OpenCode, from the `_meta` of its tool calls, which `McpEndpoint` hands to every route before the tool runs; each keeps them in memory as delivery hints that the latest request (or tool call) replaces or clears, and says whether it `reaches` the agent. For each news, `WakeRoutes` notifies the first route in `wake` order that reaches the agent, and no other.
+- **Notifier adapters** run inside the daemon, behind the `Notifier` port, which one adapter implements: `WakeRoutes`, over the wake routes the `wake` list binds, in its order ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md), [ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)). With no wake path it holds none and does nothing. `ripple serve --wake herdr` (repeatable), or `wake = "herdr"` or `wake = ["herdr", "claude-code"]` under `[daemon]` with `ripple serve --config`, binds the routes: `HerdrNotifier` wakes an idle agent in its Herdr pane (ADR 0022), `ClaudeCodeNotifier` posts the pointer to the inbox socket of the agent's Claude Code session ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)), `OpenCodeNotifier` queues it in the agent's session on OpenCode's shared service ([ADR 0037](../adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md)), and `InSessionNotifier` answers the news request that a wake path inside the agent's session holds through the `news` tool ([ADR 0044](../adr/0044-a-wake-path-inside-the-session-holds-a-news-request.md)); `WakeRoutes` hands it each request, as the `NewsRequests` port. Each route learns where the agent lives from headers its MCP requests carry, or, for OpenCode, from the `_meta` of its tool calls, which `McpEndpoint` hands to every route before the tool runs; each keeps them in memory as delivery hints that the latest request (or tool call) replaces or clears, and says whether it `reaches` the agent. For each news, `WakeRoutes` notifies the first route in `wake` order that reaches the agent, and no other.
 
 ## Modules
 
@@ -75,7 +75,8 @@ src/
 │   │   └── adapters/
 │   │       ├── herdr/         # herdrWake, its headers, HerdrHints, HerdrNotifier, HerdrClient, SocketHerdrClient
 │   │       ├── claude-code/   # claudeCodeWake, its header, ClaudeCodeHints, ClaudeCodeNotifier, ClaudeCodeInbox, SocketClaudeCodeInbox
-│   │       └── opencode/      # openCodeWake, OpenCodeHints, OpenCodeNotifier, OpenCodeClient, FetchOpenCodeClient, splitServerSentEvents
+│   │       ├── opencode/      # openCodeWake, OpenCodeHints, OpenCodeNotifier, OpenCodeClient, FetchOpenCodeClient, splitServerSentEvents
+│   │       └── in-session/    # inSessionWake, InSessionNotifier
 │   └── tests/
 ├── skill/
 │   ├── infrastructure/
@@ -130,6 +131,7 @@ Each use case has one `execute`. The tools call theirs from the MCP endpoint, an
 | `ListConversationMessagesUseCase` | `conversations` given a conversation |
 | `SearchMessagesUseCase` | `search`, `ripple inspect search` |
 | `WaitForNewsUseCase` | `wait` |
+| `AwaitNewsUseCase` | `news` |
 | `ShowMessageUseCase` | `ripple inspect message` |
 | `ShowConversationUseCase` | `ripple inspect conversation` |
 | `ListMessagesUseCase` | `ripple watch` |
@@ -154,10 +156,11 @@ The authorization rules live in the use cases: an agent reads, acknowledges, wit
 | `Transaction` | `shared/application/ports` | `run(work)` runs one work at a time, commits when it resolves and rolls back when it rejects. | `SqliteTransaction`; a stub that runs the work in use-case tests |
 | `Clock` | `shared/application/ports` | `now()` | `SystemClock`; a stub in tests |
 | `NewsSignal` | `messaging/application/ports` | `raise(agents)`; `next(agent, deadline, abort)`, which resolves on a raise for that agent, at the deadline, or on the abort; `isWaiting(agent)`. It carries no data ([ADR 0008](../adr/0008-agents-learn-of-news-by-waiting.md)). | `InProcessNewsSignal`, which does no I/O, so the tests of `WaitForNewsUseCase` and `NewsService` use it as it is |
-| `Notifier` | `messaging/application/ports` | `notify(agent)` returns at once and never fails the use case ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Only `NewsService` calls it, and it alone holds `NewsSignal` for news. | `WakeRoutes`, over the routes `HerdrNotifier` ([ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)), `ClaudeCodeNotifier` ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)) and `OpenCodeNotifier` ([ADR 0037](../adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md)) |
+| `Notifier` | `messaging/application/ports` | `notify(agent)` returns at once and never fails the use case ([ADR 0009](../adr/0009-waking-an-idle-session-is-left-to-notifier-adapters.md)). Only `NewsService` calls it, and it alone holds `NewsSignal` for news. | `WakeRoutes`, over the routes `HerdrNotifier` ([ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)), `ClaudeCodeNotifier` ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)) `OpenCodeNotifier` ([ADR 0037](../adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md)) and `InSessionNotifier` ([ADR 0044](../adr/0044-a-wake-path-inside-the-session-holds-a-news-request.md)) |
+| `NewsRequests` | `messaging/application/ports` | `serves()`, whether a bound wake path serves news requests; `open(agent, abort)`, held until the agent has news, its replacement, the abort or the stop, marking nothing ([ADR 0044](../adr/0044-a-wake-path-inside-the-session-holds-a-news-request.md)) | `WakeRoutes`, through `InSessionNotifier` |
 | `AgentRegistry` | `configuration/application/ports` | `list()`, `register(name)` and `rotate(name)`, which return the new token, and `remove(name)` | `OperatorAgentRegistry`, over `DaemonClient` |
 | `HarnessConfigurations` | `configuration/application/ports` | `inspect(agent)`: the token its file holds, whether the file is exactly what apply writes, whether its user may write the folder it goes in, and the real file it resolves to; or why it cannot be read. `write(agent, token)`, through a link to the file it leads to | `FileHarnessConfigurations`, one format per harness value |
-| `WakeEntries` | `configuration/application/ports` | `additionsFor(harness)`: the headers a wake kind adds to the harness's `ripple` entry, each named with the environment variable the harness fills it from, and its other keys. Several kinds' additions merge, each keeping its headers | each kind of `wake`: `herdrWake`, `claudeCodeWake`, `openCodeWake` (which adds nothing) |
+| `WakeEntries` | `configuration/application/ports` | `additionsFor(harness)`: the headers a wake kind adds to the harness's `ripple` entry, each named with the environment variable the harness fills it from, and its other keys. Several kinds' additions merge, each keeping its headers | each kind of `wake`: `herdrWake`, `claudeCodeWake`, `openCodeWake` and `inSessionWake` (which add nothing) |
 | `SkillCopies` | `configuration/application/ports` | `isCurrent(folder)`, `install(folder)` | `FileSkillCopies` |
 
 ## Agent tools
@@ -177,6 +180,7 @@ The full contract is [ADR 0014](../adr/0014-agents-use-ripple-through-ten-mcp-to
 | `conversations` | Lists your conversations, or the messages of one. | `ListConversationsUseCase`, `ListConversationMessagesUseCase` |
 | `search` | Finds messages you sent or received by words, sender and kind, without content. | `SearchMessagesUseCase` |
 | `wait` | Returns your news, waiting for it up to `timeout_seconds`. | `WaitForNewsUseCase` |
+| `news` | For a wake path inside the session: held until you have news, then how much, marking nothing. | `AwaitNewsUseCase` |
 
 The MCP server instructions only point to the skill ([ADR 0007](../adr/0007-the-agent-skill-ships-inside-the-binary.md)).
 
@@ -186,7 +190,7 @@ The rules behind these commands are in [ADR 0013](../adr/0013-the-cli-is-a-clien
 
 | Command | What it does | Reaches |
 | --- | --- | --- |
-| `ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr\|claude-code\|opencode]...` | Runs the daemon in the foreground until SIGINT or SIGTERM. With `--config`, takes its settings from the file's `[daemon]`. `--wake`, repeatable, chooses how an idle agent is woken: through Herdr ([ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)), through its Claude Code inbox socket ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)) or through OpenCode's shared service ([ADR 0037](../adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md)); for each news, through the first that reaches the agent. Given, it replaces the file's whole list. | the store |
+| `ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr\|claude-code\|opencode\|in-session]...` | Runs the daemon in the foreground until SIGINT or SIGTERM. With `--config`, takes its settings from the file's `[daemon]`. `--wake`, repeatable, chooses how an idle agent is woken: through Herdr ([ADR 0022](../adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md)), through its Claude Code inbox socket ([ADR 0028](../adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md)) through OpenCode's shared service ([ADR 0037](../adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md)) or through a news request held from inside the session ([ADR 0044](../adr/0044-a-wake-path-inside-the-session-holds-a-news-request.md)); for each news, through the first that reaches the agent. Given, it replaces the file's whole list. | the store |
 | `ripple agent add <name>` | Registers an agent and prints its token alone on stdout. | the daemon |
 | `ripple agent rotate <name>` | Prints a new token. The old one stops working at once. | the daemon |
 | `ripple agent remove <name>` | Revokes the token and abandons the agent's pending questions. Its messages are kept. | the daemon |
@@ -374,6 +378,7 @@ The MCP server is named `ripple`, with the binary's version as its version. The 
 | `conversations` | `conversation` (the id of any message in it, optional), `cursor` (optional) | Without `conversation`: `conversations`, entries ordered by latest message first, at most 50, and `next_cursor` when more follow. With it: `conversation` (its first message's id), `with`, `messages` (summaries, oldest first, at most 100) and `next_cursor` when more follow. |
 | `search` | `text` (1 to 200 UTF-16 code units, optional), `from` (an agent name, optional), `kind` (`note`, `question`, `answer` or `result`, optional), `cursor` (optional); at least one of `text`, `from` and `kind` | `messages`: summaries of the messages you sent or received that match, newest first, at most 50. `next_cursor`, when more follow. |
 | `wait` | `timeout_seconds` (integer, 0 to 600, default 50) | `messages`: messages. `abandoned`: summaries of the questions whose abandonment you are told now. `unread_left`. With no news: `{"messages":[],"abandoned":[],"unread_left":0}`. |
+| `news` | none | `news`: `{"unread","other"}`, at least one above zero, or `null`. `replaced`: `true` when a newer request of yours replaced it. |
 
 How each tool behaves at the edges:
 
@@ -386,9 +391,10 @@ How each tool behaves at the edges:
 - **`conversations`** refuses `message_unknown` when `conversation` is not a message you sent or received.
 - **`search`** matches a message when its body contains every word of `text`, in any order, ignoring case beyond ASCII (NFC, lower case, and `ς` as `σ`), and its sender and kind are those given ([ADR 0027](../adr/0027-agents-search-their-own-messages-without-content.md)). It refuses `invalid_argument` with `argument: "text"` when no criterion is given (`Give text, from or kind: search needs at least one.`), and with `argument: "from"` for a name no agent can have (`No agent is named "<from>".`). A well-formed `from` no agent has finds nothing, so the search tells no agent which names exist beyond its reach ([ADR 0042](../adr/0042-a-scoped-agent-sees-and-messages-only-its-contacts.md)). A removed agent's messages are found. It changes nothing.
 - **`wait`** refuses `invalid_argument` for a `timeout_seconds` outside 0 to 600, and ends with `token_invalid` when its agent's token is rotated or its agent removed before or while it waits. A graceful stop of the daemon ends it with the no-news result. Its messages are the batch of `read` without `ids`, with the abandonments it tells counted first against the 50,000 characters.
+- **`news`** refuses `wake_not_bound` on a daemon that binds no `in-session` wake path, and `token_invalid` as `send` does, opening no request. It is held until the agent has news, a newer request of the same agent replaces it (`replaced: true`), its client goes, or the daemon stops (`news: null`) ([ADR 0044](../adr/0044-a-wake-path-inside-the-session-holds-a-news-request.md)).
 - **Paging.** A listing that holds more than one page returns `next_cursor`. Calling the same tool again with `cursor` set to it returns the next page. The cursor is the id of the last message the page used: the last summary, or the `latest` message of the last conversation.
 
-Tool annotations: every tool sets `openWorldHint: false`. `agents`, `inbox`, `questions`, `conversations` and `search` set `readOnlyHint: true`. The others set `readOnlyHint: false`. Of those, `withdraw` sets `destructiveHint: true` and the rest `false`, and `acknowledge` and `withdraw` set `idempotentHint: true`.
+Tool annotations: every tool sets `openWorldHint: false`. `agents`, `inbox`, `questions`, `conversations`, `search` and `news` set `readOnlyHint: true`. The others set `readOnlyHint: false`. Of those, `withdraw` sets `destructiveHint: true` and the rest `false`, and `acknowledge` and `withdraw` set `idempotentHint: true`.
 
 ### Refusals of the tools
 
@@ -410,7 +416,8 @@ The model sees each one as `{"error":{"code","message"}}`. The messages below ar
 | `question_answered` | `reply` with `answer`, `withdraw` | `id`, `answer` | `<id> already has its answer, <answer>. A question takes one answer.` | reads that answer and answers nothing more |
 | `question_abandoned` | `reply` with `answer` | `id`, `cause`, `removed` when the cause is a removal | `<id> was abandoned: its asker withdrew it.` or `<id> was abandoned: <agent> was removed.` Both end with `It needs no answer.` | stops working on it and acknowledges it |
 | `idempotency_key_conflict` | `send`, `reply` | `existing` | `You already sent <existing> with the idempotency key "<key>" and other content. To retry, repeat the same arguments. For a new message, use a new key.` | repeats the first send exactly, or picks a new key |
-| `token_invalid` | `send`, `reply`, `read`, `acknowledge`, `withdraw` and `wait`, when a rotation or a removal committed after the request was authenticated, or ended a `wait` | | ADR 0015's message | tells its operator |
+| `wake_not_bound` | `news` | | `No wake path of this daemon serves news requests. Its operator adds "in-session" to the wake list.` | is a wake path, not a model: tells its operator |
+| `token_invalid` | `send`, `reply`, `read`, `acknowledge`, `withdraw`, `wait` and `news`, when a rotation or a removal committed after the request was authenticated, or ended a `wait` | | ADR 0015's message | tells its operator |
 | `internal_error` | any tool | | `Ripple failed on its side. Call the tool again once, and tell your operator if it fails again.` | retries once, then tells its operator |
 
 `token_missing` and `token_invalid` on any other request are the `401` of [ADR 0015](../adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md), which never reaches a tool. A harness shows them in its own words, and the skill teaches telling the operator.
@@ -543,3 +550,4 @@ Not built: relaying messages between daemons, daemon identities, federated names
 - [0030](../adr/0030-one-claude-format-plugin-for-claude-code-and-omp.md) One plugin in Claude Code's format serves Claude Code and OMP.
 - [0036](../adr/0036-mutation-testing-runs-strykerjs-on-buns-test-runner.md) Mutation testing runs StrykerJS on Bun's test runner.
 - [0037](../adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md) OpenCode wakes an idle agent through its server API.
+- [0044](../adr/0044-a-wake-path-inside-the-session-holds-a-news-request.md) A wake path inside the session holds a news request.

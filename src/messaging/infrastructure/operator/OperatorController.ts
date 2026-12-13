@@ -288,6 +288,8 @@ export class OperatorController {
       question_answered: 409,
       question_abandoned: 409,
       not_sender: 409,
+      // No operator route refuses it: only the news tool does.
+      wake_not_bound: 409,
     };
     if (error instanceof DomainError) {
       return errorResponse(statusOfRefusal[error.code], {

@@ -6,6 +6,7 @@ import { MessagingFactory, type MessagingPorts } from '@/messaging/infrastructur
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
 
 const defaultPorts = () => ({
   agentRepository: new InMemoryAgentRepository(),
@@ -15,6 +16,7 @@ const defaultPorts = () => ({
   clock: new FixedClock(new Date('2026-12-11T09:30:12.345Z')),
   newsSignal: new QuietNewsSignal(),
   notifier: { notify: mock() },
+  newsRequests: new UnservedNewsRequests(),
 });
 
 // The messaging use cases on in-memory adapters, built where the daemon builds its own. A test

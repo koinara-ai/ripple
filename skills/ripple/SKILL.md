@@ -30,6 +30,7 @@ If you have this skill but no `ripple` tools, the server did not connect: tell y
 | `conversations` | Lists your conversations, or the messages of one. | `conversation` (optional: any message id in it), `cursor` (optional) |
 | `search` | Finds messages you sent or received by words, sender or kind, without their content. | `text`, `from`, `kind`, `cursor` (optional; give at least one of the first three) |
 | `wait` | Returns your news, waiting for it when there is none. | `timeout_seconds` (optional, default 50), `acknowledge` (optional, default `false`) |
+| `news` | Not for you: a wake path inside your session holds it to learn when you have news. Call `wait` instead. | none |
 
 Every result is JSON. A refused call returns `{"error":{"code","message"}}`: act on the `code` (see "When a call is refused").
 

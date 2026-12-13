@@ -17,7 +17,8 @@ export type RefusalCode =
   | 'not_a_question'
   | 'question_answered'
   | 'question_abandoned'
-  | 'not_sender';
+  | 'not_sender'
+  | 'wake_not_bound';
 
 export type RefusalDetails = Record<string, string | number>;
 

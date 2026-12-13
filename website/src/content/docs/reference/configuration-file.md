@@ -80,11 +80,12 @@ The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, where
 wake = ["herdr", "claude-code"]
 ```
 
-Since 0.7.0. How the daemon [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent: a list of the values below, in order of precedence. One value works as a list of one, as `wake = "herdr"` does. For each news the daemon wakes the agent through the first value in the list that reaches it, and through no other: see [Wake](/ripple/learn/waiting-and-waking/#wake). The values are `herdr`, or since 0.5.0 `claude-code`, or since 0.7.0 `opencode`, as `ripple serve --wake` takes them:
+Since 0.7.0. How the daemon [wakes](/ripple/learn/waiting-and-waking/#wake) an idle agent: a list of the values below, in order of precedence. One value works as a list of one, as `wake = "herdr"` does. For each news the daemon wakes the agent through the first value in the list that reaches it, and through no other: see [Wake](/ripple/learn/waiting-and-waking/#wake). The values are `herdr`, or since 0.5.0 `claude-code`, or since 0.7.0 `opencode`, or since 0.7.0 `in-session`, as `ripple serve --wake` takes them:
 
 - `herdr`: the daemon wakes an idle agent in its Herdr pane, and `ripple apply` adds the two Herdr headers to every harness configuration. Since 0.7.0, it adds them to no [`plugin`](#harness) agent's token file, whose plugin sends them. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
 - `claude-code`: since 0.5.0, the daemon wakes an idle Claude Code agent through its session's inbox socket, and `ripple apply` adds the `headersHelper` that reports the socket to every Claude Code configuration. Since 0.7.0, it adds none to a [`plugin`](#harness) agent's token file, whose plugin's server sends the socket header. OpenCode and OMP have no such inbox, so their configurations get nothing extra. See [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/). Since 0.7.0. Do not list `claude-code` in `wake` for native Windows Claude Code sessions, whose inbox needs a token Ripple never sends; WSL 2 works. See [Platforms](/ripple/guides/wake-agents-in-claude-code/#platforms).
 - `opencode`: since 0.7.0, the daemon wakes an idle OpenCode agent through its session on OpenCode's shared background service. OpenCode sends the session on every tool call, so `ripple apply` adds nothing to any harness configuration for it. See [Wake agents in OpenCode](/ripple/guides/wake-agents-in-opencode/).
+- `in-session`: since 0.7.0, the daemon answers the [news requests](/ripple/learn/waiting-and-waking/#news-request) that a wake path inside an agent's session holds, and `ripple apply` adds nothing to any harness configuration for it. The path calls the [`news`](/ripple/reference/tools/#news) tool, which the daemon refuses unless this value is in the list.
 
 `ripple apply` takes waking only from this key: applied with a file that has no `wake`, it rewrites every harness configuration without those additions, even for a daemon started with `ripple serve --wake`.
 
@@ -92,7 +93,7 @@ Since 0.7.0. `ripple config check` refuses a `wake` that is an empty list, that 
 
 - `daemon.wake must not be empty.`
 - `daemon.wake must not repeat "herdr".`
-- `daemon.wake must be "herdr", "claude-code" or "opencode".`, or, for an item of a list, `daemon.wake[<index>] must be "herdr", "claude-code" or "opencode".`, where `<index>` counts the items from `0`.
+- `daemon.wake must be "herdr", "claude-code", "opencode" or "in-session".`, or, for an item of a list, `daemon.wake[<index>] must be "herdr", "claude-code", "opencode" or "in-session".`, where `<index>` counts the items from `0`.
 - `daemon.wake must be a string or an array.`
 
 Since 0.7.0. With a list, `ripple apply` adds what every listed value needs to each entry: with `["herdr", "claude-code"]`, a Claude Code entry holds the two Herdr headers and the `headersHelper`, and an OpenCode or OMP entry the two Herdr headers. The order of the list changes no entry.

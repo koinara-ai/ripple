@@ -1,3 +1,4 @@
+import type { NewsRequestEnd } from '@/messaging/application/ports/NewsRequests';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 
 // One bound wake kind, as the composite notifier routes news through it (ADR 0022). Each one knows,
@@ -14,4 +15,6 @@ export interface WakeRoute {
   recordToolCall(agentName: string, meta: Readonly<Record<string, unknown>>): void;
   // Ends what the route holds open, before the store closes on a stop (ADR 0013).
   close(): void;
+  // Only a route that a wake path inside the session calls: holds its news request (ADR 0044).
+  open?(agent: AgentName, abort: AbortSignal): Promise<NewsRequestEnd>;
 }

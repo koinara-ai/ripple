@@ -15,6 +15,7 @@ import { WithdrawToolHandler } from '@/messaging/infrastructure/mcp/WithdrawTool
 import { FakeInterleavedTransaction } from '@/messaging/tests/fakes/FakeInterleavedTransaction';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
 import { tokenRefusal } from '@/messaging/tests/unit/testTokens';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 import { SqliteTransaction } from '@/shared/infrastructure/sqlite/SqliteTransaction';
@@ -43,6 +44,7 @@ const createStore = async () => {
     clock,
     newsSignal: new QuietNewsSignal(),
     notifier: { notify: mock() },
+    newsRequests: new UnservedNewsRequests(),
   };
   const useCases = MessagingFactory.createUseCases({ ...ports, transaction });
   const tools: Record<WriteTool, McpTool> = {

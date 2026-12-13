@@ -21,6 +21,7 @@ import { AgentsToolHandler } from '@/messaging/infrastructure/mcp/AgentsToolHand
 import { ConversationsToolHandler } from '@/messaging/infrastructure/mcp/ConversationsToolHandler';
 import { InboxToolHandler } from '@/messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '@/messaging/infrastructure/mcp/McpEndpoint';
+import { NewsToolHandler } from '@/messaging/infrastructure/mcp/NewsToolHandler';
 import { QuestionsToolHandler } from '@/messaging/infrastructure/mcp/QuestionsToolHandler';
 import { ReadToolHandler } from '@/messaging/infrastructure/mcp/ReadToolHandler';
 import { ReplyToolHandler } from '@/messaging/infrastructure/mcp/ReplyToolHandler';
@@ -70,6 +71,7 @@ export class Factory {
       clock,
       newsSignal,
       notifier: routes,
+      newsRequests: routes,
     });
     const mcpEndpoint = new McpEndpoint(
       version,
@@ -88,6 +90,7 @@ export class Factory {
         ),
         search: new SearchToolHandler(useCases.searchMessages),
         wait: new WaitToolHandler(useCases.waitForNews),
+        news: new NewsToolHandler(useCases.awaitNews),
       },
       (agentName, meta) => routes.recordToolCall(agentName, meta),
     );

@@ -96,6 +96,12 @@ describe('Every tool result, checked in-process against its advertised output sc
     await call(coordinator, 'conversations');
     await call(coordinator, 'conversations', { conversation: question.conversation });
     await call(coordinator, 'search', { text: 'parser' });
+    const replaced = call(builder, 'news');
+    await Bun.sleep(200);
+    const answered = call(builder, 'news');
+    await Bun.sleep(200);
+    await call(coordinator, 'send', { to: 'builder-1', kind: 'note', body: 'News.' });
+    await Promise.all([replaced, answered]);
 
     expect([...checked].sort()).toEqual([...outputSchemas.keys()].sort());
   });

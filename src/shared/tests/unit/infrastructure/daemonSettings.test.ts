@@ -166,6 +166,7 @@ describe('Reading the --wake flags', () => {
       ['claude-code', 'herdr'],
     ],
     [['opencode'], ['opencode']],
+    [['in-session'], ['in-session']],
     [
       ['opencode', 'herdr', 'claude-code'],
       ['opencode', 'herdr', 'claude-code'],
@@ -179,10 +180,10 @@ describe('Reading the --wake flags', () => {
   });
 
   it.each([
-    [['tmux'], '--wake must be "herdr", "claude-code" or "opencode".'],
-    [['herdr-x'], '--wake must be "herdr", "claude-code" or "opencode".'],
-    [['Herdr'], '--wake must be "herdr", "claude-code" or "opencode".'],
-    [[''], '--wake must be "herdr", "claude-code" or "opencode".'],
+    [['tmux'], '--wake must be "herdr", "claude-code", "opencode" or "in-session".'],
+    [['herdr-x'], '--wake must be "herdr", "claude-code", "opencode" or "in-session".'],
+    [['Herdr'], '--wake must be "herdr", "claude-code", "opencode" or "in-session".'],
+    [[''], '--wake must be "herdr", "claude-code", "opencode" or "in-session".'],
     [['herdr', 'claude-code', 'herdr'], '--wake must not repeat "herdr".'],
     [['opencode', 'opencode'], '--wake must not repeat "opencode".'],
   ])('refuses --wake %p', (options, message) => {

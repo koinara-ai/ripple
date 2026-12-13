@@ -9,9 +9,10 @@ const highestPort = 65535;
 type Environment = Record<string, string | undefined>;
 
 // The ways the daemon can wake an idle agent: through Herdr (ADR 0022), through the Claude Code
-// session's inbox socket (ADR 0028) or through OpenCode's shared service (ADR 0037). The daemon
-// binds a list of them, in order of precedence.
-export const wakes = ['herdr', 'claude-code', 'opencode'] as const;
+// session's inbox socket (ADR 0028), through OpenCode's shared service (ADR 0037) or through a wake
+// path inside the session that holds a news request (ADR 0044). The daemon binds a list of them,
+// in order of precedence.
+export const wakes = ['herdr', 'claude-code', 'opencode', 'in-session'] as const;
 export type Wake = (typeof wakes)[number];
 
 const isWake = (value: string): value is Wake => wakes.some((wake) => wake === value);

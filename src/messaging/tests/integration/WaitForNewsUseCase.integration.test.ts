@@ -12,6 +12,7 @@ import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
 import { delivered } from '@/messaging/tests/unit/domain/delivered';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
 import { Maybe } from '@/shared/domain/Maybe';
@@ -53,6 +54,7 @@ const createStore = async () => {
     clock,
     newsSignal: new QuietNewsSignal(),
     notifier: { notify: mock() },
+    newsRequests: new UnservedNewsRequests(),
   });
   const wait = () =>
     waitForNews.execute(

@@ -65,7 +65,9 @@ export const startInProcessDaemon = async (
   const dataDirectory = await mkdtemp(join(tmpdir(), 'ripple-in-process-'));
   const store = openStore(':memory:', migrations);
   const operatorToken = OperatorToken.generate();
-  const handler = Factory.createDaemonRequestHandler(store, operatorToken, version, []);
+  // The in-session wake path reaches only an agent that holds a news request, so it serves the
+  // news tool and changes nothing for the rest.
+  const handler = Factory.createDaemonRequestHandler(store, operatorToken, version, ['in-session']);
   const server = listen(
     { handle: (request, bunServer) => bounded(request, () => handler.handle(request, bunServer)) },
     0,

@@ -9,6 +9,7 @@ import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { FakeFailingContactRepository } from '@/messaging/tests/fakes/FakeFailingContactRepository';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
 import { QuietNewsSignal } from '@/messaging/tests/fakes/QuietNewsSignal';
+import { UnservedNewsRequests } from '@/messaging/tests/fakes/UnservedNewsRequests';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 import { SqliteTransaction } from '@/shared/infrastructure/sqlite/SqliteTransaction';
 
@@ -35,6 +36,7 @@ const createUseCases = async () => {
     clock: new FixedClock(new Date('2026-12-11T09:30:00.000Z')),
     newsSignal: new QuietNewsSignal(),
     notifier: { notify: mock() },
+    newsRequests: new UnservedNewsRequests(),
   });
   return { contactRepository, ...useCases };
 };

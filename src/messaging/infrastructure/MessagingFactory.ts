@@ -2,6 +2,7 @@ import { AcknowledgeMessagesUseCase } from '@/messaging/application/AcknowledgeM
 import { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import { AgentLookupService } from '@/messaging/application/AgentLookupService';
 import { AuthenticateAgentUseCase } from '@/messaging/application/AuthenticateAgentUseCase';
+import { AwaitNewsUseCase } from '@/messaging/application/AwaitNewsUseCase';
 import { CountNewsUseCase } from '@/messaging/application/CountNewsUseCase';
 import { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
 import { ListConversationMessagesUseCase } from '@/messaging/application/ListConversationMessagesUseCase';
@@ -13,6 +14,7 @@ import { ListReachableAgentsUseCase } from '@/messaging/application/ListReachabl
 import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsService } from '@/messaging/application/NewsService';
+import type { NewsRequests } from '@/messaging/application/ports/NewsRequests';
 import type { NewsSignal } from '@/messaging/application/ports/NewsSignal';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import { ReachLookupService } from '@/messaging/application/ReachLookupService';
@@ -43,6 +45,7 @@ export type MessagingPorts = {
   clock: Clock;
   newsSignal: NewsSignal;
   notifier: Notifier;
+  newsRequests: NewsRequests;
 };
 
 // The one place each messaging use case is constructed. They share one news service, so every
@@ -56,6 +59,7 @@ export class MessagingFactory {
     clock,
     newsSignal,
     notifier,
+    newsRequests,
   }: MessagingPorts) {
     const agentLookup = new AgentLookupService(agentRepository);
     const messageLookup = new MessageLookupService(messageRepository);
@@ -65,6 +69,7 @@ export class MessagingFactory {
       authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
       markAgentSeen: new MarkAgentSeenUseCase(agentLookup, agentRepository, transaction, clock),
       countNews: new CountNewsUseCase(news, transaction),
+      awaitNews: new AwaitNewsUseCase(agentLookup, newsRequests, transaction),
       listAgents: new ListAgentsUseCase(agentRepository, newsSignal, transaction, clock),
       listReachableAgents: new ListReachableAgentsUseCase(
         agentRepository,

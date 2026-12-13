@@ -107,6 +107,31 @@ describe('The wake routes', () => {
     ]);
   });
 
+  it('serves news requests through the route that opens them, and through no other', async () => {
+    const plain = route(['builder']);
+    const opening: WakeRoute = {
+      ...route().wakeRoute,
+      open: async (agent) => ({ news: { unread: agent.value.length, other: 0 }, replaced: false }),
+    };
+    const routes = new WakeRoutes([plain.wakeRoute, opening]);
+
+    const end = await routes.open(builder, new AbortController().signal);
+
+    expect([routes.serves(), new WakeRoutes([plain.wakeRoute]).serves(), end]).toEqual([
+      true,
+      false,
+      { news: { unread: 7, other: 0 }, replaced: false },
+    ]);
+  });
+
+  it('fails to open a news request over no route that serves them', () => {
+    const routes = new WakeRoutes([route(['builder']).wakeRoute]);
+
+    expect(() => routes.open(builder, new AbortController().signal)).toThrow(
+      'No bound wake route serves news requests',
+    );
+  });
+
   it('closes every route', () => {
     const first = route(['builder']);
     const second = route(['builder']);

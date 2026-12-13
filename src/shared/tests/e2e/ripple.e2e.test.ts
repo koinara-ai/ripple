@@ -58,7 +58,7 @@ describe('ripple', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain(
-      'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode]...',
+      'serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode|in-session]...',
     );
     expect(result.stdout).toContain('config check [--config <path>]');
     expect(result.stdout).toContain('apply [--config <path>] [--dry-run] [--prune]');
@@ -102,12 +102,12 @@ describe('ripple', () => {
       'usage: ripple agent add <name>',
       "Unknown option '--bogus'",
       '"http" is not a port: use a number from 0 to 65535',
-      '--wake must be "herdr", "claude-code" or "opencode".',
-      '--wake must be "herdr", "claude-code" or "opencode".',
+      '--wake must be "herdr", "claude-code", "opencode" or "in-session".',
+      '--wake must be "herdr", "claude-code", "opencode" or "in-session".',
       '--wake must not repeat "herdr".',
     ]);
     expect(results.at(-1)?.stderr.split('\n')[1]).toBe(
-      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode]...',
+      'usage: ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode|in-session]...',
     );
     expect(existsSync(neverCreated)).toBe(false);
   });

@@ -177,8 +177,12 @@ To make an idle **Session** start working again from outside it, so that its **A
 _Avoid_: nudge, ping, poke
 
 **Wake path**:
-One way the **Daemon** can **Wake** a **Session**, such as through Herdr, Claude Code's inbox socket or OpenCode's shared service, learned from a hint the **Session**'s requests carry. The **Daemon** may hold several in order, and for each piece of **News** it wakes the **Agent** through the first one that reaches it, and no other.
+One way the **Daemon** can **Wake** a **Session**, such as through Herdr, Claude Code's inbox socket, OpenCode's shared service or a **News request** held from inside the **Session**, learned from a hint the **Session**'s requests carry. The **Daemon** may hold several in order, and for each piece of **News** it wakes the **Agent** through the first one that reaches it, and no other.
 _Avoid_: channel, transport, wake method
+
+**News request**:
+A request that a **Wake path** inside a **Session** holds for its **Agent** until the **Agent** has **News**, answered with how much, marking nothing. Unlike a **Wait**, it returns no **Message** and counts as no open **Wait**.
+_Avoid_: held wait, subscription, watch
 
 **Notification**:
 A hint that an **Agent** has **News**, sent to **Wake** one of its **Sessions**. It is never the **Message** itself, and a **Message** arrives without one.

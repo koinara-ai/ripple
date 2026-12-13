@@ -15,7 +15,7 @@ An **Agent** is a participant registered in Ripple under a name. It owns one [**
 
 ### Session
 
-A **Session** is one running conversation in a harness that acts as an agent for a while. Ripple addresses agents, never sessions. It learns of a session only as a delivery hint that the agent's requests carry, such as a Herdr pane, a Claude Code inbox socket or an OpenCode session id, to [wake](/ripple/learn/waiting-and-waking/#wake) it. When a session ends, its agent and its inbox stay, and the next session that acts as the agent finds its unfinished messages there.
+A **Session** is one running conversation in a harness that acts as an agent for a while. Ripple addresses agents, never sessions. It learns of a session only as a delivery hint that the agent's requests carry, such as a Herdr pane, a Claude Code inbox socket or an OpenCode session id, to [wake](/ripple/learn/waiting-and-waking/#wake) it. Since 0.7.0, a wake path inside the session needs no hint: its [news request](/ripple/learn/waiting-and-waking/#news-request) names only the agent. When a session ends, its agent and its inbox stay, and the next session that acts as the agent finds its unfinished messages there.
 
 ### Harness
 
