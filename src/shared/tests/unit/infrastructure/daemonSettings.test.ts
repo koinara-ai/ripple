@@ -129,6 +129,18 @@ describe('Resolving the port', () => {
     expect(port).toBe(9000);
   });
 
+  it('accepts the highest port, 65535, and the lowest for RIPPLE_PORT, 1', () => {
+    const ports = ['65535', '1'].map((value) =>
+      resolvePort({
+        option: Maybe.none(),
+        configured: Maybe.none(),
+        environment: { RIPPLE_PORT: value },
+      }),
+    );
+
+    expect(ports).toEqual([65535, 1]);
+  });
+
   it('accepts port 0, which asks the system for a free port', () => {
     const port = resolvePort({
       option: Maybe.some('0'),
@@ -137,6 +149,17 @@ describe('Resolving the port', () => {
     });
 
     expect(port).toBe(0);
+  });
+
+  it('refuses RIPPLE_PORT=0, which no client can reach', () => {
+    const refusal = () =>
+      resolvePort({
+        option: Maybe.none(),
+        configured: Maybe.none(),
+        environment: { RIPPLE_PORT: '0' },
+      });
+
+    expect(refusal).toThrow('"0" is not a port: use a number from 1 to 65535');
   });
 
   it('refuses a port that is not a number from 0 to 65535', () => {

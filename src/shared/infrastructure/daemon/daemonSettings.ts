@@ -85,22 +85,25 @@ export const resolveDataDirectory = (sources: DataDirectorySources): string =>
     (directory) => directory,
   );
 
-const parsePort = (value: string): number => {
+const parsePort = (value: string, lowest: number): number => {
   const port = Number(value);
-  if (!/^\d+$/.test(value) || port > highestPort) {
-    throw new Error(`"${value}" is not a port: use a number from 0 to ${highestPort}`);
+  if (!/^\d+$/.test(value) || port < lowest || port > highestPort) {
+    throw new Error(`"${value}" is not a port: use a number from ${lowest} to ${highestPort}`);
   }
   return port;
 };
 
 export const resolvePort = ({ option, configured, environment }: PortSources): number =>
   option.fold(
-    () =>
-      readSetting(environment.RIPPLE_PORT) === undefined
+    () => {
+      const fromEnvironment = readSetting(environment.RIPPLE_PORT);
+      return fromEnvironment === undefined
         ? configured.fold(
             () => defaultPort,
             (port) => port,
           )
-        : parsePort(environment.RIPPLE_PORT ?? ''),
-    parsePort,
+        : parsePort(fromEnvironment, 1);
+    },
+    // Only `ripple serve` takes --port, and 0 asks the system for a free port.
+    (value) => parsePort(value, 0),
   );

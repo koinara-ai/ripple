@@ -29,7 +29,7 @@ Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `rippl
 
 ### `RIPPLE_PORT`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0), `ripple hold` and `ripple hook` (since 0.7.0). The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too, and so does the [OMP extension](/ripple/guides/wake-agents-in-omp/).
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0), `ripple hold` and `ripple hook` (since 0.7.0). The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. For these commands, a value that is not a number from `1` to `65535` is a usage error, exit `2`. Since 0.8.0, `0` is one too: no client can reach a daemon that took a free port, so only [`--port 0`](#--port) asks for one. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too, and so does the [OMP extension](/ripple/guides/wake-agents-in-omp/).
 
 ### `RIPPLE_TOKEN`
 
@@ -135,7 +135,7 @@ A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`
 
 Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. Since 0.7.0, `ripple hold` and `ripple hook` do too. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Since 0.7.0, `ripple agent`, `ripple hold`, `ripple hook` and `ripple inspect` take their port from the file too when given [`--config`](#--config). Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
 
-- the file names another port: `The Ripple daemon on <data dir> started on port <recorded>, not <port>: nothing was sent. Set RIPPLE_PORT=<recorded>, or restart the daemon on port <port>.` When `<port>` is `0`, the line ends after `Set RIPPLE_PORT=<recorded>.`, since no restart keeps port `0`.
+- the file names another port: `The Ripple daemon on <data dir> started on port <recorded>, not <port>: nothing was sent. Set RIPPLE_PORT=<recorded>, or restart the daemon on port <port>.`
 - the file names no port, as a daemon of an earlier release writes it: `The Ripple daemon on <data dir> did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.`
 
 A `ripple` of an earlier release cannot use the file of a daemon of this release, and says `Cannot reach the Ripple daemon at http://127.0.0.1:<port>. Start it with ripple serve.` with exit `3`. Run the operator commands with the binary that runs the daemon.
