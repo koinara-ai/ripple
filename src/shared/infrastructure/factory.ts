@@ -17,6 +17,10 @@ import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/Sql
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { SqliteRefusalRepository } from '@/messaging/infrastructure/adapters/SqliteRefusalRepository';
 import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
+import {
+  CallCommandHandler,
+  type CallSettings,
+} from '@/messaging/infrastructure/cli/CallCommandHandler';
 import { describeHookChains } from '@/messaging/infrastructure/cli/describeHookChains';
 import { HoldCommandHandler } from '@/messaging/infrastructure/cli/HoldCommandHandler';
 import { HookCommandHandler } from '@/messaging/infrastructure/cli/HookCommandHandler';
@@ -291,6 +295,11 @@ export class Factory {
     version: string,
   ): WatchCommandHandler {
     return new WatchCommandHandler(new DaemonClient(dataDirectory, port, version), 1_000);
+  }
+
+  // `ripple call` reads no operator file: only its token, the port and the hint variables (ADR 0045).
+  static createCallCommandHandler(settings: CallSettings): CallCommandHandler {
+    return new CallCommandHandler(settings);
   }
 
   static createSkillCommandHandler(version: string, homeDirectory: string): SkillCommandHandler {

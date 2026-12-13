@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { Maybe } from '@/shared/domain/Maybe';
@@ -10,9 +11,11 @@ import { serveDaemon } from '@/shared/infrastructure/daemon/serveDaemon';
 import { Factory } from '@/shared/infrastructure/factory';
 import { version } from '../../../../package.json' with { type: 'json' };
 import { CommandFailure, type CommandOutput, type ExitCode, stopSignals } from './CommandFailure';
+import { DaemonAnswer } from './DaemonAnswer';
 import { stopForWriteError } from './stopForWriteError';
 
-// Reads the command line and runs one command. Results go to stdout, everything else to stderr,
+// Reads the command line and runs one command. Results go to stdout, and so does the JSON of a
+// `ripple call` refusal (ADR 0045); everything else goes to stderr,
 // and the exit code follows ADR 0013: 0 done, 1 refused or failed, 2 usage error, 3 daemon unreachable,
 // and 128 plus the signal's number for an apply that SIGINT or SIGTERM interrupted (ADR 0024).
 
@@ -38,6 +41,8 @@ Commands:
   watch                                    print every message as it is sent, from the last ten
   inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]
                                            find an agent's messages, without content
+  call <tool> ['<json arguments>'] [--body-file <path> | --body-stdin] [--token-file <path>]
+                                           call an agent tool as the agent whose token it reads
   config check [--config <path>]           check ripple.toml, naming the line of every error
   apply [--config <path>] [--dry-run] [--prune] [--rotate <name>]...
                                            bring the daemon and harness files in line with ripple.toml
@@ -440,6 +445,117 @@ const watch = async (args: string[]): Promise<CommandOutput> => {
   }
 };
 
+const callUsage =
+  "call <tool> ['<json arguments>'] [--body-file <path> | --body-stdin] [--token-file <path>]";
+
+// The daemon judges the tool and its arguments, refusing an unknown tool itself (ADR 0045): the
+// CLI only reads a JSON object.
+const callArgumentsFrom = (text: string | undefined): Record<string, unknown> => {
+  if (text === undefined) {
+    return {};
+  }
+  const parsed: unknown = (() => {
+    try {
+      return JSON.parse(text);
+    } catch {
+      // Not the parser's reason: it quotes the input, which may be a token pasted by mistake.
+      throw new CommandFailure(
+        `The arguments of ripple call are not JSON.\nusage: ripple ${callUsage}`,
+        2,
+      );
+    }
+  })();
+  if (!DaemonAnswer.isObject(parsed)) {
+    throw new CommandFailure(
+      `The arguments of ripple call must be a JSON object.\nusage: ripple ${callUsage}`,
+      2,
+    );
+  }
+  return parsed;
+};
+
+// The text of --body-file or --body-stdin, verbatim, or nothing when neither is given.
+const callBodyFrom = async (values: {
+  'body-file'?: string[] | undefined;
+  'body-stdin'?: boolean | undefined;
+}): Promise<Maybe<string>> => {
+  const [path] = values['body-file'] ?? [];
+  if (path !== undefined) {
+    return Maybe.some(
+      await readFile(path, 'utf8').catch((error: unknown) => {
+        throw new CommandFailure(
+          `Cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`,
+          2,
+        );
+      }),
+    );
+  }
+  return values['body-stdin'] ? Maybe.some(await Bun.stdin.text()) : Maybe.none();
+};
+
+// An argument that holds an agent or operator token (ADRs 0002, 0016), wherever it stands, is
+// refused before parsing and never repeated: an option's value, a file path, a tool name or a JSON
+// value would reach an error message or the daemon, which can name it back (ADR 0045).
+const tokenInside = /rp[lo]_[A-Za-z0-9_-]{43}/;
+
+const tokenArgumentFailure = () =>
+  new CommandFailure(
+    `ripple call takes no token as an argument: set RIPPLE_TOKEN or pass --token-file <path>. Nothing was sent.\nusage: ripple ${callUsage}`,
+    2,
+  );
+
+const call = async (args: string[]): Promise<CommandOutput> => {
+  if (args.some((argument) => tokenInside.test(argument))) {
+    throw tokenArgumentFailure();
+  }
+  const parsed = (() => {
+    try {
+      return parseArgs({
+        args,
+        options: {
+          'token-file': { type: 'string', multiple: true },
+          'body-file': { type: 'string', multiple: true },
+          'body-stdin': { type: 'boolean' },
+        },
+        strict: true,
+        allowPositionals: true,
+      });
+    } catch (error) {
+      throw optionsFailure(error, callUsage);
+    }
+  })();
+  const { values, positionals } = parsed;
+  const [tool = '', json, ...extra] = positionals;
+  const tokenFiles = values['token-file'] ?? [];
+  const bodyFiles = values['body-file'] ?? [];
+  const bodyFlags = bodyFiles.length + (values['body-stdin'] ? 1 : 0);
+  const toolArguments = tool === '' || extra.length > 0 ? undefined : callArgumentsFrom(json);
+  if (
+    toolArguments === undefined ||
+    tokenFiles.length > 1 ||
+    tokenFiles.includes('') ||
+    bodyFlags > 1 ||
+    (bodyFlags === 1 && 'body' in toolArguments)
+  ) {
+    throw usageFailure(callUsage);
+  }
+  const body = await callBodyFrom(values);
+  const finalArguments = body.fold(
+    () => toolArguments,
+    (text) => ({ ...toolArguments, body: text }),
+  );
+  // Again on what will be sent: a body, or a JSON escape such as \u005f, hides a token from argv.
+  if (tokenInside.test(JSON.stringify(finalArguments))) {
+    throw tokenArgumentFailure();
+  }
+  return Factory.createCallCommandHandler({
+    port: portFrom(Maybe.none(), Maybe.none()),
+    version,
+    environment: process.env,
+    platform: process.platform,
+  }).call(tool, finalArguments, Maybe.fromNullable(tokenFiles[0]));
+};
+
 const skillUsage = new Map([
   ['install', 'skill install [--dir <path>]...'],
   ['print', 'skill print'],
@@ -523,6 +639,8 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return apply(rest);
     case 'watch':
       return watch(rest);
+    case 'call':
+      return call(rest);
     case 'skill':
       return runSkillCommand(rest);
     case 'wake':
@@ -540,6 +658,7 @@ export const runCli = async (args: string[]): Promise<ExitCode> => {
     return 0;
   } catch (error) {
     if (error instanceof CommandFailure) {
+      process.stdout.write(error.stdout);
       process.stderr.write(`${error.message}\n`);
       return error.exitCode;
     }

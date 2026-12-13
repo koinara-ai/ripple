@@ -10,10 +10,12 @@ export const stopSignals: ReadonlyMap<NodeJS.Signals, ExitCode> = new Map([
   ['SIGTERM', 143],
 ]);
 
+// A refusal that `ripple call` prints also has JSON for stdout (ADR 0045).
 export class CommandFailure extends Error {
   constructor(
     message: string,
     readonly exitCode: ExitCode,
+    readonly stdout = '',
   ) {
     super(message);
     this.name = 'CommandFailure';

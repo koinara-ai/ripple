@@ -3,6 +3,7 @@ import { Maybe } from '@/shared/domain/Maybe';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { CommandFailure } from './CommandFailure';
 import { DaemonAnswer } from './DaemonAnswer';
+import { cannotReach, daemonUrl, didNotAnswer, notRippleBody } from './daemonMessages';
 
 // The CLI reaches the daemon's operator API over HTTP with the operator token from the data
 // directory and its own version (ADRs 0013, 0016, 0019). It turns transport failures into the
@@ -305,7 +306,7 @@ export class DaemonClient {
   }
 
   baseUrl(): string {
-    return `http://127.0.0.1:${this.port}`;
+    return daemonUrl(this.port);
   }
 
   private async send(
@@ -373,10 +374,7 @@ export class DaemonClient {
   }
 
   private notRippleBody(status: number): CommandFailure {
-    return new CommandFailure(
-      `The Ripple daemon at ${this.baseUrl()} answered HTTP ${status} without a Ripple body.`,
-      1,
-    );
+    return notRippleBody(this.baseUrl(), status);
   }
 
   // ADR 0016: the token goes only to the port its daemon recorded beside it, read with it at once.
@@ -445,10 +443,7 @@ export class DaemonClient {
       });
     } catch (error) {
       this.rethrowIfStopped(error, stops);
-      throw new CommandFailure(
-        `Cannot reach the Ripple daemon at ${this.baseUrl()}. Start it with ripple serve.`,
-        3,
-      );
+      throw cannotReach(this.baseUrl());
     }
   }
 
@@ -458,10 +453,7 @@ export class DaemonClient {
       throw error;
     }
     if (timeout.aborted) {
-      throw new CommandFailure(
-        `The Ripple daemon at ${this.baseUrl()} did not answer within ${seconds} s. Restart ripple serve.`,
-        3,
-      );
+      throw didNotAnswer(this.baseUrl(), seconds);
     }
   }
 

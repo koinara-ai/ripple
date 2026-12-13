@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-One `ripple` binary is both the daemon and the operator's command line. Results go to stdout, everything else to stderr.
+One `ripple` binary is both the daemon and the operator's command line. Since 0.8.0, one command, [`ripple call`](#ripple-call), acts as an agent instead. Results go to stdout, everything else to stderr, except that a `ripple call` refusal writes its JSON to stdout too.
 
 ## Exit codes
 
@@ -13,15 +13,16 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 | --- | --- |
 | `0` | Done. |
 | `1` | [Refused](/ripple/learn/retries/#refusal) or failed. The reason is on stderr. |
-| `2` | Usage error. When the parser refuses an option or an argument, stderr names the problem, such as `Unknown option '--bogus'`, then the command's `usage:` line. Since 0.7.0, `serve`, `config check`, `apply` and `skill install` name it too. |
+| `2` | Usage error. When the parser refuses an option or an argument, stderr names the problem, such as `Unknown option '--bogus'`, then the command's `usage:` line. Since 0.7.0, `serve`, `config check`, `apply` and `skill install` name it too. Since 0.8.0, so does [`call`](#ripple-call). |
 | `3` | No daemon could be reached. Since 0.7.0, also one that does not answer in time: [Operator requests](/ripple/reference/limits/#operator-requests). |
-| `130`, `143` | Since 0.6.0, on Linux and macOS. SIGINT (`130`) or SIGTERM (`143`) [interrupted `ripple apply`](#ripple-apply): 128 plus the signal's number. |
+| | Since 0.8.0, [`ripple call`](#ripple-call) uses the same four codes, with a refusal's JSON on stdout too. |
+| `130`, `143` | Since 0.6.0, on Linux and macOS. SIGINT (`130`) or SIGTERM (`143`) [interrupted `ripple apply`](#ripple-apply): 128 plus the signal's number. Since 0.8.0, also a [`ripple call`](#ripple-call) that SIGINT or SIGTERM ended, as the shell reports it. |
 
 ## Environment
 
 An empty `RIPPLE_DATA_DIR`, `RIPPLE_PORT`, `XDG_DATA_HOME` or `LOCALAPPDATA` counts as unset. `ripple config check`, `ripple skill`, `ripple --version` and `ripple --help` read none of them.
 
-Since 0.6.1. `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set. Since 0.7.0, `ripple hold` and `ripple hook` do the same.
+Since 0.6.1. `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set. Since 0.7.0, `ripple hold` and `ripple hook` do the same. Since 0.8.0, [`ripple call`](#ripple-call) does the same, and never follows a redirect.
 
 ### `RIPPLE_DATA_DIR`
 
@@ -29,11 +30,11 @@ Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `rippl
 
 ### `RIPPLE_PORT`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0), `ripple hold` and `ripple hook` (since 0.7.0). The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. For these commands, a value that is not a number from `1` to `65535` is a usage error, exit `2`. Since 0.8.0, `0` is one too: no client can reach a daemon that took a free port, so only [`--port 0`](#--port) asks for one. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too, and so does the [OMP extension](/ripple/guides/wake-agents-in-omp/).
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0), `ripple hold` and `ripple hook` (since 0.7.0). The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Since 0.8.0, [`ripple call`](#ripple-call) reads it too, and reads no configuration file. Default `7475`. For these commands, a value that is not a number from `1` to `65535` is a usage error, exit `2`. Since 0.8.0, `0` is one too: no client can reach a daemon that took a free port, so only [`--port 0`](#--port) asks for one. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too, and so does the [OMP extension](/ripple/guides/wake-agents-in-omp/).
 
 ### `RIPPLE_TOKEN`
 
-Since 0.7.0. No `ripple` command reads it. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server sends it as `Authorization: Bearer`, so a session started with it acts as that [agent](/ripple/learn/agents-and-addresses/#agent). The [OMP extension](/ripple/guides/wake-agents-in-omp/) reads it too, to ask the daemon for news. Set it to the agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token). Unset, the session has no Ripple tools.
+Since 0.7.0. Since 0.8.0, [`ripple call`](#ripple-call) reads it when [`--token-file`](#--token-file) is not given: it must hold an agent token, and an empty one counts as unset. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server sends it as `Authorization: Bearer`, so a session started with it acts as that [agent](/ripple/learn/agents-and-addresses/#agent). The [OMP extension](/ripple/guides/wake-agents-in-omp/) reads it too, to ask the daemon for news. Set it to the agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token). Unset, the session has no Ripple tools.
 
 ### `RIPPLE_HOOK`
 
@@ -53,7 +54,11 @@ Used by the commands that read `RIPPLE_DATA_DIR`, on Windows. The default data d
 
 ### `HERDR_SOCKET_PATH`
 
-Used by `ripple serve --wake herdr`. Herdr's socket, for an agent whose session reports no `Ripple-Herdr-Socket` header. Default `~/.config/herdr/herdr.sock`. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/).
+Used by `ripple serve --wake herdr`. Herdr's socket, for an agent whose session reports no `Ripple-Herdr-Socket` header. Default `~/.config/herdr/herdr.sock`. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/). Since 0.8.0, [`ripple call`](#ripple-call) sends it too: see [`HERDR_PANE_ID`](#herdr_pane_id-claude_code_messaging_socket).
+
+### `HERDR_PANE_ID`, `CLAUDE_CODE_MESSAGING_SOCKET`
+
+Since 0.8.0. Used by [`ripple call`](#ripple-call), with [`HERDR_SOCKET_PATH`](#herdr_socket_path): it sends each as the header the Ripple plugin's server sends from it (`Ripple-Herdr-Pane`, `Ripple-Claude-Code-Socket`, `Ripple-Herdr-Socket`), empty when unset. A call made with its session's environment keeps the session's Herdr and Claude Code delivery hints. Without `HERDR_PANE_ID` it clears the Herdr hint, and without `CLAUDE_CODE_MESSAGING_SOCKET` the Claude Code one, as an MCP call from the same environment does.
 
 ### `RIPPLE_DEBUG`
 
@@ -82,6 +87,14 @@ Since 0.7.0. Used by [`ripple wake install omp`](#ripple-wake-install-omp), when
 ## Flags
 
 Each flag has one entry, whichever commands take it. Each command's section below says what it does with the flags it takes.
+
+### `--body-file`
+
+Since 0.8.0. A file whose text becomes the `body` argument of [`ripple call`](#ripple-call), verbatim: `--body-file <path>`. Only `ripple call` takes it. A file it cannot read exits `2` with `Cannot read <path>: <error>`.
+
+### `--body-stdin`
+
+Since 0.8.0. Reads the `body` argument of [`ripple call`](#ripple-call) from stdin, verbatim, a final newline included. Only `ripple call` takes it.
 
 ### `--config`
 
@@ -125,6 +138,10 @@ Gives the named agent a new token and writes it to its harness configuration: `-
 
 Since 0.4.0. Keeps only the messages whose body contains every word, ignoring case. Only [`ripple inspect search`](#ripple-inspect-search) takes it, and its section below says how to give a word that starts with a dash.
 
+### `--token-file`
+
+Since 0.8.0. A file that holds the [agent token](/ripple/learn/agents-and-addresses/#agent-token) [`ripple call`](#ripple-call) acts with: `--token-file <path>`. It wins over [`RIPPLE_TOKEN`](#ripple_token). The file holds the token and at most one newline, and on Linux and macOS a file that grants any permission to its group or to others is refused: `chmod 600` makes it pass. Only `ripple call` takes it.
+
 ### `--wake`
 
 Takes `herdr`, since 0.5.0 `claude-code`, since 0.7.0 `opencode`, or since 0.7.0 `in-session`: a way the daemon wakes an idle agent, or, for `in-session`, the news requests of a wake path inside its session. Since 0.7.0. It repeats, and the order of the flags is the order of precedence, as [`ripple serve`](#ripple-serve) says. Only [`ripple serve`](#ripple-serve) takes it, and its section below says what another value gets. See [Wake agents in Herdr](/ripple/guides/wake-agents-in-herdr/), [Wake agents in Claude Code](/ripple/guides/wake-agents-in-claude-code/), [Wake agents in OpenCode](/ripple/guides/wake-agents-in-opencode/) and [News request](/ripple/learn/waiting-and-waking/#news-request).
@@ -148,6 +165,8 @@ The other operator commands' refusals, each one line on stderr with exit `1` unl
 - no daemon runs on the data directory, exit `3`: `No Ripple daemon is running on <data dir>. Start it with ripple serve, or set RIPPLE_DATA_DIR to its data directory.`
 - the daemon cannot be reached, exit `3`: `Cannot reach the Ripple daemon at <url>. Start it with ripple serve.`
 - the daemon does not answer, exit `3`: `The Ripple daemon at <url> did not answer within 10 s. Restart ripple serve.` Since 0.7.0. See [Operator requests](/ripple/reference/limits/#operator-requests). `ripple hold release` waits 60 s, and its message says `within 60 s`.
+
+Since 0.8.0, [`ripple call`](#ripple-call) has refusals of its own, listed in its section.
 
 The daemon refuses the arguments of the operator commands with its own messages. The CLI prints each one as the daemon words it, on stderr, with exit `1`:
 - `ripple agent add`: `The name "<name>" is taken. Names are never reissued, even after removal: choose another.`; `"<name>" is not a valid agent name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-".`; and `"<name>" is a reserved name.`, for a reserved name such as `ripple`.
@@ -486,6 +505,67 @@ Watching the messages of the Ripple daemon at http://127.0.0.1:7475. Stop with C
 ```
 
 Its output works in a pipe or a log file, such as `ripple watch | tee ripple.log`. Ctrl-C or SIGTERM ends it with exit `0`, and so does a reader that stops reading, such as `head`. Any other error writing its output, such as a full disk, ends it with exit `1` and one line on stderr. If the daemon stops, it ends with exit `3`. Since 0.7.0, so does a daemon that does not answer one of its requests in time: see [Operator requests](/ripple/reference/limits/#operator-requests). Withdrawn and abandoned questions are not messages, so it does not show them: `inspect message` shows a question's state.
+
+## `ripple call`
+
+```sh
+ripple call <tool> ['<json arguments>'] [--body-file <path> | --body-stdin] [--token-file <path>]
+```
+
+Since 0.8.0. Calls one [agent tool](/ripple/reference/tools/) as the [agent](/ripple/learn/agents-and-addresses/#agent) whose token it reads, and prints the tool's JSON. It is for a shell or a harness hook: a session whose harness gives every session the same MCP configuration, a Claude Code hook that checks the daemon at session start, or a waiter in the background. `<tool>` is the tool's name, such as `agents` or `send`, and `<json arguments>` its arguments as one JSON object, with the tool's own argument names. The daemon judges both, so a tool of a newer daemon works too. Options may stand anywhere.
+
+**The token.** From the file [`--token-file`](#--token-file) names, else from [`RIPPLE_TOKEN`](#ripple_token). It never takes a token as an argument, and prints none: an argument that holds a token, wherever it stands, is refused, as listed below. Each check runs before any request, and a refused token is never sent.
+
+**The body.** [`--body-file`](#--body-file) or [`--body-stdin`](#--body-stdin) sets the `body` argument, so a body needs no JSON quoting. A quoted heredoc keeps quotes, `$` and backticks as typed:
+
+```sh
+ripple call send '{"to":["reviewer"],"kind":"result","idempotency_key":"builder-lexer-1"}' --body-stdin <<'EOF'
+Ready for review.
+EOF
+```
+
+```json
+{"receipts":[{"id":"msg_ns2exzkx78w4ht6a5j7e","conversation":"msg_ns2exzkx78w4ht6a5j7e","to":"reviewer","sent_at":"2026-12-13T18:13:26.239Z","replay":false}]}
+```
+
+**The daemon.** It reaches `http://127.0.0.1:<port>/mcp`, where `<port>` is [`RIPPLE_PORT`](#ripple_port), else `7475`. Each call is one request, and it sends no OpenCode session id: a call without one clears that agent's OpenCode session until the session's next tool call, as [Wake agents in OpenCode](/ripple/guides/wake-agents-in-opencode/) says. A `ripple call news` replaces a [news request](/ripple/learn/waiting-and-waking/#news-request) another wake path holds for the same agent, such as the [OMP extension](/ripple/guides/wake-agents-in-omp/): that one ends with `replaced: true` and stops asking. It waits for the answer for at most its tool's [time limit](/ripple/reference/limits/#ripple-call). SIGINT or SIGTERM ends it, and the daemon ends the call: a `wait` ended this way marks nothing read.
+
+**The output.** stdout holds only the tool's JSON, on one line, then a newline, so a script parses it whole:
+
+| Answer | stdout | stderr | Exit |
+| --- | --- | --- | --- |
+| a result | the result | nothing | `0` |
+| a [refusal](/ripple/learn/retries/#refusal) of the tool | the refusal, `{"error":{"code","message",…}}` | `Ripple refused <tool>: <code>: <message>` | `1` |
+| a refusal of the daemon itself, with its code: `token_invalid` for a rotated token, or `internal_error` when the daemon fails | `{"error":{"code":"<code>","message":"<message>"}}` | `Ripple refused <tool>: <code>: <message>` | `1` |
+| a tool the daemon does not have | nothing | `Ripple refused <tool>: Tool <tool> not found` | `1` |
+
+For example, `ripple call agents` prints the agent it acts as in `you`, and the daemon's version in `version`, where `<version>` stands for it:
+
+```json
+{"you":"builder","version":"<version>","now":"2026-12-13T18:13:25.747Z","agents":[{"name":"builder","status":"active","last_seen_at":"2026-12-13T18:13:25.736Z","waiting":false},{"name":"reviewer","status":"active","waiting":false}]}
+```
+
+In every `Ripple refused` line, a control character in the daemon's code or message is written as its `\uXXXX` escape, so the line stays one line.
+
+**Refusals of its own,** each on stderr, with nothing on stdout. `<path>` is the token file, `<url>` is `http://127.0.0.1:<port>` and `<error>` the error the system gives:
+- no token, exit `2`: `ripple call needs an agent token: set RIPPLE_TOKEN or pass --token-file <path>.`
+- `RIPPLE_TOKEN` is not an agent token, exit `2`: `RIPPLE_TOKEN does not hold an agent token (rpl_ and 43 more characters): nothing was sent.`
+- an argument or a body that holds an agent or operator token, wherever it stands (a tool name, a JSON value, an option or its value, a path, the text of `--body-file` or `--body-stdin`), exit `2`, then the usage line: `ripple call takes no token as an argument: set RIPPLE_TOKEN or pass --token-file <path>. Nothing was sent.`
+- the token file is not a regular file, such as a directory or a FIFO, exit `2`: `The token file <path> is not a regular file: nothing was sent.`
+- the token file's text is not an agent token, with at most one trailing newline, or the file is over 1 KiB, exit `2`: `The token file <path> does not hold an agent token (rpl_ and 43 more characters): nothing was sent.` The [operator token](/ripple/learn/agents-and-addresses/#operator-token) file gets this refusal too.
+- the token file cannot be read, exit `1`: `Cannot read <path>: <error>`
+- on Linux and macOS, the token file grants any permission to its group or to others, exit `1`: `The token file <path> is open to other users (mode <octal>). Run chmod 600 <path>, then run the command again.`
+- the tool name, or a variable of a hint header, holds a control character or another character no HTTP header can carry, such as a line break, exit `1`: `ripple call cannot send <the tool name or the variable> in an HTTP header: nothing was sent.`
+- a [`--body-file`](#--body-file) it cannot read, exit `2`: `Cannot read <path>: <error>`
+- the daemon answers without a Ripple body, a redirect included, exit `1`: `The Ripple daemon at <url> answered HTTP <status> without a Ripple body.`
+- the daemon cannot be reached, or the connection drops before the answer, exit `3`: `Cannot reach the Ripple daemon at <url>. Start it with ripple serve.`
+- the daemon does not answer within the time limit, exit `3`: `The Ripple daemon at <url> did not answer within <n> s. Restart ripple serve.`
+
+Arguments that are not one JSON object, a third argument, both body flags, a body flag with a `body` in the JSON, and `--token-file` given twice or with an empty path are usage errors, exit `2`.
+
+**A `send` or `reply` that exits `3`** may have been stored. Run it again with the same `idempotency_key`, its [idempotency key](/ripple/learn/retries/#idempotency-key): `replay: true` in the [receipt](/ripple/reference/tools/#send) means the first one was stored, and no second message is.
+
+**In a Claude Code hook,** exit `2` and a stdout of JSON alone mean something of their own to Claude Code: see [From a shell or a harness hook](/ripple/guides/call-the-tools-from-your-own-code/#from-a-shell-or-a-harness-hook).
 
 ## `ripple config check`
 

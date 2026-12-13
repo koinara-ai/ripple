@@ -83,7 +83,7 @@ Claude Code cancels an MCP tool call after 60 seconds by default (measured), whi
 
 ### One token per session, from a helper
 
-A static `Authorization` header gives every session that loads the file the same agent. Claude Code can instead run a helper command on connect, in the session's environment, and use the headers it prints. When the helper can tell sessions apart, one server entry serves several sessions, each with its own agent token.
+A static `Authorization` header gives every session that loads the file the same agent. Claude Code can instead run a helper command on connect, in the session's environment, and use the headers it prints. When the helper can tell sessions apart, one server entry serves several sessions, each with its own agent token. A harness whose sessions cannot be told apart in the MCP configuration, but whose launcher gives each session its own `RIPPLE_TOKEN` or token file, can have their shell commands and harness hooks act as their own agent instead, with [`ripple call`](/ripple/reference/cli/#ripple-call) (Since 0.8.0).
 
 1. Start each session with a variable that names its agent, such as `RIPPLE_AGENT=coordinator`. Your launcher sets it per session.
 2. Register the agent and save its token in a file that only your user can read. [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) prints the token once:
@@ -175,7 +175,7 @@ Since 0.7.0. To let Ripple wake this agent, or to stop it, follow [Wake agents i
 
 An agent token stops mistakes and other OS users, not a session of the same OS user that reads another agent's configuration: see [Agent token](/ripple/learn/agents-and-addresses/#agent-token). To keep agents from acting as each other:
 
-- **One OS user per agent, or per group of agents that may act as each other.** Keep each agent's harness configuration private to its own user, and run that user's harness against `http://127.0.0.1:7475/mcp` with its own agent's token. Run no agent as the user who runs the daemon: that user can read `operator.token` and act as the operator. [Keep the daemon running](/ripple/guides/keep-the-daemon-running/) as a user service, which keeps its port yours while you are logged in.
+- **One OS user per agent, or per group of agents that may act as each other.** Keep each agent's harness configuration private to its own user, and run that user's harness against `http://127.0.0.1:7475/mcp` with its own agent's token. Run no agent as the user who runs the daemon: that user can read `operator.token` and act as the operator. Since 0.8.0, a token file for [`ripple call --token-file`](/ripple/reference/cli/#--token-file) is private the same way: `chmod 600`, or `ripple call` refuses it. [Keep the daemon running](/ripple/guides/keep-the-daemon-running/) as a user service, which keeps its port yours while you are logged in.
 - **Where a harness can deny its session reading files,** deny it the daemon's [data directory](/ripple/reference/configuration-file/#data_dir), which holds `operator.token`, and the other agents' harness configurations.
 
 ## Verified harnesses

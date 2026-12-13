@@ -73,7 +73,7 @@ The character `@` never appears in an agent name. It is reserved for later addre
 
 ### Agent token
 
-Each agent has an **Agent token**: a secret that Ripple issues to the operator once, when the agent is registered. The operator puts it in the agent's MCP configuration as an `Authorization: Bearer` header, or in a file that a `headersHelper` reads, as [one token per session](/ripple/guides/connect-a-harness/#one-token-per-session-from-a-helper) shows. The agent then sends it on every request without ever handling it.
+Each agent has an **Agent token**: a secret that Ripple issues to the operator once, when the agent is registered. The operator puts it in the agent's MCP configuration as an `Authorization: Bearer` header, or in a file that a `headersHelper` reads, as [one token per session](/ripple/guides/connect-a-harness/#one-token-per-session-from-a-helper) shows. The agent then sends it on every request without ever handling it. Since 0.8.0, a shell or a harness hook can send it too: [`ripple call`](/ripple/reference/cli/#ripple-call) reads it from a token file or from [`RIPPLE_TOKEN`](/ripple/reference/cli/#ripple_token).
 
 Ripple works out the **Sender** of every message from the token. No send or reply takes a sender argument, so the sender is always the agent whose token made the request; [`search`](/ripple/reference/tools/#search) takes [`from`](/ripple/reference/tools/#search) only to filter what it finds. A request without a valid token is refused.
 
@@ -89,7 +89,7 @@ Two sessions configured with the same token act as the same agent, and Ripple ca
 
 Registering agents and reading any agent's inbox are the operator's powers, and, since 0.7.0, setting their [contacts](#contact). Other users of the machine reach the same port, and agents hold tokens too, so the daemon needs proof that a command speaks for the operator.
 
-The **Operator token** is that proof. The daemon makes a new one each time it starts and writes it to `operator.token` in its data directory, a file only the user who started it can read. Every `ripple` command that talks to the daemon reads that file, so the operator never handles the token. The daemon deletes the file when it stops. Since 0.6.1, the file also names the port the daemon listens on, and a command sends the token to no other port: it [refuses](/ripple/reference/cli/#refusals) instead. An agent token never serves as an operator token, and the operator token never opens the agent tools.
+The **Operator token** is that proof. The daemon makes one each time it starts and writes it to `operator.token` in its data directory, a file only the user who started it can read. Every `ripple` command that talks to the daemon for the operator reads that file, so the operator never handles the token. Since 0.8.0, [`ripple call`](/ripple/reference/cli/#ripple-call) does not read it: it acts as an agent, with an agent token. The daemon deletes the file when it stops. Since 0.6.1, the file also names the port the daemon listens on, and a command sends the token to no other port: it [refuses](/ripple/reference/cli/#refusals) instead. An agent token never serves as an operator token, and the operator token never opens the agent tools.
 
 The operator token keeps other OS users out, not the operator's own processes. An agent session that can run shell commands as the operator's user can read `operator.token`, or run any `ripple` command, and act as the operator. Ripple keeps agents from operator work only by giving them no operator tool and teaching none in the [skill](#skill).
 

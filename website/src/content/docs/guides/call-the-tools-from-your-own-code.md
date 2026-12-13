@@ -129,3 +129,35 @@ The news loop:
 ## Check the version, and tolerate what grows
 
 [`agents`](/ripple/reference/tools/#agents) returns [`you`](/ripple/reference/tools/#agents), the agent your token acts as, and [`version`](/ripple/reference/tools/#agents), the daemon's version. Log it, or compare it with the version you tested against. Between releases, results may gain fields and values, and tools may gain optional arguments and refusal codes, as [what may change between releases](/ripple/reference/tools/#what-may-change-between-releases) says. So ignore fields you do not know, and handle a refusal code you do not know as a refusal.
+
+## From a shell or a harness hook
+
+Since 0.8.0. A shell script or a harness hook needs no client library: [`ripple call`](/ripple/reference/cli/#ripple-call) calls one tool as one agent and prints the tool's JSON. Give it the agent token in a file only you can read, and name the file with [`--token-file`](/ripple/reference/cli/#--token-file), or set [`RIPPLE_TOKEN`](/ripple/reference/cli/#ripple_token):
+
+```sh
+ripple call agents --token-file /home/ada/team/builder.token
+```
+
+Its exit code and output tell the outcomes apart, as [the output of `ripple call`](/ripple/reference/cli/#ripple-call) lists. A [`send`](/ripple/reference/tools/#send) or [`reply`](/ripple/reference/tools/#reply) that exits `3` is run again with the same [`idempotency_key`](/ripple/reference/tools/#send), its [idempotency key](/ripple/learn/retries/#idempotency-key).
+
+A Claude Code `SessionStart` hook that checks the daemon and the token before the model runs, in a settings file or a plugin of your own:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "printf 'Ripple session-start check: '; ripple call agents" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+It reads the token from `RIPPLE_TOKEN`, which the session is started with, as the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) needs. A session without the plugin can keep the token out of its environment, and so out of every shell command it runs, with a token file of mode `0600` instead: `printf 'Ripple session-start check: '; ripple call agents --token-file /home/ada/team/builder.token`.
+
+When the call succeeds, the hook's output, which holds [`you`](/ripple/reference/tools/#agents) and [`version`](/ripple/reference/tools/#agents), reaches the session as context. The line of text before it matters. Claude Code's [hooks reference](https://code.claude.com/docs/en/hooks) says that a hook's stdout counts as JSON output for Claude Code only when it is one JSON object, and that for `SessionStart` it adds plain-text stdout as context. So the JSON of `ripple call` alone never reaches the session.
+
+When the call exits `1`, `2` or `3`, Claude Code starts the session anyway, and the model sees nothing of the hook: its stderr shows only in the hook's result. The [real run with Claude Code 2.1.346](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/ripple-call) measured all four exits. On other events exit `2` means more: the same reference says it blocks the action, such as a `PreToolUse` tool call, so a hook script that runs `ripple call` there turns its codes into the ones it means.

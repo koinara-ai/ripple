@@ -6,7 +6,7 @@ A harness reads an agent's MCP configuration (a URL and static headers) when it 
 - **Token.** `rpl_` followed by 43 base64url characters (32 random bytes). It is opaque and does not contain the name. Ripple keeps only its SHA-256 hash, so a lost token is replaced, never shown again.
 - **One valid token per agent.** `ripple agent rotate <name>` prints a new token and invalidates the old one at once. The agent's harness then fails until its configuration holds the new token and it reconnects. `ripple agent remove <name>` revokes the token and keeps the agent's messages. `ripple agent list` shows the agents.
 - **No token, no agent.** A request without a valid token acts as no agent and is refused.
-- **CLI.** When the CLI acts as an agent (a hook, a background waiter, a person registered as an agent), it reads that agent's token from the `RIPPLE_TOKEN` environment variable.
+- **CLI.** When the CLI acts as an agent (a hook, a background waiter, a person registered as an agent), it reads that agent's token from the file `--token-file` names, else from the `RIPPLE_TOKEN` environment variable. (Amended: `ripple call` and `--token-file`, [ADR 0045](0045-a-ripple-command-acts-as-an-agent-with-that-agents-own-token.md).)
 - **Scope.** A token is valid only at the daemon that issued it.
 
 The token keeps agents apart against mistakes, such as a copied configuration, and keeps out callers that lack it, such as a web page reaching localhost. It is not a wall between agents of one OS user, who can read each other's configuration files. Herdr Mail states the same trust boundary.
@@ -22,6 +22,6 @@ The token keeps agents apart against mistakes, such as a copied configuration, a
 
 ## Consequences
 
-- Two agents need two MCP configurations: a project configuration per worktree, or a per-launch file such as Claude Code's `--mcp-config`. OpenCode shares one connection only between directories whose URL and headers match, so per-agent tokens also keep two OpenCode agents on separate connections.
+- Two agents need two MCP configurations: a project configuration per worktree, or a per-launch file such as Claude Code's `--mcp-config`. Sessions that share one configuration can still act as two agents through `ripple call`, each with its own token from `--token-file` or `RIPPLE_TOKEN`, from their shell commands and harness hooks. (Amended: `ripple call`, [ADR 0045](0045-a-ripple-command-acts-as-an-agent-with-that-agents-own-token.md).) OpenCode shares one connection only between directories whose URL and headers match, so per-agent tokens also keep two OpenCode agents on separate connections.
 - The setup docs must show the header for each harness, `oauth: false` for OpenCode (it starts OAuth by default), and a literal token for Gemini CLI, which does not expand environment variables whose names contain `TOKEN` in headers.
 - The local security model decides the rest: the `Origin` check, the HTTP answer to a missing or revoked token, where the hashes live, and how the operator's CLI authenticates for `ripple agent` commands.

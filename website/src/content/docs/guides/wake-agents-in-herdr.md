@@ -31,7 +31,7 @@ Since 0.7.0. To wake through [Claude Code](/ripple/guides/wake-agents-in-claude-
 
 Herdr gives every pane it starts the variables `HERDR_PANE_ID` and `HERDR_SOCKET_PATH`. Add two headers to the agent's [harness configuration](/ripple/learn/configuration-as-code/#harness-configuration), next to its `Authorization` header, so that its [session](/ripple/learn/agents-and-addresses/#session) reports them to Ripple. A session outside Herdr sends an empty pane header. Since 0.7.0. An empty or absent pane header clears the agent's pane: see [Wake](/ripple/learn/waiting-and-waking/#wake). `<agent token>` is the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for this agent.
 
-Since 0.7.0. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) for Claude Code and OMP sends both headers already, so a plugin session needs no edit.
+Since 0.7.0. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) for Claude Code and OMP sends both headers already, so a plugin session needs no edit. Since 0.8.0, [`ripple call`](/ripple/reference/cli/#herdr_pane_id-claude_code_messaging_socket) sends both headers from the same variables, so a call from the pane keeps its pane, and one from elsewhere with the agent's token clears it.
 
 Otherwise, in Claude Code (`.mcp.json` or the file given to `--mcp-config`), and OMP (`.omp/mcp.json`):
 

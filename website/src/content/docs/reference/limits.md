@@ -48,6 +48,15 @@ A `wait` cancelled by a 2025-era client runs on until news or its timeout, as [`
 
 Since 0.7.0. A stop with 5,000 waits held exits `0`, with no `RangeError` in the daemon's log, for both 2026-era and 2025-era clients. Before 0.7.0, a stop with more than about 2,000 waits held could exit `1` or keep running ([#145](https://github.com/ivanzamarro/ripple/issues/145)). Every message sent before the stop is in the store. The [load test report](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/load-test) has the runs and how to repeat them.
 
+## `ripple call`
+
+Since 0.8.0. [`ripple call`](/ripple/reference/cli/#ripple-call) waits for the daemon's answer for at most:
+- [`news`](/ripple/reference/tools/#news): no limit. The daemon holds it until news.
+- [`wait`](/ripple/reference/tools/#wait): its `timeout_seconds` plus 10 seconds, when that is a whole number from `0` to `600`, else 60 seconds (the default 50, plus 10).
+- every other tool: 10 seconds, the [operator-request limit](#operator-requests).
+
+Past it, the command exits `3` with `The Ripple daemon at http://127.0.0.1:<port> did not answer within <n> s. Restart ripple serve.` on stderr. It reads at most 1 MiB of an answer; a longer one exits `1` as an answer without a Ripple body.
+
 ## Operator requests
 
 Since 0.7.0. Every operator request of the `ripple` CLI, from `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply`, waits at most 10 seconds for the daemon. A daemon that accepts a request and never answers it, or never finishes its answer, makes the command exit `3` with the reason on stderr, as [the refusals of the command line](/ripple/reference/cli/#refusals) list. [`ripple watch`](/ripple/reference/cli/#ripple-watch) polls, so each of its requests waits the same way. Ctrl-C still stops it. Since 0.7.0, [`ripple hold`](/ripple/reference/cli/#ripple-hold-list) and [`ripple hook`](/ripple/reference/cli/#ripple-hook-list) wait the same way, except [`ripple hold release`](/ripple/reference/cli/#ripple-hold-release), which waits 60 seconds, since the hooks a release runs may take [45 seconds in all](/ripple/reference/configuration-file/#timeout_ms). A registration or a rotation in [`ripple apply`](/ripple/reference/cli/#ripple-apply) that times out stops as a lost token, with the `--rotate` advice.

@@ -9,7 +9,7 @@ Agents reach Ripple through the MCP server `ripple` at `http://127.0.0.1:7475/mc
 
 Every result is a JSON object, returned as structured content and as the same JSON in a text block. A refused call is a tool error whose text is `{"error":{"code","message"}}`. Codes are stable; messages may change.
 
-To call the tools from a script or your own program, see [Call the tools from your own code](/ripple/guides/call-the-tools-from-your-own-code/).
+To call the tools from a script or your own program, see [Call the tools from your own code](/ripple/guides/call-the-tools-from-your-own-code/). Since 0.8.0, a shell or a harness hook can call one with [`ripple call`](/ripple/reference/cli/#ripple-call).
 
 ## Refusals of every call
 

@@ -1,5 +1,6 @@
 import { Maybe } from '@/shared/domain/Maybe';
-import { CommandFailure } from './CommandFailure';
+import type { CommandFailure } from './CommandFailure';
+import { notRippleBody } from './daemonMessages';
 
 // A Ripple answer of the daemon, or one object inside it, and the fields a command reads from it.
 // A field that is missing or of another type means the daemon did not answer as Ripple does.
@@ -97,9 +98,6 @@ export class DaemonAnswer {
   }
 
   private notRippleBody(): CommandFailure {
-    return new CommandFailure(
-      `The Ripple daemon at ${this.origin.baseUrl} answered HTTP ${this.origin.status} without a Ripple body.`,
-      1,
-    );
+    return notRippleBody(this.origin.baseUrl, this.origin.status);
   }
 }
