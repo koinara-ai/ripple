@@ -10,16 +10,18 @@ import { LiveProcesses } from '../live-processes';
 // A stand-in for the herdr CLI. Marker files in its folder decide what it does: `socket` makes the
 // server listen, `hang-stop` makes `herdr server stop` never answer. The server records its pid and
 // HOME, every `server stop` is counted, and `pane process-info` names the groups in shell.pid and
-// agent.pid. Every process it starts ends on its own within 30 s.
+// agent.pid. The server writes its pid last, and `workspace` answers only once it has: a loaded host
+// otherwise reaches the start deadline before the server says why it has no socket (#461). Every
+// process it starts ends on its own within 30 s.
 const fakeHerdr = `#!/bin/sh
 here=$(dirname "$0")
 case "$1" in
   server)
     case "$2" in
       stop) echo stop >> "$here/stops"; [ -f "$here/hang-stop" ] && { sleep 30; :; }; exit 0 ;;
-      *) echo $$ > "$here/server.pid"; echo "$HOME" > "$here/home"; echo 'no socket for you' >&2; sleep 30; : ;;
+      *) echo 'no socket for you' >&2; echo "$HOME" > "$here/home"; echo $$ > "$here/server.pid"; sleep 30; : ;;
     esac ;;
-  workspace) [ -f "$here/socket" ] && exit 0; exit 1 ;;
+  workspace) [ -f "$here/socket" ] && exit 0; n=0; while [ ! -s "$here/server.pid" ] && [ $n -lt 300 ]; do sleep 0.1; n=$((n+1)); done; exit 1 ;;
   agent) exit 0 ;;
   pane) printf '{"result":{"process_info":{"shell_pid":%s,"foreground_process_group_id":%s},"type":"pane_process_info"}}\\n' "$(cat "$here/shell.pid")" "$(cat "$here/agent.pid")" ;;
   *) exit 1 ;;
