@@ -10,17 +10,22 @@ import {
   type SchemaViolation,
 } from '@/configuration/infrastructure/file/schemaViolations';
 import { TomlDocument } from '@/configuration/infrastructure/file/TomlDocument';
+import { HookSet, type HookTable } from '@/messaging/domain/value-objects/HookSet';
 import { Maybe } from '@/shared/domain/Maybe';
 import type { DaemonSettings, Wake } from '@/shared/infrastructure/daemon/daemonSettings';
 import schema from './ripple.schema.json' with { type: 'json' };
 
 // Reads ripple.toml (ADR 0024): TOML 1.0 checked against the published schema, every error with
-// its line, and every path resolved against the file's folder or the home directory.
+// its line, and every path resolved against the file's folder or the home directory. Once the file
+// passes the schema and the uniqueness rules, its hooks are checked by messaging's own rules, each
+// refusal at its line; a file with a schema error shows its hook errors at the next check
+// (ADR 0025).
 
 export type Configuration = {
   readonly daemon: DaemonSettings;
   readonly agents: readonly DeclaredAgent[];
   readonly skillFolders: readonly string[];
+  readonly hooks: HookSet;
 };
 
 export type ConfigurationError = { line: number; message: string };
@@ -39,6 +44,7 @@ type ValidFile = {
   daemon?: { port?: number; data_dir?: string; wake?: Wake | Wake[] };
   agent?: { name: string; harness: Harness; mcp_config: string }[];
   skill?: { install: string[] };
+  hook?: HookTable[];
 };
 
 // A path in the file means the same from any working directory: relative to the file's folder,
@@ -73,7 +79,7 @@ const foldersDeclaredIn = (file: unknown): SchemaViolation[] => {
 const skillFoldersOf = (entry: string, location: Location): string[] =>
   entry === 'user' ? location.userSkillFolders : [resolvePath(entry, location)];
 
-const configurationOf = (file: ValidFile, location: Location): Configuration => ({
+const configurationOf = (file: ValidFile, location: Location, hooks: HookSet): Configuration => ({
   daemon: {
     port: Maybe.fromNullable(file.daemon?.port),
     dataDirectory: Maybe.fromNullable(file.daemon?.data_dir).map((path) =>
@@ -89,6 +95,7 @@ const configurationOf = (file: ValidFile, location: Location): Configuration => 
   skillFolders: [
     ...new Set((file.skill?.install ?? []).flatMap((entry) => skillFoldersOf(entry, location))),
   ],
+  hooks,
 });
 
 const textOf = (value: unknown): Maybe<string> =>
@@ -131,5 +138,16 @@ export const parseConfiguration = (source: string, location: Location): ParsedCo
   if (violations.length > 0) {
     return invalidAt(document, violations);
   }
-  return { kind: 'valid', configuration: configurationOf(file as ValidFile, location) };
+  const valid = file as ValidFile;
+  const creation = HookSet.create(valid.hook ?? []);
+  if ('refusals' in creation) {
+    return invalidAt(
+      document,
+      creation.refusals.map(({ message, details }) => ({
+        path: ['hook', Number(details.hook), String(details.key)],
+        message,
+      })),
+    );
+  }
+  return { kind: 'valid', configuration: configurationOf(valid, location, creation.hookSet) };
 };

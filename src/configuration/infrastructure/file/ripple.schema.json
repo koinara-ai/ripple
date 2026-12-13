@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ivanzamarro.github.io/ripple/schemas/ripple.schema.json",
   "title": "ripple.toml",
-  "description": "Ripple's configuration file: the daemon's settings, its agents with the harness configuration of each, and where the agent skill is installed. ripple config check validates a file against this schema, and ripple apply brings the daemon and the harness configurations in line with it. It never holds a token.",
+  "description": "Ripple's configuration file: the daemon's settings, its agents with the harness configuration of each, where the agent skill is installed, and the hooks that check messages. ripple config check validates a file against this schema, and ripple apply brings the daemon and the harness configurations in line with it. It never holds a token.",
   "type": "object",
   "additionalProperties": false,
   "required": ["version"],
@@ -81,6 +81,69 @@
           "description": "Skill folders: \"user\" for ~/.agents/skills and ~/.claude/skills, or a folder relative to this file or starting with ~/, as ripple skill install --dir takes it.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "hook": {
+      "description": "The hooks that check messages, one [[hook]] table each, run in file order at their gate (ADR 0025). The default loop-guard runs first at deliver, unless a hook of that name replaces it at its own place or turns it off. ripple serve --config runs them; ripple config check and ripple apply refuse a file whose hooks break a rule, each refusal at its line.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "description": "The hook's name, unique in the file: 1 to 32 lowercase letters, digits and -, starting with a letter and not ending with -. A hook named after a default hook, loop-guard, replaces it.",
+            "type": "string"
+          },
+          "on": {
+            "description": "The gate the hook checks: send, when the sender sends, or deliver, before each recipient gets the message. Required unless off is set.",
+            "enum": ["send", "deliver"]
+          },
+          "from": {
+            "description": "The senders it checks. The agent names it matches: a valid agent name, or a prefix of one followed by *, which matches every agent whose name starts with it. A bare * matches every agent. Absent, every agent.",
+            "type": "string"
+          },
+          "to": {
+            "description": "The recipients it checks. The agent names it matches: a valid agent name, or a prefix of one followed by *, which matches every agent whose name starts with it. A bare * matches every agent. Absent, every agent.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The kind of message it checks: note, question, answer or result. Absent, every kind.",
+            "type": "string"
+          },
+          "decide": {
+            "description": "What the hook decides for a message it matches: accept ends its gate's chain and lets the message through it, refuse refuses the send, hold keeps the message from its recipient until the operator releases or rejects it (deliver only).",
+            "enum": ["accept", "refuse", "hold"]
+          },
+          "reason": {
+            "description": "Why the hook refuses or holds, for the sender and the operator: required with decide = \"refuse\" or \"hold\", and only then. Control characters become spaces, and it is cut to 500 UTF-16 code units.",
+            "type": "string"
+          },
+          "rate": {
+            "description": "Decide only once the pair of agents reaches a number of messages in a window: the messages between the two, both ways and in any state, with the sends a hook refused, in the last seconds. messages from 1 to 10000, seconds from 1 to 86400.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["messages", "seconds"],
+            "properties": {
+              "messages": {
+                "description": "The count that triggers the decision.",
+                "type": "integer"
+              },
+              "seconds": {
+                "description": "The window, in seconds.",
+                "type": "integer"
+              }
+            }
+          },
+          "tell_sender": {
+            "description": "Whether the sender sees the hook's name and reason when it refuses or holds. Default true on send, false on deliver, true on loop-guard.",
+            "type": "boolean"
+          },
+          "off": {
+            "description": "true turns a default hook off: write it with the default's name and nothing else.",
+            "type": "boolean"
+          }
         }
       }
     }

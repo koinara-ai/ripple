@@ -98,7 +98,8 @@ const runFault = ({ run, decide }: HookTable) =>
 
 const decideFault = ({ on, run, decide }: HookTable) => {
   if (decide === undefined) {
-    return run === undefined ? ['decide is missing: give run or decide.'] : [];
+    // shortcut: no file takes run before #195, which names it here again.
+    return run === undefined ? ['decide is missing: give accept, refuse or hold.'] : [];
   }
   if (!isOneOf(decisions, decide)) {
     return ['decide must be accept, refuse or hold.'];

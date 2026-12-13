@@ -9,6 +9,7 @@ type Path = (string | number)[];
 
 const typeNames: Record<string, string> = {
   array: 'an array',
+  boolean: 'true or false',
   integer: 'an integer',
   object: 'a table',
   string: 'a string',
@@ -27,6 +28,9 @@ const hasType = (value: unknown, type: unknown): boolean => {
   }
   if (type === 'string') {
     return typeof value === 'string';
+  }
+  if (type === 'boolean') {
+    return typeof value === 'boolean';
   }
   return isTable(value);
 };

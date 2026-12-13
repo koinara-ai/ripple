@@ -241,8 +241,12 @@ The **Verdict** of a **Built-in hook** that lets a **Message** through its **Gat
 _Avoid_: allow, approve, whitelist
 
 **Default hook**:
-A **Built-in hook** that runs unless the **Operator** turns it off, such as the loop guard.
+A **Built-in hook** that runs unless the **Operator** turns it off, such as the **Loop guard**.
 _Avoid_: default filter, standard check
+
+**Loop guard**:
+The **Default hook** that holds a **Message** between two **Agents** once they have exchanged too many **Messages** in a short time, the sends a **Hook** refused counted among them, so that a loop waits for the **Operator**. In `ripple.toml` it is named `loop-guard`, and a **Hook** of that name replaces it.
+_Avoid_: rate limiter, throttle
 
 **Audit hook**:
 A **Hook** that runs after something has happened to a **Message**, to record or report it, and never changes it. It is not a **Notification**.

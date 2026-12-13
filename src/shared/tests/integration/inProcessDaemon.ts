@@ -64,7 +64,7 @@ const withBudget = (around: Around, budget: number): Around => {
 export const startInProcessDaemon = async (
   around = passThrough,
   budget = 200,
-  hookSet?: HookSet,
+  hookSet: HookSet = Factory.defaultHooks(),
 ): Promise<InProcessDaemon> => {
   const bounded = withBudget(around, budget);
   const dataDirectory = await mkdtemp(join(tmpdir(), 'ripple-in-process-'));

@@ -32,6 +32,7 @@ Commands:
   hold list                                list the messages hooks hold, oldest first
   hold release <id>                        run the message's remaining hooks and deliver it if they pass
   hold reject <id>                         reject a held message for good
+  hook list                                list the hooks the daemon runs, in chain order
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
   inspect conversation <id>                show every message of the conversation of a message
@@ -44,7 +45,7 @@ Commands:
   skill install [--dir <path>]...          install the agent skill for the harnesses
   skill print                              print the agent skill
   --version                                print the version
-  agent, hold and inspect commands take --config <path>, to reach the daemon its [daemon] table names
+  agent, hold, hook and inspect commands take --config <path>, to reach the daemon its [daemon] table names
   --help                                   print this help
 `;
 
@@ -78,10 +79,17 @@ const configurationFileOption = { config: { type: 'string' } } as const;
 
 const defaultConfigurationFile = 'ripple.toml';
 
-// `ripple serve` reads a configuration file only when --config names one (ADR 0024).
+const noDaemonSettings: DaemonSettings = {
+  port: Maybe.none(),
+  dataDirectory: Maybe.none(),
+  wake: [],
+};
+
+// `ripple serve` and the operator commands read a configuration file only when --config names
+// one (ADR 0024).
 const daemonSettingsFrom = async (path: Maybe<string>): Promise<DaemonSettings> =>
   path.fold<Promise<DaemonSettings>>(
-    () => Promise.resolve({ port: Maybe.none(), dataDirectory: Maybe.none(), wake: [] }),
+    () => Promise.resolve(noDaemonSettings),
     async (file) => (await Factory.readConfiguration(file, homedir())).daemon,
   );
 
@@ -109,7 +117,10 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       throw optionsFailure(error, serveUsage);
     }
   })();
-  const configured = await daemonSettingsFrom(Maybe.fromNullable(parsed.values.config));
+  const { daemon: configured, hooks } = await Maybe.fromNullable(parsed.values.config).fold(
+    async () => ({ daemon: noDaemonSettings, hooks: Factory.defaultHooks() }),
+    (file) => Factory.readConfiguration(file, homedir()),
+  );
   // --wake replaces the file's whole list, as every flag wins over the file (ADR 0024).
   const wake = wakeOptions.length > 0 ? wakeOptions : configured.wake;
   const dataDirectory = dataDirectoryFrom(
@@ -122,8 +133,9 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       dataDirectory,
       port,
       version,
+      announcements: Factory.describeHooks(hooks),
       createRequestHandler: (store, operatorToken) =>
-        Factory.createDaemonRequestHandler(store, operatorToken, version, wake),
+        Factory.createDaemonRequestHandler(store, operatorToken, version, wake, hooks),
     });
   } catch (error) {
     throw new CommandFailure(error instanceof Error ? error.message : String(error), 1);
@@ -167,7 +179,7 @@ const daemonAddressFrom = async (
   });
   if (typeof values.config === 'boolean' || values.config === '') {
     throw new CommandFailure(
-      "Option '--config <path>' argument missing\nusage: ripple agent|hold|inspect <command> --config <path>",
+      "Option '--config <path>' argument missing\nusage: ripple agent|hold|hook|inspect <command> --config <path>",
       2,
     );
   }
@@ -233,6 +245,14 @@ const agent = async (commandArgs: string[]): Promise<CommandOutput> => {
     default:
       throw agentUsageFailure(subcommand);
   }
+};
+
+const hook = async (commandArgs: string[]): Promise<CommandOutput> => {
+  const { args, dataDirectory, port } = await daemonAddressFrom(commandArgs);
+  if (args.length === 1 && args[0] === 'list') {
+    return Factory.createHookCommandHandler(dataDirectory, port, version).list();
+  }
+  throw usageFailure('hook list');
 };
 
 const holdUsage = new Map([
@@ -485,6 +505,8 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return inspect(rest);
     case 'hold':
       return hold(rest);
+    case 'hook':
+      return hook(rest);
     case 'config':
       return config(rest);
     case 'apply':

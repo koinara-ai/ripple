@@ -1,6 +1,7 @@
 import type { AddAgentUseCase } from '@/messaging/application/AddAgentUseCase';
 import type { ListAgentsUseCase } from '@/messaging/application/ListAgentsUseCase';
 import type { ListHeldMessagesUseCase } from '@/messaging/application/ListHeldMessagesUseCase';
+import type { ListHooksUseCase } from '@/messaging/application/ListHooksUseCase';
 import type { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import type { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
 import type { RejectHeldMessageUseCase } from '@/messaging/application/RejectHeldMessageUseCase';
@@ -39,6 +40,7 @@ export type OperatorUseCases = {
   listHeldMessages: ListHeldMessagesUseCase;
   releaseHeldMessage: ReleaseHeldMessageUseCase;
   rejectHeldMessage: RejectHeldMessageUseCase;
+  listHooks: ListHooksUseCase;
 };
 
 type Route = {
@@ -136,6 +138,11 @@ export class OperatorController {
       path: /^\/operator\/holds\/([^/]+)\/reject$/,
       answer: async (_request, [id = '']) =>
         Response.json(await this.useCases.rejectHeldMessage.execute(id)),
+    },
+    {
+      method: 'GET',
+      path: /^\/operator\/hooks$/,
+      answer: async () => Response.json(this.useCases.listHooks.execute()),
     },
   ];
 

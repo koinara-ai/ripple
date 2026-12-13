@@ -10,6 +10,7 @@ import type { DeclaredAgent } from '@/configuration/domain/value-objects/Declare
 import type { HarnessConfigurationState } from '@/configuration/domain/value-objects/HarnessConfigurationState';
 import type { RegisteredAgent } from '@/configuration/domain/value-objects/RegisteredAgent';
 import { ApplyCommandHandler } from '@/configuration/infrastructure/cli/ApplyCommandHandler';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { Maybe } from '@/shared/domain/Maybe';
 import { CommandFailure } from '@/shared/infrastructure/cli/CommandFailure';
 
@@ -44,6 +45,7 @@ const split = (request: ConfigurationRequest) =>
       },
       agents: [...request.agents],
       skillFolders: [...request.skillFolders],
+      hooks: hookSetOf([]),
     },
     { rotations: request.rotations, drift: request.drift },
   ] as const;

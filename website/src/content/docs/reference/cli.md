@@ -21,15 +21,15 @@ One `ripple` binary is both the daemon and the operator's command line. Results 
 
 An empty `RIPPLE_DATA_DIR`, `RIPPLE_PORT`, `XDG_DATA_HOME` or `LOCALAPPDATA` counts as unset. `ripple config check`, `ripple skill`, `ripple --version` and `ripple --help` read none of them.
 
-Since 0.6.1. `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set. Since 0.7.0, `ripple hold` does the same.
+Since 0.6.1. `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set. Since 0.7.0, `ripple hold` and `ripple hook` do the same.
 
 ### `RIPPLE_DATA_DIR`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0) and `ripple hold` (since 0.7.0). The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, when [`--data-dir`](#--data-dir) is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon).
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0), `ripple hold` and `ripple hook` (since 0.7.0). The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, when [`--data-dir`](#--data-dir) is not given. Since 0.3.0, it wins over the [configuration file](/ripple/reference/configuration-file/#daemon).
 
 ### `RIPPLE_PORT`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0) and `ripple hold` (since 0.7.0). The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too.
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch` (since 0.6.0), `ripple hold` and `ripple hook` (since 0.7.0). The daemon's port, when [`--port`](#--port) is not given. Since 0.3.0, it wins over the configuration file. Default `7475`. A value that is not a number from `0` to `65535` is a usage error, exit `2`. Since 0.7.0, the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too.
 
 ### `RIPPLE_TOKEN`
 
@@ -71,7 +71,7 @@ Each flag has one entry, whichever commands take it. Each command's section belo
 
 Since 0.3.0. Names a [configuration file](/ripple/learn/configuration-as-code/#configuration-file). [`ripple serve`](#ripple-serve), [`ripple config check`](#ripple-config-check) and [`ripple apply`](#ripple-apply) take it, and each section below says what it reads from the file.
 
-Since 0.7.0. [`ripple agent`](#ripple-agent-add), [`ripple hold`](#ripple-hold-list) and [`ripple inspect`](#ripple-inspect-inbox) take it too, as `--config <path>` or `--config=<path>`, anywhere among their arguments. [`ripple watch`](#ripple-watch) does not. They reach the daemon at the port and data directory of the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) table, after [`RIPPLE_PORT`](#ripple_port) and [`RIPPLE_DATA_DIR`](#ripple_data_dir), as [`ripple apply`](#ripple-apply) does. Without `--config`, they read no file. A file that is missing or has errors stops them with exit `1`, as [`ripple config check`](#ripple-config-check) reports it. A `--config` with no path, or an empty one, exits `2` with `Option '--config <path>' argument missing` and its usage line on stderr. Given twice, the last path wins.
+Since 0.7.0. [`ripple agent`](#ripple-agent-add), [`ripple hold`](#ripple-hold-list), [`ripple hook`](#ripple-hook-list) and [`ripple inspect`](#ripple-inspect-inbox) take it too, as `--config <path>` or `--config=<path>`, anywhere among their arguments. [`ripple watch`](#ripple-watch) does not. They reach the daemon at the port and data directory of the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) table, after [`RIPPLE_PORT`](#ripple_port) and [`RIPPLE_DATA_DIR`](#ripple_data_dir), as [`ripple apply`](#ripple-apply) does. Without `--config`, they read no file. A file that is missing or has errors stops them with exit `1`, as [`ripple config check`](#ripple-config-check) reports it. A `--config` with no path, or an empty one, exits `2` with `Option '--config <path>' argument missing` and its usage line on stderr. Given twice, the last path wins.
 
 ### `--data-dir`
 
@@ -117,7 +117,7 @@ Takes `herdr`, since 0.5.0 `claude-code`, since 0.7.0 `opencode`, or since 0.7.0
 
 A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`, except [`ripple apply`](#ripple-apply)'s, which prints one line for each reason. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.` `ripple inspect search` checks its options first, so with none it gets the message listed below instead.
 
-Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. Since 0.7.0, `ripple hold` does too. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Since 0.7.0, `ripple agent`, `ripple hold` and `ripple inspect` take their port from the file too when given [`--config`](#--config). Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
+Since 0.6.1. Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. Since 0.7.0, `ripple hold` and `ripple hook` do too. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. Since 0.7.0, `ripple agent`, `ripple hold`, `ripple hook` and `ripple inspect` take their port from the file too when given [`--config`](#--config). Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
 
 - the file names another port: `The Ripple daemon on <data dir> started on port <recorded>, not <port>: nothing was sent. Set RIPPLE_PORT=<recorded>, or restart the daemon on port <port>.` When `<port>` is `0`, the line ends after `Set RIPPLE_PORT=<recorded>.`, since no restart keeps port `0`.
 - the file names no port, as a daemon of an earlier release writes it: `The Ripple daemon on <data dir> did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.`
@@ -147,11 +147,20 @@ The daemon refuses the arguments of the operator commands with its own messages.
 ripple serve [--config <path>] [--port <n>] [--data-dir <path>] [--wake herdr|claude-code|opencode|in-session]...
 ```
 
-Runs the [daemon](/ripple/learn/agents-and-addresses/#daemon) in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints one line on stderr, where `<version>` is this binary's version, as [`ripple --version`](#ripple---version) prints it:
+Runs the [daemon](/ripple/learn/agents-and-addresses/#daemon) in the foreground until it gets SIGINT or SIGTERM. Port `0` takes a free port. Once it is ready, it prints the line below on stderr, where `<version>` is this binary's version, as [`ripple --version`](#ripple---version) prints it:
 
 ```text
 ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/share/ripple
 ```
+
+Since 0.7.0, two lines come before it, naming the [hooks](/ripple/reference/configuration-file/#hook) of each gate in the order they run: `Send hooks: <name>, <name>.` or `No send hooks.`, then `Deliver hooks: <name>, <name>.` or `No deliver hooks.`. Without `--config`, the daemon runs the default hook `loop-guard` alone:
+
+```text
+No send hooks.
+Deliver hooks: loop-guard.
+```
+
+With `--config`, it runs the file's [`[[hook]]`](/ripple/reference/configuration-file/#hook) tables. A file whose hooks break a rule stops it with exit `1` before it listens, with the errors [`ripple config check`](#ripple-config-check) prints.
 
 - It listens on `127.0.0.1` only.
 - It creates the data directory with mode `700`. On Linux and macOS it refuses to start, with exit `1`, when the directory is open to other users.
@@ -323,6 +332,25 @@ ripple hold reject msg_4c6e8g0h2k4m6p8q0r2s
 Rejected msg_4c6e8g0h2k4m6p8q0r2s.
 ```
 
+## `ripple hook list`
+
+Since 0.7.0.
+
+```sh
+ripple hook list
+```
+
+Lists the [hooks](/ripple/reference/configuration-file/#hook) the daemon runs: the send hooks, then the deliver hooks, each in the order they run. `FROM`, `TO` and `KIND` show `*` when the hook checks every sender, recipient or kind. `ACTION` is `accept`, `refuse` or `hold`, followed by ` at <messages> in <seconds>s` when the hook has a [`rate`](/ripple/reference/configuration-file/#rate). `TELL SENDER` is `yes` when the sender sees the hook's name and reason, as [`tell_sender`](/ripple/reference/configuration-file/#tell_sender) says. `DEFAULT` is `yes` for a default hook, and `no` for a file's hook, one that replaces a default included. `REASON` is the hook's [`reason`](/ripple/reference/configuration-file/#reason), empty for `accept`. It changes nothing:
+
+```text
+NAME        ON       FROM       TO          KIND    ACTION              TELL SENDER  DEFAULT  REASON
+outside     send     *          external-*  *       refuse              yes          no       No messages leave the team.
+loop-guard  deliver  *          *           *       hold at 60 in 600s  yes          yes      These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject.
+review      deliver  builder-*  *           result  hold                no           no       A lead checks results first.
+```
+
+With no hook loaded, as when the file turns `loop-guard` off and declares no other, it prints nothing on stdout and says `No hooks are loaded.` on stderr. Any other argument exits `2` with `usage: ripple hook list`.
+
 ## `ripple inspect inbox`
 
 ```sh
@@ -427,7 +455,7 @@ ripple.toml:3: Missing key agent[0].mcp_config.
 ripple.toml:5: agent[0].harness must be "claude-code", "opencode", "omp" or "plugin".
 ```
 
-Since 0.7.0, the harness list names `plugin`. A TOML syntax error is reported alone, since the file cannot be read past it, at the line where the reading stopped, which can be several lines after the mistake. A missing file prints `There is no configuration file at ripple.toml. Write one, or name it with --config.` and exits `1`.
+Since 0.7.0, the harness list names `plugin`. Since 0.7.0, it checks the rules of each [`[[hook]]`](/ripple/reference/configuration-file/#hook) table too, but only in a file that passes the schema: a file with a schema error shows those errors alone. A TOML syntax error is reported alone, since the file cannot be read past it, at the line where the reading stopped, which can be several lines after the mistake. A missing file prints `There is no configuration file at ripple.toml. Write one, or name it with --config.` and exits `1`.
 
 ## `ripple apply`
 

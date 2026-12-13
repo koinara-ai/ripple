@@ -199,6 +199,53 @@ describe('Configuration as code', () => {
       await removeDataDirectory(daemon.dataDirectory);
     });
 
+    it('refuses a file whose hooks break a rule as config check and serve do, acting on none', async () => {
+      await writeFile(
+        configurationPath,
+        [
+          team,
+          '[[hook]]',
+          'name = "outside"',
+          'decide = "refuse"',
+          'reason = "No."',
+          '',
+          '[[hook]]',
+          'name = "wait"',
+          'on = "send"',
+          'decide = "hold"',
+          'reason = "Check it."',
+          '',
+        ].join('\n'),
+      );
+      const refusal = [
+        `${configurationPath}:16: hook[0].on is missing: name the hook point, send or deliver.`,
+        `${configurationPath}:24: hook[1].decide cannot be hold on send: refuse instead.`,
+        '',
+      ].join('\n');
+
+      const checked = await ripple(['config', 'check', '--config', configurationPath]);
+      const applied = await apply();
+      const served = await ripple([
+        'serve',
+        '--config',
+        configurationPath,
+        '--port',
+        '0',
+        '--data-dir',
+        join(folder, 'never-served'),
+      ]);
+      const listed = await ripple(['agent', 'list'], operatorEnvironment(daemon));
+
+      expect([checked, applied, served]).toEqual(
+        Array.from({ length: 3 }, () => ({ stdout: '', stderr: refusal, exitCode: 1 })),
+      );
+      expect(listed.stderr).toBe('No agents yet. Register one with ripple agent add <name>.\n');
+      expect(await exists(join(folder, '.ripple'))).toBe(false);
+      expect(await exists(join(folder, 'skills'))).toBe(false);
+      expect(await exists(join(folder, 'app'))).toBe(false);
+      expect(await exists(join(folder, 'never-served'))).toBe(false);
+    });
+
     it('prints the plan of a dry run and changes nothing', async () => {
       const dryRun = await apply('--dry-run');
       const listed = await ripple(['agent', 'list'], operatorEnvironment(daemon));
@@ -861,6 +908,86 @@ describe('Configuration as code', () => {
     expect(daemon.dataDirectory).toBe(chosen);
   });
 
+  describe('with hooks in the file', () => {
+    it('announces its hooks before it serves, and refuses a send the file refuses', async () => {
+      const path = join(folder, 'ripple.toml');
+      await writeFile(
+        path,
+        [
+          'version = 1',
+          '[[hook]]',
+          'name = "outside"',
+          'on = "send"',
+          'to = "external-*"',
+          'decide = "refuse"',
+          'reason = "No messages leave the team."',
+          '[[hook]]',
+          'name = "loop-guard"',
+          'on = "deliver"',
+          'decide = "hold"',
+          'reason = "A loop."',
+          'rate = { messages = 3, seconds = 60 }',
+          '',
+        ].join('\n'),
+      );
+      const daemon = await startDaemon(undefined, { args: ['--config', path] });
+      try {
+        const register = async (name: string) =>
+          (await ripple(['agent', 'add', name], operatorEnvironment(daemon))).stdout.trim();
+        const coordinator = await connectAgent(daemon, await register('coordinator'), 'modern');
+        await register('builder');
+        await register('external-x');
+
+        const refused = await coordinator.callTool({
+          name: 'send',
+          arguments: { to: ['builder', 'external-x'], kind: 'note', body: 'Ship it.' },
+        });
+        const inbox = await ripple(['inspect', 'inbox', 'builder'], operatorEnvironment(daemon));
+        const outsideInbox = await ripple(
+          ['inspect', 'inbox', 'external-x'],
+          operatorEnvironment(daemon),
+        );
+        const hooks = await ripple(['hook', 'list'], operatorEnvironment(daemon));
+
+        expect(daemon.log()).toContain(
+          `Send hooks: outside.\nDeliver hooks: loop-guard.\nripple ${version} serving`,
+        );
+        expect(refused.isError).toBe(true);
+        expect(JSON.parse((refused.content as { text: string }[])[0]?.text ?? '')).toMatchObject({
+          error: { code: 'message_refused', hook: 'outside', to: 'external-x' },
+        });
+        expect(inbox.stderr).toBe('builder has no open messages.\n');
+        expect(outsideInbox.stderr).toBe('external-x has no open messages.\n');
+        expect(hooks.stdout).toBe(
+          [
+            'NAME        ON       FROM  TO          KIND  ACTION            TELL SENDER  DEFAULT  REASON',
+            'outside     send     *     external-*  *     refuse            yes          no       No messages leave the team.',
+            'loop-guard  deliver  *     *           *     hold at 3 in 60s  yes          no       A loop.',
+            '',
+          ].join('\n'),
+        );
+      } finally {
+        await daemon.stop();
+        await removeDataDirectory(daemon.dataDirectory);
+      }
+    });
+
+    it('announces no hook at either gate once loop-guard is off', async () => {
+      const path = join(folder, 'ripple.toml');
+      await writeFile(path, 'version = 1\n[[hook]]\nname = "loop-guard"\noff = true\n');
+
+      const daemon = await startDaemon(undefined, { args: ['--config', path] });
+      const hooks = await ripple(['hook', 'list'], operatorEnvironment(daemon));
+      await daemon.stop();
+      await removeDataDirectory(daemon.dataDirectory);
+
+      expect(daemon.log()).toContain(
+        `No send hooks.\nNo deliver hooks.\nripple ${version} serving`,
+      );
+      expect(hooks).toEqual({ stdout: '', stderr: 'No hooks are loaded.\n', exitCode: 0 });
+    });
+  });
+
   describe("operator commands reach the daemon of the file's [daemon] table", () => {
     let daemon: RunningDaemon;
     let path: string;
@@ -904,6 +1031,13 @@ describe('Configuration as code', () => {
       });
     });
 
+    it('lists the hooks of the daemon its file names with --config', async () => {
+      const listed = await ripple(['hook', 'list', '--config', path], withoutEnvironment);
+
+      expect(listed.exitCode).toBe(0);
+      expect(listed.stdout).toContain('loop-guard  deliver');
+    });
+
     for (const option of [['--config'], ['--config=']]) {
       it(`refuses ${option.join(' ')} with no path`, async () => {
         const listed = await ripple(['agent', 'list', ...option], withoutEnvironment);
@@ -911,7 +1045,7 @@ describe('Configuration as code', () => {
         expect(listed).toEqual({
           stdout: '',
           stderr:
-            "Option '--config <path>' argument missing\nusage: ripple agent|hold|inspect <command> --config <path>\n",
+            "Option '--config <path>' argument missing\nusage: ripple agent|hold|hook|inspect <command> --config <path>\n",
           exitCode: 2,
         });
       });

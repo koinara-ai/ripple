@@ -4,6 +4,7 @@ import {
   parseConfiguration,
 } from '@/configuration/infrastructure/file/parseConfiguration';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { Maybe } from '@/shared/domain/Maybe';
 
 const location = {
@@ -26,6 +27,7 @@ describe('Parsing a configuration file', () => {
         daemon: { port: Maybe.none(), dataDirectory: Maybe.none(), wake: [] },
         agents: [],
         skillFolders: [],
+        hooks: hookSetOf([]),
       },
     });
   });
@@ -470,7 +472,7 @@ describe('Parsing a configuration file', () => {
       errors: [
         { line: 1, message: 'version must be 1.' },
         { line: 3, message: 'daemon.port must be an integer.' },
-        { line: 4, message: 'Unknown key agnet: use version, daemon, agent or skill.' },
+        { line: 4, message: 'Unknown key agnet: use version, daemon, agent, skill or hook.' },
       ],
     });
   });
@@ -520,5 +522,344 @@ describe('Parsing a configuration file', () => {
     parseConfiguration(source, location);
 
     expect(Reflect.get({}, 'polluted')).toBeUndefined();
+  });
+});
+
+describe('Parsing the hooks of a configuration file', () => {
+  const chainsOf = (parsed: ParsedConfiguration) => {
+    if (parsed.kind === 'invalid') {
+      throw new Error(`The file is invalid: ${JSON.stringify(parsed.errors)}`);
+    }
+    const { hooks } = parsed.configuration;
+    return (['send', 'deliver'] as const).map((gate) =>
+      hooks.chainOf(gate).map((hook) => hook.name.value),
+    );
+  };
+
+  it('gives the default hooks to a file with no hook', () => {
+    const parsed = parseConfiguration(lines('version = 1'), location);
+
+    expect(chainsOf(parsed)).toEqual([[], ['loop-guard']]);
+  });
+
+  it("yields the file's hooks, in file order, after the default hooks", () => {
+    const source = lines(
+      'version = 1',
+      '',
+      '[[hook]]',
+      'name = "outside"',
+      'on = "send"',
+      'to = "external-*"',
+      'decide = "refuse"',
+      'reason = "No messages leave the team."',
+      'tell_sender = true',
+      '',
+      '[[hook]]',
+      'name = "review"',
+      'on = "deliver"',
+      'from = "builder-*"',
+      'kind = "result"',
+      'decide = "hold"',
+      'reason = "A lead checks results first."',
+      'rate = { messages = 3, seconds = 600 }',
+    );
+
+    const parsed = parseConfiguration(source, location);
+
+    expect(chainsOf(parsed)).toEqual([['outside'], ['loop-guard', 'review']]);
+  });
+
+  it('yields no hook when the file turns loop-guard off', () => {
+    const source = lines('version = 1', '[[hook]]', 'name = "loop-guard"', 'off = true');
+
+    const parsed = parseConfiguration(source, location);
+
+    expect(chainsOf(parsed)).toEqual([[], []]);
+  });
+
+  it('gives every hook refusal at its line, in line order, a missing key at its table', () => {
+    const source = lines(
+      'version = 1',
+      '[[hook]]',
+      'name = "outside"',
+      'decide = "refuse"',
+      'reason = "No."',
+      '[[hook]]',
+      'name = "wait"',
+      'on = "send"',
+      'decide = "hold"',
+      'reason = "Check it."',
+      '[[hook]]',
+      'name = "outside"',
+      'on = "deliver"',
+      'decide = "accept"',
+    );
+
+    const parsed = parseConfiguration(source, location);
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [
+        { line: 2, message: 'hook[0].on is missing: name the hook point, send or deliver.' },
+        { line: 9, message: 'hook[1].decide cannot be hold on send: refuse instead.' },
+        { line: 12, message: 'hook[2].name "outside" is already the name of hook[0].' },
+      ],
+    });
+  });
+
+  it('refuses a key the schema does not know by name, at its line', () => {
+    const source = lines(
+      'version = 1',
+      '[[hook]]',
+      'name = "scan"',
+      'on = "send"',
+      'run = ["scan"]',
+      '[[hook]]',
+      'name = "wait"',
+      'on = "deliver"',
+      'decide = "hold"',
+      'reson = "Typo."',
+    );
+
+    const parsed = parseConfiguration(source, location);
+
+    expect(parsed).toMatchObject({
+      kind: 'invalid',
+      errors: [
+        { line: 5, message: expect.stringMatching(/^Unknown key hook\[0\]\.run: use /) },
+        { line: 10, message: expect.stringMatching(/^Unknown key hook\[1\]\.reson: use /) },
+      ],
+    });
+  });
+
+  it('refuses tell_sender and off that are not true or false, at their lines', () => {
+    const source = lines(
+      'version = 1',
+      '[[hook]]',
+      'name = "wait"',
+      'on = "deliver"',
+      'decide = "hold"',
+      'reason = "Check it."',
+      'tell_sender = "yes"',
+      '[[hook]]',
+      'name = "loop-guard"',
+      'off = 1',
+    );
+
+    const parsed = parseConfiguration(source, location);
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [
+        { line: 7, message: 'hook[0].tell_sender must be true or false.' },
+        { line: 10, message: 'hook[1].off must be true or false.' },
+      ],
+    });
+  });
+
+  // Every key of a hook, with a wrong type and a wrong value, at each level: the schema answers
+  // for the type, and messaging's rules for the value.
+  const accepted = ['name = "wait"', 'on = "deliver"', 'decide = "hold"', 'reason = "Check it."'];
+  it.each<[string, string[], number, string]>([
+    [
+      'a hook with no name',
+      ['on = "deliver"', 'decide = "accept"'],
+      2,
+      'Missing key hook[0].name.',
+    ],
+    [
+      'name = 1',
+      ['name = 1', 'on = "deliver"', 'decide = "accept"'],
+      3,
+      'hook[0].name must be a string.',
+    ],
+    [
+      'name = "Scan"',
+      ['name = "Scan"', 'on = "deliver"', 'decide = "accept"'],
+      3,
+      'hook[0].name "Scan" is not a valid hook name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-".',
+    ],
+    [
+      'on = 1',
+      ['name = "wait"', 'on = 1', 'decide = "accept"'],
+      4,
+      'hook[0].on must be "send" or "deliver".',
+    ],
+    ['from = 1', [...accepted, 'from = 1'], 7, 'hook[0].from must be a string.'],
+    [
+      'from = "Builder-*"',
+      [...accepted, 'from = "Builder-*"'],
+      7,
+      'hook[0].from must be an agent name, with a trailing * allowed: "Builder-*" is not.',
+    ],
+    ['to = 1', [...accepted, 'to = 1'], 7, 'hook[0].to must be a string.'],
+    [
+      'to = "**"',
+      [...accepted, 'to = "**"'],
+      7,
+      'hook[0].to must be an agent name, with a trailing * allowed: "**" is not.',
+    ],
+    ['kind = 1', [...accepted, 'kind = 1'], 7, 'hook[0].kind must be a string.'],
+    [
+      'kind = "memo"',
+      [...accepted, 'kind = "memo"'],
+      7,
+      'hook[0].kind must be note, question, answer or result.',
+    ],
+    [
+      'decide = 1',
+      ['name = "wait"', 'on = "deliver"', 'decide = 1'],
+      5,
+      'hook[0].decide must be "accept", "refuse" or "hold".',
+    ],
+    [
+      'decide = "allow"',
+      ['name = "wait"', 'on = "deliver"', 'decide = "allow"'],
+      5,
+      'hook[0].decide must be "accept", "refuse" or "hold".',
+    ],
+    [
+      'reason = 1',
+      ['name = "wait"', 'on = "deliver"', 'decide = "hold"', 'reason = 1'],
+      6,
+      'hook[0].reason must be a string.',
+    ],
+    [
+      'reason = "  "',
+      ['name = "wait"', 'on = "deliver"', 'decide = "hold"', 'reason = "  "'],
+      6,
+      'hook[0].reason is missing or empty: say why the hook refuses or holds.',
+    ],
+    ['rate = 3', [...accepted, 'rate = 3'], 7, 'hook[0].rate must be a table.'],
+    [
+      'rate with no seconds',
+      [...accepted, 'rate = { messages = 3 }'],
+      7,
+      'Missing key hook[0].rate.seconds.',
+    ],
+    [
+      'rate.messages = 1.5',
+      [...accepted, 'rate = { messages = 1.5, seconds = 6 }'],
+      7,
+      'hook[0].rate.messages must be an integer.',
+    ],
+    [
+      'rate.seconds = "6"',
+      [...accepted, 'rate = { messages = 3, seconds = "6" }'],
+      7,
+      'hook[0].rate.seconds must be an integer.',
+    ],
+    [
+      'rate.window = 1',
+      [...accepted, 'rate = { messages = 3, seconds = 6, window = 1 }'],
+      7,
+      'Unknown key hook[0].rate.window: use messages or seconds.',
+    ],
+    [
+      'rate.messages = 0',
+      [...accepted, 'rate = { messages = 0, seconds = 6 }'],
+      7,
+      'hook[0].rate must hold whole numbers: messages from 1 to 10000, seconds from 1 to 86400.',
+    ],
+    [
+      'tell_sender = "yes"',
+      [...accepted, 'tell_sender = "yes"'],
+      7,
+      'hook[0].tell_sender must be true or false.',
+    ],
+    ['off = 1', ['name = "loop-guard"', 'off = 1'], 4, 'hook[0].off must be true or false.'],
+    ['off = false', ['name = "loop-guard"', 'off = false'], 4, 'hook[0].off takes only true.'],
+  ])('refuses %s at its line', (_, keys, line, message) => {
+    const parsed = parseConfiguration(lines('version = 1', '[[hook]]', ...keys), location);
+
+    expect(parsed).toEqual({ kind: 'invalid', errors: [{ line, message }] });
+  });
+
+  it.each([
+    [
+      'a single [hook] table',
+      lines('version = 1', '[hook]', 'name = "wait"'),
+      'hook must be an array.',
+    ],
+    ['hook = "wait"', lines('version = 1', 'hook = "wait"'), 'hook must be an array.'],
+    ['hook = [1]', lines('version = 1', 'hook = [1]'), 'hook[0] must be a table.'],
+  ])('refuses %s at its line', (_, source, message) => {
+    const parsed = parseConfiguration(source, location);
+
+    expect(parsed).toEqual({ kind: 'invalid', errors: [{ line: 2, message }] });
+  });
+
+  it('names every key a hook takes when it refuses an unknown one', () => {
+    const source = lines('version = 1', '[[hook]]', 'name = "wait"', 'reson = "Typo."');
+
+    const parsed = parseConfiguration(source, location);
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [
+        {
+          line: 4,
+          message:
+            'Unknown key hook[0].reson: use name, on, from, to, kind, decide, reason, rate, tell_sender or off.',
+        },
+      ],
+    });
+  });
+
+  it('gives the refusals in line order, whatever order the hook rules find them in', () => {
+    const source = lines(
+      'version = 1',
+      '[[hook]]',
+      'name = "wait"',
+      'on = "deliver"',
+      'decide = "accept"',
+      '[[hook]]',
+      'name = "wait"',
+      'on = "deliver"',
+      'decide = "accept"',
+      '[[hook]]',
+      'on = "send"',
+      'decide = "hold"',
+      'reason = "Check it."',
+      'name = "Late"',
+    );
+
+    const parsed = parseConfiguration(source, location);
+
+    expect(parsed).toEqual({
+      kind: 'invalid',
+      errors: [
+        { line: 7, message: 'hook[1].name "wait" is already the name of hook[0].' },
+        { line: 12, message: 'hook[2].decide cannot be hold on send: refuse instead.' },
+        {
+          line: 14,
+          message:
+            'hook[2].name "Late" is not a valid hook name: use 1 to 32 lowercase letters, digits and "-", starting with a letter and not ending with "-".',
+        },
+      ],
+    });
+  });
+
+  it('shows only the schema errors of a file that also breaks a hook rule', () => {
+    const source = lines(
+      'version = 1',
+      '[[hook]]',
+      'name = "wait"',
+      'on = "send"',
+      'decide = "hold"',
+      'reason = "Check it."',
+      '[[hook]]',
+      'name = "late"',
+      'on = "arrive"',
+      'decide = "refuse"',
+      'reason = "No."',
+    );
+
+    const parsed = parseConfiguration(source, location);
+
+    expect(parsed).toMatchObject({
+      kind: 'invalid',
+      errors: [{ line: 9, message: expect.stringMatching(/^hook\[1\]\.on must be /) }],
+    });
   });
 });

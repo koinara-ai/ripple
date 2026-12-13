@@ -43,6 +43,7 @@ describe('A daemon told to stop', () => {
       dataDirectory: directory,
       port: 0,
       version: 'test',
+      announcements: [],
       createRequestHandler: () =>
         new DaemonRequestHandler({
           authenticateAgent: async () => 'nobody',

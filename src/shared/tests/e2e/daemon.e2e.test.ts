@@ -45,11 +45,11 @@ describe('The daemon', () => {
     await removeDataDirectory(daemon.dataDirectory);
   });
 
-  it('announces its version, MCP URL and data directory on stderr once it is ready', () => {
+  it('announces its hooks, then its version, MCP URL and data directory on stderr once it is ready', () => {
     const log = daemon.log();
 
-    expect(log).toContain(
-      `ripple ${version} serving ${daemon.mcpUrl} with data in ${daemon.dataDirectory}`,
+    expect(log).toStartWith(
+      `No send hooks.\nDeliver hooks: loop-guard.\nripple ${version} serving ${daemon.mcpUrl} with data in ${daemon.dataDirectory}\n`,
     );
   });
 
@@ -201,6 +201,7 @@ describe('The daemon', () => {
 
     expect(second.exitCode).toBe(1);
     expect(second.stderr).toContain(`Cannot listen on 127.0.0.1:${daemon.port}`);
+    expect(second.stderr).not.toContain('hooks');
     expect(await Bun.file(operatorTokenPath(directory)).exists()).toBe(false);
     await removeDataDirectory(directory);
   });
@@ -214,6 +215,7 @@ describe('Starting and stopping the daemon', () => {
     const serve = await runRipple(['serve', '--port', '0', '--data-dir', directory]);
 
     expect(serve.exitCode).toBe(1);
+    expect(serve.stderr).not.toContain('hooks');
     expect(serve.stderr).toContain(
       `The data directory ${directory} is open to other users (mode 755).`,
     );

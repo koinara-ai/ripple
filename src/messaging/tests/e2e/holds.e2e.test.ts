@@ -105,6 +105,8 @@ describe('A loop held by loop-guard and decided by the operator', () => {
     [['hold', 'list', 'extra'], 'usage: ripple hold list\n'],
     [['hold', 'release'], 'usage: ripple hold release <id>\n'],
     [['hold', 'reject', 'one', 'two'], 'usage: ripple hold reject <id>\n'],
+    [['hook'], 'usage: ripple hook list\n'],
+    [['hook', 'list', 'extra'], 'usage: ripple hook list\n'],
   ])('refuses ripple %p as a usage error', async (args, stderr) => {
     expect(await ripple(...args)).toEqual({ stdout: '', stderr, exitCode: 2 });
   });
@@ -126,5 +128,19 @@ describe('A daemon that holds nothing', () => {
     const listed = await runRipple(['hold', 'list'], operatorEnvironment(daemon));
 
     expect(listed).toEqual({ stdout: '', stderr: 'No messages are held.\n', exitCode: 0 });
+  });
+
+  it('lists the default loop-guard as the one hook it runs', async () => {
+    const listed = await runRipple(['hook', 'list'], operatorEnvironment(daemon));
+
+    expect(listed).toEqual({
+      stdout: [
+        'NAME        ON       FROM  TO  KIND  ACTION              TELL SENDER  DEFAULT  REASON',
+        'loop-guard  deliver  *     *   *     hold at 60 in 600s  yes          yes      These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject.',
+        '',
+      ].join('\n'),
+      stderr: '',
+      exitCode: 0,
+    });
   });
 });

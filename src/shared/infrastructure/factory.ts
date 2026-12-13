@@ -15,7 +15,9 @@ import { SqliteContactRepository } from '@/messaging/infrastructure/adapters/Sql
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
 import { SqliteRefusalRepository } from '@/messaging/infrastructure/adapters/SqliteRefusalRepository';
 import { AgentCommandHandler } from '@/messaging/infrastructure/cli/AgentCommandHandler';
+import { describeHookChains } from '@/messaging/infrastructure/cli/describeHookChains';
 import { HoldCommandHandler } from '@/messaging/infrastructure/cli/HoldCommandHandler';
+import { HookCommandHandler } from '@/messaging/infrastructure/cli/HookCommandHandler';
 import { InspectCommandHandler } from '@/messaging/infrastructure/cli/InspectCommandHandler';
 import { WatchCommandHandler } from '@/messaging/infrastructure/cli/WatchCommandHandler';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
@@ -48,22 +50,27 @@ import { SqliteTransaction } from './sqlite/SqliteTransaction';
 // The composition root. `ripple serve` builds the daemon's graph once; an operator command builds
 // only a client of the daemon (ADR 0013).
 
-// shortcut: only the default hooks until ripple.toml declares hooks (PR 3 of #194).
-const defaultHooks = (): HookSet => {
-  const creation = HookSet.create([]);
-  if ('refusals' in creation) {
-    throw new Error('The default hooks are invalid.');
-  }
-  return creation.hookSet;
-};
-
 export class Factory {
+  // The hooks of a daemon served without a configuration file: the default hooks (ADR 0025).
+  static defaultHooks(): HookSet {
+    const creation = HookSet.create([]);
+    if ('refusals' in creation) {
+      throw new Error('The default hooks are invalid.');
+    }
+    return creation.hookSet;
+  }
+
+  // The lines `ripple serve` prints before it serves: the hooks of each gate (ADR 0025).
+  static describeHooks(hookSet: HookSet): string[] {
+    return describeHookChains(hookSet);
+  }
+
   static createDaemonRequestHandler(
     store: Database,
     operatorToken: OperatorToken,
     version: string,
     wake: readonly Wake[],
-    hookSet: HookSet = defaultHooks(),
+    hookSet: HookSet,
   ): DaemonRequestHandler {
     const clock = new SystemClock();
     const newsSignal = new InProcessNewsSignal(clock);
@@ -125,6 +132,7 @@ export class Factory {
       listHeldMessages: useCases.listHeldMessages,
       releaseHeldMessage: useCases.releaseHeldMessage,
       rejectHeldMessage: useCases.rejectHeldMessage,
+      listHooks: useCases.listHooks,
     });
     return new DaemonRequestHandler({
       authenticateAgent: (token) => useCases.authenticateAgent.execute(token),
@@ -156,6 +164,14 @@ export class Factory {
     version: string,
   ): HoldCommandHandler {
     return new HoldCommandHandler(new DaemonClient(dataDirectory, port, version));
+  }
+
+  static createHookCommandHandler(
+    dataDirectory: string,
+    port: number,
+    version: string,
+  ): HookCommandHandler {
+    return new HookCommandHandler(new DaemonClient(dataDirectory, port, version));
   }
 
   static createInspectCommandHandler(

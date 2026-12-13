@@ -37,6 +37,31 @@ describe('The violations of a JSON Schema', () => {
     ]);
   });
 
+  const flagSchema = { type: 'object', properties: { off: { type: 'boolean' } } };
+
+  it('says that a value must be true or false', () => {
+    const violations = findSchemaViolations(flagSchema, { off: 'true' });
+
+    expect(violations).toEqual([{ path: ['off'], message: 'off must be true or false.' }]);
+  });
+
+  it.each([true, false])('finds none in %p where true or false belongs', (off) => {
+    expect(findSchemaViolations(flagSchema, { off })).toEqual([]);
+  });
+
+  it('names true or false among the types of the alternatives a value fits none of', () => {
+    const schema = {
+      type: 'object',
+      properties: { tell: { anyOf: [{ type: 'boolean' }, { type: 'string' }] } },
+    };
+
+    const violations = findSchemaViolations(schema, { tell: 1 });
+
+    expect(violations).toEqual([
+      { path: ['tell'], message: 'tell must be true or false or a string.' },
+    ]);
+  });
+
   it('names a missing required key', () => {
     const schema = { ...portSchema, required: ['port'] };
 
@@ -176,11 +201,11 @@ describe('The violations of a JSON Schema', () => {
   });
 
   it('refuses a schema type it does not know', () => {
-    const schema = { type: 'object', properties: { on: { type: 'boolean' } } };
+    const schema = { type: 'object', properties: { on: { type: 'number' } } };
 
-    const checking = () => findSchemaViolations(schema, { on: true });
+    const checking = () => findSchemaViolations(schema, { on: 1.5 });
 
-    expect(checking).toThrow('The schema uses type boolean, which this validator does not check.');
+    expect(checking).toThrow('The schema uses type number, which this validator does not check.');
   });
 
   it('refuses an unknown keyword even under a key the value lacks', () => {

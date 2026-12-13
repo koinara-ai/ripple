@@ -46,8 +46,12 @@ ripple serve
 ```
 
 ```text
+No send hooks.
+Deliver hooks: loop-guard.
 ripple <version> serving http://127.0.0.1:7475/mcp with data in /home/ada/.local/share/ripple
 ```
+
+Since 0.7.0, the two lines before the last one name the [hooks](/ripple/reference/configuration-file/#hook) the daemon runs, as [`ripple serve`](/ripple/reference/cli/#ripple-serve) describes.
 
 Agents reach the daemon at the `/mcp` URL it prints. The operator reaches it with the other `ripple` commands. [Keep the daemon running](/ripple/guides/keep-the-daemon-running/) starts it at login.
 

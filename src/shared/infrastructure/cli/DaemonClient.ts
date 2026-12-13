@@ -71,6 +71,20 @@ export type InspectedMessage = MessageEntry & {
 // A held message as the operator lists it, with the hook that held it and why (ADR 0025).
 export type HeldMessage = MessageSummary & { to: string; hook: string; reason: string };
 
+// A hook the daemon runs, as the operator lists it (ADR 0025).
+export type HookEntry = {
+  name: string;
+  on: string;
+  from: Maybe<string>;
+  to: Maybe<string>;
+  kind: Maybe<string>;
+  decide: Maybe<string>;
+  reason: Maybe<string>;
+  rate: Maybe<{ messages: number; seconds: number }>;
+  tellSender: boolean;
+  isDefault: boolean;
+};
+
 // What a release or a reject did: the state after it, and the hook and reason of a new hold or of
 // the hook that refused it on release.
 export type HoldDecision = { state: string; hook: Maybe<string>; reason: Maybe<string> };
@@ -243,6 +257,26 @@ export class DaemonClient {
     return holdDecisionOf(
       await this.send('POST', `/operator/holds/${encodeURIComponent(id)}/release`),
     );
+  }
+
+  async listHooks(): Promise<HookEntry[]> {
+    // Stryker disable next-line StringLiteral: tsc rejects it
+    const answer = await this.send('GET', '/operator/hooks');
+    return answer.readObjects('hooks').map((hook) => ({
+      name: hook.readText('name'),
+      on: hook.readText('on'),
+      from: hook.readOptionalText('from'),
+      to: hook.readOptionalText('to'),
+      kind: hook.readOptionalText('kind'),
+      decide: hook.readOptionalText('decide'),
+      reason: hook.readOptionalText('reason'),
+      rate: hook.readOptionalObject('rate').map((rate) => ({
+        messages: rate.readNumber('messages'),
+        seconds: rate.readNumber('seconds'),
+      })),
+      tellSender: hook.readBoolean('tell_sender'),
+      isDefault: hook.readBoolean('default'),
+    }));
   }
 
   async rejectHold(id: string): Promise<void> {

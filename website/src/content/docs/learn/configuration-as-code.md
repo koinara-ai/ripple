@@ -13,7 +13,7 @@ An operator who sets up a coordinator and three builders runs [`ripple agent add
 
 ### Configuration file
 
-A **Configuration file**, `ripple.toml`, is the file in which the operator declares a [daemon](/ripple/learn/agents-and-addresses/#daemon)'s settings, its [agents](/ripple/learn/agents-and-addresses/#agent) with the [harness](/ripple/learn/agents-and-addresses/#harness) and harness configuration of each, and where the [skill](/ripple/learn/agents-and-addresses/#skill) is installed. It never holds an agent token, so it can be kept in version control:
+A **Configuration file**, `ripple.toml`, is the file in which the operator declares a [daemon](/ripple/learn/agents-and-addresses/#daemon)'s settings, its [agents](/ripple/learn/agents-and-addresses/#agent) with the [harness](/ripple/learn/agents-and-addresses/#harness) and harness configuration of each, where the [skill](/ripple/learn/agents-and-addresses/#skill) is installed, and since 0.7.0 the [hooks](/ripple/reference/configuration-file/#hook) that check messages, which [`ripple serve --config`](/ripple/reference/cli/#ripple-serve) runs. It never holds an agent token, so it can be kept in version control:
 
 ```toml
 version = 1

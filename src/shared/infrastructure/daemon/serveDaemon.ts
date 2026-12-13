@@ -8,13 +8,15 @@ import { preparePrivateDataDirectory } from './preparePrivateDataDirectory';
 import { softLimit, watchDescriptors } from './watchDescriptors';
 
 // `ripple serve` (ADRs 0013, 0015, 0016): private umask and data directory, the store held
-// exclusively, the loopback listener, then the operator token, then the startup line.
+// exclusively, the loopback listener, then the operator token, then the startup lines: the
+// announcements the command gives, then the line that says it serves.
 // It runs in the foreground until SIGINT or SIGTERM.
 
 export type ServeSettings = {
   dataDirectory: string;
   port: number;
   version: string;
+  announcements: readonly string[];
   createRequestHandler: (store: Database, operatorToken: OperatorToken) => DaemonRequestHandler;
 };
 
@@ -85,6 +87,9 @@ export const serveDaemon = async (settings: ServeSettings): Promise<void> => {
     await server.stop(true);
     store.close();
     throw error;
+  }
+  for (const line of settings.announcements) {
+    console.error(line);
   }
   console.error(
     `ripple ${version} serving http://127.0.0.1:${server.port}/mcp with data in ${dataDirectory}`,

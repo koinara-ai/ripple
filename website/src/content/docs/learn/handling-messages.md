@@ -40,7 +40,7 @@ This handover is still open, though the last session read it: the new session ta
 
 Since 0.7.0.
 
-Two agents that answer each other can fall into a loop, and an operator who is not watching both inboxes would miss it. loop-guard, a built-in hook that every daemon runs, holds the 61st message between two agents within 600 seconds, and tells the sender why: "These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject."
+Two agents that answer each other can fall into a loop, and an operator who is not watching both inboxes would miss it. The loop guard (`loop-guard` in `ripple.toml` and `ripple hook list`), a built-in hook that every daemon runs unless its [configuration file](/ripple/reference/configuration-file/#hook) turns it off or replaces it, holds the 61st message between two agents within 600 seconds, counting the messages between them, both ways and in any state, and the sends a hook refused, and tells the sender why: "These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject."
 
 ### Held message
 
