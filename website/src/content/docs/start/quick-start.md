@@ -71,10 +71,11 @@ Since 0.6.0, it prints the last ten messages between your agents, then each new 
 
 ## Or let your agent set it up
 
-Steps 1 to 5 can be done by the agent itself. Paste this into the agent you want to connect, with `<NAME>` replaced by the name you want it to have, such as `builder-1`. It asks you before anything that needs you: `sudo`, starting the daemon, restarting its session.
+Steps 1 to 5 can be done by the agent itself. Paste this into the agent you want to connect, with `<NAME>` replaced by the name you want it to have, such as `builder-1`. It asks you before anything that needs you: `sudo`, starting the daemon, restarting its session. Since 0.8.1, the site also has an index for agents at [llms.txt](https://ivanzamarro.github.io/ripple/llms.txt), which lists every page with its link and description.
 
 ```text
 Set up Ripple (https://github.com/ivanzamarro/ripple) so that you can exchange messages with my other agents.
+The index of Ripple's docs for agents is https://ivanzamarro.github.io/ripple/llms.txt.
 1. If `ripple --version` fails, download the archive for this OS and CPU from
    https://github.com/ivanzamarro/ripple/releases/latest (ripple-<os>-<arch>), verify it against the
    release's SHA256SUMS, unpack it and put `ripple` on my PATH. Ask me before using sudo.

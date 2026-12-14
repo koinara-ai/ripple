@@ -4,7 +4,7 @@
   "scripts": {
     "sync": "bun scripts/sync-content.ts",
     "dev": "bun run sync && astro dev",
-    "build": "bun run sync && astro build",
+    "build": "bun run sync && astro build && bun scripts/check-llms.ts",
     "preview": "astro preview",
     "astro": "astro"
   },
