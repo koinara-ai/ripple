@@ -1,4 +1,5 @@
 import { readdirSync } from 'node:fs';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 
 // Bun gives a server no hook for a refused accept: at the open-file limit the daemon closes each
 // new connection and logs nothing, and clients see only ECONNRESET (#209). So the daemon counts
@@ -63,7 +64,7 @@ type Watch = {
 // shortcut: needs /dev/fd and sh, so it does nothing on Windows; upgrade when Windows is served.
 export const watchDescriptors = (
   limit: number | undefined,
-  { count = openCount, log = console.error, everyMs = checkEveryMs }: Partial<Watch> = {},
+  { count = openCount, log = logLine, everyMs = checkEveryMs }: Partial<Watch> = {},
 ) => {
   if (limit === undefined) {
     return () => undefined;

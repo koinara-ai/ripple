@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import {
   access,
   chmod,
@@ -1247,6 +1247,120 @@ describe('Configuration as code', () => {
       herdr.stop();
       claude.stop();
     }
+  });
+
+  // A listener on the recorded port that answers as the operator API does, except for the tokens
+  // `issue` gives: the CLI writes only a token of the ADR 0002 shape.
+  describe('against a listener whose tokens are not in the agent-token shape', () => {
+    let dataDirectory: string;
+    let agents: string[];
+    let issue: (name: string) => string;
+    const agentToken = (seed: string) => ['rpl', seed.repeat(43).slice(0, 43)].join('_');
+    const listener = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: async (request) => {
+        const { pathname } = new URL(request.url);
+        if (request.method === 'GET' && pathname === '/operator/agents') {
+          return Response.json({
+            agents: agents.map((name) => ({ name, status: 'active', waiting: false })),
+          });
+        }
+        const name =
+          pathname === '/operator/agents'
+            ? ((await request.json()) as { name: string }).name
+            : decodeURIComponent(pathname.split('/')[3] ?? '');
+        const token = issue(name);
+        if (pathname === '/operator/agents' && token.startsWith('rpl_')) {
+          agents = [...agents, name];
+        }
+        return Response.json({ token }, { status: 201 });
+      },
+    });
+    const configurationPath = () => join(folder, 'ripple.toml');
+    const operator = () => ({ RIPPLE_DATA_DIR: dataDirectory, RIPPLE_PORT: String(listener.port) });
+    const applying = (...args: string[]) =>
+      ripple(['apply', '--config', configurationPath(), ...args], operator());
+
+    beforeEach(async () => {
+      dataDirectory = await mkdtemp(join(tmpdir(), 'ripple-listener-'));
+      await writeFile(
+        join(dataDirectory, 'operator.token'),
+        `${['rpo', 'C'.repeat(43)].join('_')}\n${listener.port}\n`,
+      );
+      await writeFile(configurationPath(), team);
+      agents = [];
+      issue = (name) => agentToken(name.slice(0, 1).toUpperCase());
+    });
+
+    afterEach(async () => {
+      await rm(dataDirectory, { recursive: true, force: true });
+    });
+
+    afterAll(() => {
+      listener.stop(true);
+    });
+
+    it('writes the agents before the one answered with another shape, leaves its file as it was, and converges when run again', async () => {
+      const claudeCode = join(folder, '.ripple', 'coordinator.mcp.json');
+      const openCode = join(folder, 'app', 'opencode.json');
+      await mkdir(join(folder, 'app'));
+      const before = '{ "$schema": "https://opencode.ai/config.json" }\n';
+      await writeFile(openCode, before);
+      issue = (name) => (name === 'builder-1' ? '{env:SOME_VAR}' : agentToken('K'));
+
+      const stopped = await applying();
+      const untouched = await readFile(openCode, 'utf8');
+      issue = () => agentToken('G');
+      const again = await applying();
+      const converged = await applying();
+
+      expect(stopped.exitCode).toBe(1);
+      expect(stopped.stdout).toBe('');
+      expect(stopped.stderr).toContain(
+        `ripple apply stopped at "register builder-1 and write its configuration to ${openCode}": The Ripple daemon at http://127.0.0.1:${listener.port} answered HTTP 201 without a Ripple body.\n`,
+      );
+      expect(stopped.stderr).toContain('ripple apply again');
+      expect(await tokenInClaudeCode(claudeCode)).toBe(agentToken('K'));
+      expect(untouched).toBe(before);
+      expect(again.exitCode).toBe(0);
+      expect(again.stdout).toContain(
+        `Registered builder-1 and wrote its configuration to ${openCode}`,
+      );
+      expect(converged).toEqual({ stdout: 'Nothing to change.\n', stderr: '', exitCode: 0 });
+    });
+
+    it('prints no token for ripple agent add or rotate answered with another shape', async () => {
+      issue = () => '{file:~/x}';
+
+      const results = [
+        await ripple(['agent', 'add', 'builder-1'], operator()),
+        await ripple(['agent', 'rotate', 'builder-1'], operator()),
+      ];
+
+      const refusal = {
+        stdout: '',
+        stderr: `The Ripple daemon at http://127.0.0.1:${listener.port} answered HTTP 201 without a Ripple body.\n`,
+        exitCode: 1,
+      };
+      expect(results).toEqual([refusal, refusal]);
+    });
+
+    it('keeps the old configuration when a rotation is answered with another shape, and says its token may be lost', async () => {
+      const claudeCode = join(folder, '.ripple', 'coordinator.mcp.json');
+      await applying();
+      const written = await readFile(claudeCode, 'utf8');
+      issue = () => ['$', '{GITHUB_TOKEN}'].join('');
+
+      const stopped = await applying('--rotate', 'coordinator');
+
+      expect(stopped.exitCode).toBe(1);
+      expect(stopped.stdout).toBe('');
+      expect(stopped.stderr).toContain(
+        'The daemon may have given coordinator a new token that never reached its configuration, and then its old token no longer works.\n',
+      );
+      expect(await readFile(claudeCode, 'utf8')).toBe(written);
+    });
   });
 
   it('refuses a command line it cannot read, with the usage', async () => {

@@ -58,7 +58,14 @@ afterEach(() => {
 
 // Each adapter logs into the array of the test that made it, so a line a process of an earlier
 // test logs after its report never reaches a later test.
-const adapter = (settings: Partial<{ log: (line: string) => void; timer: Timer }> = {}) => {
+const adapter = (
+  settings: Partial<{
+    log: (line: string) => void;
+    timer: Timer;
+    slots: number;
+    now: () => number;
+  }> = {},
+) => {
   const lines = logged;
   return new BunCommandHooks({
     version: '9.9.9',
@@ -982,4 +989,342 @@ describe('A command hook run as a process', () => {
       expect(logged).toEqual(['hook audit:  [31mred', 'hook audit: back']);
     });
   });
+});
+
+// At most `slots` hook processes run at once: a run over it waits for a slot, within its own
+// timeout. Each fixture appends start and end to one journal and waits for its own go file, so the
+// test decides when each ends and reads, after all of them, how many ran at once.
+describe('Command hooks over their slots', () => {
+  const journal = () => join(folder, 'journal');
+  const gated = (name: string) =>
+    script(
+      `${name}.sh`,
+      `echo start >> '${journal()}'\ntrap "echo end >> '${journal()}'; exit 143" TERM\ni=0\nwhile [ ! -e '${join(folder, `go-${name}`)}' ] && [ $i -lt 200 ]; do sleep 0.02; i=$((i+1)); done\necho end >> '${journal()}'`,
+    );
+  const go = (name: string) => writeFileSync(join(folder, `go-${name}`), '');
+  const started = () =>
+    existsSync(journal())
+      ? readFileSync(journal(), 'utf8')
+          .split('\n')
+          .filter((line) => line === 'start').length
+      : 0;
+  // The most runs the journal shows at once.
+  const mostAtOnce = () =>
+    readFileSync(journal(), 'utf8')
+      .split('\n')
+      .reduce(
+        ({ now, most }, line) => {
+          const next = now + (line === 'start' ? 1 : line === 'end' ? -1 : 0);
+          return { now: next, most: Math.max(most, next) };
+        },
+        { now: 0, most: 0 },
+      ).most;
+
+  it('starts a waiting run once a slot frees, never more than the slots at once', async () => {
+    const hooks = adapter({ slots: 2 });
+    const runs = ['one', 'two', 'three'].map((name) => hooks.run(runOf([gated(name)])));
+    await waitFor(() => started() === 2, 'two runs to start');
+    const startedWhileFull = started();
+
+    go('one');
+    await waitFor(() => started() === 3, 'the third run to start');
+    go('two');
+    go('three');
+    const reports = await Promise.all(runs);
+
+    expect(startedWhileFull).toBe(2);
+    expect(reports.map((report) => report.happening)).toEqual([
+      expect.objectContaining({ happened: 'ended' }),
+      expect.objectContaining({ happened: 'ended' }),
+      expect.objectContaining({ happened: 'ended' }),
+    ]);
+    expect(mostAtOnce()).toBe(2);
+  });
+
+  it('times out a run whose timeout passes while it waits, spawning nothing', async () => {
+    const timers = manualTimers();
+    const hooks = adapter({ slots: 1, timer: timers.timer, now: () => 0 });
+    const first = hooks.run(runOf([gated('one')], { timeoutMs: 2_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    const waiting = hooks.run(runOf([gated('two')], { timeoutMs: 1_500 }));
+
+    timers.fire(1_500);
+    const report = await waiting;
+    go('one');
+    await first;
+
+    expect(report.happening).toEqual({ happened: 'timed-out', afterMs: 1_500 });
+    expect(started()).toBe(1);
+    expect(logged).toContain('hook scan timed out after 1500 ms waiting for one of 1 slots');
+  });
+
+  it('gives a run that waited only what is left of its timeout', async () => {
+    const timers = manualTimers();
+    let clock = 0;
+    const hooks = adapter({ slots: 1, timer: timers.timer, now: () => clock });
+    const first = hooks.run(runOf([gated('one')], { timeoutMs: 5_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    const waiting = hooks.run(runOf([gated('two')], { timeoutMs: 1_500 }));
+
+    clock = 400;
+    go('one');
+    await first;
+    await waitFor(() => started() === 2, 'the waiting run to start');
+    const leftIsLive = timers.isLive(1_100);
+    timers.fire(1_100);
+    const report = await waiting;
+    timers.fire(graceMs);
+
+    expect(leftIsLive).toBe(true);
+    expect(report.happening).toEqual({ happened: 'timed-out', afterMs: 1_500 });
+  });
+
+  it('gives a slot freed after a waiting run timed out to the next run, not to the run that left', async () => {
+    const timers = manualTimers();
+    const hooks = adapter({ slots: 1, timer: timers.timer, now: () => 0 });
+    const first = hooks.run(runOf([gated('one')], { timeoutMs: 5_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    const left = hooks.run(runOf([gated('two')], { timeoutMs: 1_000 }));
+    timers.fire(1_000);
+    await left;
+
+    go('one');
+    await first;
+    const third = hooks.run(runOf([gated('three')], { timeoutMs: 5_000 }));
+    await waitFor(() => started() === 2, 'the next run to start');
+    go('three');
+    const report = await third;
+
+    expect(report.happening).toMatchObject({ happened: 'ended' });
+  });
+
+  it('times out a run whose timeout passed by the time its slot frees, spawning nothing', async () => {
+    const timers = manualTimers();
+    let clock = 0;
+    const hooks = adapter({ slots: 1, timer: timers.timer, now: () => clock });
+    const first = hooks.run(runOf([gated('one')], { timeoutMs: 5_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    const late = hooks.run(runOf([gated('two')], { timeoutMs: 1_500 }));
+
+    clock = 2_000;
+    go('one');
+    await first;
+    const report = await late;
+
+    expect(report.happening).toEqual({ happened: 'timed-out', afterMs: 1_500 });
+    expect(started()).toBe(1);
+  });
+
+  it('spawns nothing for a run handed a slot just as the daemon stops', async () => {
+    let reads = 0;
+    let hooks: BunCommandHooks | undefined;
+    let stopping: Promise<void> | undefined;
+    // The clock is read twice by a run that waits: when it starts waiting, and in waitForSlot right
+    // after its promise resolves with the handed-over slot. That second read is the hand-over.
+    hooks = adapter({
+      slots: 1,
+      now: () => {
+        reads += 1;
+        if (reads === 2) {
+          stopping = hooks?.endAll();
+        }
+        return 0;
+      },
+    });
+    const first = hooks.run(runOf([gated('one')], { timeoutMs: 5_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    const handedOver = hooks.run(runOf([gated('two')], { timeoutMs: 5_000 }));
+
+    go('one');
+    await first;
+    const report = await handedOver;
+    await stopping;
+
+    expect(report.happening).toEqual({ happened: 'not-started' });
+    expect(started()).toBe(1);
+  });
+
+  it('keeps the other waiting runs in line when one of them times out', async () => {
+    const timers = manualTimers();
+    const hooks = adapter({ slots: 1, timer: timers.timer, now: () => 0 });
+    const first = hooks.run(runOf([gated('one')], { timeoutMs: 5_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    const leaving = hooks.run(runOf([gated('leaving')], { timeoutMs: 1_000 }));
+    const staying = hooks.run(runOf([gated('staying')], { timeoutMs: 4_000 }));
+
+    timers.fire(1_000);
+    await leaving;
+    go('one');
+    await first;
+    await waitFor(() => started() === 2, 'the run still waiting to start');
+    go('staying');
+    const report = await staying;
+
+    expect(report.happening).toMatchObject({ happened: 'ended' });
+  });
+
+  it('gives back no slot for a run that timed out while it waited, so the cap holds', async () => {
+    const timers = manualTimers();
+    const hooks = adapter({ slots: 1, timer: timers.timer, now: () => 0 });
+    const first = hooks.run(runOf([gated('one')], { timeoutMs: 5_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    const leaving = hooks.run(runOf([gated('leaving')], { timeoutMs: 1_000 }));
+    timers.fire(1_000);
+    await leaving;
+
+    const later = hooks.run(runOf([gated('later')], { timeoutMs: 4_000 }));
+    go('one');
+    await first;
+    await waitFor(() => started() === 2, 'the later run to start');
+    go('later');
+    await later;
+
+    expect(mostAtOnce()).toBe(1);
+  });
+
+  it('ends every waiting run when the daemon stops, spawning nothing', async () => {
+    const hooks = adapter({ slots: 1 });
+    const first = hooks.run(runOf([gated('one')], { timeoutMs: 5_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    const waiting = hooks.run(runOf([gated('two')], { timeoutMs: 5_000 }));
+
+    await hooks.endAll();
+    const report = await waiting;
+    await first;
+
+    expect(report.happening).toEqual({ happened: 'not-started' });
+    expect(started()).toBe(1);
+    expect(logged).toContain('hook scan did not start: the daemon is stopping');
+  });
+
+  it('gives the slot of a run that timed out to one waiting run only', async () => {
+    const timers = manualTimers();
+    const hooks = adapter({ slots: 1, timer: timers.timer, now: () => 0 });
+    const first = hooks.run(runOf([gated('one')], { timeoutMs: 1_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    const second = hooks.run(runOf([gated('two')], { timeoutMs: 3_000 }));
+    const third = hooks.run(runOf([gated('three')], { timeoutMs: 4_000 }));
+
+    timers.fire(1_000);
+    await first;
+    await waitFor(() => started() === 2, 'one waiting run to start');
+    go('two');
+    await second;
+    await waitFor(() => started() === 3, 'the last run to start');
+    go('three');
+    await third;
+
+    expect(mostAtOnce()).toBe(1);
+  });
+
+  it('frees the slot of a run that could not start, once', async () => {
+    const hooks = adapter({ slots: 1 });
+
+    const failed = await hooks.run(runOf([join(folder, 'missing')]));
+    const runs = ['one', 'two'].map((name) => hooks.run(runOf([gated(name)])));
+    await waitFor(() => started() === 1, 'one run to start');
+    go('one');
+    await waitFor(() => started() === 2, 'the other run to start');
+    go('two');
+    await Promise.all(runs);
+
+    expect(failed.happening).toEqual({ happened: 'not-started' });
+    expect(mostAtOnce()).toBe(1);
+  });
+
+  // The invariant of the slots: every slot taken is given back exactly once, whatever ends its
+  // run. With one slot and timers the test fires itself, a later run starts only if the slot came
+  // back, since nothing else would free it: each row ends with one, and it must start and end.
+  type Ending = (
+    hooks: BunCommandHooks,
+    timers: ReturnType<typeof manualTimers>,
+    setClock: (ms: number) => void,
+  ) => Promise<unknown>;
+  const holdThenEnd = async (
+    hooks: BunCommandHooks,
+    ending: (first: Promise<unknown>) => Promise<unknown>,
+  ) => {
+    const first = hooks.run(runOf([gated('first')], { timeoutMs: 5_000 }));
+    await waitFor(() => started() === 1, 'the first run to start');
+    return ending(first);
+  };
+  const endings: [string, Ending][] = [
+    [
+      'an exit',
+      (hooks) =>
+        holdThenEnd(hooks, (first) => {
+          go('first');
+          return first;
+        }),
+    ],
+    [
+      'a timeout kill',
+      (hooks, timers) =>
+        holdThenEnd(hooks, (first) => {
+          timers.fire(5_000);
+          timers.fire(graceMs);
+          return first.then(() => waitFor(() => !isAnyRunning(hooks), 'the killed run to end'));
+        }),
+    ],
+    [
+      'a timeout while waiting',
+      (hooks, timers) =>
+        holdThenEnd(hooks, async (first) => {
+          const waiting = hooks.run(runOf([gated('waiting')], { timeoutMs: 1_000 }));
+          timers.fire(1_000);
+          await waiting;
+          go('first');
+          await first;
+        }),
+    ],
+    ...[1_501, 1_500].map((clockAtHandOver): [string, Ending] => [
+      `a slot handed over ${clockAtHandOver - 1_500} ms past the deadline`,
+      (hooks, _timers, setClock) =>
+        holdThenEnd(hooks, async (first) => {
+          const late = hooks.run(runOf([gated('late')], { timeoutMs: 1_500 }));
+          setClock(clockAtHandOver);
+          go('first');
+          await first;
+          const report = await late;
+          // At or past its deadline, the run handed the slot fails as a timeout and spawns nothing.
+          expect(report.happening).toEqual({ happened: 'timed-out', afterMs: 1_500 });
+          expect(started()).toBe(1);
+        }),
+    ]),
+    ['a spawn failure', (hooks) => hooks.run(runOf([join(folder, 'missing')]))],
+    [
+      'a passed stdout cap',
+      (hooks, timers) => {
+        const flooding = hooks.run(
+          runOf([script('flood.sh', "head -c 131073 /dev/zero | tr '\\0' ' '\nsleep 2")]),
+        );
+        return flooding.then(() => {
+          timers.fire(graceMs);
+          return waitFor(() => !isAnyRunning(hooks), 'the flooding run to end');
+        });
+      },
+    ],
+  ];
+  const isAnyRunning = (hooks: BunCommandHooks) =>
+    (hooks as unknown as { running: Map<unknown, unknown> }).running.size > 0;
+
+  it.each(endings)(
+    'gives the slot back once after %s, so a later run starts and ends',
+    async (_ending, end) => {
+      const timers = manualTimers();
+      let clock = 0;
+      const hooks = adapter({ slots: 1, timer: timers.timer, now: () => clock });
+      await end(hooks, timers, (ms) => {
+        clock = ms;
+      });
+      const startedBefore = started();
+
+      const later = hooks.run(runOf([gated('later')], { timeoutMs: 5_000 }));
+      await waitFor(() => started() === startedBefore + 1, 'the later run to start');
+      go('later');
+      const report = await later;
+
+      expect(report.happening).toMatchObject({ happened: 'ended' });
+    },
+  );
 });

@@ -126,7 +126,7 @@ msg_yet6zc9371358xtyzbv3  2026-12-13T20:07:42.642Z  builder-1  coordinator  resu
 
 The operator decides each one:
 
-- `ripple hold release <id>` lets the message reach its recipient. Ripple first runs the `deliver` hooks that the message has not met. It prints `Released <id>.` when they all pass, `<id> is held again by <hook>: <reason>` when one holds it again, or `<id> was rejected by <hook>: <reason>` when one refuses it.
+- `ripple hold release <id>` lets the message reach its recipient. Ripple first runs the `deliver` hooks that the message has not met. It prints `Released <id>.` when they all pass, `<id> is held again by <hook>: <reason>` when one holds it again, or `<id> was rejected by <hook>: <reason>` when one refuses it. Since 0.8.1, it also refuses the release of a message that starts a conversation, and the message stays held, when the sender can no longer send to the recipient: see [`ripple hold release`](/ripple/reference/cli/#ripple-hold-release).
 - `ripple hold reject <id>` keeps the message from its recipient for good. The sender learns of the rejection from `wait`, with the state `rejected`. A rejected question comes instead as an abandoned question, with the cause `rejected`.
 
 While a hold stands, the sender cannot reply to the message. [`reply`](/ripple/reference/tools/#reply) refuses it:

@@ -6,7 +6,7 @@ import type {
   QuestionState,
 } from '@/shared/infrastructure/cli/DaemonClient';
 import { formatColumns, formatTable } from '@/shared/infrastructure/cli/formatTable';
-import { formatMessageEntry } from './formatMessageEntry';
+import { formatMessageEntry, indentedLines } from './formatMessageEntry';
 
 // `ripple inspect ...`: the operator's look into the store through the daemon. It changes nothing
 // (ADRs 0004 and 0013).
@@ -61,7 +61,7 @@ export class InspectCommandHandler {
     };
   }
 
-  // One `label  value` line per field that has a value, a blank line, then the body as stored.
+  // One `label  value` line per field that has a value, a blank line, then the body indented.
   async inspectMessage(id: string): Promise<CommandOutput> {
     const message = await this.daemonClient.showMessage(id);
     const fields: [string, Maybe<string>][] = [
@@ -89,10 +89,11 @@ export class InspectCommandHandler {
     );
     // The body as the send gate left it, when a deliver hook rewrote it (ADR 0025).
     const senderCopy = message.senderBody.fold(
-      () => '',
-      (body) => `\nThe sender's copy:\n${body}\n`,
+      () => [],
+      (body) => ['', "The sender's copy:", ...indentedLines(body)],
     );
-    return { stdout: `${formatColumns(lines)}\n${message.body}\n${senderCopy}`, stderr: '' };
+    const bodyLines = [...indentedLines(message.body), ...senderCopy];
+    return { stdout: `${formatColumns(lines)}\n${bodyLines.join('\n')}\n`, stderr: '' };
   }
 
   // Oldest first, as the daemon pages a conversation.

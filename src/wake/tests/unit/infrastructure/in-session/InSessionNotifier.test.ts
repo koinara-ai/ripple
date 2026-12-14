@@ -280,3 +280,63 @@ describe('The in-session notifier', () => {
     ]);
   });
 });
+
+// A rotation or a removal of the agent forgets it (Notifier.forget): one operation at the route,
+// which NewsService reports for either. One row per state the route can hold for the agent: a held
+// request ends with no count (the use case then refuses the token), every mark goes, and the route
+// reaches the agent no more, so a request it opens next is held, counts nothing and logs nothing.
+// A held request with a mark beside it never stands still: opening a request takes the mark, and
+// news with a request open answers it; the two meet only while counts are read, the last case.
+describe('The in-session notifier forgetting an agent', () => {
+  it.each([
+    ['nothing', async () => [] as Promise<unknown>[]],
+    ['a held request', async (notifier: InSessionNotifier) => [notifier.open(builder, open())]],
+    [
+      'a pending mark',
+      async (notifier: InSessionNotifier) => {
+        const first = notifier.open(builder, open());
+        notifier.notify(builder);
+        await first;
+        notifier.notify(builder);
+        return [];
+      },
+    ],
+  ])('holding %s, ends what it held and reaches the agent no more', async (_state, arrange) => {
+    const { news, countNews } = countOf({ unread: 1, other: 0 });
+    const lines: string[] = [];
+    const notifier = new InSessionNotifier(countNews, (line) => {
+      lines.push(line);
+    });
+    const held = await arrange(notifier);
+    const readsBefore = news.reads;
+
+    notifier.forget(builder);
+    const ends = await Promise.all(held);
+    const reachedAfterForget = notifier.reaches(builder);
+    const next = notifier.open(builder, open());
+
+    expect(ends).toEqual(held.map(() => ({ news: null, replaced: false })));
+    expect(reachedAfterForget).toBe(false);
+    expect(await endOf(next)).toBe('held');
+    expect({ reads: news.reads - readsBefore, lines }).toEqual({ reads: 0, lines: [] });
+  });
+
+  it('answers nothing and marks nothing when it forgets the agent while it reads its counts', async () => {
+    const { countNews, release } = lateCounts({ unread: 1, other: 0 });
+    const notifier = new InSessionNotifier(countNews);
+    const first = notifier.open(builder, open());
+    notifier.notify(builder);
+    await first;
+    const held = notifier.open(builder, open());
+    notifier.notify(builder);
+
+    notifier.forget(builder);
+    release();
+    // Lets the read that was under way end before the agent opens a new request.
+    const end = await endOf(held);
+    const next = notifier.open(builder, open());
+
+    expect(end).toEqual({ news: null, replaced: false });
+    expect(await endOf(next)).toBe('held');
+  });
+});

@@ -235,6 +235,29 @@ describe('ripple call, against what a daemon can answer', () => {
     expectOneCleanRequest(outcome);
   });
 
+  it('prints the same JSON value with no raw control or bidi character but its final line feed', async () => {
+    const character = (code: number) => String.fromCharCode(code);
+    const raw = `{"body":"a${character(0x9b)}b${character(0x7f)}c${character(0x202e)}d"${character(13)},${character(9)}"n":1}`;
+    answer = () => textResult(raw);
+
+    const outcome = await call();
+
+    expect(JSON.parse(outcome.stdout)).toEqual(JSON.parse(raw));
+    expect(outcome.stdout).toBe('{"body":"a\\u009bb\\u007fc\\u202ed","n":1}\n');
+    expect(outcome.stdout.slice(0, -1)).not.toMatch(/[\p{Cc}\u202e]/u);
+  });
+
+  it('prints a refusal whose message holds a bidi character with it escaped', async () => {
+    const text = JSON.stringify({
+      error: { code: 'invalid_argument', message: `ids ${String.fromCharCode(0x202e)}x.` },
+    });
+    answer = () => textResult(text, { isError: true });
+
+    const outcome = await call('read');
+
+    expect(outcome.stderr).toBe('Ripple refused read: invalid_argument: ids \\u202ex.');
+  });
+
   it('prints a refusal of the tool with its code and message', async () => {
     answer = () => textResult(refusalText, { isError: true });
 

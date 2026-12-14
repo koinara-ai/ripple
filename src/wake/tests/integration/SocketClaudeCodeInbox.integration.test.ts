@@ -8,6 +8,8 @@ import {
   startScriptedClaudeCodeInbox,
 } from '@/wake/tests/fakes/ScriptedClaudeCodeInbox';
 
+const always = () => true;
+
 let claude: ScriptedClaudeCodeInbox | undefined;
 let dead: Awaited<ReturnType<typeof leaveDeadClaudeCodeInbox>> | undefined;
 afterEach(() => {
@@ -26,19 +28,50 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox();
     const inbox = new SocketClaudeCodeInbox();
 
-    await inbox.post(claude.path, '<ripple>1 new message for builder.</ripple>');
+    await inbox.post(claude.path, '<ripple>1 new message for builder.</ripple>', always);
     await waitFor(() => claude?.posts.length === 1);
 
     expect(claude.posts).toEqual([
       '{"type":"user","message":{"role":"user","content":"<ripple>1 new message for builder.</ripple>"}}\n',
     ]);
   });
+  // Invariant: nothing is posted to a socket for an agent its route has forgotten, at any await of
+  // the post. `wanted` is asked after the socket check, which saves the connect, and in the open,
+  // right before the write; each row is the answers the route gives, in that order.
+  it.each([
+    ['before the socket check', [false], 0, 0],
+    ['during the socket check', [false], 0, 0],
+    ['during the connect', [true, false], 0, 1],
+    ['after the write', [true, true], 1, 1],
+  ] as const)(
+    'posts only when the agent is forgotten %s if at all after the write',
+    async (_when, answers, posted, connections) => {
+      claude = await startScriptedClaudeCodeInbox();
+      const inbox = new SocketClaudeCodeInbox();
+      let asked = 0;
+      const wanted = () => answers[Math.min(asked++, answers.length - 1)] ?? false;
+
+      await inbox.post(claude.path, 'Pointer.', wanted);
+      // A barrier: a later post that is wanted arrives after any the first one could make.
+      await inbox.post(claude.path, 'Later.', always);
+      await waitFor(() => claude?.posts.some((post) => post.includes('Later.')) === true);
+
+      // A connection that wrote nothing leaves an empty entry in the scripted inbox.
+      expect(
+        claude.posts.filter((post) => post !== '').map((post) => JSON.parse(post).message.content),
+      ).toEqual(posted === 1 ? ['Pointer.', 'Later.'] : ['Later.']);
+      expect(claude.connections()).toBe(connections + 1);
+      await waitFor(() => claude?.openConnections() === 0);
+      expect(claude.openConnections()).toBe(0);
+    },
+  );
+
   it('posts a line larger than the socket buffer whole', async () => {
     claude = await startScriptedClaudeCodeInbox();
     const inbox = new SocketClaudeCodeInbox();
     const text = 'x'.repeat(1024 * 1024);
 
-    await inbox.post(claude.path, text);
+    await inbox.post(claude.path, text, always);
     await waitFor(() => claude?.posts.length === 1);
 
     expect(claude.posts[0]).toBe(
@@ -49,7 +82,7 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox({ closes: false });
     const inbox = new SocketClaudeCodeInbox({ timeoutMs: 1000 });
 
-    await inbox.post(claude.path, 'text');
+    await inbox.post(claude.path, 'text', always);
     await waitFor(() => claude?.posts.length === 1);
 
     expect(claude.posts).toEqual(['{"type":"user","message":{"role":"user","content":"text"}}\n']);
@@ -58,7 +91,7 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox({ closes: false, probes: true });
     const inbox = new SocketClaudeCodeInbox({ timeoutMs: 1000 });
 
-    await inbox.post(claude.path, 'text');
+    await inbox.post(claude.path, 'text', always);
     await waitFor(() => claude?.openConnections() === 0);
 
     expect(claude.openConnections()).toBe(0);
@@ -67,7 +100,7 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox({ reads: false });
     const inbox = new SocketClaudeCodeInbox({ timeoutMs: 100 });
 
-    const posting = inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024));
+    const posting = inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024), always);
 
     await expect(posting).rejects.toThrow('timed out after 100 ms');
   });
@@ -75,7 +108,7 @@ describe('The Claude Code inbox socket', () => {
     dead = await leaveDeadClaudeCodeInbox();
     const inbox = new SocketClaudeCodeInbox({ timeoutMs: 2000 });
 
-    const posting = inbox.post(dead.path, 'text');
+    const posting = inbox.post(dead.path, 'text', always);
 
     await expect(posting).rejects.toThrow('it accepts no connection');
   });
@@ -83,7 +116,7 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox({ drops: true });
     const inbox = new SocketClaudeCodeInbox({ timeoutMs: 2000 });
 
-    const posting = inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024));
+    const posting = inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024), always);
 
     await expect(posting).rejects.toThrow('the inbox closed before it took the line');
   });
@@ -91,7 +124,7 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox({ reads: false, probes: true });
     const inbox = new SocketClaudeCodeInbox({ timeoutMs: 100 });
 
-    await inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024)).catch(() => undefined);
+    await inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024), always).catch(() => undefined);
     await waitFor(() => claude?.openConnections() === 0);
 
     expect(claude.openConnections()).toBe(0);
@@ -99,7 +132,7 @@ describe('The Claude Code inbox socket', () => {
   it('fails a post in flight at once when it closes, and drops its connection', async () => {
     claude = await startScriptedClaudeCodeInbox({ reads: false, probes: true });
     const inbox = new SocketClaudeCodeInbox({ timeoutMs: 5000 });
-    const posting = inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024));
+    const posting = inbox.post(claude.path, 'x'.repeat(4 * 1024 * 1024), always);
     await waitFor(() => claude?.openConnections() === 1);
 
     inbox.close();
@@ -113,7 +146,7 @@ describe('The Claude Code inbox socket', () => {
     const inbox = new SocketClaudeCodeInbox();
     inbox.close();
 
-    const posting = inbox.post(claude.path, 'text');
+    const posting = inbox.post(claude.path, 'text', always);
 
     await expect(posting).rejects.toThrow('the inbox is closed');
     expect(claude.connections()).toBe(0);
@@ -122,7 +155,7 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox();
     const inbox = new SocketClaudeCodeInbox();
 
-    const posting = inbox.post(claude.path, 'text');
+    const posting = inbox.post(claude.path, 'text', always);
     inbox.close();
 
     await expect(posting).rejects.toThrow('the inbox is closed');
@@ -132,7 +165,7 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox();
     const inbox = new SocketClaudeCodeInbox();
 
-    const posting = inbox.post(relative(process.cwd(), claude.path), 'text');
+    const posting = inbox.post(relative(process.cwd(), claude.path), 'text', always);
 
     await expect(posting).rejects.toThrow('is not an absolute path');
     expect(claude.connections()).toBe(0);
@@ -143,7 +176,7 @@ describe('The Claude Code inbox socket', () => {
     symlinkSync(claude.path, link);
     const inbox = new SocketClaudeCodeInbox();
 
-    const posting = inbox.post(link, 'text');
+    const posting = inbox.post(link, 'text', always);
 
     await expect(posting).rejects.toThrow('is not a socket');
     expect(claude.connections()).toBe(0);
@@ -154,7 +187,7 @@ describe('The Claude Code inbox socket', () => {
     writeFileSync(file, '');
     const inbox = new SocketClaudeCodeInbox();
 
-    const posting = inbox.post(file, 'text');
+    const posting = inbox.post(file, 'text', always);
 
     await expect(posting).rejects.toThrow('is not a socket');
   });
@@ -162,7 +195,7 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox();
     const inbox = new SocketClaudeCodeInbox();
 
-    const posting = inbox.post(join(claude.directory, 'gone.sock'), 'text');
+    const posting = inbox.post(join(claude.directory, 'gone.sock'), 'text', always);
 
     await expect(posting).rejects.toThrow('nothing is there');
   });
@@ -170,7 +203,7 @@ describe('The Claude Code inbox socket', () => {
     claude = await startScriptedClaudeCodeInbox();
     const inbox = new SocketClaudeCodeInbox({ owner: process.getuid?.() === 0 ? 1 : 0 });
 
-    const posting = inbox.post(claude.path, 'text');
+    const posting = inbox.post(claude.path, 'text', always);
 
     await expect(posting).rejects.toThrow('is not owned by');
     expect(claude.connections()).toBe(0);
@@ -181,7 +214,7 @@ describe('The Claude Code inbox socket', () => {
     writeFileSync(file, '');
     const inbox = new SocketClaudeCodeInbox();
 
-    const posting = inbox.post(join(file, 'inbox.sock'), 'text');
+    const posting = inbox.post(join(file, 'inbox.sock'), 'text', always);
 
     await expect(posting).rejects.toMatchObject({ code: 'ENOTDIR' });
   });
@@ -190,7 +223,7 @@ describe('The Claude Code inbox socket', () => {
     chmodSync(claude.path, 0o000);
     const inbox = new SocketClaudeCodeInbox();
 
-    const posting = inbox.post(claude.path, 'text');
+    const posting = inbox.post(claude.path, 'text', always);
 
     await expect(posting).rejects.toMatchObject({ code: 'EACCES' });
   });
@@ -199,7 +232,7 @@ describe('The Claude Code inbox socket', () => {
     spyOn(process, 'getuid').mockReturnValueOnce(undefined as unknown as number);
     const inbox = new SocketClaudeCodeInbox();
 
-    const posting = inbox.post(claude.path, 'text');
+    const posting = inbox.post(claude.path, 'text', always);
 
     await expect(posting).rejects.toThrow('is not owned by user -1');
     expect(claude.connections()).toBe(0);

@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { Maybe } from '@/shared/domain/Maybe';
+import { isAgentTokenText } from '@/shared/domain/services/agentTokenFormat';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
+import { escapeControls } from '@/shared/infrastructure/escapeControls';
 import { CommandFailure } from './CommandFailure';
 import { DaemonAnswer } from './DaemonAnswer';
 import { cannotReach, daemonUrl, didNotAnswer, notRippleBody } from './daemonMessages';
@@ -138,7 +140,7 @@ const entryOf = (message: DaemonAnswer): MessageEntry => ({
   to: message.readText('to'),
   conversation: message.readText('conversation'),
   sentAt: message.readText('sent_at'),
-  body: message.readText('body'),
+  body: message.readLines('body'),
 });
 
 const inspectedMessageOf = (answer: DaemonAnswer): InspectedMessage => {
@@ -150,7 +152,7 @@ const inspectedMessageOf = (answer: DaemonAnswer): InspectedMessage => {
     hook: answer.readOptionalText('hook'),
     reason: answer.readOptionalText('reason'),
     trust: message.readOptionalText('trust'),
-    senderBody: answer.readOptionalText('sender_body'),
+    senderBody: answer.readOptionalLines('sender_body'),
     readAt: answer.readOptionalText('read_at'),
     acknowledgedAt: answer.readOptionalText('acknowledged_at'),
     idempotencyKey: answer.readOptionalText('idempotency_key'),
@@ -181,12 +183,12 @@ export class DaemonClient {
 
   async addAgent(name: string): Promise<string> {
     const answer = await this.send('POST', '/operator/agents', { body: { name } });
-    return answer.readText('token');
+    return answer.readMatching('token', isAgentTokenText);
   }
 
   async rotateAgent(name: string): Promise<string> {
     const answer = await this.send('POST', this.agentPath(name, 'rotate'));
-    return answer.readText('token');
+    return answer.readMatching('token', isAgentTokenText);
   }
 
   async removeAgent(name: string): Promise<AgentRemoval> {
@@ -470,10 +472,10 @@ export class DaemonClient {
     }
     if (error.code === 'version_mismatch') {
       throw new CommandFailure(
-        `This ripple is ${this.version}, but the daemon at ${this.baseUrl()} runs ${String(error.daemon)}. Restart the daemon with this binary: stop ripple serve, then start it again.`,
+        `This ripple is ${this.version}, but the daemon at ${this.baseUrl()} runs ${escapeControls(String(error.daemon))}. Restart the daemon with this binary: stop ripple serve, then start it again.`,
         1,
       );
     }
-    throw new CommandFailure(String(error.message), 1);
+    throw new CommandFailure(escapeControls(String(error.message)), 1);
   }
 }

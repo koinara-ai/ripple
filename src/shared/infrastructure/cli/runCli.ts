@@ -125,6 +125,9 @@ const serve = async (args: string[]): Promise<CommandOutput> => {
       port,
       version,
       announcements: Factory.describeHooks(hooks.hookSet),
+      // SIGHUP stops it only from a terminal, which closing sends it; detached (nohup, a service
+      // manager, stdout redirected), SIGHUP keeps the disposition it inherited (ADR 0013).
+      stopSignals: process.stdout.isTTY ? ['SIGINT', 'SIGTERM', 'SIGHUP'] : ['SIGINT', 'SIGTERM'],
       createRequestHandler: (store, operatorToken) =>
         Factory.createDaemonRequestHandler(store, operatorToken, version, wake, hooks),
     });

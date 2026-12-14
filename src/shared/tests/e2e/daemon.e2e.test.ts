@@ -4,17 +4,21 @@ import { join } from 'node:path';
 import { Maybe } from '@/shared/domain/Maybe';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
+import { tracked } from '@/shared/tests/spawnedChildren';
 import { version } from '../../../../package.json' with { type: 'json' };
 import {
   callOperatorApi,
   connectAgent,
   createDataDirectory,
   e2eTimeoutMs,
+  entryPoint,
   logOnceItShows,
   operatorEnvironment,
   type RunningDaemon,
+  readOnceSettled,
   removeDataDirectory,
   runRipple,
+  settleDeadlineMs,
   startDaemon,
 } from './daemonProcess';
 
@@ -84,6 +88,82 @@ describe('The daemon', () => {
     expect(await logOnceItShows(daemon, 'ripple: refused 403 /mcp untrusted_caller')).toContain(
       'ripple: refused 403 /mcp untrusted_caller',
     );
+  });
+
+  // A request the endpoint cannot read: its text never reaches the log, only a fixed line.
+  const mcpHeaders = (extra: Record<string, string> = {}) => ({
+    authorization: `Bearer ${agentToken}`,
+    'content-type': 'application/json',
+    accept: 'application/json, text/event-stream',
+    'mcp-protocol-version': '2026-07-28',
+    ...extra,
+  });
+  const endpointLine = 'ripple: the MCP endpoint could not serve a request';
+  // The log written since `from`, once it shows the line, or after settleDeadlineMs.
+  const logSince = (from: number, line: string) =>
+    readOnceSettled(
+      async () => daemon.log().slice(from),
+      (log) => log.includes(line),
+      settleDeadlineMs,
+    );
+
+  it('logs no word of a body that is not JSON, in either era', async () => {
+    const word = ['rpl', 'Q'.repeat(43)].join('_');
+    const logBefore = daemon.log().length;
+    const { 'mcp-protocol-version': _modern, ...legacyHeaders } = mcpHeaders();
+
+    for (const headers of [mcpHeaders(), legacyHeaders]) {
+      await fetchDirectly(daemon.mcpUrl, {
+        method: 'POST',
+        headers,
+        body: `{"jsonrpc": "2.0", ${word} }`,
+      });
+    }
+    // A request that is always logged, after both: a barrier for what they logged.
+    await fetchDirectly(daemon.mcpUrl, { method: 'POST', headers: { host: 'other.example.com' } });
+
+    const log = await logSince(logBefore, 'ripple: refused 403 /mcp untrusted_caller');
+    expect(log).toContain('ripple: refused 403 /mcp untrusted_caller');
+    expect(log).not.toContain(word);
+  });
+
+  it('logs a fixed line for a request the endpoint refuses, with no raw control character of a tool name or a protocol version', async () => {
+    // JSON escapes, which decode to a raw ESC and BEL.
+    const control = ['\\u001b]52;c;eA==', '\\u0007'].join('');
+    const logBefore = daemon.log().length;
+
+    await fetchDirectly(daemon.mcpUrl, {
+      method: 'POST',
+      headers: mcpHeaders({ 'mcp-method': 'tools/call', 'mcp-name': 'agents' }),
+      body: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"${control}","arguments":{}}}`,
+    });
+    await fetchDirectly(daemon.mcpUrl, {
+      method: 'POST',
+      headers: mcpHeaders({ 'mcp-protocol-version': `1999-01-01${'x'.repeat(3000)}` }),
+      body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}',
+    });
+    await fetchDirectly(daemon.mcpUrl, { method: 'POST', headers: { host: 'other.example.com' } });
+
+    const log = await logSince(logBefore, 'ripple: refused 403 /mcp untrusted_caller');
+    expect(log).toContain(`${endpointLine}.\n`);
+    expect(log.replaceAll('\n', '')).not.toMatch(/\p{Cc}/u);
+    expect(log).not.toContain('1999-01-01');
+  });
+
+  it('logs the fixed line for a 2025-era request whose body is not JSON by its content type', async () => {
+    const logBefore = daemon.log().length;
+    const { 'mcp-protocol-version': _modern, ...legacyHeaders } = mcpHeaders({
+      'content-type': 'text/plain',
+    });
+
+    const response = await fetchDirectly(daemon.mcpUrl, {
+      method: 'POST',
+      headers: legacyHeaders,
+      body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}',
+    });
+
+    expect(response.status).toBe(415);
+    expect(await logSince(logBefore, endpointLine)).toContain(`${endpointLine}.\n`);
   });
 
   it('answers 404 with no body on any path other than /mcp and /operator/', async () => {
@@ -223,21 +303,85 @@ describe('Starting and stopping the daemon', () => {
     await removeDataDirectory(directory);
   });
 
-  it('exits 0 on SIGTERM and deletes the operator token, keeping the agents', async () => {
+  // A listener of its own binds the port only once the daemon has let it go.
+  const portIsFree = (port: number) => {
+    try {
+      Bun.serve({ hostname: '127.0.0.1', port, fetch: () => new Response() }).stop(true);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it.each(['SIGINT', 'SIGTERM'] as const)(
+    'exits 0 on %s, freeing its port and deleting the operator token, keeping the agents',
+    async (signal) => {
+      const directory = await createDataDirectory();
+      // Two process starts, not four: under load each start takes a large part of the test's 5 s (#361).
+      const first = await startDaemon(directory);
+      await callOperatorApi(first, 'POST', '/operator/agents', { name: 'kept' });
+
+      const exitCode = await first.stop(signal);
+
+      expect(exitCode).toBe(0);
+      expect(await Bun.file(operatorTokenPath(directory)).exists()).toBe(false);
+      expect(await portIsFree(first.port)).toBe(true);
+      const second = await startDaemon(directory);
+      const agents = await callOperatorApi(second, 'GET', '/operator/agents');
+      expect(agents.body).toEqual({ agents: [{ name: 'kept', status: 'active', waiting: false }] });
+      await second.stop();
+      await removeDataDirectory(directory);
+    },
+  );
+});
+
+// SIGHUP stops the daemon only when its stdout is a terminal, which closing sends it; detached,
+// as under nohup, the disposition it inherited stands (ADR 0013).
+describe('A daemon and SIGHUP', () => {
+  it('stops cleanly, removing its operator token, when the terminal it runs in closes', async () => {
     const directory = await createDataDirectory();
-    // Two process starts, not four: under load each start takes a large part of the test's 5 s (#361).
-    const first = await startDaemon(directory);
-    await callOperatorApi(first, 'POST', '/operator/agents', { name: 'kept' });
+    try {
+      const child = tracked(
+        Bun.spawn([process.execPath, entryPoint, 'serve', '--port', '0', '--data-dir', directory], {
+          env: process.env,
+          terminal: { cols: 120, rows: 24, data: () => undefined },
+        } as Parameters<typeof Bun.spawn>[1]),
+      );
+      const token = operatorTokenPath(directory);
+      const deadline = performance.now() + settleDeadlineMs;
+      while (!(await Bun.file(token).exists()) && performance.now() < deadline) {
+        await Bun.sleep(20);
+      }
+      const startedWithToken = await Bun.file(token).exists();
 
-    const exitCode = await first.stop();
+      (child as unknown as { terminal: { close: () => void } }).terminal.close();
+      const exitCode = await child.exited;
 
-    expect(exitCode).toBe(0);
-    expect(await Bun.file(operatorTokenPath(directory)).exists()).toBe(false);
-    const second = await startDaemon(directory);
-    const agents = await callOperatorApi(second, 'GET', '/operator/agents');
-    expect(agents.body).toEqual({ agents: [{ name: 'kept', status: 'active', waiting: false }] });
-    await second.stop();
-    await removeDataDirectory(directory);
+      expect(startedWithToken).toBe(true);
+      expect(exitCode).toBe(0);
+      expect(await Bun.file(token).exists()).toBe(false);
+    } finally {
+      await removeDataDirectory(directory);
+    }
+  });
+
+  it('keeps serving through SIGHUP under nohup, and stops cleanly on SIGTERM even with a SIGHUP during the stop', async () => {
+    const directory = await createDataDirectory();
+    try {
+      const daemon = await startDaemon(directory, { prefix: ['nohup'] });
+
+      process.kill(daemon.pid, 'SIGHUP');
+      const listed = await callOperatorApi(daemon, 'GET', '/operator/agents');
+      process.kill(daemon.pid, 'SIGTERM');
+      process.kill(daemon.pid, 'SIGHUP');
+      const exitCode = await daemon.stop();
+
+      expect(listed.body).toEqual({ agents: [] });
+      expect(exitCode).toBe(0);
+      expect(await Bun.file(operatorTokenPath(directory)).exists()).toBe(false);
+    } finally {
+      await removeDataDirectory(directory);
+    }
   });
 });
 

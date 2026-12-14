@@ -13,6 +13,8 @@ export interface WakeRoute {
   // Every tool call, before its tool runs: the `_meta` it carries, or an empty record. A route that
   // reads no metadata ignores it.
   recordToolCall(agentName: string, meta: Readonly<Record<string, unknown>>): void;
+  // The agent's token stopped: its hint, marks and held request go (Notifier.forget).
+  forget(agent: AgentName): void;
   // Ends what the route holds open, before the store closes on a stop (ADR 0013).
   close(): void;
   // Only a route that a wake path inside the session calls: holds its news request (ADR 0044).

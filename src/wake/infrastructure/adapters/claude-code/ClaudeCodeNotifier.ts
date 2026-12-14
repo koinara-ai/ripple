@@ -1,4 +1,5 @@
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 import type { CountNews } from '@/wake/infrastructure/CountNews';
 import { NewsPointer } from '@/wake/infrastructure/NewsPointer';
 import type { WakeRoute } from '@/wake/infrastructure/WakeRoute';
@@ -17,7 +18,7 @@ export class ClaudeCodeNotifier implements WakeRoute {
     private readonly hints: ClaudeCodeHints,
     private readonly inbox: ClaudeCodeInbox,
     private readonly countNews: CountNews,
-    private readonly log: (line: string) => void = console.error,
+    private readonly log: (line: string) => void = logLine,
   ) {}
 
   reaches(agent: AgentName): boolean {
@@ -30,6 +31,10 @@ export class ClaudeCodeNotifier implements WakeRoute {
 
   recordHint(agentName: string, headers: Headers): void {
     this.hints.record(agentName, headers);
+  }
+
+  forget(agent: AgentName): void {
+    this.hints.forget(agent.value);
   }
 
   // The socket comes only in headers.
@@ -64,6 +69,14 @@ export class ClaudeCodeNotifier implements WakeRoute {
     if (pointer.isNone() || this.closed) {
       return;
     }
-    await this.inbox.post(socket.getOrThrow(), pointer.getOrThrow());
+    // A rotation or a removal that commits while the counts are read, or the post connects,
+    // forgets the socket: the inbox asks right before it writes.
+    await this.inbox.post(socket.getOrThrow(), pointer.getOrThrow(), () =>
+      this.hints.socketFor(agent.value).fold(
+        // Stryker disable next-line ArrowFunction: undefined is as false as false to the inbox
+        () => false,
+        (current) => current === socket.getOrThrow(),
+      ),
+    );
   }
 }

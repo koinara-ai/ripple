@@ -14,7 +14,8 @@ export type CommittedChanges = {
   released?: Message[];
   // Questions the commit abandoned: news for the agent that did not cause it.
   abandoned?: Message[];
-  // Agents whose token the commit revoked: their waits check it again. No news.
+  // Agents whose token the commit revoked: their waits check it again, and the notifier forgets
+  // them. No news.
   revoked?: AgentName[];
   // Messages the commit moved from unread to read: audited, no news.
   read?: Message[];

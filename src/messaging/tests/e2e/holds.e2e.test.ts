@@ -1,4 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
 import {
   connectAgent,
@@ -142,5 +145,65 @@ describe('A daemon that holds nothing', () => {
       stderr: '',
       exitCode: 0,
     });
+  });
+});
+
+// A deliver hook holds every message to the reviewer; the operator drops the pair before releasing.
+describe('A held message whose pair the operator dropped', () => {
+  let daemon: RunningDaemon;
+  let folder: string;
+  const ripple = (...args: string[]) => runRipple(args, operatorEnvironment(daemon));
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ripple-hold-reach-'));
+    const configuration = join(folder, 'ripple.toml');
+    await writeFile(
+      configuration,
+      'version = 1\n[[hook]]\nname = "review"\non = "deliver"\nto = "reviewer"\ndecide = "hold"\nreason = "Look first."\n',
+    );
+    daemon = await startDaemon(undefined, {
+      args: ['--config', configuration],
+      environment: { HOME: folder },
+      cwd: folder,
+    });
+  });
+
+  afterAll(async () => {
+    await daemon.stop();
+    await removeDataDirectory(daemon.dataDirectory);
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it('refuses the release, keeps the message held, and lets the operator reject it', async () => {
+    const lead = connectAgent(
+      daemon,
+      (await ripple('agent', 'add', 'lead')).stdout.trim(),
+      'modern',
+    );
+    await ripple('agent', 'add', 'reviewer');
+    await ripple('agent', 'add', 'builder');
+    await ripple('agent', 'contacts', 'set', 'lead', 'reviewer', 'builder');
+    const sender = await lead;
+    const { id } = successOf(
+      await sender.callTool({
+        name: 'send',
+        arguments: { to: 'reviewer', kind: 'note', body: 'Ready for review.' },
+      }),
+    );
+    await ripple('agent', 'contacts', 'set', 'lead', 'builder');
+
+    const released = await ripple('hold', 'release', String(id));
+    const listed = await ripple('hold', 'list');
+    const rejected = await ripple('hold', 'reject', String(id));
+
+    await sender.close();
+    expect(released).toEqual({
+      stdout: '',
+      stderr:
+        'lead can no longer send to "reviewer": the message stays held. Reject it with ripple hold reject.\n',
+      exitCode: 1,
+    });
+    expect(listed.stdout).toContain(String(id));
+    expect(rejected.exitCode).toBe(0);
   });
 });

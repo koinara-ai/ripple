@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { logLineLimit, writeLogLine } from '@/shared/infrastructure/daemon/daemonLog';
 import type { HerdrStatus } from '@/wake/infrastructure/adapters/herdr/HerdrClient';
 import { HerdrHints } from '@/wake/infrastructure/adapters/herdr/HerdrHints';
 import { HerdrNotifier } from '@/wake/infrastructure/adapters/herdr/HerdrNotifier';
@@ -45,7 +46,11 @@ const herdrReporting = (status: () => HerdrStatus, path?: string) => {
   return herdr;
 };
 
-const notifierFor = (socket: string, timeoutMs = 5_000, log = (_line: string) => undefined) => {
+const notifierFor = (
+  socket: string,
+  timeoutMs = 5_000,
+  log: (line: string) => void = () => undefined,
+) => {
   const hints = new HerdrHints();
   hints.record(
     'builder',
@@ -117,4 +122,76 @@ describe('The Herdr notifier over the socket client', () => {
       expect(herdr.openConnections()).toBe(0);
     });
   }
+
+  it('watches the same pane id on two sockets apart, and wakes each agent through its own socket', async () => {
+    const deadline = deadlineIn(4_000);
+    const statuses: Record<string, HerdrStatus> = { one: 'working', two: 'working' };
+    const one = herdrReporting(() => statuses.one ?? 'working');
+    const two = herdrReporting(() => statuses.two ?? 'working');
+    const hints = new HerdrHints();
+    const reviewer = AgentName.create('reviewer');
+    hints.record(
+      'builder',
+      new Headers({ 'Ripple-Herdr-Pane': 'w1:p2', 'Ripple-Herdr-Socket': one.path }),
+    );
+    hints.record(
+      'reviewer',
+      new Headers({ 'Ripple-Herdr-Pane': 'w1:p2', 'Ripple-Herdr-Socket': two.path }),
+    );
+    const notifier = new HerdrNotifier(
+      hints,
+      new SocketHerdrClient('/nowhere/herdr.sock', 1_000),
+      async () => ({ unread: 1, other: 0 }),
+      () => undefined,
+    );
+    const prompts = (herdr: ScriptedHerdr) =>
+      herdr.requests.filter(({ method }) => method === 'agent.prompt');
+    const idle = {
+      event: 'pane.agent_status_changed',
+      data: { pane_id: 'w1:p2', agent_status: 'idle' },
+    };
+
+    await notifier.deliver(builder);
+    await notifier.deliver(reviewer);
+    await settle(deadline, () => subscriptions(one) === 1 && subscriptions(two) === 1);
+    statuses.one = 'idle';
+    one.push(idle);
+    await settle(deadline, () => prompts(one).length === 1);
+    statuses.two = 'idle';
+    two.push(idle);
+    await settle(deadline, () => prompts(two).length === 1);
+
+    expect([subscriptions(one), subscriptions(two)]).toEqual([1, 1]);
+    expect(prompts(one).map(({ params }) => params.text)).toEqual([
+      expect.stringContaining('builder'),
+    ]);
+    expect(prompts(two).map(({ params }) => params.text)).toEqual([
+      expect.stringContaining('reviewer'),
+    ]);
+  });
+
+  it("logs a Herdr's error message through the daemon's writer: escaped, on one line, cut", async () => {
+    const message = [
+      'bad',
+      String.fromCharCode(27),
+      '[2J',
+      String.fromCharCode(13),
+      'x'.repeat(60_000),
+    ].join('');
+    const herdr = startScriptedHerdr(() => ({ error: { code: 'boom', message } }));
+    started.push(herdr);
+    const lines: string[] = [];
+
+    await notifierFor(
+      herdr.path,
+      1_000,
+      writeLogLine((line) => lines.push(line)),
+    ).deliver(builder);
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toStartWith(
+      'herdr wake for builder failed: herdr pane.get: boom: bad\\u001b[2J\\u000dxxx',
+    );
+    expect(lines[0]).toHaveLength(logLineLimit + ' [cut]'.length);
+  });
 });

@@ -22,7 +22,7 @@ const defaultPorts = () => ({
   transaction: new ImmediateTransaction(),
   clock: new FixedClock(new Date('2026-12-11T09:30:12.345Z')),
   newsSignal: new QuietNewsSignal(),
-  notifier: { notify: mock() },
+  notifier: { notify: mock(), forget: mock() },
   newsRequests: new UnservedNewsRequests(),
 });
 

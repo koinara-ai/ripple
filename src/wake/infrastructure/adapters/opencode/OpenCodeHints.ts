@@ -7,7 +7,8 @@ const sessionForm = /^ses_[0-9A-Za-z_]{1,124}$/;
 
 // The OpenCode session of each agent, as its tool calls report it (ADR 0037): adapter data, a
 // delivery hint and never an address (ADR 0009). Kept in memory, since the next tool call after a
-// restart reports it again. The latest tool call decides: one without a valid id clears the hint.
+// restart reports it again. The latest tool call decides: one without a valid id clears the
+// hint, and so does a rotation or a removal of the agent.
 export class OpenCodeHints {
   private readonly sessions = new Map<string, string>();
 
@@ -17,6 +18,10 @@ export class OpenCodeHints {
       this.sessions.set(agent, session);
       return;
     }
+    this.sessions.delete(agent);
+  }
+
+  forget(agent: string): void {
     this.sessions.delete(agent);
   }
 

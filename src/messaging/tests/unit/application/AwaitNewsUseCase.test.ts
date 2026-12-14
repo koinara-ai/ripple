@@ -21,8 +21,10 @@ const recordingRequests = (serves: boolean) => {
   return { requests, opened };
 };
 
-const createUseCase = async (requests: NewsRequests) => {
-  const agentRepository = new InMemoryAgentRepository();
+const createUseCase = async (
+  requests: NewsRequests,
+  agentRepository = new InMemoryAgentRepository(),
+) => {
   await agentRepository.save(Agent.register(AgentName.create('builder'), tokenHashOf('builder')));
   return new AwaitNewsUseCase(
     new AgentLookupService(agentRepository),
@@ -74,4 +76,45 @@ describe('Awaiting news', () => {
     await expect(refusal).rejects.toMatchObject(tokenRefusal);
     expect(opened).toEqual([]);
   });
+
+  // A rotation or a removal that commits while the request is held ends it (Notifier.forget), and
+  // one that commits while it is answered leaves its counts unsent: either way, the caller learns
+  // its token stopped, as a wait does (ADR 0008).
+  const counted = { news: { unread: 1, other: 0 }, replaced: false };
+  const forgotten = { news: null, replaced: false };
+  it.each([
+    ['rotated', 'counts', (agent: Agent) => agent.rotateToken(tokenHashOf('rotated')), counted],
+    ['removed', 'counts', (agent: Agent) => agent.remove(), counted],
+    [
+      'rotated',
+      'no count, as a forget ends it',
+      (agent: Agent) => agent.rotateToken(tokenHashOf('rotated')),
+      forgotten,
+    ],
+    ['removed', 'no count, as a forget ends it', (agent: Agent) => agent.remove(), forgotten],
+  ] as const)(
+    'refuses with token_invalid a request whose agent was %s while it was held, ended with %s',
+    async (_change, _end, change, end) => {
+      const agentRepository = new InMemoryAgentRepository();
+      const requests: NewsRequests = {
+        serves: () => true,
+        open: async () => {
+          const agent = (
+            await agentRepository.findByName(AgentName.create('builder'))
+          ).getOrThrow();
+          change(agent);
+          await agentRepository.save(agent);
+          return end;
+        },
+      };
+      const useCase = await createUseCase(requests, agentRepository);
+
+      const refusal = useCase.execute(
+        { agent: 'builder', token: tokenOf('builder') },
+        new AbortController().signal,
+      );
+
+      await expect(refusal).rejects.toMatchObject(tokenRefusal);
+    },
+  );
 });

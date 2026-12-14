@@ -22,7 +22,7 @@ const createUseCases = (tables: HookTable[] = holding()) => {
     ['lead', 'builder'].map((name) => Agent.register(AgentName.create(name), tokenHashOf(name))),
   );
   const messageRepository = new InMemoryMessageRepository();
-  const notifier = { notify: mock() };
+  const notifier = { notify: mock(), forget: mock() };
   const useCases = inMemoryUseCases({
     agentRepository,
     messageRepository,

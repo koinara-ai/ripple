@@ -22,7 +22,7 @@ const askedWith = async (tables: HookTable[]) => {
   );
   const messageRepository = new InMemoryMessageRepository();
   const refusalRepository = new InMemoryRefusalRepository();
-  const notifier = { notify: mock() };
+  const notifier = { notify: mock(), forget: mock() };
   const ports = {
     agentRepository,
     messageRepository,

@@ -48,6 +48,10 @@ A `wait` cancelled by a 2025-era client runs on until news or its timeout, as [`
 
 Since 0.7.0. A stop with 5,000 waits held exits `0`, with no `RangeError` in the daemon's log, for both 2026-era and 2025-era clients. Before 0.7.0, a stop with more than about 2,000 waits held could exit `1` or keep running ([#145](https://github.com/ivanzamarro/ripple/issues/145)). Every message sent before the stop is in the store. The [load test report](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/load-test) has the runs and how to repeat them.
 
+## Command hooks at once
+
+Since 0.8.1. A daemon runs at most 32 command hooks at once, gate hooks and audit hooks alike. A run past that waits for a slot, the oldest waiting run first. Its wait counts against its own [`timeout_ms`](/ripple/reference/configuration-file/#timeout_ms). A run whose timeout passes while it waits fails as a timeout, so its [`on_failure`](/ripple/reference/configuration-file/#on_failure) decides, and it starts no program. A stop ends the waiting runs too, as hooks that did not start.
+
 ## `ripple call`
 
 Since 0.8.0. [`ripple call`](/ripple/reference/cli/#ripple-call) waits for the daemon's answer for at most:

@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 import { debugSinkFor } from '@/wake/infrastructure/debugSinkFor';
 import type { WakeKind } from '@/wake/infrastructure/WakeKind';
 import { HerdrHints } from './HerdrHints';
@@ -29,7 +30,7 @@ export const herdrWake: WakeKind = {
       new HerdrHints(),
       new SocketHerdrClient(defaultHerdrSocket(process.env, homedir())),
       countNews,
-      console.error,
+      logLine,
       debugSinkFor(process.env),
     ),
 };

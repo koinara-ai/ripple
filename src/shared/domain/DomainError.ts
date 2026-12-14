@@ -63,4 +63,9 @@ export class DomainError extends Error {
   ): DomainError {
     return new DomainError(code, message, details);
   }
+
+  // The same refusal, code and details kept, worded for another reader.
+  reworded(message: string): DomainError {
+    return new DomainError(this.code, message, this.details);
+  }
 }

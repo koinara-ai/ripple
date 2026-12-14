@@ -108,7 +108,7 @@ describe('The operator inspecting a message', () => {
     ]);
   });
 
-  it('prints each field that has a value as a line, then a blank line and the body as stored', async () => {
+  it('prints each field that has a value as a line, then a blank line and the body indented, its tab escaped', async () => {
     const question = await send({
       kind: 'question',
       body: 'Which parser?\n\tThe fast one?',
@@ -134,8 +134,8 @@ describe('The operator inspecting a message', () => {
         'question         pending',
         'idempotency key  q-printed',
         '',
-        'Which parser?',
-        '\tThe fast one?',
+        '    Which parser?',
+        '    \\u0009The fast one?',
         '',
       ].join('\n'),
       stderr: '',

@@ -359,3 +359,54 @@ describe('A ripple.toml whose hook runs no program', () => {
     });
   });
 });
+
+// One daemon per stop signal, each in a folder of its own, with one send hook that records its
+// process group and sleeps.
+describe('A daemon told to stop while a command hook runs', () => {
+  const groupIsAlive = (group: number) => {
+    try {
+      process.kill(-group, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it.each(['SIGINT', 'SIGTERM'] as const)(
+    'ends the hook process group on %s, and exits 0',
+    async (signal) => {
+      const folder = await mkdtemp(join(tmpdir(), 'ripple-hook-stop-'));
+      try {
+        const isolated = await isolation(folder);
+        const groupFile = join(folder, 'group');
+        await program(
+          join(folder, 'slow.sh'),
+          `#!/bin/sh\necho $$ > '${groupFile}.tmp'\nmv '${groupFile}.tmp' '${groupFile}'\nsleep 30\n`,
+        );
+        const configuration = join(folder, 'ripple.toml');
+        await writeFile(
+          configuration,
+          'version = 1\n[[hook]]\nname = "slow"\non = "send"\nrun = ["./slow.sh"]\ntimeout_ms = 30000\n',
+        );
+        const daemon = await isolated.serve(configuration);
+        const tokens = await addAgents(daemon, ['lead', 'reader']);
+        const lead = await connectAgent(daemon, tokens.get('lead') ?? '', 'modern');
+        const sending = send(lead, 'reader', 'Held by the hook.').catch(() => undefined);
+        while (!(await Bun.file(groupFile).exists())) {
+          await Bun.sleep(20);
+        }
+        const group = Number((await readFile(groupFile, 'utf8')).trim());
+        const aliveBefore = groupIsAlive(group);
+
+        const exitCode = await daemon.stop(signal);
+        await sending;
+
+        expect(aliveBefore).toBe(true);
+        expect(exitCode).toBe(0);
+        expect(groupIsAlive(group)).toBe(false);
+      } finally {
+        await rm(folder, { recursive: true, force: true });
+      }
+    },
+  );
+});

@@ -39,6 +39,12 @@ export class WakeRoutes implements Notifier, NewsRequests {
     }
   }
 
+  forget(agent: AgentName): void {
+    for (const route of this.routes) {
+      route.forget(agent);
+    }
+  }
+
   close(): void {
     for (const route of this.routes) {
       route.close();

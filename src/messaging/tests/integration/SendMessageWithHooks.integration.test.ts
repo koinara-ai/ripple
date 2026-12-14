@@ -47,7 +47,7 @@ const createStore = async (tables: HookTable[]) => {
     transaction: new SqliteTransaction(database),
     clock: new FixedClock(now),
     newsSignal: new QuietNewsSignal(),
-    notifier: { notify: mock() },
+    notifier: { notify: mock(), forget: mock() },
     newsRequests: new UnservedNewsRequests(),
   });
   const rows = (table: string) => database.query(`select count(*) as count from ${table}`).get();

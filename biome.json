@@ -1,6 +1,19 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "plugins": ["./biome-plugins/direct-fetch.grit"],
+  "plugins": [
+    "./biome-plugins/direct-fetch.grit",
+    {
+      "path": "./biome-plugins/daemon-log.grit",
+      "includes": [
+        "src/**/*.ts",
+        "!src/**/tests/**",
+        "!src/**/infrastructure/cli/**",
+        "!src/main.ts",
+        "!src/wake/infrastructure/adapters/omp/ripple.ts",
+        "!src/shared/infrastructure/daemon/daemonLog.ts"
+      ]
+    }
+  ],
   "vcs": {
     "enabled": true,
     "clientKind": "git",

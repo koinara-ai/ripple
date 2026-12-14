@@ -1,15 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, jest, type Mock, spyOn } from 'bun:test';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Maybe } from '@/shared/domain/Maybe';
 import type { HerdrHint } from '@/wake/infrastructure/adapters/herdr/HerdrHints';
-import { SocketHerdrClient } from '@/wake/infrastructure/adapters/herdr/SocketHerdrClient';
+import {
+  isOverLineCap,
+  SocketHerdrClient,
+} from '@/wake/infrastructure/adapters/herdr/SocketHerdrClient';
 import {
   hangUp,
   noAnswer,
   rawLine,
+  rawText,
   type ScriptedHerdr,
   startScriptedHerdr as startHerdr,
 } from '@/wake/tests/fakes/ScriptedHerdr';
+
+const always = () => true;
 
 let herdr: ScriptedHerdr | undefined;
 afterEach(() => {
@@ -66,7 +74,7 @@ describe('The Herdr socket client', () => {
     herdr = startHerdr(() => ({ result: { type: 'agent_prompted' } }));
     const client = new SocketHerdrClient('/nowhere/herdr.sock');
 
-    await client.prompt(hintIn(herdr.path), '<ripple>1 new message for builder.</ripple>');
+    await client.prompt(hintIn(herdr.path), '<ripple>1 new message for builder.</ripple>', always);
 
     expect(herdr.requests.map(({ method, params }) => ({ method, params }))).toEqual([
       {
@@ -79,7 +87,7 @@ describe('The Herdr socket client', () => {
     herdr = startHerdr(() => ({ error: { code: 'agent_blocked', message: 'agent is blocked' } }));
     const client = new SocketHerdrClient('/nowhere/herdr.sock');
 
-    const prompting = client.prompt(hintIn(herdr.path), 'text');
+    const prompting = client.prompt(hintIn(herdr.path), 'text', always);
 
     await expect(prompting).rejects.toThrow('herdr agent.prompt: agent_blocked: agent is blocked');
   });
@@ -245,7 +253,8 @@ describe('The Herdr socket client', () => {
     }
   });
   it('reads an answer that arrives in several pieces, after a blank line', async () => {
-    const filler = 'x'.repeat(100_000);
+    // Under the 64 KiB cap of a line, and still longer than one read of the socket.
+    const filler = 'x'.repeat(60_000);
     herdr = startHerdr(() =>
       rawLine(
         `\n${JSON.stringify({ id: 'ripple', result: { filler, pane: { agent_status: 'done' } } })}`,
@@ -421,7 +430,7 @@ const rows: Row[] = [
   {
     name: 'no file at the path',
     connect: 'no file',
-    status: { fails: 'herdr pane.get: Failed to connect' },
+    status: { fails: 'herdr pane.get: refused /nowhere/herdr.sock: nothing is there' },
     watch: 'ended',
   },
   {
@@ -548,4 +557,194 @@ describe('Every Herdr call', () => {
       expect(herdr?.openConnections() ?? 0).toBe(0);
     });
   }
+});
+
+// The socket a hint names, or the default one, is checked before any connection, as Claude Code's
+// inbox socket is (ADR 0028): an absolute path, a socket and not a link to one, owned by the
+// daemon's user. A refused path connects to nothing.
+describe('The Herdr socket client choosing a socket', () => {
+  let folder: string;
+  const me = process.getuid?.() ?? -1;
+
+  beforeEach(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ripple-herdr-socket-'));
+  });
+
+  afterEach(async () => {
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  const answering = () =>
+    startHerdr(() => ({
+      result: { type: 'pane_info', pane: { pane_id: 'w1:p2', agent_status: 'idle' } },
+    }));
+
+  it.each([
+    ['a relative path', async () => 'herdr.sock', 'it is not an absolute path'],
+    ['a missing path', async () => join(folder, 'missing.sock'), 'nothing is there'],
+    [
+      'a regular file',
+      async () => {
+        await writeFile(join(folder, 'file'), '');
+        return join(folder, 'file');
+      },
+      'it is not a socket',
+    ],
+    [
+      'a directory',
+      async () => {
+        await mkdir(join(folder, 'folder'));
+        return join(folder, 'folder');
+      },
+      'it is not a socket',
+    ],
+    [
+      'a symbolic link to a socket',
+      async (socket: string) => {
+        await symlink(socket, join(folder, 'link.sock'));
+        return join(folder, 'link.sock');
+      },
+      'it is not a socket',
+    ],
+  ])('refuses %s and connects to nothing', async (_case, pathOf, reason) => {
+    herdr = answering();
+    const path = await pathOf(herdr.path);
+
+    const checking = new SocketHerdrClient('/nowhere/herdr.sock', 1_000, me).status(hintIn(path));
+
+    await expect(checking).rejects.toThrow(`herdr pane.get: refused ${path}: ${reason}`);
+    expect(herdr.connectionsOpened()).toBe(0);
+  });
+
+  it("refuses a socket another user owns, the hint's and the default one alike", async () => {
+    herdr = answering();
+    const client = new SocketHerdrClient(herdr.path, 1_000, me + 1);
+
+    const causes = await Promise.all(
+      [hintIn(herdr.path), { pane: 'w1:p2', socket: Maybe.none<string>() }].map((hint) =>
+        client.status(hint).then(
+          () => 'connected',
+          (error: Error) => error.message,
+        ),
+      ),
+    );
+
+    const refusal = `herdr pane.get: refused ${herdr.path}: it is not owned by user ${me + 1}`;
+    expect(causes).toEqual([refusal, refusal]);
+    expect(herdr.connectionsOpened()).toBe(0);
+  });
+
+  // Invariant: nothing is written to a pane for an agent its route has forgotten, at any await of
+  // the send. `wanted` is asked after the socket check, which saves the connect, and in the open,
+  // right before the write; each row is the answers the route gives, in that order.
+  it.each([
+    ['before the socket check', [false], false, 0],
+    ['during the socket check', [false], false, 0],
+    ['during the connect', [true, false], false, 1],
+    ['after the write', [true, true], true, 1],
+  ] as const)(
+    'types the prompt only when the agent is forgotten %s if at all after the write',
+    async (_when, answers, typed, connections) => {
+      herdr = answering();
+      const client = new SocketHerdrClient('/nowhere/herdr.sock', 1_000, me);
+      let asked = 0;
+      const wanted = () => answers[Math.min(asked++, answers.length - 1)] ?? false;
+
+      const cause = await client.prompt(hintIn(herdr.path), 'Pointer.', wanted).then(
+        () => 'typed',
+        (error: Error) => error.message,
+      );
+      await waitFor(() => herdr?.openConnections() === 0);
+
+      expect(cause).toBe(typed ? 'typed' : 'herdr agent.prompt: its hint was forgotten');
+      expect(herdr.requests.some(({ method }) => method === 'agent.prompt')).toBe(typed);
+      expect(herdr.connectionsOpened()).toBe(connections);
+    },
+  );
+
+  it('connects to nothing when closed while it checks the socket', async () => {
+    herdr = answering();
+    const client = new SocketHerdrClient('/nowhere/herdr.sock', 1_000, me);
+
+    const asking = client.status(hintIn(herdr.path)).catch((error: Error) => error.message);
+    client.close();
+    const cause = await asking;
+    // A barrier: a later call of another client connects after any the closed one could start.
+    await new SocketHerdrClient('/nowhere/herdr.sock', 1_000, me).status(hintIn(herdr.path));
+
+    expect(cause).toBe('herdr pane.get: the client is closed');
+    expect(herdr.connectionsOpened()).toBe(1);
+  });
+
+  it('connects to a socket the user owns, named by the hint or by default', async () => {
+    herdr = answering();
+    const client = new SocketHerdrClient(herdr.path, 1_000, me);
+
+    const statuses = [
+      await client.status(hintIn(herdr.path)),
+      await client.status({ pane: 'w1:p2', socket: Maybe.none() }),
+    ];
+
+    expect(statuses).toEqual(['idle', 'idle']);
+    expect(herdr.connectionsOpened()).toBe(2);
+  });
+});
+
+// Herdr's lines are capped, so a peer that never ends a line holds no more than the cap.
+describe('The Herdr socket client reading a long line', () => {
+  const cap = 64 * 1024;
+  // An answer to pane.get whose line is exactly `length` characters long.
+  const answerOf = (length: number) => {
+    const shell = (pad: string) =>
+      JSON.stringify({
+        id: 'ripple',
+        result: { type: 'pane_info', pane: { pane_id: 'w1:p2', agent_status: 'idle' }, pad },
+      });
+    return shell('x'.repeat(length - shell('').length));
+  };
+
+  it('holds a line of up to 64 KiB, and no more', () => {
+    expect([isOverLineCap('x'.repeat(cap)), isOverLineCap('x'.repeat(cap + 1))]).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('reads a line of exactly 64 KiB', async () => {
+    const line = answerOf(cap);
+    herdr = startHerdr(() => rawLine(line));
+
+    const status = await new SocketHerdrClient('/nowhere/herdr.sock', 2_000).status(
+      hintIn(herdr.path),
+    );
+
+    expect(line).toHaveLength(cap);
+    expect(status).toBe('idle');
+  });
+
+  it.each([
+    ['one character over 64 KiB with no line feed', () => rawText('x'.repeat(cap + 1))],
+    ['a whole line one character over 64 KiB', () => rawLine(answerOf(cap + 1))],
+  ])('fails on %s, and closes the connection', async (_case, answer) => {
+    herdr = startHerdr(answer);
+
+    const cause = await new SocketHerdrClient('/nowhere/herdr.sock', 2_000)
+      .status(hintIn(herdr.path))
+      .catch((error: Error) => error.message);
+    await waitFor(() => herdr?.openConnections() === 0);
+
+    expect(cause).toBe('herdr pane.get: answer line is over 65536 characters');
+    expect(herdr.openConnections()).toBe(0);
+  });
+
+  it('ends a watch once when its peer streams far past the cap, and closes the connection', async () => {
+    herdr = startHerdr(() => rawText('x'.repeat(cap * 4)));
+    const client = new SocketHerdrClient('/nowhere/herdr.sock', 2_000);
+    const { seen } = watching(client, herdr.path);
+
+    await waitFor(() => seen.ended > 0 && herdr?.openConnections() === 0);
+
+    expect([seen.ended, seen.subscribed]).toEqual([1, 0]);
+    expect(herdr.openConnections()).toBe(0);
+  });
 });

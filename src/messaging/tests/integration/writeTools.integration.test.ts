@@ -51,7 +51,7 @@ const createStore = async () => {
     messageRepository,
     clock,
     newsSignal: new QuietNewsSignal(),
-    notifier: { notify: mock() },
+    notifier: { notify: mock(), forget: mock() },
     newsRequests: new UnservedNewsRequests(),
   };
   const useCases = MessagingFactory.createUseCases({ ...ports, transaction });

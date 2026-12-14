@@ -9,7 +9,7 @@ import { fetchDirectly } from './fetchDirectly';
 
 // End-to-end support: the real binary entry point as child processes, and real MCP SDK clients.
 
-const entryPoint = join(import.meta.dir, '..', '..', '..', 'main.ts');
+export const entryPoint = join(import.meta.dir, '..', '..', '..', 'main.ts');
 const startupLine = /serving (http:\/\/127\.0\.0\.1:(\d+)\/mcp) with data in (.+)$/m;
 
 // Bun's 5 s test timeout fails a loaded machine's e2e cases falsely (#158), so every e2e file
@@ -28,9 +28,12 @@ export type RunningDaemon = {
   dataDirectory: string;
   pid: number;
   log: () => string;
-  stop: () => Promise<number>;
+  // SIGTERM unless the test names another stop signal.
+  stop: (signal?: StopSignal) => Promise<number>;
   kill: () => void;
 };
+
+export type StopSignal = 'SIGINT' | 'SIGTERM' | 'SIGHUP';
 
 export type ProtocolEra = 'modern' | 'legacy';
 
@@ -150,12 +153,21 @@ export const startDaemon = async (
     startTimeoutMs?: number;
     // The folder it runs in: a test's own, so nothing it runs reaches the repository.
     cwd?: string;
+    // A command that execs the daemon, such as nohup.
+    prefix?: string[];
   } = {},
 ): Promise<RunningDaemon> => {
   const settings = extra.bare
     ? []
     : ['--port', '0', '--data-dir', dataDirectory ?? (await createDataDirectory())];
-  const command = [process.execPath, entryPoint, 'serve', ...settings, ...(extra.args ?? [])];
+  const command = [
+    ...(extra.prefix ?? []),
+    process.execPath,
+    entryPoint,
+    'serve',
+    ...settings,
+    ...(extra.args ?? []),
+  ];
   const child = tracked(
     Bun.spawn(
       extra.limit === undefined
@@ -191,8 +203,8 @@ export const startDaemon = async (
     dataDirectory: match[3] ?? '',
     pid: child.pid,
     log: () => log,
-    stop: async () => {
-      child.kill('SIGTERM');
+    stop: async (signal = 'SIGTERM') => {
+      child.kill(signal);
       return child.exited;
     },
     kill: () => child.kill('SIGKILL'),

@@ -9,7 +9,7 @@ export type Piped = Subprocess<Blob, 'pipe', 'pipe'>;
 // Starts a task after some milliseconds and gives what cancels it.
 export type Timer = (task: () => void, milliseconds: number) => () => void;
 
-const realTimer: Timer = (task, milliseconds) => {
+export const realTimer: Timer = (task, milliseconds) => {
   const handle = setTimeout(task, milliseconds);
   // Stryker disable next-line ArrowFunction: the tests' own timer pins that a run cancels its timeout; clearing it is the platform's
   return () => clearTimeout(handle);
@@ -55,15 +55,19 @@ export class HookRun {
   }
 
   // The report, as soon as the run has one, and when the run has ended, its outputs read and its
-  // group signalled for the last time.
-  start(): { report: Promise<HookReport>; finished: Promise<void> } {
+  // group signalled for the last time. The run times out once `leftMs` pass: what is left of the
+  // hook's timeout after it waited for a slot.
+  start(leftMs: number): {
+    report: Promise<HookReport>;
+    finished: Promise<void>;
+  } {
     const report = new Promise<HookReport>((resolve) => {
       this.settled = resolve;
     });
     const { timeoutMs } = this.command.hook;
     this.cancelTimeout = this.timer(() => {
       this.end(HookReport.timedOut(timeoutMs), `timed out after ${timeoutMs} ms`);
-    }, timeoutMs);
+    }, leftMs);
     const stdoutRead = readKept(this.stdout, stdoutCap, (size) => {
       if (size > stdoutCap) {
         this.end(HookReport.passedCap(), 'printed more than 128 KiB, so it was stopped');

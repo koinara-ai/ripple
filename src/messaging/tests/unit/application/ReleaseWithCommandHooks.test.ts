@@ -3,6 +3,7 @@ import type { CommandHookRun } from '@/messaging/application/ports/CommandHooks'
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { Message } from '@/messaging/domain/entities/Message';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { InMemoryContactRepository } from '@/messaging/domain/repositories/ContactRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { HookReport } from '@/messaging/domain/value-objects/HookReport';
@@ -10,7 +11,9 @@ import type { HookTable } from '@/messaging/domain/value-objects/HookSet';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { FakeCountingTransaction } from '@/messaging/tests/fakes/FakeCountingTransaction';
 import { FakeFailingMessageRepository } from '@/messaging/tests/fakes/FakeFailingMessageRepository';
+import { FakeInterleavedTransaction } from '@/messaging/tests/fakes/FakeInterleavedTransaction';
 import { FixedClock } from '@/messaging/tests/fakes/FixedClock';
+import { ImmediateTransaction } from '@/messaging/tests/fakes/ImmediateTransaction';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
@@ -327,5 +330,111 @@ describe('Releasing with command hooks', () => {
     expect(released).toMatchObject({ body: 'Ready for review.' });
     expect(released).not.toHaveProperty('rewritten');
     expect(Maybe.fromNullable(released.trust)).toEqual(Maybe.none());
+  });
+});
+
+// The lead is scoped with the reviewer and the builder; its message to the reviewer is held, then
+// released through `scan`. The pair is dropped just before the k-th transaction the release opens.
+describe('Releasing while the pair of the message is dropped', () => {
+  const world = async () => {
+    const contactRepository = new InMemoryContactRepository();
+    const messageRepository = new InMemoryMessageRepository();
+    const ports = {
+      agentRepository: new InMemoryAgentRepository(
+        ['lead', 'builder', 'reviewer'].map((name) =>
+          Agent.register(AgentName.create(name), tokenHashOf(name)),
+        ),
+      ),
+      contactRepository,
+      messageRepository,
+      clock: new FixedClock(now),
+      hookSet: hookSetOf([{ name: 'loop-guard', off: true }, holdForReviewer, scan]),
+      commandHooks: { run: mock(async () => allows) },
+    };
+    const sending = inMemoryUseCases(ports);
+    await sending.setContacts.execute('lead', ['reviewer', 'builder']);
+    const [receipt] = await sending.sendMessage.execute({
+      sender: 'lead',
+      token: tokenOf('lead'),
+      to: ['reviewer'],
+      kind: 'note',
+      body: 'Ready for review.',
+    });
+    const transaction = new FakeInterleavedTransaction(new ImmediateTransaction());
+    return {
+      held: receipt.id,
+      commandHooks: ports.commandHooks,
+      contactRepository,
+      messageRepository,
+      transaction,
+      ...inMemoryUseCases({ ...ports, transaction }),
+    };
+  };
+
+  it('refuses the release in its committing transaction, whichever transaction the drop precedes', async () => {
+    const dryRun = await world();
+    await dryRun.releaseHeldMessage.execute(dryRun.held);
+    const transactions = Array.from({ length: dryRun.transaction.opened }, (_, index) => index + 1);
+
+    const outcomes = await Promise.all(
+      transactions.map(async (before) => {
+        const released = await world();
+        released.transaction.interleave(before, () =>
+          released.contactRepository.replace(AgentName.create('lead'), [
+            AgentName.create('builder'),
+          ]),
+        );
+        const code = await released.releaseHeldMessage.execute(released.held).then(
+          ({ state }) => state,
+          (error: { code: string }) => error.code,
+        );
+        const message = (
+          await released.messageRepository.findById(MessageId.create(released.held, 'id'))
+        ).getOrThrow();
+        return { code, hold: message.toPrimitives().hold?.state };
+      }),
+    );
+
+    expect(transactions).toEqual([1, 2]);
+    expect(outcomes).toEqual(
+      transactions.map(() => ({ code: 'recipient_not_contact', hold: 'held' })),
+    );
+  });
+
+  it('runs no remaining hook when the pair was dropped before the release', async () => {
+    const released = await world();
+    await released.contactRepository.replace(AgentName.create('lead'), [
+      AgentName.create('builder'),
+    ]);
+    const runsBefore = released.commandHooks.run.mock.calls.length;
+
+    const code = await released.releaseHeldMessage.execute(released.held).then(
+      ({ state }) => state,
+      (error: { code: string }) => error.code,
+    );
+
+    expect(code).toBe('recipient_not_contact');
+    expect(released.commandHooks.run.mock.calls.length).toBe(runsBefore);
+  });
+
+  it('refuses for reach in the committing transaction, over a remaining hook that refuses, when the pair drops while the hook runs', async () => {
+    const released = await world();
+    released.commandHooks.run.mockImplementation(async () =>
+      answered('{"decision":"refuse","reason":"Not now."}'),
+    );
+    released.transaction.interleave(2, () =>
+      released.contactRepository.replace(AgentName.create('lead'), [AgentName.create('builder')]),
+    );
+
+    const code = await released.releaseHeldMessage.execute(released.held).then(
+      ({ state }) => state,
+      (error: { code: string }) => error.code,
+    );
+    const message = (
+      await released.messageRepository.findById(MessageId.create(released.held, 'id'))
+    ).getOrThrow();
+
+    expect(code).toBe('recipient_not_contact');
+    expect(message.toPrimitives().hold?.state).toBe('held');
   });
 });

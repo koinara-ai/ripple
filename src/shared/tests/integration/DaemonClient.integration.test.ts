@@ -27,6 +27,10 @@ describe('The daemon client', () => {
 
   const createClient = () => new DaemonClient(directory, server.port ?? 0, '1.2.3');
 
+  // An agent token, built at run time so no scan sees one whole: `rpl_` and 43 base64url characters
+  // (ADR 0002) for the length 43.
+  const agentToken = (length: number) => ['rpl', `${'B'.repeat(length - 1)}-`].join('_');
+
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'ripple-client-'));
     received = [];
@@ -182,7 +186,7 @@ describe('The daemon client', () => {
   });
 
   it("sends a command's arguments as a JSON body, and a reading with no body", async () => {
-    answer = () => Response.json({ name: 'builder-1', token: 'rpl_new', agents: [] });
+    answer = () => Response.json({ name: 'builder-1', token: agentToken(43), agents: [] });
 
     await createClient().addAgent('builder-1');
     await createClient().listAgents();
@@ -415,5 +419,87 @@ describe('The daemon client', () => {
       exitCode: 1,
       message: `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 200 without a Ripple body.`,
     });
+  });
+
+  it.each([
+    ['add', (client: DaemonClient) => client.addAgent('builder-1')],
+    ['rotate', (client: DaemonClient) => client.rotateAgent('builder-1')],
+  ])('gives the token of an agent the daemon answered to %s', async (_route, issue) => {
+    answer = () => Response.json({ token: agentToken(43) }, { status: 201 });
+
+    const issued = await issue(createClient());
+
+    expect(issued).toBe(agentToken(43));
+  });
+
+  const escapeCharacter = String.fromCharCode(27);
+  it.each([
+    ['one character short', agentToken(42)],
+    ['one character long', agentToken(44)],
+    ['a variable a harness expands', ['$', '{SOME_VAR}'].join('')],
+    ['an environment reference OpenCode expands', '{env:SOME_VAR}'],
+    ['a file reference OpenCode expands', '{file:~/x}'],
+    ['an operator token', `rpo_${'B'.repeat(43)}`],
+    ['a token and a line feed', `${agentToken(43)}\n`],
+    ['a token and an escape', `${agentToken(43)}${escapeCharacter}`],
+    ['a token and a space', `${agentToken(43)} `],
+    ['empty text', ''],
+    ['a number', 42],
+    ['null', null],
+    ['no token at all', undefined],
+  ])('refuses as no Ripple answer a token that is %s, for add and rotate', async (_case, token) => {
+    answer = () => Response.json({ token }, { status: 201 });
+
+    const failures = [
+      await createClient()
+        .addAgent('builder-1')
+        .catch((error: unknown) => error),
+      await createClient()
+        .rotateAgent('builder-1')
+        .catch((error: unknown) => error),
+    ];
+
+    const refusal = new CommandFailure(
+      `The Ripple daemon at http://127.0.0.1:${server.port} answered HTTP 201 without a Ripple body.`,
+      1,
+    );
+    expect(failures).toEqual([refusal, refusal]);
+  });
+
+  it('prints the message and the version a daemon answered as one line, each control escaped', async () => {
+    const withControls = ['Stop', 27, 'here', 13, 'now', 0x9b, 'and', 0x202e, 'end']
+      .map((part) => (typeof part === 'number' ? String.fromCharCode(part) : part))
+      .join('');
+    const answers = [
+      () =>
+        Response.json(
+          { error: { code: 'agent_name_taken', message: withControls } },
+          { status: 409 },
+        ),
+      () =>
+        Response.json(
+          { error: { code: 'version_mismatch', daemon: withControls } },
+          { status: 409 },
+        ),
+      () =>
+        Response.json({ error: { code: 'agent_name_taken', message: 'Taken.' } }, { status: 409 }),
+    ];
+
+    const messages: unknown[] = [];
+    for (const makeAnswer of answers) {
+      answer = makeAnswer;
+      messages.push(
+        await createClient()
+          .listAgents()
+          .catch((error: unknown) => (error as CommandFailure).message),
+      );
+    }
+
+    const shown = 'Stop\\u001bhere\\u000dnow\\u009band\\u202eend';
+    expect(messages).toEqual([
+      shown,
+      `This ripple is 1.2.3, but the daemon at http://127.0.0.1:${server.port} runs ${shown}. Restart the daemon with this binary: stop ripple serve, then start it again.`,
+      'Taken.',
+    ]);
   });
 });

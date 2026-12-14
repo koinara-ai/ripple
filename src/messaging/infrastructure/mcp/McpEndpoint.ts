@@ -1,18 +1,26 @@
 import { type AuthInfo, createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 import { callTool, type McpTool } from './McpTool';
 
 // Every agent tool by its name, in the order tools/list advertises them.
 export type McpTools = Record<string, McpTool>;
 
 // What the daemon learns from each tool call before its tool runs: the call's `_meta`, whatever a
-// harness put there, or an empty record.
-export type ToolCallMetadata = (agentName: string, meta: Readonly<Record<string, unknown>>) => void;
+// harness put there, or an empty record, with the token the call came with, which must still be
+// the agent's when the daemon records what it learns.
+export type ToolCallMetadata = (
+  agentName: string,
+  token: string,
+  meta: Readonly<Record<string, unknown>>,
+) => Promise<void>;
 
 // The agents' interface: MCP over Streamable HTTP, stateless, for both protocol eras (ADR 0003).
 // The daemon authenticates the request first and passes the agent name in as the client id.
 export class McpEndpoint {
   private readonly handler = createMcpHandler(() => this.createServer(), {
-    onerror: (error) => console.error('ripple: MCP endpoint error:', error.message),
+    // A fixed line: the SDK's message can quote the request, such as a header it rejected, and
+    // JSON.parse quotes the word it stopped at, which may be a token (ADR 0015).
+    onerror: () => logLine('ripple: the MCP endpoint could not serve a request.'),
   });
   private answering: Promise<Response>[] = [];
 
@@ -54,10 +62,10 @@ export class McpEndpoint {
       },
     );
     for (const [name, tool] of Object.entries(this.tools)) {
-      server.registerTool(name, tool.definition, (args, context) => {
+      server.registerTool(name, tool.definition, async (args, context) => {
         const authInfo = this.authenticated(context.http?.authInfo);
         // Before the tool runs: a wait can last minutes.
-        this.onToolCall(authInfo.clientId, context.mcpReq._meta ?? {});
+        await this.onToolCall(authInfo.clientId, authInfo.token, context.mcpReq._meta ?? {});
         return callTool(tool, authInfo.clientId, args, {
           token: authInfo.token,
           abort: context.mcpReq.signal,

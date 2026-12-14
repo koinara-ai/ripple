@@ -56,7 +56,7 @@ echo '.ripple/' >> .gitignore
 echo 'opencode.json*' >> ../app/.gitignore
 ```
 
-The `*` also covers a temporary file that holds the token, such as `opencode.json.<random>.tmp`, which an apply stopped halfway can leave beside its configuration. Ignoring `opencode.json` also takes that project's other OpenCode settings out of version control.
+The `*` also covers a temporary file that holds the token, such as `opencode.json.<random>.tmp`, which an apply stopped halfway can leave beside its configuration. Ignoring `opencode.json` also takes that project's other OpenCode settings out of version control. [`ripple apply`](/ripple/reference/cli/#ripple-apply) says how it writes each configuration.
 
 ## 4. See the plan
 

@@ -582,6 +582,12 @@ export class Message {
     return { id: this.id, kind, from: sender, to: recipient, conversation, replyTo, trust, body };
   }
 
+  // Whether it replies to another message, as a reply or an answer does, so its conversation joins
+  // the two agents already.
+  isReply(): boolean {
+    return this.envelope.replyTo.isSome();
+  }
+
   // The question an answer replies to.
   answeredQuestion(): Maybe<MessageId> {
     return this.envelope.kind.isAnswer() ? this.envelope.replyTo : Maybe.none();

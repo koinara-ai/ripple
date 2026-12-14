@@ -44,6 +44,7 @@ describe('A daemon told to stop', () => {
       port: 0,
       version: 'test',
       announcements: [],
+      stopSignals: ['SIGINT', 'SIGTERM', 'SIGHUP'],
       createRequestHandler: () =>
         new DaemonRequestHandler({
           authenticateAgent: async () => 'nobody',
@@ -60,12 +61,75 @@ describe('A daemon told to stop', () => {
     const port = OperatorToken.parseFile(token).port.getOrThrow();
 
     process.emit('SIGTERM');
+    // A second signal during the stop meets no listener, so a stop that hangs can still be ended.
+    const listenersDuringStop = ['SIGINT', 'SIGTERM', 'SIGHUP'].map((signal) =>
+      process.listenerCount(signal),
+    );
     while (await accepts(port)) {
       // keep asking until the listener is gone
     }
 
     expect(await Bun.file(OperatorToken.pathIn(directory)).exists()).toBe(false);
+    expect(listenersDuringStop).toEqual([0, 0, 0]);
     await stopped;
     slow.mockRestore();
+  });
+
+  it('stops without leaving its operator token when SIGHUP comes before the token is written', async () => {
+    const stopped = serveDaemon({
+      dataDirectory: directory,
+      port: 0,
+      version: 'test',
+      announcements: [],
+      stopSignals: ['SIGINT', 'SIGTERM', 'SIGHUP'],
+      createRequestHandler: () =>
+        new DaemonRequestHandler({
+          authenticateAgent: async () => 'nobody',
+          markAgentSeen: async () => {},
+          serveMcp: async () => new Response(null),
+          serveOperator: async () => new Response(null),
+          closeMcp: async () => {},
+        }),
+    });
+    const tokenWritten = await Bun.file(OperatorToken.pathIn(directory)).exists();
+
+    process.emit('SIGHUP');
+    await stopped;
+
+    expect(tokenWritten).toBe(false);
+    expect(await Bun.file(OperatorToken.pathIn(directory)).exists()).toBe(false);
+    expect(process.listenerCount('SIGHUP')).toBe(0);
+    expect(process.listenerCount('SIGINT')).toBe(0);
+  });
+
+  // Detached (nohup, a service manager, stdout redirected), the daemon adds no SIGHUP listener, so
+  // the disposition it inherited stands, during the stop too.
+  it('adds no listener for a signal it is not given, and still stops on SIGTERM', async () => {
+    const hangUpListenersBefore = process.listenerCount('SIGHUP');
+    const stopped = serveDaemon({
+      dataDirectory: directory,
+      port: 0,
+      version: 'test',
+      announcements: [],
+      stopSignals: ['SIGINT', 'SIGTERM'],
+      createRequestHandler: () =>
+        new DaemonRequestHandler({
+          authenticateAgent: async () => 'nobody',
+          markAgentSeen: async () => {},
+          serveMcp: async () => new Response(null),
+          serveOperator: async () => new Response(null),
+          closeMcp: async () => {},
+        }),
+    });
+    while (!(await Bun.file(OperatorToken.pathIn(directory)).exists())) {
+      await Bun.sleep(5);
+    }
+    const hangUpListenersWhileServing = process.listenerCount('SIGHUP');
+
+    process.emit('SIGTERM');
+    await stopped;
+
+    expect(hangUpListenersWhileServing).toBe(hangUpListenersBefore);
+    expect(await Bun.file(OperatorToken.pathIn(directory)).exists()).toBe(false);
   });
 });

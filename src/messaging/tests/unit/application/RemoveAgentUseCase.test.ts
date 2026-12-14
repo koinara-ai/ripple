@@ -17,7 +17,7 @@ const createUseCases = () => {
   const transaction = new ImmediateTransaction();
   const newsSignal = new QuietNewsSignal();
   const notify = mock();
-  const notifier: Notifier = { notify };
+  const notifier: Notifier = { notify, forget: mock() };
   const register = (name: string) =>
     agentRepository.save(Agent.register(AgentName.create(name), tokenHashOf(name)));
   return {

@@ -26,6 +26,7 @@ import type { NewsSignal } from '@/messaging/application/ports/NewsSignal';
 import type { Notifier } from '@/messaging/application/ports/Notifier';
 import { ReachLookupService } from '@/messaging/application/ReachLookupService';
 import { ReadMessagesUseCase } from '@/messaging/application/ReadMessagesUseCase';
+import { RecordDeliveryHintUseCase } from '@/messaging/application/RecordDeliveryHintUseCase';
 import { RejectHeldMessageUseCase } from '@/messaging/application/RejectHeldMessageUseCase';
 import { ReleaseHeldMessageUseCase } from '@/messaging/application/ReleaseHeldMessageUseCase';
 import { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
@@ -100,6 +101,7 @@ export class MessagingFactory {
       authenticateAgent: new AuthenticateAgentUseCase(agentRepository, transaction),
       markAgentSeen: new MarkAgentSeenUseCase(agentLookup, agentRepository, transaction, clock),
       countNews: new CountNewsUseCase(news, transaction),
+      recordDeliveryHint: new RecordDeliveryHintUseCase(agentLookup, transaction),
       awaitNews: new AwaitNewsUseCase(agentLookup, newsRequests, transaction),
       listAgents: new ListAgentsUseCase(agentRepository, newsSignal, transaction, clock),
       listReachableAgents: new ListReachableAgentsUseCase(
@@ -136,6 +138,7 @@ export class MessagingFactory {
         clock,
         news,
         audit,
+        reachLookup,
       ),
       rejectHeldMessage: new RejectHeldMessageUseCase(
         heldLookup,

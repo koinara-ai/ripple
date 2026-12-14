@@ -30,6 +30,7 @@ import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { AcknowledgeToolHandler } from '@/messaging/infrastructure/mcp/AcknowledgeToolHandler';
 import { AgentsToolHandler } from '@/messaging/infrastructure/mcp/AgentsToolHandler';
 import { ConversationsToolHandler } from '@/messaging/infrastructure/mcp/ConversationsToolHandler';
+import { deliveryHintsOf } from '@/messaging/infrastructure/mcp/deliveryHints';
 import { InboxToolHandler } from '@/messaging/infrastructure/mcp/InboxToolHandler';
 import { McpEndpoint } from '@/messaging/infrastructure/mcp/McpEndpoint';
 import { NewsToolHandler } from '@/messaging/infrastructure/mcp/NewsToolHandler';
@@ -41,7 +42,9 @@ import { SendToolHandler } from '@/messaging/infrastructure/mcp/SendToolHandler'
 import { WaitToolHandler } from '@/messaging/infrastructure/mcp/WaitToolHandler';
 import { WithdrawToolHandler } from '@/messaging/infrastructure/mcp/WithdrawToolHandler';
 import { OperatorController } from '@/messaging/infrastructure/operator/OperatorController';
+import type { Transaction } from '@/shared/application/ports/Transaction';
 import { Maybe } from '@/shared/domain/Maybe';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 import { FileSkillCopies } from '@/skill/infrastructure/adapters/FileSkillCopies';
 import { SkillCommandHandler } from '@/skill/infrastructure/cli/SkillCommandHandler';
 import { skillText } from '@/skill/infrastructure/skillText';
@@ -90,6 +93,9 @@ export class Factory {
     version: string,
     wake: readonly Wake[],
     hooks: ServedHooks,
+    // A test seam: an in-process test wraps the store's transaction to commit a change between
+    // a request's transactions.
+    transactionOf: (store: Database) => Transaction = (held) => new SqliteTransaction(held),
   ): DaemonRequestHandler {
     const clock = new SystemClock();
     const newsSignal = new InProcessNewsSignal(clock);
@@ -107,9 +113,9 @@ export class Factory {
       version,
       workingDirectory: hooks.folder,
       graceMs: 1_000,
-      log: console.error,
+      log: logLine,
     });
-    const auditEvents = new QueuedAuditEvents(commandHooks, console.error);
+    const auditEvents = new QueuedAuditEvents(commandHooks, logLine);
     const useCases = MessagingFactory.createUseCases({
       agentRepository: new SqliteAgentRepository(store),
       contactRepository: new SqliteContactRepository(store),
@@ -118,12 +124,13 @@ export class Factory {
       hookSet: hooks.hookSet,
       commandHooks,
       auditEvents,
-      transaction: new SqliteTransaction(store),
+      transaction: transactionOf(store),
       clock,
       newsSignal,
       notifier: routes,
       newsRequests: routes,
     });
+    const hints = deliveryHintsOf(useCases.recordDeliveryHint, routes);
     const mcpEndpoint = new McpEndpoint(
       version,
       {
@@ -143,7 +150,7 @@ export class Factory {
         wait: new WaitToolHandler(useCases.waitForNews),
         news: new NewsToolHandler(useCases.awaitNews),
       },
-      (agentName, meta) => routes.recordToolCall(agentName, meta),
+      hints.fromToolCall,
     );
     const operatorController = new OperatorController(operatorToken, version, {
       addAgent: useCases.addAgent,
@@ -165,8 +172,8 @@ export class Factory {
     return new DaemonRequestHandler({
       authenticateAgent: (token) => useCases.authenticateAgent.execute(token),
       markAgentSeen: (agentName) => useCases.markAgentSeen.execute(agentName),
-      serveMcp: (request, agentName, token) => {
-        routes.recordHint(agentName, request.headers);
+      serveMcp: async (request, agentName, token) => {
+        await hints.fromHeaders(agentName, token, request.headers);
         return mcpEndpoint.handle(request, agentName, token);
       },
       serveOperator: (request, keepOpen) => operatorController.handle(request, keepOpen),

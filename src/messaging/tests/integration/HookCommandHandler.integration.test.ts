@@ -110,13 +110,15 @@ describe('The command that lists the hooks', () => {
     ]);
   });
 
-  it('lists a run with its control and format characters as spaces', async () => {
+  it('lists a run with its control and bidi characters escaped', async () => {
     const listed = await listWith([
       { name: 'loop-guard', off: true },
       { name: 'scan', on: 'send', run: ['/bin/scan', '--mark=\u001b[2J‮', 'a\nb'] },
     ]);
 
-    expect(listed.stdout).toContain('run /bin/scan --mark= [2J  a b (5000 ms, closed)');
+    expect(listed.stdout).toContain(
+      'run /bin/scan --mark=\\u001b[2J\\u202e a\\u000ab (5000 ms, closed)',
+    );
   });
 
   it('says on stderr that no hook is loaded once loop-guard is off', async () => {

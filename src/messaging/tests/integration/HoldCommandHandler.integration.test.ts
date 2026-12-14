@@ -160,7 +160,7 @@ describe('The commands of held messages', () => {
       expect.stringMatching(/^hook +wait$/),
       expect.stringMatching(/^reason +Check it\.$/),
     ]);
-    expect(inspected.stdout.endsWith('\nReady for review.\n')).toBe(true);
+    expect(inspected.stdout.endsWith('\n    Ready for review.\n')).toBe(true);
   });
 
   it('show the trust mark among the lines, and the sender copy after the body', async () => {
@@ -181,6 +181,8 @@ describe('The commands of held messages', () => {
       expect.stringMatching(/^reason +Check it\.$/),
       expect.stringMatching(/^trust +untrusted$/),
     ]);
-    expect(inspected.stdout.endsWith("\n[data] Ready.\n\nThe sender's copy:\nReady.\n")).toBe(true);
+    expect(
+      inspected.stdout.endsWith("\n    [data] Ready.\n\nThe sender's copy:\n    Ready.\n"),
+    ).toBe(true);
   });
 });

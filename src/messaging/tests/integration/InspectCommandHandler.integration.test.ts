@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/client';
 import { InspectCommandHandler } from '@/messaging/infrastructure/cli/InspectCommandHandler';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 import {
   connectInProcess,
@@ -131,7 +135,7 @@ describe('The inspect commands', () => {
       `question         answered by ${answer.id}`,
       'idempotency key  ask-once',
       '',
-      'Which parser?',
+      '    Which parser?',
       '',
     ]);
   });
@@ -152,11 +156,32 @@ describe('The inspect commands', () => {
         `sent at       ${answer.sent_at}`,
         'state         unread',
         '',
-        'The fast one.',
+        '    The fast one.',
         '',
       ].join('\n'),
       stderr: '',
     });
+  });
+
+  it('indent the body, so a body line cannot pass for a section, and escape its bidi characters', async () => {
+    const character = (code: number) => String.fromCodePoint(code);
+    const emoji = [0x1f469, 0x200d, 0x1f4bb].map(character).join('');
+    const body = [
+      'Plan:',
+      "The sender's copy:",
+      `${character(0x202e)}gnp.exe ${character(0x2066)}x${character(0x2069)}${character(0x2028)}end ${emoji}`,
+    ].join('\n');
+    const sent = await call(coordinator, 'send', { to: 'builder', kind: 'note', body });
+
+    const output = await commands().inspectMessage(sent.id);
+
+    expect(output.stdout.split('\n').slice(-5)).toEqual([
+      '',
+      '    Plan:',
+      "    The sender's copy:",
+      `    \\u202egnp.exe \\u2066x\\u2069\\u2028end ${emoji}`,
+      '',
+    ]);
   });
 
   it("fail with the daemon's message for a message it does not hold", async () => {
@@ -185,5 +210,60 @@ describe('The inspect commands', () => {
       ].join('\n'),
       stderr: '',
     });
+  });
+});
+
+// A deliver hook rewrites the body into lines that read like the command's own: the body and the
+// sender's copy print indented, so the copy's heading stays the one unindented line of its kind.
+describe('Inspecting a message a deliver hook rewrote', () => {
+  let folder: string;
+  let daemon: InProcessDaemon;
+
+  beforeAll(async () => {
+    folder = await mkdtemp(join(tmpdir(), 'ripple-inspect-rewrite-'));
+    const rewrite = join(folder, 'rewrite.sh');
+    const body = ['[data] Plan:', "The sender's copy:", 'Rewritten.'].join('\n');
+    const answer = join(folder, 'answer.json');
+    await writeFile(answer, `${JSON.stringify({ decision: 'allow', body })}\n`);
+    await writeFile(rewrite, `#!/bin/sh\ncat > /dev/null\ncat '${answer}'\n`);
+    await chmod(rewrite, 0o755);
+    daemon = await startInProcessDaemon(
+      undefined,
+      undefined,
+      hookSetOf([{ name: 'rewrite', on: 'deliver', to: 'builder', run: [rewrite] }]),
+    );
+  });
+
+  afterAll(async () => {
+    await daemon.stop();
+    await rm(folder, { recursive: true, force: true });
+  });
+
+  it("indents the rewritten body and the sender's copy under one unindented heading", async () => {
+    const lead = await connectInProcess(daemon, await daemon.addAgent('coordinator'));
+    await daemon.addAgent('builder');
+    const result = await lead.callTool({
+      name: 'send',
+      arguments: { to: 'builder', kind: 'note', body: 'Plain.' },
+    });
+    const { id } = Object(result.structuredContent) as Receipt;
+    await lead.close();
+
+    const output = await new InspectCommandHandler(
+      new DaemonClient(daemon.dataDirectory, daemon.port, version),
+    ).inspectMessage(id);
+
+    const lines = output.stdout.split('\n');
+    expect(lines.filter((line) => line === "The sender's copy:")).toHaveLength(1);
+    expect(lines.slice(-8)).toEqual([
+      '',
+      '    [data] Plan:',
+      "    The sender's copy:",
+      '    Rewritten.',
+      '',
+      "The sender's copy:",
+      '    Plain.',
+      '',
+    ]);
   });
 });

@@ -8,3 +8,17 @@ describe('A domain error', () => {
     expect(error.name).toBe('DomainError');
   });
 });
+
+describe('A reworded refusal', () => {
+  it('keeps its code and details, with the new message', () => {
+    const refusal = DomainError.createNotFound('recipient_unknown', 'No agent "x".', { to: 'x' });
+
+    const reworded = refusal.reworded('For the operator.');
+
+    expect([reworded.code, reworded.details, reworded.message]).toEqual([
+      'recipient_unknown',
+      { to: 'x' },
+      'For the operator.',
+    ]);
+  });
+});

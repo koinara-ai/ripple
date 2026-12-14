@@ -8,9 +8,14 @@ const builder = AgentName.create('builder');
 
 const recordingInbox = () => {
   const posts: { socket: string; text: string }[] = [];
-  const state = { closed: false };
+  // duringSend runs inside a post, before the route is asked whether it still wants it.
+  const state = { closed: false, duringSend: () => {} };
   const inbox: ClaudeCodeInbox = {
-    post: async (socket, text) => {
+    post: async (socket, text, wanted) => {
+      state.duringSend();
+      if (!wanted()) {
+        return;
+      }
       posts.push({ socket, text });
     },
     close: () => {
@@ -371,5 +376,114 @@ describe('The Claude Code notifier', () => {
     await delivering;
 
     expect(lines).toEqual([]);
+  });
+});
+
+// A rotation or a removal of the agent forgets it (Notifier.forget): one operation at the route,
+// which NewsService reports for either. One row per state the route can hold for the agent; after
+// the forget, news counts, posts and logs nothing.
+describe('The Claude Code notifier forgetting an agent', () => {
+  it.each([
+    ['nothing', () => new ClaudeCodeHints()],
+    ['a socket', () => hintsWithBuilderAt('/run/old.sock')],
+  ])('holding %s, then news reaches nothing', async (_state, hintsOf) => {
+    const { inbox, posts } = recordingInbox();
+    const lines: string[] = [];
+    let counts = 0;
+    const notifier = new ClaudeCodeNotifier(
+      hintsOf(),
+      inbox,
+      async () => {
+        counts++;
+        return { unread: 1, other: 0 };
+      },
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    notifier.forget(builder);
+    await notifier.deliver(builder);
+
+    expect({ reaches: notifier.reaches(builder), counts, posts, lines }).toEqual({
+      reaches: false,
+      counts: 0,
+      posts: [],
+      lines: [],
+    });
+  });
+
+  it('reaches the agent again once its next request records a socket', async () => {
+    const { inbox, posts } = recordingInbox();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/run/old.sock'),
+      inbox,
+      async () => ({
+        unread: 1,
+        other: 0,
+      }),
+    );
+    notifier.forget(builder);
+
+    notifier.recordHint('builder', new Headers({ 'Ripple-Claude-Code-Socket': '/run/new.sock' }));
+    await notifier.deliver(builder);
+
+    expect(posts.map(({ socket }) => socket)).toEqual(['/run/new.sock']);
+  });
+
+  it('posts and logs nothing when it forgets the agent while it reads its counts', async () => {
+    const { inbox, posts } = recordingInbox();
+    const lines: string[] = [];
+    let notifier: ClaudeCodeNotifier | undefined;
+    notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/run/old.sock'),
+      inbox,
+      async (agent) => {
+        notifier?.forget(agent);
+        return { unread: 1, other: 0 };
+      },
+      (line) => {
+        lines.push(line);
+      },
+    );
+
+    await notifier.deliver(builder);
+
+    expect({ posts, lines }).toEqual({ posts: [], lines: [] });
+  });
+
+  it('posts nothing when it forgets the agent during the post', async () => {
+    const { inbox, posts, state } = recordingInbox();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/run/old.sock'),
+      inbox,
+      async () => ({
+        unread: 1,
+        other: 0,
+      }),
+    );
+    state.duringSend = () => notifier.forget(builder);
+
+    await notifier.deliver(builder);
+
+    expect(posts).toEqual([]);
+  });
+
+  it('posts nothing to the old socket when a newer request names another during the post', async () => {
+    const { inbox, posts, state } = recordingInbox();
+    const notifier = new ClaudeCodeNotifier(
+      hintsWithBuilderAt('/run/old.sock'),
+      inbox,
+      async () => ({
+        unread: 1,
+        other: 0,
+      }),
+    );
+    state.duringSend = () =>
+      notifier.recordHint('builder', new Headers({ 'Ripple-Claude-Code-Socket': '/run/new.sock' }));
+
+    await notifier.deliver(builder);
+
+    expect(posts).toEqual([]);
   });
 });

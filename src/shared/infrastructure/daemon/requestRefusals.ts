@@ -4,6 +4,7 @@ import {
   originValidationResponse,
 } from '@modelcontextprotocol/server';
 import { Maybe } from '@/shared/domain/Maybe';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 
 // ADR 0015: the daemon trusts only its OS user. A non-loopback Host is a DNS-rebinding page,
 // and any Origin, `null` included, comes from a browser: Ripple serves no page and no CORS.
@@ -57,13 +58,13 @@ export const refuseOperatorCredential = (refusal: CredentialRefusal): Response =
 
 // ADR 0015: each refusal is logged with its status, path and code, never a token, hash or body.
 export const logRefusal = (pathname: string, response: Response, code: string): Response => {
-  console.error(`ripple: refused ${response.status} ${pathname} ${code}`);
+  logLine(`ripple: refused ${response.status} ${pathname} ${code}`);
   return response;
 };
 
 // A failure that is not a refusal: logged in full on stderr, answered without any detail.
 export const answerInternalError = (error: unknown): Response => {
-  console.error('ripple: a request failed:', error);
+  logLine('ripple: a request failed:', error);
   return Response.json(
     {
       jsonrpc: '2.0',

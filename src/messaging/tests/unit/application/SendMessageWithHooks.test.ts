@@ -36,7 +36,7 @@ const createUseCases = (tables: HookTable[] = []) => {
   const messageRepository = new InMemoryMessageRepository();
   const refusalRepository = new InMemoryRefusalRepository();
   const transaction = new FakeCountingTransaction();
-  const notifier = { notify: mock() };
+  const notifier = { notify: mock(), forget: mock() };
   return {
     agentRepository,
     messageRepository,

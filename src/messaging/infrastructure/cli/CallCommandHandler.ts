@@ -12,6 +12,7 @@ import {
   didNotAnswer,
   notRippleBody,
 } from '@/shared/infrastructure/cli/daemonMessages';
+import { escapeControls } from '@/shared/infrastructure/escapeControls';
 
 // `ripple call`: one agent tool, called as the agent whose token it reads, with one 2026-07-28
 // `tools/call` POST to the daemon's /mcp (ADR 0045). It prints the tool's JSON and exits as
@@ -102,21 +103,23 @@ const readCapped = async (response: Response): Promise<string> => {
   return '';
 };
 
-type ToolText = { text: string; answer: Record<string, unknown> };
-
-// The one text block of a tool result, when it holds a JSON object, and that object.
-const textOf = (result: Record<string, unknown>): Maybe<ToolText> => {
+// The JSON object the one text block of a tool result holds.
+const answerOf = (result: Record<string, unknown>): Maybe<Record<string, unknown>> => {
   const { content } = result;
   const block = Array.isArray(content) && content.length === 1 ? content[0] : undefined;
   if (!isRecord(block) || block.type !== 'text' || typeof block.text !== 'string') {
     return Maybe.none();
   }
   const answer = parseJson(block.text);
-  return isRecord(answer) ? Maybe.some({ text: block.text, answer }) : Maybe.none();
+  return isRecord(answer) ? Maybe.some(answer) : Maybe.none();
 };
 
-// The daemon's words reach a terminal: each control character is written as its \u escape, so a
-// refusal stays one line and cannot drive the terminal.
+// The answer as stdout prints it: the same JSON value, serialised again so that no raw CR or TAB
+// is left between its tokens, with DEL, C1, bidi and line separators inside its strings written as
+// \u escapes, which JSON.stringify leaves raw. One line, so the final line feed is its only control.
+const printedJson = (value: unknown): string => `${escapeControls(JSON.stringify(value))}\n`;
+
+// A header value Bun takes but the daemon's parser refuses.
 const isControl = (character: string) => {
   const code = character.charCodeAt(0);
   return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
@@ -132,13 +135,6 @@ const headerCarries = (name: string, value: string) => {
   return false;
 };
 
-const printable = (text: string) =>
-  Array.from(text, (character) =>
-    isControl(character)
-      ? `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
-      : character,
-  ).join('');
-
 const refusal = (
   tool: string,
   code: unknown,
@@ -148,7 +144,7 @@ const refusal = (
   typeof code === 'string' && typeof message === 'string'
     ? Maybe.some(
         new CommandFailure(
-          `Ripple refused ${tool}: ${printable(code)}: ${printable(message)}`,
+          `Ripple refused ${tool}: ${escapeControls(code)}: ${escapeControls(message)}`,
           1,
           stdout,
         ),
@@ -267,17 +263,17 @@ export class CallCommandHandler {
   }
 
   private resultOf(tool: string, status: number, result: Record<string, unknown>): CommandOutput {
-    const { text, answer } = textOf(result).fold(
+    const answer = answerOf(result).fold(
       () => {
         throw this.notRippleBody(status);
       },
       (read) => read,
     );
     if (result.isError !== true) {
-      return { stdout: `${text}\n`, stderr: '' };
+      return { stdout: printedJson(answer), stderr: '' };
     }
     const refused = isRecord(answer.error) ? answer.error : {};
-    throw refusal(tool, refused.code, refused.message, `${text}\n`).fold(
+    throw refusal(tool, refused.code, refused.message, printedJson(answer)).fold(
       () => this.notRippleBody(status),
       (failure) => failure,
     );
@@ -288,14 +284,14 @@ export class CallCommandHandler {
   private refuseOnError(tool: string, status: number, error: Record<string, unknown>): void {
     const { message, data } = error;
     const code = isRecord(data) ? data.code : undefined;
-    refusal(tool, code, message, `${JSON.stringify({ error: { code, message } })}\n`).fold(
+    refusal(tool, code, message, printedJson({ error: { code, message } })).fold(
       () => undefined,
       (failure) => {
         throw failure;
       },
     );
     if (status === 200 && typeof message === 'string') {
-      throw new CommandFailure(`Ripple refused ${tool}: ${printable(message)}`, 1);
+      throw new CommandFailure(`Ripple refused ${tool}: ${escapeControls(message)}`, 1);
     }
   }
 

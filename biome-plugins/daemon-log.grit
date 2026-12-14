@@ -1,0 +1,45 @@
+// The daemon writes its log only through logLine (src/shared/infrastructure/daemon/daemonLog.ts),
+// which escapes and cuts each line, so each line it writes stays one line of the daemon's own.
+// Scope, set in biome.json: the daemon's source. Out of it: the CLI handlers, which print to the
+// operator's own terminal (infrastructure/cli), the OMP extension, which runs inside OMP, the
+// entry point, the writer itself and the tests.
+// It flags every reference to `console` (a call, an index, a destructuring, globalThis.console);
+// `stderr` or `stdout` of `process`, `globalThis.process` or `Bun`, by a dot or an index; and a
+// destructuring of `process`.
+// shortcut: it does not see an alias (`const p = process; p.stderr`), `import { stderr } from 'node:process'`, `Bun.write('/dev/stderr', …)`, `Bun.file('/dev/stderr')`, `process.emitWarning(…)` or `writeSync(2, …)`; add a pattern when one appears.
+language js
+
+or {
+  `console` as $use where {
+    register_diagnostic(span=$use, message="The daemon logs only through logLine, which escapes and cuts each line.")
+  },
+  `$owner.$stream` as $use where {
+    $owner <: or {
+      `process`,
+      `Bun`,
+      `globalThis.process`
+    },
+    $stream <: or {
+      `stderr`,
+      `stdout`
+    },
+    register_diagnostic(span=$use, message="The daemon logs only through logLine, which escapes and cuts each line.")
+  },
+  `$owner[$stream]` as $use where {
+    $owner <: or {
+      `process`,
+      `Bun`,
+      `globalThis.process`
+    },
+    $stream <: or {
+      `'stderr'`,
+      `'stdout'`,
+      `"stderr"`,
+      `"stdout"`
+    },
+    register_diagnostic(span=$use, message="The daemon logs only through logLine, which escapes and cuts each line.")
+  },
+  `const $names = process` as $use where {
+    register_diagnostic(span=$use, message="The daemon logs only through logLine, which escapes and cuts each line.")
+  }
+}

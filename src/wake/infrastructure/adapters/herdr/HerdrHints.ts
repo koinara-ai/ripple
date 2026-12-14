@@ -5,7 +5,8 @@ export type HerdrHint = { pane: string; socket: Maybe<string> };
 
 // Where each agent's session runs in Herdr, as its MCP requests report it (ADR 0022): adapter data,
 // a delivery hint and never an address (ADR 0009). Kept in memory, since the next request after a
-// restart reports it again. The latest request decides: one without a pane clears the hint.
+// restart reports it again. The latest request decides: one without a pane clears the hint,
+// and so does a rotation or a removal of the agent.
 export class HerdrHints {
   private readonly hints = new Map<string, HerdrHint>();
 
@@ -20,6 +21,10 @@ export class HerdrHints {
       pane,
       socket: socket === '' ? Maybe.none() : Maybe.fromNullable(socket),
     });
+  }
+
+  forget(agent: string): void {
+    this.hints.delete(agent);
   }
 
   hintFor(agent: string): Maybe<HerdrHint> {

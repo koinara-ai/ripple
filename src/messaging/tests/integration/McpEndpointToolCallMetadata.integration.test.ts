@@ -24,7 +24,10 @@ const endpointRecording = () => {
       return {};
     },
   };
-  const endpoint = new McpEndpoint('0.0.0', { probe }, (agentName, meta) => {
+  // It records after an await, as the daemon's recorder does inside a transaction: the tool runs
+  // only once it has.
+  const endpoint = new McpEndpoint('0.0.0', { probe }, async (agentName, _token, meta) => {
+    await Promise.resolve();
     order.push('meta');
     handed.push([agentName, meta]);
   });

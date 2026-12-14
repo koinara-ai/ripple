@@ -349,7 +349,7 @@ The hook decides only once the two agents of the message reach a number of messa
 timeout_ms = 2000
 ```
 
-Since 0.8.0. With [`run`](#run) only. How long the program may take, in milliseconds, as a whole number from `1` to `30000`: `5000` when absent. Past it the hook has failed: at a gate, [`on_failure`](#on_failure) decides, and at an audit point the failure is logged. The gates run inside the sender's tool call, so the gate command hooks of one file may take `45000` ms in all, a hook without `timeout_ms` counting as `5000`. Audit hooks do not count toward that sum. A file that goes past that is refused at the first table that takes the sum past it, at its `timeout_ms` line, or at its `[[hook]]` line when it has none, with `hook[<index>].timeout_ms takes the gate command hooks past 45000 ms in all.`
+Since 0.8.0. With [`run`](#run) only. How long the program may take, in milliseconds, as a whole number from `1` to `30000`: `5000` when absent. Past it the hook has failed: at a gate, [`on_failure`](#on_failure) decides, and at an audit point the failure is logged. Since 0.8.1, the time a run waits for one of the daemon's 32 slots counts against it: see [Command hooks at once](/ripple/reference/limits/#command-hooks-at-once). The gates run inside the sender's tool call, so the gate command hooks of one file may take `45000` ms in all, a hook without `timeout_ms` counting as `5000`. Audit hooks do not count toward that sum. A file that goes past that is refused at the first table that takes the sum past it, at its `timeout_ms` line, or at its `[[hook]]` line when it has none, with `hook[<index>].timeout_ms takes the gate command hooks past 45000 ms in all.`
 
 ### `on_failure`
 

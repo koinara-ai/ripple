@@ -1,6 +1,5 @@
-import { lstat } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
 import type { Socket } from 'bun';
+import { checkOwnSocket } from '@/wake/infrastructure/checkOwnSocket';
 import type { ClaudeCodeInbox } from './ClaudeCodeInbox';
 
 type Options = { owner?: number; timeoutMs?: number };
@@ -25,24 +24,18 @@ export class SocketClaudeCodeInbox implements ClaudeCodeInbox {
     this.timeoutMs = timeoutMs;
   }
 
-  async post(socket: string, text: string): Promise<void> {
-    if (!isAbsolute(socket)) {
-      throw new Error(`refused ${socket}: it is not an absolute path`);
-    }
-    const entry = await lstat(socket).catch((error: NodeJS.ErrnoException) => {
-      throw error.code === 'ENOENT' ? new Error(`refused ${socket}: nothing is there`) : error;
-    });
-    if (!entry.isSocket()) {
-      throw new Error(`refused ${socket}: it is not a socket`);
-    }
-    if (entry.uid !== this.owner) {
-      throw new Error(`refused ${socket}: it is not owned by user ${this.owner}`);
+  async post(socket: string, text: string, wanted: () => boolean): Promise<void> {
+    await checkOwnSocket(socket, this.owner);
+    // Asked after the checks, which saves the connect when the route forgot the agent meanwhile,
+    // and again in the socket's open, right before the write.
+    if (!wanted()) {
+      return;
     }
     // After the checks, so a close while they ran still connects to nothing.
     if (this.closed) {
       throw new Error('the inbox is closed');
     }
-    await this.send(socket, text);
+    await this.send(socket, text, wanted);
   }
 
   close(): void {
@@ -54,7 +47,7 @@ export class SocketClaudeCodeInbox implements ClaudeCodeInbox {
 
   // Succeeds once the whole line is written and the connection ended: it never waits for Claude
   // Code to close its side, which nothing documents it does.
-  private send(socket: string, text: string): Promise<void> {
+  private send(socket: string, text: string, wanted: () => boolean): Promise<void> {
     const line = Buffer.from(
       `${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`,
     );
@@ -101,6 +94,13 @@ export class SocketClaudeCodeInbox implements ClaudeCodeInbox {
             return;
           }
           // Stryker restore all
+          // Right before the write: forgotten while the connect was pending, it posts nothing.
+          // Settled before the end, so the close that follows finds a settled post.
+          if (!wanted()) {
+            settle();
+            opened.end();
+            return;
+          }
           flush(opened);
         },
         drain: flush,

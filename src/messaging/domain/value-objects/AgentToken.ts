@@ -1,8 +1,8 @@
 import { DomainError } from '@/shared/domain/DomainError';
+import { isAgentTokenText } from '@/shared/domain/services/agentTokenFormat';
 
 // ADR 0002: `rpl_` plus 43 base64url characters from 32 random bytes. Opaque: it holds no name.
 // Ripple stores only its SHA-256 hash, so a lost token is replaced, never shown again.
-const agentTokenFormat = /^rpl_[A-Za-z0-9_-]{43}$/;
 const randomByteCount = 32;
 
 const toHex = (bytes: ArrayBuffer): string =>
@@ -17,7 +17,7 @@ export class AgentToken {
   }
 
   static create(value: string): AgentToken {
-    if (!agentTokenFormat.test(value)) {
+    if (!isAgentTokenText(value)) {
       throw AgentToken.refusal();
     }
     return new AgentToken(value);

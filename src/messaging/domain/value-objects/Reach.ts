@@ -1,4 +1,5 @@
 import { DomainError } from '@/shared/domain/DomainError';
+import { Maybe } from '@/shared/domain/Maybe';
 import type { Address } from './Address';
 import type { AgentName } from './AgentName';
 
@@ -43,8 +44,16 @@ export class Reach {
   }
 
   checkAddressed(address: Address): void {
-    if (!this.reaches(address.value)) {
-      throw this.refusalFor(address);
-    }
+    this.refusalOf(address).fold(
+      () => {},
+      (refusal) => {
+        throw refusal;
+      },
+    );
+  }
+
+  // The refusal a send to the address meets, or none when the agent reaches it.
+  refusalOf(address: Address): Maybe<DomainError> {
+    return this.reaches(address.value) ? Maybe.none() : Maybe.some(this.refusalFor(address));
   }
 }

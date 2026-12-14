@@ -14,6 +14,9 @@ const notRippleBody = new CommandFailure(
 const readers: [string, (answer: DaemonAnswer) => unknown, string][] = [
   ['text', (answer) => answer.readText('field'), 'string'],
   ['one of', (answer) => answer.readOneOf('field', ['text']), 'string'],
+  ['matching', (answer) => answer.readMatching('field', () => true), 'string'],
+  ['lines', (answer) => answer.readLines('field'), 'string'],
+  ['optional lines', (answer) => answer.readOptionalLines('field'), 'string'],
   ['number', (answer) => answer.readNumber('field'), 'number'],
   ['boolean', (answer) => answer.readBoolean('field'), 'boolean'],
   ['objects', (answer) => answer.readObjects('field'), 'array'],
@@ -54,6 +57,50 @@ describe('An answer of the daemon', () => {
       expect(read).toThrow(notRippleBody);
     },
   );
+
+  // Every reader that gives text the CLI prints: each one writes the daemon's control and bidi
+  // characters as escapes, so no answer can drive the operator's terminal.
+  const withControls = ['a', String.fromCharCode(0x1b), 'b', String.fromCharCode(0x202e), 'c'].join(
+    '',
+  );
+  const shown = 'a\\u001bb\\u202ec';
+  it.each([
+    ['text', () => new DaemonAnswer({ field: withControls }, origin).readText('field')],
+    [
+      'matching',
+      () => new DaemonAnswer({ field: withControls }, origin).readMatching('field', () => true),
+    ],
+    [
+      'optional text',
+      () =>
+        new DaemonAnswer({ field: withControls }, origin).readOptionalText('field').getOrThrow(),
+    ],
+    ['texts', () => new DaemonAnswer({ field: [withControls] }, origin).readTexts('field')[0]],
+    [
+      'optional texts',
+      () =>
+        new DaemonAnswer({ field: [withControls] }, origin)
+          .readOptionalTexts('field')
+          .getOrThrow()[0],
+    ],
+    ['lines', () => new DaemonAnswer({ field: withControls }, origin).readLines('field')],
+    [
+      'optional lines',
+      () =>
+        new DaemonAnswer({ field: withControls }, origin).readOptionalLines('field').getOrThrow(),
+    ],
+  ])('writes the controls of a text read with the %s reader as escapes', (_reader, read) => {
+    expect(read()).toBe(shown);
+  });
+
+  it('keeps the line breaks of a text read as lines, and escapes every other control', () => {
+    const body = ['first', String.fromCharCode(0x0d), String.fromCharCode(10), 'second'].join('');
+    const answer = new DaemonAnswer({ body }, origin);
+
+    const lines = answer.readLines('body');
+
+    expect(lines).toBe(['first\\u000d', 'second'].join(String.fromCharCode(10)));
+  });
 
   it('reads the text, number, boolean and objects a command needs', () => {
     const answer = new DaemonAnswer(
@@ -125,6 +172,16 @@ describe('An answer of the daemon', () => {
     const reading = () => answer.readOneOf('status', ['active', 'removed']);
 
     expect(reading).toThrow(notRippleBody);
+  });
+
+  it('reads a text its rule accepts, and refuses one it does not as no Ripple body', () => {
+    const answer = new DaemonAnswer({ name: 'builder-1' }, origin);
+
+    const accepted = answer.readMatching('name', (text) => text.startsWith('builder'));
+    const refused = () => answer.readMatching('name', (text) => text.startsWith('lead'));
+
+    expect(accepted).toBe('builder-1');
+    expect(refused).toThrow(notRippleBody);
   });
 
   it('reads an optional field as absent when the answer leaves it out', () => {

@@ -49,7 +49,7 @@ const createStore = async (tables: HookTable[], answer: (run: CommandHookRun) =>
     transaction: new SqliteTransaction(database),
     clock: new FixedClock(new Date('2026-12-13T10:10:00.000Z')),
     newsSignal: new QuietNewsSignal(),
-    notifier: { notify: mock() },
+    notifier: { notify: mock(), forget: mock() },
     newsRequests: new UnservedNewsRequests(),
   });
   const count = () =>

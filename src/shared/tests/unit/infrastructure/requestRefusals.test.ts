@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 import {
+  answerInternalError,
+  logRefusal,
   readBearerToken,
   refuseAgentCredential,
   refuseOperatorCredential,
@@ -120,5 +122,21 @@ describe('Refusing an operator credential on /operator/', () => {
     expect(body).toEqual({
       error: { code: 'token_invalid', message: 'Ripple refused this operator token.' },
     });
+  });
+});
+
+describe('Logging a refusal or a failure', () => {
+  it('logs a refusal with its status, path and code, and a failure with its error', () => {
+    const log = spyOn(console, 'error').mockImplementation(() => undefined);
+
+    logRefusal('/mcp', new Response(null, { status: 401 }), 'token_invalid');
+    answerInternalError(new Error('broken'));
+    const lines = log.mock.calls.map((call) => String(call[0]));
+    log.mockRestore();
+
+    expect(lines).toEqual([
+      'ripple: refused 401 /mcp token_invalid',
+      expect.stringMatching(/^ripple: a request failed: Error: broken/),
+    ]);
   });
 });

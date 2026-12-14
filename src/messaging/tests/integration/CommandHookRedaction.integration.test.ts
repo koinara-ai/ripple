@@ -56,7 +56,7 @@ describe('A send hook that redacts', () => {
       transaction: new SqliteTransaction(database),
       clock: new FixedClock(new Date('2026-12-13T10:10:00.000Z')),
       newsSignal: new QuietNewsSignal(),
-      notifier: { notify: mock() },
+      notifier: { notify: mock(), forget: mock() },
       newsRequests: new UnservedNewsRequests(),
     });
     const submitted = `Call me with the PIN ${canary}.`;

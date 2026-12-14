@@ -28,7 +28,7 @@ const createUseCase = async (signalClock = new FixedClock(now)) => {
   const transaction = new ImmediateTransaction();
   const clock = new FixedClock(now);
   const newsSignal = new InProcessNewsSignal(signalClock);
-  const notifier = { notify: mock() };
+  const notifier = { notify: mock(), forget: mock() };
   // The arrangement reports commits to a news service of its own on the same ports, as the
   // daemon's use cases report theirs to the one they share: the service keeps no state.
   const news = new NewsService(messageRepository, newsSignal, notifier, clock);

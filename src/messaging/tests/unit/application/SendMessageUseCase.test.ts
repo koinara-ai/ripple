@@ -27,7 +27,7 @@ const createUseCase = () => {
   const messageRepository = new InMemoryMessageRepository();
   const transaction = new ImmediateTransaction();
   const newsSignal = new QuietNewsSignal();
-  const notifier = { notify: mock() };
+  const notifier = { notify: mock(), forget: mock() };
   return {
     agentRepository,
     messageRepository,

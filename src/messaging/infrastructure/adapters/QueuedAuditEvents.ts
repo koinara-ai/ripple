@@ -10,6 +10,7 @@ import { auditFailureOf } from '@/messaging/domain/services/hookVerdict';
 import type { AuditPoint } from '@/messaging/domain/value-objects/Hook';
 import { HookReport } from '@/messaging/domain/value-objects/HookReport';
 import { Reason } from '@/messaging/domain/value-objects/Reason';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 
 type Job = { hook: AuditHook; point: AuditPoint; event: AuditEventDto };
 
@@ -33,7 +34,7 @@ export class QueuedAuditEvents implements AuditEvents {
 
   constructor(
     private readonly commandHooks: CommandHooks,
-    private readonly log: (line: string) => void = console.error,
+    private readonly log: (line: string) => void = logLine,
   ) {}
 
   publish({ point, event, hooks }: PublishedEvent): void {

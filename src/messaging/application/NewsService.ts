@@ -185,6 +185,10 @@ export class NewsService {
         ),
       ),
     ];
+    // Before any later news: a forgotten agent is reached again only through its next request.
+    for (const agent of revoked) {
+      this.forgetHints(agent);
+    }
     const raised = [...told, ...revoked];
     if (raised.length === 0) {
       return;
@@ -224,6 +228,15 @@ export class NewsService {
       this.notifier.notify(agent);
     } catch {
       // Nothing to undo: the hint is lost, and the news waits in the store.
+    }
+  }
+
+  // As a hint: an adapter that throws anyway never fails the use case.
+  private forgetHints(agent: AgentName): void {
+    try {
+      this.notifier.forget(agent);
+    } catch {
+      // The next request of the agent with a valid token replaces what was not forgotten.
     }
   }
 

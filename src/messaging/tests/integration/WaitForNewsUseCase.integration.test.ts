@@ -63,7 +63,7 @@ const createStore = async () => {
     transaction: new SqliteTransaction(database),
     clock,
     newsSignal: new QuietNewsSignal(),
-    notifier: { notify: mock() },
+    notifier: { notify: mock(), forget: mock() },
     newsRequests: new UnservedNewsRequests(),
   });
   const wait = () =>

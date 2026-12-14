@@ -15,6 +15,7 @@ import type { ShowConversationUseCase } from '@/messaging/application/ShowConver
 import type { ShowMessageUseCase } from '@/messaging/application/ShowMessageUseCase';
 import { DomainError, type RefusalCode } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 import type { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import {
   logRefusal,
@@ -351,7 +352,7 @@ export class OperatorController {
         ...error.details,
       });
     }
-    console.error('ripple: an operator request failed:', error);
+    logLine('ripple: an operator request failed:', error);
     return errorResponse(500, {
       code: 'internal_error',
       message: 'The Ripple daemon failed. Its log on stderr has the details.',

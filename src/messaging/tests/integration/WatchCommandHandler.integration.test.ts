@@ -117,6 +117,25 @@ describe('The watch command', () => {
     });
   });
 
+  it('prints a body with its bidi and line separator characters escaped, an emoji as it is', async () => {
+    const character = (code: number) => String.fromCodePoint(code);
+    const emoji = [0x1f469, 0x200d, 0x1f4bb].map(character).join('');
+    const body = `${character(0x202e)}a${character(0x2066)}b${character(0x2028)}c ${emoji}`;
+    const result = await coordinator.callTool({
+      name: 'send',
+      arguments: { to: 'builder-1', kind: 'note', body },
+    });
+    const { id } = Object(result.structuredContent) as Receipt;
+    const watch = startWatch();
+
+    await until(() => watch.output.writes.length === 1);
+    watch.stop();
+    await watch.done;
+
+    expect(watch.output.writes[0]).toContain(`${id}  note`);
+    expect(watch.output.writes[0]).toContain(`\n    \\u202ea\\u2066b\\u2028c ${emoji}\n`);
+  });
+
   it('prints the messages from the first while it has printed none', async () => {
     const watch = startWatch();
     await until(() => watch.output.stderr !== '');

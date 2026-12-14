@@ -17,6 +17,8 @@ The CLI is an HTTP client of the daemon (ADR 0013), so a request to `/operator/`
   - It names no port, as the file of a daemon older than this rule: exit 1, before any request, `The Ripple daemon on <data dir> did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.` (Amended: issue #160.)
   - Nothing answers at the port: exit 3, as ADR 0013 says.
   - `401`: exit 1, `The Ripple daemon at <url> refused the operator token from <data dir>. It runs on another data directory: set RIPPLE_DATA_DIR and RIPPLE_PORT to match it.`
+  - An answer to `POST /operator/agents` or `/operator/agents/<name>/rotate` whose `token` is not an agent token as ADR 0002 shapes it, `rpl_` and 43 base64url characters: exit 1, `The Ripple daemon at <url> answered HTTP <status> without a Ripple body.`, nothing on stdout, and `ripple apply` writes nothing for that agent and stops as a lost token. (Amended: the CLI took any text as the token.)
+  - Every text of an answer the CLI prints, a refusal's message included, has each control and bidi character written as its `\uXXXX` escape (ADR 0045's set). (Amended: it printed the daemon's text as it came.)
 - **Private files on Linux and macOS.**
   - `ripple serve` sets its umask to `077` before it creates anything, so `ripple.db`, its WAL and `operator.token` are `0600`, and directories it creates are `0700`. Measured on Bun 1.4.5 on macOS with `bun:sqlite` in WAL mode.
   - It creates a missing data directory with mode `0700`.

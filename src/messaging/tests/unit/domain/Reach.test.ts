@@ -113,4 +113,14 @@ describe('Reach', () => {
       [true, 'accepted'],
     ]);
   });
+
+  it('gives the refusal of an address outside its reach, and none inside it', () => {
+    const reach = Reach.ofScoped(AgentName.create('lead'), [AgentName.create('builder')]);
+
+    const inside = reach.refusalOf(Address.create('builder'));
+    const outside = reach.refusalOf(Address.create('reviewer'));
+
+    expect(inside.isNone()).toBe(true);
+    expect(outside.getOrThrow()).toMatchObject({ code: 'recipient_not_contact' });
+  });
 });

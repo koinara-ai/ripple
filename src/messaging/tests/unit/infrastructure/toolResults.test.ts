@@ -34,6 +34,7 @@ describe('Tool results', () => {
     const log = spyOn(console, 'error').mockImplementation(() => undefined);
 
     const result = toolRefusal(new Error('SQLITE_IOERR at /secret/path'));
+    const lines = log.mock.calls.map((call) => String(call[0]));
 
     expect(result).toEqual({
       isError: true,
@@ -44,6 +45,7 @@ describe('Tool results', () => {
         },
       ],
     });
+    expect(lines).toEqual([expect.stringMatching(/^ripple: a tool failed: Error: SQLITE_IOERR/)]);
     log.mockRestore();
   });
 });

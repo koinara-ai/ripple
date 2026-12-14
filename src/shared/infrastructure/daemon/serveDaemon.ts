@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { join } from 'node:path';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 import { migrations } from '@/shared/infrastructure/sqlite/migrations';
 import { openStore } from '@/shared/infrastructure/sqlite/openStore';
 import type { DaemonRequestHandler } from './DaemonRequestHandler';
@@ -10,13 +11,17 @@ import { softLimit, watchDescriptors } from './watchDescriptors';
 // `ripple serve` (ADRs 0013, 0015, 0016): private umask and data directory, the store held
 // exclusively, the loopback listener, then the operator token, then the startup lines: the
 // announcements the command gives, then the line that says it serves.
-// It runs in the foreground until SIGINT or SIGTERM.
+// It runs in the foreground until SIGINT or SIGTERM, or SIGHUP when its stdout is a terminal.
 
 export type ServeSettings = {
   dataDirectory: string;
   port: number;
   version: string;
   announcements: readonly string[];
+  // The signals that stop it, listened for from its start: SIGINT and SIGTERM, and SIGHUP when
+  // its stdout is a terminal, which closing sends it. A signal left out keeps the disposition the
+  // daemon inherited, as nohup's ignore of SIGHUP, which a Bun listener would replace.
+  stopSignals: readonly NodeJS.Signals[];
   createRequestHandler: (store: Database, operatorToken: OperatorToken) => DaemonRequestHandler;
 };
 
@@ -45,7 +50,7 @@ export const listen = (handler: Pick<DaemonRequestHandler, 'handle'>, port: numb
       reusePort: false,
       fetch: (request, server) => handler.handle(request, server),
       error: (error) => {
-        console.error('ripple: a request failed:', error);
+        logLine('ripple: a request failed:', error);
         return new Response(null, { status: 500 });
       },
     });
@@ -55,11 +60,26 @@ export const listen = (handler: Pick<DaemonRequestHandler, 'handle'>, port: numb
   }
 };
 
-const waitForStopSignal = () =>
-  new Promise<void>((resolve) => {
-    process.once('SIGINT', () => resolve());
-    process.once('SIGTERM', () => resolve());
-  });
+// Listened for from the first moment, so a signal during startup still stops the daemon after
+// it has written its token, and so removes it; released once the daemon stops or fails to start.
+const listenForStopSignal = (stopSignals: readonly NodeJS.Signals[]) => {
+  const { promise: received, resolve } = Promise.withResolvers<void>();
+  const release = () => {
+    for (const signal of stopSignals) {
+      process.off(signal, stop);
+    }
+  };
+  // Released at the first signal: a second one meets the default action, so a stop that hangs
+  // still ends on another Ctrl-C.
+  const stop = () => {
+    release();
+    resolve();
+  };
+  for (const signal of stopSignals) {
+    process.on(signal, stop);
+  }
+  return { received, release };
+};
 
 const listenOrRelease = (handler: DaemonRequestHandler, port: number, store: Database) => {
   try {
@@ -71,6 +91,15 @@ const listenOrRelease = (handler: DaemonRequestHandler, port: number, store: Dat
 };
 
 export const serveDaemon = async (settings: ServeSettings): Promise<void> => {
+  const stopSignal = listenForStopSignal(settings.stopSignals);
+  try {
+    await serveUntil(settings, stopSignal.received);
+  } finally {
+    stopSignal.release();
+  }
+};
+
+const serveUntil = async (settings: ServeSettings, stopRequested: Promise<void>): Promise<void> => {
   const { dataDirectory, port, version } = settings;
   if (process.platform !== 'win32') {
     process.umask(0o077);
@@ -89,13 +118,13 @@ export const serveDaemon = async (settings: ServeSettings): Promise<void> => {
     throw error;
   }
   for (const line of settings.announcements) {
-    console.error(line);
+    logLine(line);
   }
-  console.error(
+  logLine(
     `ripple ${version} serving http://127.0.0.1:${server.port}/mcp with data in ${dataDirectory}`,
   );
   const stopWatching = watchDescriptors(softLimit());
-  await waitForStopSignal();
+  await stopRequested;
   stopWatching();
   // The token goes first: a request in the gap would find a token, then no listener, and be told
   // the daemon is unreachable instead of not running (#325).

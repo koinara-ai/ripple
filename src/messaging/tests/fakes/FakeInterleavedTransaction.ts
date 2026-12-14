@@ -7,6 +7,7 @@ import type { Transaction } from '@/shared/application/ports/Transaction';
 export class FakeInterleavedTransaction implements Transaction {
   opened = 0;
   private pending: { before: number; operation: () => Promise<void> } | undefined;
+  private pendingAfter: { after: number; operation: () => Promise<void> } | undefined;
 
   constructor(private readonly inner: Transaction) {}
 
@@ -15,13 +16,26 @@ export class FakeInterleavedTransaction implements Transaction {
     this.pending = { before, operation };
   }
 
+  // Commits the operation just after the k-th transaction commits, before its caller goes on.
+  interleaveAfter(after: number, operation: () => Promise<void>): void {
+    this.opened = 0;
+    this.pendingAfter = { after, operation };
+  }
+
   async run<Result>(work: () => Promise<Result>): Promise<Result> {
     this.opened += 1;
+    const opened = this.opened;
     const pending = this.pending;
-    if (pending?.before === this.opened) {
+    if (pending?.before === opened) {
       this.pending = undefined;
       await pending.operation();
     }
-    return this.inner.run(work);
+    const result = await this.inner.run(work);
+    const pendingAfter = this.pendingAfter;
+    if (pendingAfter?.after === opened) {
+      this.pendingAfter = undefined;
+      await pendingAfter.operation();
+    }
+    return result;
   }
 }

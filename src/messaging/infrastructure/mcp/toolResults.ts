@@ -6,6 +6,7 @@ import type {
 } from '@modelcontextprotocol/server';
 import { fromJsonSchema } from '@modelcontextprotocol/server';
 import { DomainError } from '@/shared/domain/DomainError';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 
 // ADR 0017: Ripple checks arguments itself, so its refusals carry a code. The SDK's own validation
 // would answer first without one, so the advertised schemas run through a validator that accepts all.
@@ -32,7 +33,7 @@ export const toolRefusal = (error: unknown): CallToolResult => {
   if (error instanceof DomainError) {
     return toolError({ code: error.code, message: error.message, ...error.details });
   }
-  console.error('ripple: a tool failed:', error);
+  logLine('ripple: a tool failed:', error);
   return toolError({
     code: 'internal_error',
     message:

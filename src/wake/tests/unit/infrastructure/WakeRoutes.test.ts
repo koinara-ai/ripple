@@ -11,6 +11,7 @@ const route = (reached: string[] = []) => {
     notified: [] as string[],
     hints: [] as string[],
     toolCalls: [] as string[],
+    forgotten: [] as string[],
     closed: 0,
   };
   const wakeRoute: WakeRoute = {
@@ -24,6 +25,9 @@ const route = (reached: string[] = []) => {
     recordToolCall: (agentName, meta) => {
       seen.toolCalls.push(`${agentName}:${JSON.stringify(meta)}`);
     },
+    forget: (agent) => {
+      seen.forgotten.push(agent.value);
+    },
     close: () => {
       seen.closed++;
     },
@@ -32,6 +36,17 @@ const route = (reached: string[] = []) => {
 };
 
 describe('The wake routes', () => {
+  it('tells every route to forget an agent, whichever reaches it', () => {
+    const reaching = route(['builder']);
+    const other = route();
+    const routes = new WakeRoutes([reaching.wakeRoute, other.wakeRoute]);
+
+    routes.forget(builder);
+
+    expect([reaching.seen.forgotten, other.seen.forgotten]).toEqual([['builder'], ['builder']]);
+    expect([reaching.seen.notified, other.seen.notified]).toEqual([[], []]);
+  });
+
   it('notifies the one route that reaches the agent, once per notify', () => {
     const only = route(['builder']);
     const routes = new WakeRoutes([only.wakeRoute]);

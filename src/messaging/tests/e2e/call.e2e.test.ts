@@ -479,6 +479,27 @@ describe('ripple call', () => {
   });
 
   describe('what the command line hands the request', () => {
+    it('writes an answer whose strings hold DEL, C1 and raw CR as one line of the same JSON', async () => {
+      const character = (code: number) => String.fromCharCode(code);
+      const text = `{"body":"a${character(0x9b)}b${character(0x7f)}"${character(13)},"n":1}`;
+      const listener = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch: () =>
+          Response.json({ jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text }] } }),
+      });
+
+      const result = await call(['agents'], {
+        port: listener.port ?? 0,
+        token: `rpl_${'e'.repeat(43)}`,
+      });
+      await listener.stop(true);
+
+      expect(result.exitCode).toBe(0);
+      expect(JSON.parse(result.stdout)).toEqual(JSON.parse(text));
+      expect(result.stdout).toBe('{"body":"a\\u009bb\\u007f","n":1}\n');
+    });
+
     it('sends the hint variables of the session and the version of this binary', async () => {
       const received: { headers: Record<string, string>; body: string }[] = [];
       const listener = Bun.serve({

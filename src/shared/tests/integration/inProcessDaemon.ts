@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { HookSet } from '@/messaging/domain/value-objects/HookSet';
+import type { Transaction } from '@/shared/application/ports/Transaction';
+import type { Wake } from '@/shared/infrastructure/daemon/daemonSettings';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
 import { listen } from '@/shared/infrastructure/daemon/serveDaemon';
 import { Factory } from '@/shared/infrastructure/factory';
@@ -28,6 +30,12 @@ export type InProcessDaemon = RunningDaemon & {
 export type Around = (request: Request, next: () => Promise<Response>) => Promise<Response>;
 
 const passThrough: Around = (_request, next) => next();
+
+// The wake paths it binds, `in-session` by default, and how its transaction is made.
+type InProcessOptions = {
+  wake?: readonly Wake[];
+  transactionOf?: (store: Database) => Transaction;
+};
 
 // Each request opens a new connection, which stays in TIME_WAIT for about 30 s: a request loop
 // that never ends, as a mutant makes one, fills the host's ephemeral ports (#412). So past its
@@ -66,6 +74,7 @@ export const startInProcessDaemon = async (
   budget = 200,
   hookSet: HookSet = Factory.defaultHooks(),
   storePath = ':memory:',
+  { wake = ['in-session'], transactionOf }: InProcessOptions = {},
 ): Promise<InProcessDaemon> => {
   const bounded = withBudget(around, budget);
   const dataDirectory = await mkdtemp(join(tmpdir(), 'ripple-in-process-'));
@@ -77,8 +86,9 @@ export const startInProcessDaemon = async (
     store,
     operatorToken,
     version,
-    ['in-session'],
+    wake,
     { hookSet, folder: dataDirectory },
+    transactionOf,
   );
   const server = listen(
     { handle: (request, bunServer) => bounded(request, () => handler.handle(request, bunServer)) },

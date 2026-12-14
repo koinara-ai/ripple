@@ -1341,3 +1341,89 @@ describe('The OpenCode notifier', () => {
     ]);
   });
 });
+
+// A rotation or a removal of the agent forgets it (Notifier.forget): one operation at the route,
+// which NewsService reports for either. One row per state the route can hold for the agent; after
+// the forget, news or the end of a turn calls OpenCode, prompts and logs nothing.
+describe('The OpenCode notifier forgetting an agent', () => {
+  it.each([
+    ['nothing', () => new OpenCodeHints(), false],
+    ['a session', () => hintsWith({ builder: session }), false],
+    ['a pending mark on a busy session', () => hintsWith({ builder: session }), true],
+  ])(
+    'holding %s, then news or the end of a turn reaches nothing',
+    async (_state, hintsOf, busy) => {
+      const { openCode, client } = drivenOpenCode();
+      const lines: string[] = [];
+      if (busy) {
+        openCode.active.add(session);
+      }
+      const notifier = notifierOver(client, { hints: hintsOf(), lines });
+      if (busy) {
+        await notifier.deliver(builder);
+      }
+      const callsBefore = openCode.calls.length;
+
+      notifier.forget(builder);
+      openCode.active.clear();
+      for (const watch of openCode.watches) {
+        await watch.onTurnEnd(session);
+      }
+      await notifier.deliver(builder);
+      await flushMicrotasks();
+
+      expect({
+        reaches: notifier.reaches(builder),
+        calls: openCode.calls.slice(callsBefore),
+        prompts: openCode.prompts,
+        lines,
+      }).toEqual({ reaches: false, calls: [], prompts: [], lines: [] });
+    },
+  );
+
+  it('reaches the agent again once its next tool call records a session', async () => {
+    const { openCode, client } = drivenOpenCode();
+    const notifier = notifierOver(client);
+    notifier.forget(builder);
+
+    notifier.recordToolCall('builder', toolCall('ses_new'));
+    await notifier.deliver(builder);
+
+    expect(openCode.prompts.map(({ session: target }) => target)).toEqual(['ses_new']);
+  });
+
+  it('prompts and logs nothing when it forgets the agent while it reads its counts', async () => {
+    const { openCode, client } = drivenOpenCode();
+    const lines: string[] = [];
+    let notifier: OpenCodeNotifier | undefined;
+    notifier = notifierOver(client, {
+      lines,
+      count: () => {
+        notifier?.forget(builder);
+        return { unread: 1, other: 0 };
+      },
+    });
+
+    await notifier.deliver(builder);
+
+    expect({ prompts: openCode.prompts, lines }).toEqual({ prompts: [], lines: [] });
+  });
+
+  it('prompts nothing into the old session when a newer tool call names another while it reads its counts', async () => {
+    const { openCode, client } = drivenOpenCode();
+    const debug: string[] = [];
+    let notifier: OpenCodeNotifier | undefined;
+    notifier = notifierOver(client, {
+      debug,
+      count: () => {
+        notifier?.recordToolCall('builder', toolCall('ses_newer'));
+        return { unread: 1, other: 0 };
+      },
+    });
+
+    await notifier.deliver(builder);
+
+    expect(openCode.prompts.map(({ session: target }) => target)).not.toContain(session);
+    expect(debug).toContain(`opencode wake for builder skipped: session ${session} was forgotten`);
+  });
+});

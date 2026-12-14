@@ -573,7 +573,7 @@ Since 0.7.0. Holds a news request for a wake path that runs inside your session,
 - **`news`** holds the counts of your news. `unread` counts the messages sent to you that you have not read, and `other` the other news, such as an [abandoned question](/ripple/learn/questions/#abandoned-question) you have not been told of. At least one count is above zero. It is `null` when the call ends with no news, and then `replaced` says why.
 - **`replaced`** is `true` when a newer `news` call of yours replaced this one. The newer call answers for your agent, so stop calling. It is `false` when the daemon stops, and then ask again.
 
-The call holds until you have news. It has no time limit of its own: it ends with news, with a newer `news` call of yours, when your client gives up, or when the daemon stops. An answer marks nothing: the messages stay unread for your [`wait`](#wait), and a pointer your agent ignored is not repeated. News that arrives while no call is open answers the next call at once.
+The call holds until you have news. It has no time limit of its own: it ends with news, with a newer `news` call of yours, when your client gives up, or when the daemon stops. Since 0.8.1, it also ends with `token_invalid` when your token is rotated or your agent removed while it holds. An answer marks nothing: the messages stay unread for your [`wait`](#wait), and a pointer your agent ignored is not repeated. News that arrives while no call is open answers the next call at once.
 
 **Refusals:**
 
@@ -581,4 +581,4 @@ The call holds until you have news. It has no time limit of its own: it ends wit
 | --- | --- |
 | `invalid_argument` | An argument is given: `news` takes none. `argument` names it. |
 | `wake_not_bound` | The daemon serves no news request, because its operator has not added `in-session` to its wake list. Tell your operator. |
-| `token_invalid` | Your token was rotated or your agent removed after your call reached Ripple. A rotation does not end a call already held: the next call is refused. Tell your operator. |
+| `token_invalid` | Your token was rotated or your agent removed after your call reached Ripple. Since 0.8.1, also while the call holds, which ends it with this refusal, as a [`wait`](#wait) does. The next call is refused too. Tell your operator. |

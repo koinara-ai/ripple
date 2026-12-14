@@ -2,6 +2,7 @@ import { describe, expect, it, mock } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { Message } from '@/messaging/domain/entities/Message';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { InMemoryContactRepository } from '@/messaging/domain/repositories/ContactRepository';
 import { InMemoryMessageRepository } from '@/messaging/domain/repositories/MessageRepository';
 import { InMemoryRefusalRepository } from '@/messaging/domain/repositories/RefusalRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
@@ -24,13 +25,16 @@ const lowLoopGuard: HookTable = {
 // The lead sends with the hooks given; the operator then decides with the hooks of the moment.
 const createUseCases = (tables: HookTable[] = [lowLoopGuard]) => {
   const agentRepository = new InMemoryAgentRepository(
-    ['lead', 'builder'].map((name) => Agent.register(AgentName.create(name), tokenHashOf(name))),
+    ['lead', 'builder', 'reviewer'].map((name) =>
+      Agent.register(AgentName.create(name), tokenHashOf(name)),
+    ),
   );
   const messageRepository = new InMemoryMessageRepository();
   const refusalRepository = new InMemoryRefusalRepository();
-  const notifier = { notify: mock() };
+  const notifier = { notify: mock(), forget: mock() };
   const ports = {
     agentRepository,
+    contactRepository: new InMemoryContactRepository(),
     messageRepository,
     refusalRepository,
     notifier,
@@ -74,6 +78,147 @@ const heldByLoopGuard = async (
   }
   return useCases.send(kind, 'Four.');
 };
+
+// A message held by loop-guard, then a change to the pair's contacts, then the release: it is
+// delivered only while the sender still reaches the recipient, as a send would judge it (ADR 0042).
+describe('The operator releasing a message whose pair may have changed', () => {
+  const refusals = (useCases: ReturnType<typeof createUseCases>) =>
+    useCases.refusalRepository.countBetween(
+      AgentName.create('lead'),
+      AgentName.create('builder'),
+      new Date(0),
+    );
+  const sendCode = async (useCases: ReturnType<typeof createUseCases>) =>
+    useCases.send('note', 'Probe.').then(
+      () => 'delivered',
+      (error: { code: string }) => error.code,
+    );
+
+  it.each([
+    ['nothing changed, the scoped pair intact', [['lead', ['builder', 'reviewer']]], [], 'unread'],
+    [
+      "the sender's contacts replaced without the recipient",
+      [['lead', ['builder']]],
+      [['lead', ['reviewer']]],
+      'recipient_not_contact',
+    ],
+    [
+      "the recipient's contacts cleared, the sender still scoped",
+      [['lead', ['builder', 'reviewer']]],
+      [['builder', []]],
+      'recipient_not_contact',
+    ],
+    ['nobody scoped', [], [], 'unread'],
+  ] as [string, [string, string[]][], [string, string[]][], string][])(
+    'judges a release after %s as a send would',
+    async (_change, before, after, expected) => {
+      const useCases = createUseCases();
+      for (const [agent, contacts] of before) {
+        await useCases.setContacts.execute(agent, contacts);
+      }
+      const held = await heldByLoopGuard(useCases);
+      for (const [agent, contacts] of after) {
+        await useCases.setContacts.execute(agent, contacts);
+      }
+      useCases.notifier.notify.mockClear();
+      const refusalsBefore = await refusals(useCases);
+
+      const released = await useCases.releaseHeldMessage.execute(held).then(
+        ({ state }) => state,
+        (error: { code: string }) => error.code,
+      );
+
+      expect(released).toBe(expected);
+      if (expected === 'unread') {
+        return;
+      }
+      expect(await sendCode(useCases)).toBe(expected);
+      expect(await useCases.stored(held)).toMatchObject({ hold: { state: 'held' } });
+      expect(useCases.notified()).toEqual([]);
+      expect(await refusals(useCases)).toBe(refusalsBefore);
+    },
+  );
+});
+
+// A reply or an answer is judged by its conversation, as `reply` is (ADR 0042): its release is
+// not refused when the pair was dropped while it was held.
+describe('The operator releasing a message whose pair was dropped', () => {
+  it('words the refusal for the operator, with the code a send would give', async () => {
+    const useCases = createUseCases();
+    await useCases.setContacts.execute('lead', ['builder', 'reviewer']);
+    const held = await heldByLoopGuard(useCases);
+    await useCases.setContacts.execute('lead', ['reviewer']);
+
+    const refusal = useCases.releaseHeldMessage.execute(held);
+
+    await expect(refusal).rejects.toMatchObject({
+      code: 'recipient_not_contact',
+      message:
+        'lead can no longer send to "builder": the message stays held. Reject it with ripple hold reject.',
+    });
+  });
+});
+
+describe('The operator releasing a held reply whose pair was dropped', () => {
+  it.each(['answer', 'note'])(
+    'delivers a held %s that replies, as reply would have',
+    async (kind) => {
+      const useCases = createUseCases([
+        { name: 'loop-guard', off: true },
+        { name: 'wait', on: 'deliver', to: 'lead', decide: 'hold', reason: 'Check it.' },
+      ]);
+      await useCases.setContacts.execute('lead', ['builder']);
+      const question = await useCases.send('question', 'Which parser?');
+      const answer = (
+        await useCases.replyToMessage.execute({
+          replier: 'builder',
+          token: tokenOf('builder'),
+          message: question,
+          kind,
+          body: 'The fast one.',
+        })
+      ).id;
+      await useCases.setContacts.execute('lead', ['reviewer']);
+
+      const released = await useCases.releaseHeldMessage.execute(answer);
+
+      expect(released).toEqual({ id: answer, state: 'unread' });
+    },
+  );
+});
+
+describe('The operator releasing a message a remaining hook would refuse, its pair dropped', () => {
+  it('refuses it for reach, which wins over the hook: still held, no refusal recorded', async () => {
+    const useCases = createUseCases();
+    await useCases.setContacts.execute('lead', ['builder', 'reviewer']);
+    const held = await heldByLoopGuard(useCases);
+    await useCases.setContacts.execute('lead', ['reviewer']);
+    const later = useCases.withHooks([
+      lowLoopGuard,
+      { name: 'refuser', on: 'deliver', decide: 'refuse', reason: 'Not now.' },
+    ]);
+    const refusalsBefore = await useCases.refusalRepository.countBetween(
+      AgentName.create('lead'),
+      AgentName.create('builder'),
+      new Date(0),
+    );
+
+    const released = await later.releaseHeldMessage.execute(held).then(
+      ({ state }) => state,
+      (error: { code: string }) => error.code,
+    );
+
+    expect(released).toBe('recipient_not_contact');
+    expect(await useCases.stored(held)).toMatchObject({ hold: { state: 'held' } });
+    expect(
+      await useCases.refusalRepository.countBetween(
+        AgentName.create('lead'),
+        AgentName.create('builder'),
+        new Date(0),
+      ),
+    ).toBe(refusalsBefore);
+  });
+});
 
 describe('The operator listing held messages', () => {
   it('lists every held message, oldest first, with its hook and reason, in pages of 100', async () => {

@@ -8,6 +8,8 @@ export type HerdrRequest = { id: string; method: string; params: Record<string, 
 export const noAnswer = Symbol('no answer');
 export const hangUp = Symbol('hang up');
 export const rawLine = (line: string) => ({ rawLine: line });
+// Text as it is, with no line feed after it.
+export const rawText = (text: string) => ({ rawText: text });
 
 // A scripted Herdr: newline-delimited JSON on a real Unix socket, answering as Herdr's API
 // reference describes, and pushing events (a string as it is) to every connection on demand. Herdr itself is
@@ -49,8 +51,14 @@ export const startScriptedHerdr = (
           if (answered === hangUp) {
             socket.end();
           } else if (answered !== noAnswer) {
-            const raw = (answered as { rawLine?: string }).rawLine;
-            send(socket, `${raw ?? JSON.stringify({ id: request.id, ...(answered as object) })}\n`);
+            const { rawLine: raw, rawText: text } = answered as {
+              rawLine?: string;
+              rawText?: string;
+            };
+            send(
+              socket,
+              text ?? `${raw ?? JSON.stringify({ id: request.id, ...(answered as object) })}\n`,
+            );
           }
         }
       },

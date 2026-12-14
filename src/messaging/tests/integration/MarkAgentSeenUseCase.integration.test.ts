@@ -37,7 +37,7 @@ const createStore = async () => {
       transaction: new SqliteTransaction(database),
       clock: new FixedClock(new Date(`2026-12-11T${time}Z`)),
       newsSignal: new QuietNewsSignal(),
-      notifier: { notify: mock() },
+      notifier: { notify: mock(), forget: mock() },
       newsRequests: new UnservedNewsRequests(),
     }).markAgentSeen.execute('builder-1');
   const changedRows = () =>

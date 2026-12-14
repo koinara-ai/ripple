@@ -1,5 +1,6 @@
 import type { NewsRequestEnd } from '@/messaging/application/ports/NewsRequests';
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 import type { CountNews } from '@/wake/infrastructure/CountNews';
 import type { NewsCount } from '@/wake/infrastructure/NewsCount';
 import type { WakeRoute } from '@/wake/infrastructure/WakeRoute';
@@ -27,7 +28,7 @@ export class InSessionNotifier implements WakeRoute {
 
   constructor(
     private readonly countNews: CountNews,
-    private readonly log: (line: string) => void = console.error,
+    private readonly log: (line: string) => void = logLine,
   ) {}
 
   // Registered before the mark is read, so news between the two answers this request.
@@ -62,6 +63,18 @@ export class InSessionNotifier implements WakeRoute {
       return;
     }
     void this.answer(agent, request);
+  }
+
+  // Its held request ends with no count, which the use case answers as a refused token, and its
+  // mark goes: the route reaches it again only once it opens a request with a valid token.
+  forget(agent: AgentName): void {
+    this.known.delete(agent.value);
+    this.pending.delete(agent.value);
+    const request = this.requests.get(agent.value);
+    // Left in the map: a left request answers nothing, and the next open replaces it.
+    if (request !== undefined) {
+      this.leave(request, noCount(false));
+    }
   }
 
   // The request comes only as a tool call, with no hint.
@@ -103,9 +116,12 @@ export class InSessionNotifier implements WakeRoute {
       return;
     }
     // Replaced or aborted while the counts were read: the news goes to the newer request, or waits
-    // for the next one. Answered meanwhile: that answer told it.
+    // for the next one. Forgotten meanwhile: it marks nothing. Answered meanwhile: that answer told
+    // it.
     if (request.ended === 'left') {
-      this.notify(agent);
+      if (this.known.has(agent.value)) {
+        this.notify(agent);
+      }
       return;
     }
     // Nothing left by now, as Herdr types nothing then (ADR 0022): keep holding.

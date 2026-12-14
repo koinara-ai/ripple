@@ -1,4 +1,5 @@
 import type { Socket } from 'bun';
+import { checkOwnSocket } from '@/wake/infrastructure/checkOwnSocket';
 import type { HerdrClient, HerdrStatus, HerdrWatch } from './HerdrClient';
 import type { HerdrHint } from './HerdrHints';
 
@@ -8,8 +9,18 @@ type Answer = {
 };
 type StatusEvent = { event?: string; data?: { pane_id?: string; agent_status?: string } };
 type Message = Answer & StatusEvent;
-type Call = { method: string; params: Record<string, unknown> };
+// `wanted` is asked once the socket is checked, right before connecting: false connects to nothing.
+type Call = { method: string; params: Record<string, unknown>; wanted: () => boolean };
+
+const always = () => true;
 type Listener = { onLine: (message: Message) => void; onFail: (cause: string) => void };
+
+// The longest line read from Herdr, in characters: its answers and events are a few hundred, and a
+// peer that never ends a line holds no more than this and one read in memory before the exchange
+// fails and closes.
+const lineCap = 64 * 1024;
+
+export const isOverLineCap = (text: string): boolean => text.length > lineCap;
 
 const knownStatuses = new Set<string | undefined>(['idle', 'working', 'blocked', 'done']);
 // A status Herdr may add one day is unknown to us: it must not pass as one of ours.
@@ -32,7 +43,8 @@ const parse = (line: string): Message | string => {
 // answered by a line with the same id. A subscription keeps its connection open and pushes one
 // event per line after the first answer (ADR 0022). A connection whose first answer does not come
 // within the timeout, that closes or errors, or that receives a line that is not a JSON object,
-// fails.
+// fails. A hint comes from an agent's own requests, so the socket, the hint's or the default one,
+// gets the checks of Claude Code's inbox socket before any connection (ADR 0028).
 export class SocketHerdrClient implements HerdrClient {
   // How to fail each open exchange, so that close() can end them all.
   private readonly openExchanges = new Set<(cause: string) => void>();
@@ -41,16 +53,27 @@ export class SocketHerdrClient implements HerdrClient {
   constructor(
     private readonly defaultSocket: string,
     private readonly timeoutMs = 5_000,
+    // Windows has no getuid: -1, a user that owns nothing, refuses every socket there.
+    // Stryker disable next-line OptionalChaining,UnaryOperator: getuid exists wherever the tests run, so the Windows default is never read
+    private readonly owner = process.getuid?.() ?? -1,
   ) {}
 
   async status(hint: HerdrHint): Promise<HerdrStatus> {
-    const answer = await this.request(hint, 'pane.get', { pane_id: hint.pane });
+    const answer = await this.request(hint, {
+      method: 'pane.get',
+      params: { pane_id: hint.pane },
+      wanted: always,
+    });
     const pane = answer.result?.pane as { agent_status?: string } | undefined;
     return statusOf(pane?.agent_status);
   }
 
-  async prompt(hint: HerdrHint, text: string): Promise<void> {
-    await this.request(hint, 'agent.prompt', { target: hint.pane, text });
+  async prompt(hint: HerdrHint, text: string, wanted: () => boolean): Promise<void> {
+    await this.request(hint, {
+      method: 'agent.prompt',
+      params: { target: hint.pane, text },
+      wanted,
+    });
   }
 
   watch(hint: HerdrHint, { onStatus, onSubscribed, onEnd }: HerdrWatch): () => void {
@@ -60,6 +83,7 @@ export class SocketHerdrClient implements HerdrClient {
       {
         method: 'events.subscribe',
         params: { subscriptions: [{ type: 'pane.agent_status_changed', pane_id: hint.pane }] },
+        wanted: always,
       },
       {
         onLine: (message) => {
@@ -99,28 +123,21 @@ export class SocketHerdrClient implements HerdrClient {
     return hint.socket.isSome() ? hint.socket.getOrThrow() : this.defaultSocket;
   }
 
-  private request(
-    hint: HerdrHint,
-    method: string,
-    params: Record<string, unknown>,
-  ): Promise<Answer> {
+  private request(hint: HerdrHint, call: Call): Promise<Answer> {
+    const { method } = call;
     const { promise, resolve, reject } = Promise.withResolvers<Answer>();
-    const finish = this.exchange(
-      hint,
-      { method, params },
-      {
-        onLine: (answer) => {
-          if (answer.error) {
-            const { code = 'error', message = 'no message' } = answer.error;
-            reject(new Error(`herdr ${method}: ${code}: ${message}`));
-          } else {
-            resolve(answer);
-          }
-          finish();
-        },
-        onFail: (cause) => reject(new Error(cause)),
+    const finish = this.exchange(hint, call, {
+      onLine: (answer) => {
+        if (answer.error) {
+          const { code = 'error', message = 'no message' } = answer.error;
+          reject(new Error(`herdr ${method}: ${code}: ${message}`));
+        } else {
+          resolve(answer);
+        }
+        finish();
       },
-    );
+      onFail: (cause) => reject(new Error(cause)),
+    });
     return promise;
   }
 
@@ -128,7 +145,11 @@ export class SocketHerdrClient implements HerdrClient {
   // returned function finishes it. A failure finishes it too, and reaches onFail once, naming the
   // method. Invariant: it ends exactly once, never synchronously inside the call, and leaves no
   // timer, socket or unheld promise behind.
-  private exchange(hint: HerdrHint, { method, params }: Call, { onLine, onFail }: Listener) {
+  private exchange(
+    hint: HerdrHint,
+    { method, params, wanted }: Call,
+    { onLine, onFail }: Listener,
+  ) {
     let socket: Socket | undefined;
     let buffered = '';
     // One decoder per connection, so a character split across two reads is kept whole.
@@ -145,21 +166,49 @@ export class SocketHerdrClient implements HerdrClient {
         onFail(`herdr ${method}: ${cause}`);
       }
     };
+    const tooLong = `answer line is over ${lineCap} characters`;
+    const isOpen = () => this.openExchanges.has(fail);
+    // One whole line of Herdr's to onLine, or the failure it is.
+    const readLine = (line: string): void => {
+      const message = isOverLineCap(line) ? tooLong : parse(line);
+      if (typeof message === 'string') {
+        fail(message);
+        return;
+      }
+      clearTimeout(timer);
+      onLine(message);
+    };
     this.openExchanges.add(fail);
     if (this.closed) {
       // After the caller holds the returned function, as a failed connect would be.
       queueMicrotask(() => fail('the client is closed'));
       return finish;
     }
-    // Promise.try: Bun.connect throws at once for an empty path, which must fail like the rest.
-    Promise.try(() =>
-      Bun.connect({
-        unix: this.socketOf(hint),
+    const path = this.socketOf(hint);
+    // A call that failed while the checks ran connects to nothing.
+    Promise.try(async () => {
+      await checkOwnSocket(path, this.owner);
+      if (!isOpen()) {
+        return;
+      }
+      // Asked once already here, before the connect, which it saves when the answer is no.
+      if (!wanted()) {
+        fail('its hint was forgotten');
+        return;
+      }
+      await Bun.connect({
+        unix: path,
         socket: {
           open: (opened) => {
             socket = opened;
             if (!this.openExchanges.has(fail)) {
               opened.end();
+              return;
+            }
+            // Right before the write: a route that forgot the agent while the connect was pending
+            // writes nothing.
+            if (!wanted()) {
+              fail('its hint was forgotten');
               return;
             }
             opened.write(`${JSON.stringify({ id: 'ripple', method, params })}\n`);
@@ -170,24 +219,22 @@ export class SocketHerdrClient implements HerdrClient {
             // Stryker disable next-line StringLiteral: split gives at least one part, so pop never gives undefined
             buffered = lines.pop() ?? '';
             for (const line of lines.filter((part) => part !== '')) {
-              if (!this.openExchanges.has(fail)) {
+              if (!isOpen()) {
                 return;
               }
-              const message = parse(line);
-              if (typeof message === 'string') {
-                fail(message);
-                return;
-              }
-              clearTimeout(timer);
-              onLine(message);
+              readLine(line);
+            }
+            // fail does nothing once the exchange has ended.
+            if (isOverLineCap(buffered)) {
+              fail(tooLong);
             }
           },
           close: () => fail('closed without an answer'),
           // Keeps a throw in a handler out of uncaughtException, and ends the connection.
           error: (_socket, error) => fail(error.message),
         },
-      }),
-    ).catch((error: Error) => fail(error.message));
+      });
+    }).catch((error: Error) => fail(error.message));
     return finish;
   }
 }

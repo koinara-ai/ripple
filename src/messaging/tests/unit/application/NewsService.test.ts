@@ -32,7 +32,7 @@ const stillOpen = () => new AbortController().signal;
 // signal does no I/O; the notifier is a spy.
 const createNews = (messageRepository: MessageRepository = new InMemoryMessageRepository()) => {
   const newsSignal = new InProcessNewsSignal(new FixedClock(now));
-  const notifier: Notifier = { notify: mock() };
+  const notifier: Notifier = { notify: mock(), forget: mock() };
   const raise = spyOn(newsSignal, 'raise');
   const news = new NewsService(messageRepository, newsSignal, notifier, new FixedClock(now));
   return { messageRepository, newsSignal, notifier, raise, news };
@@ -146,6 +146,62 @@ describe('News', () => {
 
     expect(raise).toHaveBeenCalledWith([builder]);
     expect(notifier.notify).not.toHaveBeenCalled();
+  });
+
+  it('tells the notifier to forget an agent whose token was revoked, before any later news', () => {
+    const { notifier, news } = createNews();
+    const calls: string[] = [];
+    (notifier.forget as ReturnType<typeof mock>).mockImplementation((agent: AgentName) =>
+      calls.push(`forget ${agent.value}`),
+    );
+
+    news.afterCommit({ revoked: [builder, otherBuilder] });
+
+    expect(calls).toEqual([`forget ${builder.value}`, `forget ${otherBuilder.value}`]);
+  });
+
+  it('forgets a revoked agent before it raises or notifies anyone for the same commit', async () => {
+    const { messageRepository, newsSignal, notifier, news } = createNews();
+    const order: string[] = [];
+    (notifier.forget as ReturnType<typeof mock>).mockImplementation(() => order.push('forget'));
+    (notifier.notify as ReturnType<typeof mock>).mockImplementation(() => order.push('notify'));
+    spyOn(newsSignal, 'raise').mockImplementation(() => {
+      order.push('raise');
+    });
+    const message = await sent(messageRepository, { to: otherBuilder });
+
+    news.afterCommit({ sent: [message], revoked: [builder] });
+
+    expect(order).toEqual(['forget', 'raise', 'notify']);
+  });
+
+  it('forgets every revoked agent when forgetting the first one fails', () => {
+    const { notifier, news } = createNews();
+    const forgotten: string[] = [];
+    (notifier.forget as ReturnType<typeof mock>).mockImplementation((agent: AgentName) => {
+      forgotten.push(agent.value);
+      if (agent.equals(builder)) {
+        throw new Error('broken route');
+      }
+    });
+
+    news.afterCommit({ revoked: [builder, otherBuilder] });
+
+    expect(forgotten).toEqual([builder.value, otherBuilder.value]);
+  });
+
+  it('goes on when the notifier fails to forget, raising and notifying as before', async () => {
+    const { messageRepository, notifier, raise, news } = createNews();
+    (notifier.forget as ReturnType<typeof mock>).mockImplementation(() => {
+      throw new Error('broken route');
+    });
+    const message = await sent(messageRepository, { to: otherBuilder });
+
+    const telling = () => news.afterCommit({ sent: [message], revoked: [builder] });
+
+    expect(telling).not.toThrow();
+    expect(raise).toHaveBeenCalledWith([otherBuilder, builder]);
+    expect(notifier.notify).toHaveBeenCalledWith(otherBuilder);
   });
 
   it('is told to each recipient of a send to several agents', async () => {

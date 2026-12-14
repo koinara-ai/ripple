@@ -1,5 +1,6 @@
 import type { AgentName } from '@/messaging/domain/value-objects/AgentName';
 import { Maybe } from '@/shared/domain/Maybe';
+import { logLine } from '@/shared/infrastructure/daemon/daemonLog';
 import type { CountNews } from '@/wake/infrastructure/CountNews';
 import { NewsPointer } from '@/wake/infrastructure/NewsPointer';
 import type { WakeRoute } from '@/wake/infrastructure/WakeRoute';
@@ -83,7 +84,7 @@ export class OpenCodeNotifier implements WakeRoute {
     private readonly countNews: CountNews,
     options: OpenCodeNotifierOptions = {},
   ) {
-    this.log = options.log ?? console.error;
+    this.log = options.log ?? logLine;
     this.debug = options.debug ?? (() => {});
     this.schedule = options.schedule ?? scheduleWithTimer;
     this.now = options.now ?? (() => performance.now());
@@ -99,6 +100,11 @@ export class OpenCodeNotifier implements WakeRoute {
 
   // Only tool calls carry the session, so other requests leave the hint as it is.
   recordHint(_agentName: string, _headers: Headers): void {}
+
+  // A check in flight finds no session for it and drops it, as for an agent that left its session.
+  forget(agent: AgentName): void {
+    this.hints.forget(agent.value);
+  }
 
   recordToolCall(agentName: string, meta: Readonly<Record<string, unknown>>): void {
     this.hints.record(agentName, meta);
@@ -223,6 +229,17 @@ export class OpenCodeNotifier implements WakeRoute {
     if (this.closed) {
       // Stryker disable next-line StringLiteral: only 'deferred', 'failed' and 'failed after idle' steer the flight loop
       return 'closed';
+    }
+    // A rotation or a removal that committed while the counts were read forgot the session.
+    if (
+      this.hints.sessionFor(agent.value).fold(
+        () => true,
+        (current) => current !== session,
+      )
+    ) {
+      this.explain(agent, `skipped: session ${session} was forgotten`);
+      // Stryker disable next-line StringLiteral: only 'deferred', 'failed' and 'failed after idle' steer the flight loop
+      return 'left';
     }
     await this.client.prompt(service, session, pointer.getOrThrow());
     // Stryker disable next-line StringLiteral: only 'deferred', 'failed' and 'failed after idle' steer the flight loop

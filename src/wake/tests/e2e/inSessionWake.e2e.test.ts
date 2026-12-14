@@ -132,7 +132,7 @@ describe('Waking through a wake path inside the session', () => {
   }
 
   for (const era of eras) {
-    it(`refuses a rotated token with token_invalid and keeps the news for the new one, in the ${era} protocol era`, async () => {
+    it(`refuses a rotated token with token_invalid, clears its mark, and counts the earlier news for the new one at its next news, in the ${era} protocol era`, async () => {
       const name = `${era}-rotated`;
       const { client: old } = await builderOf(name, era);
       const first = askNews(old);
@@ -145,10 +145,12 @@ describe('Waking through a wake path inside the session', () => {
 
       const refusal = await askNews(old).catch((error: Error) => error.message);
       const renewed = await connectAgent(daemon, rotated, era);
+      const held = askNews(renewed);
+      await send(coordinator, name, 'Third, after the rotation.');
 
       expect(refusal).toContain('token_invalid');
-      expect(successOf(await askNews(renewed))).toEqual({
-        news: { unread: 2, other: 0 },
+      expect(successOf(await held)).toEqual({
+        news: { unread: 3, other: 0 },
         replaced: false,
       });
       await Promise.all([old.close(), renewed.close()]);
