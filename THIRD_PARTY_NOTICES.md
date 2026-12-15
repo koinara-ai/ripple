@@ -1,6 +1,6 @@
 # Third-party notices
 
-Ripple is MIT-licensed (see [LICENSE](LICENSE)). The software below is not Ripple's own work. It keeps its own copyright and license, reproduced or referenced here.
+Ripple is Apache-2.0-licensed (see [LICENSE](LICENSE) and [NOTICE](NOTICE)). The software below is not Ripple's own work. It keeps its own copyright and license, reproduced or referenced here.
 
 Every release binary also bundles the npm packages listed after the Bun runtime.
 

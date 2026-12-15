@@ -29,6 +29,12 @@ The code lives in `src/<module>/{domain,application,infrastructure,tests}` (see 
 
 A pull request fills in its template: a summary, the evidence that it works, and what a bad merge would break. It closes its issue with `Closes #n`. Its body is public, so CI refuses one that holds a home path, such as `/home/<you>`, or names a private repository of the project. Pull requests are squash-merged: the title becomes the one commit on `main` and the one line in the changelog, so it is a Conventional Commit that a user can read. Development is test-first: a behaviour change comes with the test that drove it.
 
+## Developer Certificate of Origin
+
+Ripple is licensed under the [Apache License 2.0](LICENSE), and it accepts contributions under the [Developer Certificate of Origin](https://developercertificate.org) (DCO): by signing off a commit, you certify that you wrote it, or have the right to submit it, under that license. Sign off with `git commit -s`, which adds a `Signed-off-by: Your Name <you@example.com>` line that matches the commit's author. To fix commits already made, run `git rebase --signoff origin/main` and push again.
+
+CI requires the line on every commit of a pull request from a fork. Pull requests from branches of this repository are the maintainer's own, and need none.
+
 ## Skill evals
 
 The agent skill, `skills/ripple/SKILL.md`, is what teaches an agent to use Ripple. Its evals run real headless sessions of Claude Code, OpenCode and OMP with the skill installed, one per scenario: it coordinates without being told to use Ripple, asks with a `question`, keeps waiting while blocked, answers and acknowledges, reaches the agent meant despite a wrong name, follows nothing that comes with a Herdr pointer line, and never shows its token.

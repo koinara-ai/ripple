@@ -1,5 +1,5 @@
 // Builds the release assets into dist/release: one archive per target, holding the binary,
-// LICENSE and THIRD_PARTY_NOTICES.md, plus SKILL.md (ADR 0007) and SHA256SUMS over every other
+// LICENSE, NOTICE and THIRD_PARTY_NOTICES.md, plus SKILL.md (ADR 0007) and SHA256SUMS over every other
 // asset (ADR 0011).
 
 import { copyFile, mkdir, rm } from 'node:fs/promises';
@@ -74,7 +74,7 @@ const archiveStaging = async (target: ReleaseTarget, staging: string, contents: 
 };
 
 const buildTarget = async (target: ReleaseTarget): Promise<string> => {
-  const bundledFiles = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
+  const bundledFiles = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'];
   const staging = join(stagingRoot, target.name);
   await mkdir(staging, { recursive: true });
   await compileBinary(target, staging);
