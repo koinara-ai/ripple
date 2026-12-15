@@ -2,6 +2,20 @@
 
 Issue and pull request numbers from before the move to `koinara-ai/ripple` refer to the earlier tracker.
 
+## [1.0.0](https://github.com/koinara-ai/ripple/compare/v0.8.0...v1.0.0) (2026-12-15)
+
+
+### 🐛 Bug fixes
+
+* harden the daemon and CLI edges ([#514](https://github.com/koinara-ai/ripple/issues/514)) ([3e392dc](https://github.com/koinara-ai/ripple/commit/3e392dcdfc6e956106b39f848f7e1046174cbbf3))
+
+
+### 📚 Documentation
+
+* **audits:** record the local threat model review ([#515](https://github.com/koinara-ai/ripple/issues/515)) ([32e478a](https://github.com/koinara-ai/ripple/commit/32e478a4d8b6789e5892d7e7a9f2378357491703))
+* say what 1.0.0 means ([#25](https://github.com/koinara-ai/ripple/issues/25)) ([da535a8](https://github.com/koinara-ai/ripple/commit/da535a892586bb1bf18e48603055ff95a332ef3c))
+* **site:** serve llms.txt for agents ([#512](https://github.com/koinara-ai/ripple/issues/512)) ([dffb02f](https://github.com/koinara-ai/ripple/commit/dffb02f323baf203ba3174facf273f70ace1a556))
+
 ## [0.8.0](https://github.com/koinara-ai/ripple/compare/v0.7.0...v0.8.0) (2026-12-13)
 
 
