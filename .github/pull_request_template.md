@@ -23,3 +23,5 @@
 Closes #
 
 <!-- `bun run validate` passes. A user-facing change updates its pages under website/src/content/docs/. -->
+
+<!-- A pull request from a fork signs off every commit (`git commit -s`), certifying the Developer Certificate of Origin: see CONTRIBUTING.md. -->

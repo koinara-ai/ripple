@@ -6,6 +6,7 @@ name: Commits
 # title by the files of the whole pull request, which is squash-merged into one commit under it,
 # and every `Since` mark it adds to the site names a released version or the next one, which the
 # title helps decide (scripts/since-marks.ts).
+# A pull request from a fork also needs a DCO sign-off on each commit (scripts/dco.ts).
 # Its own workflow, so editing a title or a body re-runs only this cheap check.
 # main's ruleset requires its conventional check. The release workflow dispatches it on a release
 # PR's branch, because a pull_request run on a PR that GITHUB_TOKEN opened waits for a person to
@@ -66,3 +67,21 @@ jobs:
           bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD"
           bun scripts/check-since-marks.ts --title "$TITLE" --diff "$BASE...$HEAD"
           bun scripts/pull-request-body.ts --body "$BODY"
+
+  # Only a pull request from a fork: a branch of this repository is the maintainer's own, and
+  # needs no sign-off (scripts/dco.ts).
+  dco:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Every commit is signed off by its author
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bun scripts/check-dco.ts --range "$BASE..$HEAD"
