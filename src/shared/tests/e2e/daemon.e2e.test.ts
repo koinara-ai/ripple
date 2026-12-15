@@ -372,9 +372,11 @@ describe('A daemon and SIGHUP', () => {
 
       process.kill(daemon.pid, 'SIGHUP');
       const listed = await callOperatorApi(daemon, 'GET', '/operator/agents');
-      process.kill(daemon.pid, 'SIGTERM');
+      // One SIGTERM only: the daemon stops listening at the first, so a second one would end it
+      // with the default action, as ADR 0013 intends for a stop that hangs (#20).
+      const stopped = daemon.stop('SIGTERM');
       process.kill(daemon.pid, 'SIGHUP');
-      const exitCode = await daemon.stop();
+      const exitCode = await stopped;
 
       expect(listed.body).toEqual({ agents: [] });
       expect(exitCode).toBe(0);
