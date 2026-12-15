@@ -7,10 +7,12 @@ import { join, relative } from 'node:path';
 import { evidenceProblems } from './evidence-privacy';
 
 const root = join(import.meta.dir, '..');
+// A CI runner's user and host names ("runner") are ordinary words, and no personal run happens there.
+const onCi = process.env.CI === 'true';
 const operator = {
   home: homedir(),
-  user: userInfo().username,
-  host: hostname().split('.')[0] ?? '',
+  user: onCi ? '' : userInfo().username,
+  host: onCi ? '' : (hostname().split('.')[0] ?? ''),
 };
 
 const files = (await readdir(join(root, 'docs/evidence'), { recursive: true, withFileTypes: true }))
