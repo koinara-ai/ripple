@@ -3,9 +3,7 @@ name: Commits
 # Every commit of a pull request, and its title, follow Conventional Commits (CONTRIBUTING.md),
 # its body names no private repository and no home path (scripts/pull-request-body.ts),
 # and a commit that releases a new binary changes the product: each commit by its own files, the
-# title by the files of the whole pull request, which is squash-merged into one commit under it,
-# and every `Since` mark it adds to the site names a released version or the next one, which the
-# title helps decide (scripts/since-marks.ts).
+# title by the files of the whole pull request, which is squash-merged into one commit under it.
 # A pull request from a fork also needs a DCO sign-off on each commit (scripts/dco.ts).
 # Its own workflow, so editing a title or a body re-runs only this cheap check.
 # main's ruleset requires its conventional check. The release workflow dispatches it on a release
@@ -39,7 +37,7 @@ jobs:
           bun-version-file: .bun-version
       # One step with shell variables: a title passed through $GITHUB_OUTPUT could end its value
       # early and add outputs of its own.
-      - name: Every commit, the title, the body and the Since marks of the pull request
+      - name: Every commit, the title, and the body of the pull request
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
@@ -65,7 +63,6 @@ jobs:
           fi
           bun scripts/check-commits.ts --range "$BASE..$HEAD"
           bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD"
-          bun scripts/check-since-marks.ts --title "$TITLE" --diff "$BASE...$HEAD"
           bun scripts/pull-request-body.ts --body "$BODY"
 
   # Only a pull request from a fork: a branch of this repository is the maintainer's own, and

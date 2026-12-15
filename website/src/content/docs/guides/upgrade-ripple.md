@@ -5,7 +5,7 @@ sidebar:
   order: 4.5
 ---
 
-The end result: the [daemon](/ripple/learn/agents-and-addresses/#daemon) runs the release you installed on the same store, with every agent, message and conversation it had. A store written by any release since 0.1.0 opens in a later one. The daemon migrates it when it starts, and nothing else changes it.
+The end result: the [daemon](/ripple/learn/agents-and-addresses/#daemon) runs the release you installed on the same store, with every agent, message and conversation it had. A store written by any release opens in a later one. The daemon migrates it when it starts, and nothing else changes it.
 
 The examples use the default data directory, `~/.local/share/ripple` on Linux and macOS. [`RIPPLE_DATA_DIR`](/ripple/reference/cli/#ripple_data_dir) names it when you set another, and `%LOCALAPPDATA%\ripple` is the default on Windows.
 

@@ -53,7 +53,7 @@ journalctl --user -u ripple.service
 
 ## With hooks
 
-Since 0.7.0. The units above run `ripple serve` without `--config`, so the daemon reads no file and runs no hook of yours, only the default hook `loop-guard`. To run the hooks of your `ripple.toml`, give the unit its absolute path. In the launchd plist:
+The units above run `ripple serve` without `--config`, so the daemon reads no file and runs no hook of yours, only the default hook `loop-guard`. To run the hooks of your `ripple.toml`, give the unit its absolute path. In the launchd plist:
 
 ```xml
   <key>ProgramArguments</key>
@@ -69,12 +69,12 @@ ExecStart=/usr/local/bin/ripple serve --config /home/ada/team/ripple.toml
 The file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) settings apply to the service too, for its port and data directory.
 
 - The daemon reads the file once, when it starts. After each edit, restart the service: `launchctl kickstart -k gui/$(id -u)/dev.ripple.serve` on macOS, or `systemctl --user restart ripple.service` on Linux.
-- Since 0.8.0, a `run` that names a bare command is looked up on the service's `PATH`, which is shorter than your shell's. Write the program's path instead, or put its interpreter first, by absolute path. A script that starts with `#!/usr/bin/env bun` passes the startup check, then exits `127`, because `env` cannot find `bun` on that `PATH`. Write `run = ["/Users/ada/.bun/bin/bun", "/Users/ada/hooks/scan.ts"]` instead.
-- `ripple serve` exits `1` before it listens when the file's hooks break a rule, and prints the errors that [`ripple config check`](/ripple/reference/cli/#ripple-config-check) prints. Since 0.8.0, that includes a `run` that names no program: [`run`](/ripple/reference/configuration-file/#run) lists each refusal it can print.
+- A `run` that names a bare command is looked up on the service's `PATH`, which is shorter than your shell's. Write the program's path instead, or put its interpreter first, by absolute path. A script that starts with `#!/usr/bin/env bun` passes the startup check, then exits `127`, because `env` cannot find `bun` on that `PATH`. Write `run = ["/Users/ada/.bun/bin/bun", "/Users/ada/hooks/scan.ts"]` instead.
+- `ripple serve` exits `1` before it listens when the file's hooks break a rule, and prints the errors that [`ripple config check`](/ripple/reference/cli/#ripple-config-check) prints. That includes a `run` that names no program: [`run`](/ripple/reference/configuration-file/#run) lists each refusal it can print.
 
 ## When the daemon nears its open-file limit
 
-Since 0.7.0. The daemon writes its warning to its standard error, so it lands in the log file of the launchd plist above, or in the journal that `journalctl --user -u ripple.service` reads. The [`ripple serve`](/ripple/reference/cli/#ripple-serve) reference has the line, and [Limits](/ripple/reference/limits/#open-files) says what it means.
+The daemon writes its warning to its standard error, so it lands in the log file of the launchd plist above, or in the journal that `journalctl --user -u ripple.service` reads. The [`ripple serve`](/ripple/reference/cli/#ripple-serve) reference has the line, and [Limits](/ripple/reference/limits/#open-files) says what it means.
 
 ## Upgrading
 

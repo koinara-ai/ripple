@@ -26,6 +26,12 @@ export default defineConfig({
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/koinara-ai/ripple' }],
 			editLink: { baseUrl: 'https://github.com/koinara-ai/ripple/edit/main/website/' },
 			lastUpdated: true,
+			head: [
+				{
+					tag: 'link',
+					attrs: { rel: 'alternate', type: 'text/plain', href: '/ripple/llms.txt', title: 'Index of the docs for agents' },
+				},
+			],
 			customCss: ['./src/styles/theme.css'],
 			components: {
 				Banner: './src/components/Banner.astro',
