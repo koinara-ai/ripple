@@ -23,7 +23,7 @@ The [agent skill](/ripple/reference/agent-skill/) has the agent call [`wait`](/r
 ripple serve --wake herdr
 ```
 
-The daemon reaches Herdr through the socket each agent's session reports, set up in step 2. For an agent that reports none, it uses the daemon's own [`HERDR_SOCKET_PATH`](/ripple/reference/cli/#herdr_socket_path), or Herdr's default socket, `~/.config/herdr/herdr.sock`. Since 0.8.1, Ripple connects to a socket of any of these sources only when its path is absolute, is a socket and not a symbolic link, and is owned by the OS user that runs the daemon. Any other path is refused before any connection: the wake fails with `herdr wake for <agent> failed: refused <path>: <why>` on the daemon's stderr.
+The daemon reaches Herdr through the socket each agent's session reports, set up in step 2. For an agent that reports none, it uses the daemon's own [`HERDR_SOCKET_PATH`](/ripple/reference/cli/#herdr_socket_path), or Herdr's default socket, `~/.config/herdr/herdr.sock`. Since 1.0.0, Ripple connects to a socket of any of these sources only when its path is absolute, is a socket and not a symbolic link, and is owned by the OS user that runs the daemon. Any other path is refused before any connection: the wake fails with `herdr wake for <agent> failed: refused <path>: <why>` on the daemon's stderr.
 
 Since 0.7.0. To wake through [Claude Code](/ripple/guides/wake-agents-in-claude-code/) or [OpenCode](/ripple/guides/wake-agents-in-opencode/) as well, repeat the flag: `ripple serve --wake herdr --wake claude-code`, or `ripple serve --wake herdr --wake opencode`. Herdr comes first in that order, and [Wake](/ripple/learn/waiting-and-waking/#wake) says which path wakes an agent.
 

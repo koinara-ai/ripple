@@ -28,12 +28,12 @@ A `token_invalid` in a tool error, which some tools list below, means the same: 
 
 ## What may change between releases
 
-Harnesses, skills and code of another release call these tools, so the tools change only by growing:
+Since 1.0.0. Harnesses, skills and code of another release call these tools, so the tools change only by growing:
 
 - A result may gain fields, and a field may gain values, such as a kind, a state or a cause. Ignore the fields you do not know. The output schemas never close an object or list a string's values.
 - A tool may gain optional arguments and [refusal](/ripple/learn/retries/#refusal) codes. A code keeps its meaning forever and is never reused.
 - An argument the daemon does not know is refused with `invalid_argument`, which names it, so a caller newer than its daemon fails loudly instead of losing what it asked for.
-- Breaking changes include removing or renaming a tool, an argument, a field, a kind or a code; changing a type, an annotation or what a value means; and making an argument required. Before 1.0, a breaking change ships in a minor release, with the agent skill changed in the same release.
+- Breaking changes include removing or renaming a tool, an argument, a field, a kind or a code; changing a type, an annotation or what a value means; and making an argument required. Since 1.0.0, Ripple makes no breaking change to these tools.
 
 The HTTP routes under `/operator/`, which only the `ripple` command of the same release calls, make no promise across releases: a script that manages agents runs the [`ripple` command](/ripple/reference/cli/) instead. The [command line changes only by growing](/ripple/reference/cli/#what-may-change-between-releases) too.
 
@@ -573,7 +573,7 @@ Since 0.7.0. Holds a news request for a wake path that runs inside your session,
 - **`news`** holds the counts of your news. `unread` counts the messages sent to you that you have not read, and `other` the other news, such as an [abandoned question](/ripple/learn/questions/#abandoned-question) you have not been told of. At least one count is above zero. It is `null` when the call ends with no news, and then `replaced` says why.
 - **`replaced`** is `true` when a newer `news` call of yours replaced this one. The newer call answers for your agent, so stop calling. It is `false` when the daemon stops, and then ask again.
 
-The call holds until you have news. It has no time limit of its own: it ends with news, with a newer `news` call of yours, when your client gives up, or when the daemon stops. Since 0.8.1, it also ends with `token_invalid` when your token is rotated or your agent removed while it holds. An answer marks nothing: the messages stay unread for your [`wait`](#wait), and a pointer your agent ignored is not repeated. News that arrives while no call is open answers the next call at once.
+The call holds until you have news. It has no time limit of its own: it ends with news, with a newer `news` call of yours, when your client gives up, or when the daemon stops. Since 1.0.0, it also ends with `token_invalid` when your token is rotated or your agent removed while it holds. An answer marks nothing: the messages stay unread for your [`wait`](#wait), and a pointer your agent ignored is not repeated. News that arrives while no call is open answers the next call at once.
 
 **Refusals:**
 
@@ -581,4 +581,4 @@ The call holds until you have news. It has no time limit of its own: it ends wit
 | --- | --- |
 | `invalid_argument` | An argument is given: `news` takes none. `argument` names it. |
 | `wake_not_bound` | The daemon serves no news request, because its operator has not added `in-session` to its wake list. Tell your operator. |
-| `token_invalid` | Your token was rotated or your agent removed after your call reached Ripple. Since 0.8.1, also while the call holds, which ends it with this refusal, as a [`wait`](#wait) does. The next call is refused too. Tell your operator. |
+| `token_invalid` | Your token was rotated or your agent removed after your call reached Ripple. Since 1.0.0, also while the call holds, which ends it with this refusal, as a [`wait`](#wait) does. The next call is refused too. Tell your operator. |

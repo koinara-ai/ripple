@@ -50,7 +50,7 @@ Since 0.7.0. A stop with 5,000 waits held exits `0`, with no `RangeError` in the
 
 ## Command hooks at once
 
-Since 0.8.1. A daemon runs at most 32 command hooks at once, gate hooks and audit hooks alike. A run past that waits for a slot, the oldest waiting run first. Its wait counts against its own [`timeout_ms`](/ripple/reference/configuration-file/#timeout_ms). A run whose timeout passes while it waits fails as a timeout, so its [`on_failure`](/ripple/reference/configuration-file/#on_failure) decides, and it starts no program. A stop ends the waiting runs too, as hooks that did not start.
+Since 1.0.0. A daemon runs at most 32 command hooks at once, gate hooks and audit hooks alike. A run past that waits for a slot, the oldest waiting run first. Its wait counts against its own [`timeout_ms`](/ripple/reference/configuration-file/#timeout_ms). A run whose timeout passes while it waits fails as a timeout, so its [`on_failure`](/ripple/reference/configuration-file/#on_failure) decides, and it starts no program. A stop ends the waiting runs too, as hooks that did not start.
 
 ## `ripple call`
 
