@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 const site = join(import.meta.dir, '..', 'dist');
 // The site's URL and base (astro.config.mjs); every link of the index starts with them.
-const base = 'https://parley-io.github.io/ripple/';
+const base = 'https://koinara-ai.github.io/ripple/';
 
 const index = await Bun.file(join(site, 'llms.txt')).text();
 const links = [...index.matchAll(/\]\((https:\/\/[^)\s]+)\)/g)].map((match) => match[1] ?? '');

@@ -120,7 +120,7 @@ When no agent is scoped, every agent reaches every other. A send outside the sen
 
 Reach limits whom a conversation can start with, never a conversation already open. Every earlier conversation between two agents stays open both ways, for every kind of [`reply`](/ripple/reference/tools/#reply), after a contact change, so a question asked before it can still be answered. To stop two agents from talking at all, remove one of them.
 
-Contacts hold as far as the [agent token](#agent-token) does: against a mistake, against a session that calls the tools another way than its harness, and against agents of another OS user. A session of the same OS user that reads another agent's token gets that agent's reach, and one that reads the [operator token](#operator-token) can change any agent's contacts. The [design record](https://github.com/parley-io/ripple/blob/main/docs/adr/0042-a-scoped-agent-sees-and-messages-only-its-contacts.md) gives the reasons.
+Contacts hold as far as the [agent token](#agent-token) does: against a mistake, against a session that calls the tools another way than its harness, and against agents of another OS user. A session of the same OS user that reads another agent's token gets that agent's reach, and one that reads the [operator token](#operator-token) can change any agent's contacts. The [design record](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0042-a-scoped-agent-sees-and-messages-only-its-contacts.md) gives the reasons.
 
 ## Whether an agent is there
 

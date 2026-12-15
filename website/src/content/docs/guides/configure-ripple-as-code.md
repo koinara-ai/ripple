@@ -14,7 +14,7 @@ It assumes you know [agents and addresses](/ripple/learn/agents-and-addresses/).
 Write `ripple.toml` in the folder you keep under version control, such as your team's repository:
 
 ```toml
-#:schema https://parley-io.github.io/ripple/schemas/ripple.schema.json
+#:schema https://koinara-ai.github.io/ripple/schemas/ripple.schema.json
 version = 1
 
 [[agent]]
@@ -144,7 +144,7 @@ To stop a run on Linux or macOS, press Ctrl+C or send it SIGTERM. Since 0.6.0, [
 ## The complete result
 
 ```toml
-#:schema https://parley-io.github.io/ripple/schemas/ripple.schema.json
+#:schema https://koinara-ai.github.io/ripple/schemas/ripple.schema.json
 version = 1
 
 [daemon]

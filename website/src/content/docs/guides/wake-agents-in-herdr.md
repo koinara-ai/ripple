@@ -86,4 +86,4 @@ herdr wake for builder deferred: pane w1:p2 is working
 
 An agent whose [wait](/ripple/reference/tools/#wait) is running when news arrives gets no line, since Ripple does not try to wake it. The failure line, `herdr wake for <agent> failed: <cause>`, is written either way.
 
-Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the Herdr wake run](https://github.com/parley-io/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/parley-io/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).
+Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the Herdr wake run](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).

@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-One `ripple serve` daemon serves every agent on its machine. These numbers were measured on an Apple M1 Pro (10 cores, macOS 26.5) with Ripple as of `main` after 0.2.0 and the fix for #130, on a machine that other work kept busy. Half the agents were 2026-era clients, of the 2026-07-28 protocol, and half 2025-era clients, of the `initialize` era (2025-06-18 and later) that [the tools page](/ripple/reference/tools/) describes. The [load test report](https://github.com/parley-io/ripple/tree/main/docs/evidence/load-test) has every run, its command and how to repeat it.
+One `ripple serve` daemon serves every agent on its machine. These numbers were measured on an Apple M1 Pro (10 cores, macOS 26.5) with Ripple as of `main` after 0.2.0 and the fix for #130, on a machine that other work kept busy. Half the agents were 2026-era clients, of the 2026-07-28 protocol, and half 2025-era clients, of the `initialize` era (2025-06-18 and later) that [the tools page](/ripple/reference/tools/) describes. The [load test report](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/load-test) has every run, its command and how to repeat it.
 
 ## The measured envelope
 
@@ -46,7 +46,7 @@ A `wait` cancelled by a 2025-era client runs on until news or its timeout, as [`
 
 ## Stopping with thousands of waits held
 
-Since 0.7.0. A stop with 5,000 waits held exits `0`, with no `RangeError` in the daemon's log, for both 2026-era and 2025-era clients. Before 0.7.0, a stop with more than about 2,000 waits held could exit `1` or keep running (#145). Every message sent before the stop is in the store. The [load test report](https://github.com/parley-io/ripple/tree/main/docs/evidence/load-test) has the runs and how to repeat them.
+Since 0.7.0. A stop with 5,000 waits held exits `0`, with no `RangeError` in the daemon's log, for both 2026-era and 2025-era clients. Before 0.7.0, a stop with more than about 2,000 waits held could exit `1` or keep running (#145). Every message sent before the stop is in the store. The [load test report](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/load-test) has the runs and how to repeat them.
 
 ## Command hooks at once
 

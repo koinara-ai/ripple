@@ -25,7 +25,7 @@ The code lives in `src/<module>/{domain,application,infrastructure,tests}` (see 
 
 ## Issues and pull requests
 
-[Open an issue](https://github.com/parley-io/ripple/issues/new/choose) with the form that fits: a bug report, a feature request, an idea, a documentation problem or a planned task. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) explains, never in an issue.
+[Open an issue](https://github.com/koinara-ai/ripple/issues/new/choose) with the form that fits: a bug report, a feature request, an idea, a documentation problem or a planned task. Report a vulnerability privately, as [SECURITY.md](SECURITY.md) explains, never in an issue.
 
 A pull request fills in its template: a summary, the evidence that it works, and what a bad merge would break. It closes its issue with `Closes #n`. Its body is public, so CI refuses one that holds a home path, such as `/home/<you>`, or names a private repository of the project. Pull requests are squash-merged: the title becomes the one commit on `main` and the one line in the changelog, so it is a Conventional Commit that a user can read. Development is test-first: a behaviour change comes with the test that drove it.
 

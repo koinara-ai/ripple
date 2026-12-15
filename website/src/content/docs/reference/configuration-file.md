@@ -8,7 +8,7 @@ sidebar:
 Since 0.3.0. `ripple.toml`, the [configuration file](/ripple/learn/configuration-as-code/#configuration-file), declares a daemon's settings, its agents with the harness configuration of each, where the agent skill is installed, and since 0.7.0 the hooks that check messages. [`ripple config check`](/ripple/reference/cli/#ripple-config-check) checks it, [`ripple apply`](/ripple/reference/cli/#ripple-apply) brings the daemon and the harness configurations in line with it, and [`ripple serve --config`](/ripple/reference/cli/#ripple-serve) takes the daemon's settings and hooks from it. [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) walks through a whole setup.
 
 ```toml
-#:schema https://parley-io.github.io/ripple/schemas/ripple.schema.json
+#:schema https://koinara-ai.github.io/ripple/schemas/ripple.schema.json
 version = 1
 
 [daemon]
@@ -33,7 +33,7 @@ The file is TOML 1.0. No key holds a token, so the file can be kept in version c
 
 - **Paths.** A relative path is relative to the folder that holds the file. A path that starts with `~/` is relative to your home directory. The file means the same from any working directory.
 - **Unknown keys** are refused, so a mistyped key never goes unnoticed.
-- **The schema.** [`ripple.schema.json`](https://parley-io.github.io/ripple/schemas/ripple.schema.json) describes every key. The `#:schema` comment on the first line lets an editor with a TOML language server, such as Taplo or the Even Better TOML extension, complete and check the file as you type. The schema on this site follows `main`: `ripple config check` with your own binary has the final word.
+- **The schema.** [`ripple.schema.json`](https://koinara-ai.github.io/ripple/schemas/ripple.schema.json) describes every key. The `#:schema` comment on the first line lets an editor with a TOML language server, such as Taplo or the Even Better TOML extension, complete and check the file as you type. The schema on this site follows `main`: `ripple config check` with your own binary has the final word.
 
 ## `version`
 
@@ -127,7 +127,7 @@ The [harness](/ripple/learn/agents-and-addresses/#harness) the agent runs in, wh
 | `omp` | Since 0.4.0. A project's `.omp/mcp.json` | `mcpServers.ripple`, in Claude Code's format |
 | `plugin` | Since 0.7.0. The token file: the agent's token and a newline, which the session reads as `RIPPLE_TOKEN`. It is not JSON | Nowhere: `ripple apply` writes no `ripple` entry and installs no skill copy for it, since the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) brings both. [`install`](#install) leaves out the folders a plugin session reads, as [Install the agent skill](/ripple/guides/install-the-agent-skill/#skip-the-copy-where-the-plugin-runs) says |
 
-The first three values each write the configuration format that a real run verified: Claude Code 2.1.345 and OpenCode 2.4.1 in [the first real run](https://github.com/parley-io/ripple/tree/main/docs/evidence/first-increment), and OMP 19.4.11 in [the OMP run](https://github.com/parley-io/ripple/tree/main/docs/evidence/omp-opencode). Since 0.7.0, `plugin` writes a token file instead, and [the plugin run](https://github.com/parley-io/ripple/tree/main/docs/evidence/plugin) verified that a session reads its token from `RIPPLE_TOKEN`.
+The first three values each write the configuration format that a real run verified: Claude Code 2.1.345 and OpenCode 2.4.1 in [the first real run](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/first-increment), and OMP 19.4.11 in [the OMP run](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/omp-opencode). Since 0.7.0, `plugin` writes a token file instead, and [the plugin run](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/plugin) verified that a session reads its token from `RIPPLE_TOKEN`.
 
 A value's format never changes. When a harness changes its format in a way its older releases cannot read, Ripple adds a new value for the new format, and the old value keeps writing the old one.
 
@@ -286,7 +286,7 @@ At a gate, the program answers with its exit status:
 
 Since 0.8.0, the reason of a refusal or a hold reaches the daemon's log and the audit hooks of `refused` and `held`, so a program's reason never quotes what it refused.
 
-Any other outcome is a failure: a program that cannot start, that passes its [`timeout_ms`](#timeout_ms), that prints more than 128 KiB, or that answers outside these rules. At a gate, [`on_failure`](#on_failure) says what a failure does. [ADR 0025](https://github.com/parley-io/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) gives the rules and the cause of each failure.
+Any other outcome is a failure: a program that cannot start, that passes its [`timeout_ms`](#timeout_ms), that prints more than 128 KiB, or that answers outside these rules. At a gate, [`on_failure`](#on_failure) says what a failure does. [ADR 0025](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) gives the rules and the cause of each failure.
 
 Since 0.8.0. At an audit point, the program reads the same object, with `on` set to the audit point. Its `message` is the audit event, which never has a `body`:
 
@@ -358,7 +358,7 @@ Since 0.8.0. With [`run`](#run) only. How long the program may take, in millisec
 on_failure = "open"
 ```
 
-Since 0.8.0. With [`run`](#run) only, at a gate: an audit hook has none, since it changes no message. What a failed command hook does to the message. `closed`, the default, refuses it at `send` with [`hook_failed`](/ripple/reference/tools/#send), and holds it at `deliver`, with the reason `The hook <name> failed: <cause>.`. `open` lets it through, unchanged by that hook. A hook fails in the cases that [`run`](#run) lists; [ADR 0025](https://github.com/parley-io/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) names each cause.
+Since 0.8.0. With [`run`](#run) only, at a gate: an audit hook has none, since it changes no message. What a failed command hook does to the message. `closed`, the default, refuses it at `send` with [`hook_failed`](/ripple/reference/tools/#send), and holds it at `deliver`, with the reason `The hook <name> failed: <cause>.`. `open` lets it through, unchanged by that hook. A hook fails in the cases that [`run`](#run) lists; [ADR 0025](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md) names each cause.
 
 ### `tell_sender`
 

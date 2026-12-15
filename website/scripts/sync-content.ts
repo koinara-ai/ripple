@@ -6,7 +6,7 @@ import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const repoRoot = join(import.meta.dir, '..', '..');
-const editBase = 'https://github.com/parley-io/ripple/edit/main';
+const editBase = 'https://github.com/koinara-ai/ripple/edit/main';
 const skillPage = join(import.meta.dir, '..', 'src', 'content', 'docs', 'reference', 'agent-skill.md');
 
 // Pages earlier versions of this script generated; removed so a stale copy never ships.
