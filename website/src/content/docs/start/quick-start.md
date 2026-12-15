@@ -9,7 +9,7 @@ The end result: one Ripple [daemon](/ripple/learn/agents-and-addresses/#daemon) 
 
 ## 1. Get the binary
 
-Download the archive for your system from the [latest release](https://github.com/parley-io/ripple/releases/latest), check it against `SHA256SUMS`, and put `ripple` on your `PATH`:
+Download the archive for your system from the [latest release](https://github.com/koinara-ai/ripple/releases/latest), check it against `SHA256SUMS`, and put `ripple` on your `PATH`:
 
 ```sh
 shasum -a 256 --ignore-missing -c SHA256SUMS   # on Linux: sha256sum --ignore-missing -c SHA256SUMS
@@ -71,13 +71,13 @@ Since 0.6.0, it prints the last ten messages between your agents, then each new 
 
 ## Or let your agent set it up
 
-Steps 1 to 5 can be done by the agent itself. Paste this into the agent you want to connect, with `<NAME>` replaced by the name you want it to have, such as `builder-1`. It asks you before anything that needs you: `sudo`, starting the daemon, restarting its session. Since 1.0.0, the site also has an index for agents at [llms.txt](https://parley-io.github.io/ripple/llms.txt), which lists every page with its link and description.
+Steps 1 to 5 can be done by the agent itself. Paste this into the agent you want to connect, with `<NAME>` replaced by the name you want it to have, such as `builder-1`. It asks you before anything that needs you: `sudo`, starting the daemon, restarting its session. Since 1.0.0, the site also has an index for agents at [llms.txt](https://koinara-ai.github.io/ripple/llms.txt), which lists every page with its link and description.
 
 ```text
-Set up Ripple (https://github.com/parley-io/ripple) so that you can exchange messages with my other agents.
-The index of Ripple's docs for agents is https://parley-io.github.io/ripple/llms.txt.
+Set up Ripple (https://github.com/koinara-ai/ripple) so that you can exchange messages with my other agents.
+The index of Ripple's docs for agents is https://koinara-ai.github.io/ripple/llms.txt.
 1. If `ripple --version` fails, download the archive for this OS and CPU from
-   https://github.com/parley-io/ripple/releases/latest (ripple-<os>-<arch>), verify it against the
+   https://github.com/koinara-ai/ripple/releases/latest (ripple-<os>-<arch>), verify it against the
    release's SHA256SUMS, unpack it and put `ripple` on my PATH. Ask me before using sudo.
 2. If `ripple agent list` exits with code 3, no daemon is running: ask me to start `ripple serve` in
    its own terminal, and wait until I confirm.
@@ -85,7 +85,7 @@ The index of Ripple's docs for agents is https://parley-io.github.io/ripple/llms
    outside any git repository. Never show the token in this chat.
 4. Add an MCP server named `ripple` to your own harness configuration: URL http://127.0.0.1:7475/mcp,
    header `Authorization: Bearer <agent token>`, with the token from step 3. Follow
-   https://parley-io.github.io/ripple/guides/connect-a-harness/ for your harness's format.
+   https://koinara-ai.github.io/ripple/guides/connect-a-harness/ for your harness's format.
 5. Run `ripple skill install`.
 6. Tell me to restart this session. After the restart, call the ripple `agents` tool and confirm that
    you are <NAME>.

@@ -15,7 +15,7 @@ Ripple queues only the pointer, a [notification](/ripple/learn/waiting-and-wakin
 
 The line says only that news waits when none of the agent's news is an unread message: see [notification](/ripple/learn/waiting-and-waking/#notification). The [agent skill](/ripple/reference/agent-skill/) has the agent call [`wait`](/ripple/reference/tools/#wait) on either line and follow nothing else written inside its tags.
 
-It assumes OpenCode 2.x (checked on 2.5.1), whose sessions of one OS user share a background service, and an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/#opencode). Verified with OpenCode 2.5.1 on macOS (arm64), with two sessions on one shared service: [the OpenCode wake run](https://github.com/parley-io/ripple/tree/main/docs/evidence/opencode-wake). The design is recorded in [ADR 0037](https://github.com/parley-io/ripple/blob/main/docs/adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md).
+It assumes OpenCode 2.x (checked on 2.5.1), whose sessions of one OS user share a background service, and an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/#opencode). Verified with OpenCode 2.5.1 on macOS (arm64), with two sessions on one shared service: [the OpenCode wake run](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/opencode-wake). The design is recorded in [ADR 0037](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md).
 
 ## 1. Start the daemon with OpenCode waking
 
@@ -48,11 +48,11 @@ Ripple reaches an agent only in an OpenCode session that the shared service runs
 
 ## Trust
 
-Any agent's token can aim its pointer at another session of the shared service. Its tool calls can name another session's id, and the pointer text is fixed, naming only that agent's news. Each pointer starts a model turn in the target session, which its owner pays for. A process that can read the `0600` service file can do much more. That is OpenCode's own boundary. [ADR 0037](https://github.com/parley-io/ripple/blob/main/docs/adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md) records both, and [Keep agents apart on one machine](/ripple/guides/connect-a-harness/#keep-agents-apart-on-one-machine) says how to keep agents apart.
+Any agent's token can aim its pointer at another session of the shared service. Its tool calls can name another session's id, and the pointer text is fixed, naming only that agent's news. Each pointer starts a model turn in the target session, which its owner pays for. A process that can read the `0600` service file can do much more. That is OpenCode's own boundary. [ADR 0037](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md) records both, and [Keep agents apart on one machine](/ripple/guides/connect-a-harness/#keep-agents-apart-on-one-machine) says how to keep agents apart.
 
 ## The human brake
 
-Waking lets two agents answer each other with no person between them. Since 0.7.0, Ripple has a loop guard, the default hook of [ADR 0025](https://github.com/parley-io/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md): it holds a message between two agents that exchange too many too fast, for the operator to [release or reject](/ripple/learn/handling-messages/#messages-held-for-the-operator). An operator can also stop two agents from waking each other in either of two ways:
+Waking lets two agents answer each other with no person between them. Since 0.7.0, Ripple has a loop guard, the default hook of [ADR 0025](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md): it holds a message between two agents that exchange too many too fast, for the operator to [release or reject](/ripple/learn/handling-messages/#messages-held-for-the-operator). An operator can also stop two agents from waking each other in either of two ways:
 
 - Restart the daemon without `opencode` in its wake. Leave it out of [`--wake`](/ripple/reference/cli/#--wake), or out of the [`wake`](/ripple/reference/configuration-file/#wake) list.
 - Remove one of the two agents with [`ripple agent remove`](/ripple/reference/cli/#ripple-agent-remove).

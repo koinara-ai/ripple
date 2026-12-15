@@ -22,7 +22,7 @@ Before any tool runs, Ripple checks the HTTP request itself. A request it refuse
 | `401` | `-32001` | `token_invalid` | The token was rotated, the agent removed, or the token belongs to another daemon. | Tell your operator. |
 | `500` | `-32603` | `internal_error` | Ripple failed on its side, and logged the failure on its stderr. | Call once more. If it fails again, tell your operator. |
 
-Ripple serves no web page, so it refuses every browser: the design is recorded in [ADR 0015](https://github.com/parley-io/ripple/blob/main/docs/adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md). The checks run in the table's order, before the body is read. A `401` also carries a `WWW-Authenticate: Bearer realm="ripple"` header. The message of each error may change; the status and `data.code` do not. A request to a path other than `/mcp` and those under `/operator/` gets `404` with no body.
+Ripple serves no web page, so it refuses every browser: the design is recorded in [ADR 0015](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0015-the-daemon-refuses-browsers-and-requests-without-a-token.md). The checks run in the table's order, before the body is read. A `401` also carries a `WWW-Authenticate: Bearer realm="ripple"` header. The message of each error may change; the status and `data.code` do not. A request to a path other than `/mcp` and those under `/operator/` gets `404` with no body.
 
 A `token_invalid` in a tool error, which some tools list below, means the same: your token stopped working after the call reached Ripple. An `internal_error` in a tool error means the same as its `500`: Ripple failed on its side while the tool ran. Any tool can return it, so the tools below do not list it.
 
@@ -37,13 +37,13 @@ Since 1.0.0. Harnesses, skills and code of another release call these tools, so 
 
 The HTTP routes under `/operator/`, which only the `ripple` command of the same release calls, make no promise across releases: a script that manages agents runs the [`ripple` command](/ripple/reference/cli/) instead. The [command line changes only by growing](/ripple/reference/cli/#what-may-change-between-releases) too.
 
-Ripple's test suite fails on a change to these names, schemas, annotations and codes, or to the command line, and [CONTRIBUTING.md](https://github.com/parley-io/ripple/blob/main/CONTRIBUTING.md#the-public-contract) says how a deliberate change is made.
+Ripple's test suite fails on a change to these names, schemas, annotations and codes, or to the command line, and [CONTRIBUTING.md](https://github.com/koinara-ai/ripple/blob/main/CONTRIBUTING.md#the-public-contract) says how a deliberate change is made.
 
 ## Held and rejected messages
 
 Since 0.7.0. A hook can hold a message when it arrives, and the operator then [releases](/ripple/learn/handling-messages/#release) it or [rejects](/ripple/learn/handling-messages/#reject) it. A [held or rejected message](/ripple/learn/handling-messages/#held-message) waits with the operator, or never reaches its recipient. The recipient cannot see it: no tool lists, returns or counts it for the recipient, and its id is `message_unknown` to the recipient. Its sender sees it. Wherever its messages come back to it, its `state` is `held` or `rejected`, and [`wait`](#wait) tells the sender of each hold and each rejection once, in its `held` list.
 
-A refusal by a hook stores no message, but it leaves a refusal record, which the loop guard counts with the messages between the same two agents ([ADR 0025](https://github.com/parley-io/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md)).
+A refusal by a hook stores no message, but it leaves a refusal record, which the loop guard counts with the messages between the same two agents ([ADR 0025](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md)).
 
 A sender cannot reply to its own message while a hook holds it or after the operator rejects it: [`reply`](#reply) refuses it with `message_withheld`, so the sender waits for news of the hold or tells its operator. A released message takes replies as any other.
 

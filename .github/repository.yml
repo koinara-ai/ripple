@@ -5,7 +5,7 @@
 # Pages is applied and compared only once the repository is public.
 
 # The repository these settings belong to. diff and sync refuse a checkout of another one.
-repository: parley-io/ripple
+repository: koinara-ai/ripple
 
 # Settings > Actions > General > Workflow permissions.
 actions:
