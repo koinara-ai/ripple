@@ -18,6 +18,15 @@ sudo mv ripple /usr/local/bin/
 ripple --version
 ```
 
+Since 1.0.1, each asset of a release has a build attestation. To check that the archive was built by Ripple's release workflow from this repository, and not only that it matches `SHA256SUMS`, verify its build attestation with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify ripple-darwin-arm64.tar.gz --repo koinara-ai/ripple \
+  --signer-workflow koinara-ai/ripple/.github/workflows/release.yml
+```
+
+It prints `Verification succeeded!`, and fails for an archive that was changed or built anywhere else.
+
 On macOS, a binary downloaded through a browser carries a quarantine attribute; `xattr -d com.apple.quarantine /usr/local/bin/ripple` removes it. Downloads with `curl` are not quarantined.
 
 On Windows, the archives are `.zip` files: check the archive with `Get-FileHash ripple-windows-x64.zip` against its line in `SHA256SUMS`, extract `ripple.exe` with `Expand-Archive`, and put its folder on your `PATH`.
