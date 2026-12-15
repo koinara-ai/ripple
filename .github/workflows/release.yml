@@ -2,7 +2,7 @@ name: Release
 
 # release-please keeps a release PR open from the conventional commits on main.
 # Merging it tags a draft release; this workflow then builds it, uploads every asset to the draft,
-# smoke-tests the same assets and publishes the draft.
+# attests and smoke-tests the same assets and publishes the draft.
 # While the repository is private, release-please, release-pr, build and draft run on the
 # self-hosted runner that the CI_RUNNER variable names, else on GitHub's (ADR 0010); smoke and
 # publish always run on GitHub's. When GitHub's runners refuse jobs, a release stays a draft with
