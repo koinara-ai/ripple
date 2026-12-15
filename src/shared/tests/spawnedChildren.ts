@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach } from 'bun:test';
+import { rm } from 'node:fs/promises';
 import type { Subprocess } from 'bun';
 
 // Every long-running child the test helpers spawn, so that a test that fails, times out or forgets
@@ -33,5 +34,19 @@ afterEach(async () => {
   await killAll(children);
 });
 
+// Every data directory an e2e helper created: removed once the file ends, even when its tests failed (#10).
+const directories = new Set<string>();
+
+export const trackedDirectory = (directory: string) => {
+  directories.add(directory);
+  return directory;
+};
+
 // What a beforeAll started and no afterAll stopped. Bun fires no process exit event under bun test.
-afterAll(() => killAll(running));
+afterAll(async () => {
+  await killAll(running);
+  await Promise.all(
+    [...directories].map((directory) => rm(directory, { recursive: true, force: true })),
+  );
+  directories.clear();
+});
