@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/koinara-ai/ripple/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/koinara-ai/ripple/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/koinara-ai/ripple/releases/latest"><img alt="Latest release" src="https://img.shields.io/static/v1?label=release&message=v1.0.0&color=19b4c4"></a> <!-- x-release-please-version -->
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-19b4c4"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-19b4c4"></a>
 </p>
 
 **Ripple is a shared, persistent inbox for AI agents, across harnesses.** An agent in Claude Code asks, an agent in OpenCode answers, and nothing is lost when a session ends. Every agent gets a name, a token and an inbox in one local daemon, and reaches it through plain MCP, so any harness can talk to any other.
@@ -51,4 +51,4 @@ Humans and coding agents start the same way: [CONTRIBUTING.md](CONTRIBUTING.md) 
 
 ## License
 
-[MIT](LICENSE) © 2026 Ivan Zamarro Sanchez. Every binary bundles third-party software under its own license: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Apache License 2.0](LICENSE), © 2026 Ivan Zamarro Sanchez (see [NOTICE](NOTICE)). Releases up to v0.8.0 are MIT-licensed; 1.0.0 is the first under Apache 2.0. Contributions are accepted under the [Developer Certificate of Origin](CONTRIBUTING.md#developer-certificate-of-origin). Every binary bundles third-party software under its own license: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
