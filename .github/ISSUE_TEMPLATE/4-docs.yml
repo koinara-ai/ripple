@@ -7,7 +7,7 @@ body:
     attributes:
       label: Page
       description: The URL of the page, or the file in this repository.
-      placeholder: https://ivanzamarro.github.io/ripple/guides/connect-a-harness/
+      placeholder: https://parley-io.github.io/ripple/guides/connect-a-harness/
     validations:
       required: true
   - type: textarea

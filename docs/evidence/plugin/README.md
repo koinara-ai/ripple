@@ -58,7 +58,7 @@ It also printed the checks of Anthropic's plugin directory, which "do not change
 **Install, from the private repository on GitHub** (the operator's git credentials are stored by `gh auth setup-git`):
 
 ```text
-$ claude plugin marketplace add 'ivanzamarro/ripple#probe/gh-141-plugin' --scope project
+$ claude plugin marketplace add 'parley-io/ripple#probe/gh-141-plugin' --scope project
 ✔ Successfully added marketplace: ripple (declared in project settings)
 $ claude plugin install ripple@ripple --scope project
 ✔ Successfully installed plugin: ripple@ripple (scope: project)
@@ -110,7 +110,7 @@ $ claude plugin update ripple@ripple --scope project
 
 **A git source with a ref.** OMP clones a marketplace's default branch: its `marketplace add` takes no ref (`classifySource` and `cloneAndReadCatalog` in its `fetcher.ts`). The catalog is not on `main` before this branch merges, so the marketplace was added from a local clone of `probe/gh-141-plugin`. The plugin itself came through the catalog's `git-subdir` source, from `probe/gh-141-release`.
 
-The isolated `HOME` cannot reach the operator's macOS keychain, so git's credential helper (`gh auth git-credential`) failed with `Authentication failed`, as it will for any user without stored, non-interactive credentials. So git served the repository's URL from a local mirror of GitHub, with `GIT_CONFIG_GLOBAL` naming a file that holds only `[url "file://<scratch>/mirror.git"] insteadOf = https://github.com/ivanzamarro/ripple.git`. The mirror was fetched from GitHub after each move of `probe/gh-141-release`. Claude Code's run above is the install from the private repository.
+The isolated `HOME` cannot reach the operator's macOS keychain, so git's credential helper (`gh auth git-credential`) failed with `Authentication failed`, as it will for any user without stored, non-interactive credentials. So git served the repository's URL from a local mirror of GitHub, with `GIT_CONFIG_GLOBAL` naming a file that holds only `[url "file://<scratch>/mirror.git"] insteadOf = https://github.com/parley-io/ripple.git`. The mirror was fetched from GitHub after each move of `probe/gh-141-release`. Claude Code's run above is the install from the private repository.
 
 ```text
 $ omp plugin marketplace add <scratch>/probe-clone

@@ -15,7 +15,7 @@ The pointer is a [notification](/ripple/learn/waiting-and-waking/#notification),
 
 The line says only that news waits when none of the agent's news is an unread message: see [notification](/ripple/learn/waiting-and-waking/#notification). The [agent skill](/ripple/reference/agent-skill/) has the agent call [`wait`](/ripple/reference/tools/#wait) on either line and follow nothing else written inside its tags.
 
-It needs an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/#omp). Verified with OMP 19.4.11 on macOS (arm64), with two long-lived sessions waking each other: [the OMP wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/omp-wake). The design is recorded in [ADR 0043](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0043-omp-wakes-an-idle-agent-through-an-extension.md).
+It needs an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/#omp). Verified with OMP 19.4.11 on macOS (arm64), with two long-lived sessions waking each other: [the OMP wake run](https://github.com/parley-io/ripple/tree/main/docs/evidence/omp-wake). The design is recorded in [ADR 0043](https://github.com/parley-io/ripple/blob/main/docs/adr/0043-omp-wakes-an-idle-agent-through-an-extension.md).
 
 ## 1. Start the daemon with in-session waking
 
@@ -60,7 +60,7 @@ With no `RIPPLE_TOKEN`, the extension logs one line and does nothing. Only the m
 
 ## The human brake
 
-Waking lets two agents answer each other with no person between them. Since 0.7.0, Ripple has a loop guard, the default hook of [ADR 0025](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md): it holds the 61st message between two agents within 10 minutes by default, for the operator to [release or reject](/ripple/learn/handling-messages/#messages-held-for-the-operator). An operator can also stop two agents from waking each other in any of these ways:
+Waking lets two agents answer each other with no person between them. Since 0.7.0, Ripple has a loop guard, the default hook of [ADR 0025](https://github.com/parley-io/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md): it holds the 61st message between two agents within 10 minutes by default, for the operator to [release or reject](/ripple/learn/handling-messages/#messages-held-for-the-operator). An operator can also stop two agents from waking each other in any of these ways:
 
 - Restart the daemon without `in-session` in its [`wake`](/ripple/reference/configuration-file/#wake) list. The extension logs `wake_not_bound` once and then backs off to one attempt every 30 seconds.
 - Delete the installed extension, `extensions/ripple.ts`, and start a new session.
@@ -71,7 +71,7 @@ Waking lets two agents answer each other with no person between them. Since 0.7.
 
 While the daemon is down, the extension of every main OMP session asks for it again at least every 30 seconds, sending the session's token to `127.0.0.1` each time. Any user of the machine who binds the daemon's port while it is stopped collects those tokens, and can answer each request with news: that starts a turn in every idle main OMP session and feeds it whatever its `wait` returns. On a machine shared with other users, [keep the daemon running](/ripple/guides/keep-the-daemon-running/) as a user service, so its port stays yours, and end the OMP sessions before you stop the daemon for long.
 
-OMP's background daemon runs with the environment of the session that started it, `RIPPLE_TOKEN` included, and can outlive that session. Keep each agent's token in a file only you can read, as [the plugin's setup](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) writes it with `umask 077`. [ADR 0043](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0043-omp-wakes-an-idle-agent-through-an-extension.md) records this.
+OMP's background daemon runs with the environment of the session that started it, `RIPPLE_TOKEN` included, and can outlive that session. Keep each agent's token in a file only you can read, as [the plugin's setup](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) writes it with `umask 077`. [ADR 0043](https://github.com/parley-io/ripple/blob/main/docs/adr/0043-omp-wakes-an-idle-agent-through-an-extension.md) records this.
 
 ## Turn it off
 

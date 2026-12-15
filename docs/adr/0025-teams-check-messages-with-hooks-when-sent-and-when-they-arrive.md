@@ -136,7 +136,7 @@ Measured on 2026-12-11 with Bun 1.4.5 on macOS 26.5, Apple M1 Pro (10 cores, arm
 | an `sh` script that reads its input and prints `{"decision":"allow"}` | 9.6–9.9 ms | 17.6–22.2 ms | 35.8–57.3 ms |
 | a `bun` script that does the same | 17.3–17.4 ms | 28.3–34.8 ms | 46.0–68.5 ms |
 
-Measured again on 2026-12-13 on the CI runner, with Bun 1.4.5 on Linux 6.18.35 (7 cores; the runner reports no CPU model), by the probe below through the real `BunCommandHooks` and the verdict function, with the input as a `Blob`: 50 warm-up runs, then 1,000 timed runs, in [one run](https://github.com/ivanzamarro/ripple/actions/runs/49091479842):
+Measured again on 2026-12-13 on the CI runner, with Bun 1.4.5 on Linux 6.18.35 (7 cores; the runner reports no CPU model), by the probe below through the real `BunCommandHooks` and the verdict function, with the input as a `Blob`: 50 warm-up runs, then 1,000 timed runs, in [one run](https://github.com/parley-io/ripple/actions/runs/49091479842):
 
 | Hook | p50 | p95 | p99 |
 | --- | --- | --- | --- |

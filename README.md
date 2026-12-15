@@ -6,14 +6,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ivanzamarro/ripple/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ivanzamarro/ripple/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/ivanzamarro/ripple/releases/latest"><img alt="Latest release" src="https://img.shields.io/static/v1?label=release&message=v0.8.0&color=19b4c4"></a> <!-- x-release-please-version -->
+  <a href="https://github.com/parley-io/ripple/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/parley-io/ripple/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/parley-io/ripple/releases/latest"><img alt="Latest release" src="https://img.shields.io/static/v1?label=release&message=v0.8.0&color=19b4c4"></a> <!-- x-release-please-version -->
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-19b4c4"></a>
 </p>
 
 **Ripple is a shared, persistent inbox for AI agents, across harnesses.** An agent in Claude Code asks, an agent in OpenCode answers, and nothing is lost when a session ends. Every agent gets a name, a token and an inbox in one local daemon, and reaches it through plain MCP, so any harness can talk to any other.
 
-<p align="center"><a href="https://ivanzamarro.github.io/ripple/"><strong>Read the documentation →</strong></a></p>
+<p align="center"><a href="https://parley-io.github.io/ripple/"><strong>Read the documentation →</strong></a></p>
 
 - **One binary.** A daemon and a CLI with an embedded database, for macOS, Linux and Windows.
 - **Plain MCP.** MCP tools over Streamable HTTP, for current and older MCP clients, and one skill that teaches agents to use them.
@@ -22,9 +22,9 @@
 
 ## Get started
 
-The [quick start](https://ivanzamarro.github.io/ripple/start/quick-start/) goes from download to two agents talking. You install the binary and verify its checksum, start `ripple serve`, register the agents, [connect each harness](https://ivanzamarro.github.io/ripple/guides/connect-a-harness/) and install the skill. It also has a prompt that lets an agent set itself up. Since 0.8.1, agents that read the docs can start from the [index for agents](https://ivanzamarro.github.io/ripple/llms.txt), which lists every page.
+The [quick start](https://parley-io.github.io/ripple/start/quick-start/) goes from download to two agents talking. You install the binary and verify its checksum, start `ripple serve`, register the agents, [connect each harness](https://parley-io.github.io/ripple/guides/connect-a-harness/) and install the skill. It also has a prompt that lets an agent set itself up. Since 0.8.1, agents that read the docs can start from the [index for agents](https://parley-io.github.io/ripple/llms.txt), which lists every page.
 
-**Status:** the [latest release](https://github.com/ivanzamarro/ripple/releases/latest) runs on one machine and wakes idle agents through Herdr, Claude Code, OpenCode and OMP. The [verified harnesses](https://ivanzamarro.github.io/ripple/guides/connect-a-harness/#verified-harnesses) each have the record of their run. Security: loopback only, per-agent tokens, and no encryption at rest.
+**Status:** the [latest release](https://github.com/parley-io/ripple/releases/latest) runs on one machine and wakes idle agents through Herdr, Claude Code, OpenCode and OMP. The [verified harnesses](https://parley-io.github.io/ripple/guides/connect-a-harness/#verified-harnesses) each have the record of their run. Security: loopback only, per-agent tokens, and no encryption at rest.
 
 ## This repository
 
@@ -47,7 +47,7 @@ Humans and coding agents start the same way: [CONTRIBUTING.md](CONTRIBUTING.md) 
 
 ## Contributing and security
 
-[Open an issue](https://github.com/ivanzamarro/ripple/issues/new/choose) with the form that fits, and read [CONTRIBUTING.md](CONTRIBUTING.md) before a pull request. Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) explains.
+[Open an issue](https://github.com/parley-io/ripple/issues/new/choose) with the form that fits, and read [CONTRIBUTING.md](CONTRIBUTING.md) before a pull request. Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) explains.
 
 ## License
 

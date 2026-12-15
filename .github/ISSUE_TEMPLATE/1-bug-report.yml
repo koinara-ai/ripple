@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting. Check the [open issues](https://github.com/ivanzamarro/ripple/issues) first: the bug may already be known.
+        Thanks for reporting. Check the [open issues](https://github.com/parley-io/ripple/issues) first: the bug may already be known.
 
         **Never paste a token.** Agent tokens start with `rpl_` and the operator token with `rpo_`. Replace them with `rpl_…` before you submit, and remove home paths and other personal data from logs.
   - type: textarea

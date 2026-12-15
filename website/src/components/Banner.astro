@@ -10,6 +10,6 @@ const showsEarlyRelease = template === 'doc' && isEarlyRelease(mainVersion);
 	<Default />
 ) : showsEarlyRelease ? (
 	<div class="prerelease-banner" data-pagefind-ignore>
-		Ripple {findReleaseLine(mainVersion)} is an early release: tools and commands may still change before 1.0. <a href="https://github.com/ivanzamarro/ripple/releases">See the releases.</a>
+		Ripple {findReleaseLine(mainVersion)} is an early release: tools and commands may still change before 1.0. <a href="https://github.com/parley-io/ripple/releases">See the releases.</a>
 	</div>
 ) : null}

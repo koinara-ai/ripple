@@ -74,4 +74,4 @@ A session that prompts for permissions, auto mode included, receives the pointer
 
 macOS and Linux, including WSL 2. Native Windows sessions cannot be woken this way, because their inbox accepts only connections that send the session's own token, which Ripple never uses. Since 0.7.0. Do not list `claude-code` in [`wake`](/ripple/reference/configuration-file/#wake) for native Windows Claude Code sessions.
 
-Verified with Claude Code 2.1.345 and two interactive sessions, a coordinator and a builder: [the Claude Code wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/claude-code-wake). The design is recorded in [ADR 0028](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md).
+Verified with Claude Code 2.1.345 and two interactive sessions, a coordinator and a builder: [the Claude Code wake run](https://github.com/parley-io/ripple/tree/main/docs/evidence/claude-code-wake). The design is recorded in [ADR 0028](https://github.com/parley-io/ripple/blob/main/docs/adr/0028-claude-code-wakes-an-idle-agent-through-its-inbox-socket.md).

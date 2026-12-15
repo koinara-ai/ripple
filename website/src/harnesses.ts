@@ -5,7 +5,7 @@ type EvidenceRecord = { readonly title: string; readonly href: string };
 
 const linkEvidence = (folder: string, title: string): EvidenceRecord => ({
   title,
-  href: `https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/${folder}`,
+  href: `https://github.com/parley-io/ripple/tree/main/docs/evidence/${folder}`,
 });
 
 const records = {

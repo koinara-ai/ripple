@@ -8,7 +8,7 @@ Ripple is one TypeScript code base, built with `bun build --compile` into one se
 - **Long requests.** The MCP route disables Bun's idle timeout for each authenticated request (`server.timeout(req, 0)`). With Bun's 10 s default, 2025-era `wait` calls were cut at about 12 s. (Amended: the timeout is turned off only after the agent's token is accepted, so a refused request keeps Bun's default.)
 - **Bun stays at the edge.** `Bun.*` and `bun:*` APIs appear only in infrastructure adapters. The domain and application layers are plain TypeScript, so a later change of runtime does not reach them.
 
-Measured on Bun 1.4.5 with the compiled binary: a 25 s `wait` completed in the 2026-07-28 era, through the SDK client at 2025-11-25, and through a raw 2025-06-18 client; a `send` from one era woke a `wait` in the other; and 12,600 `wait` calls, about 11,300 of them abandoned mid-wait, left the daemon running with no waiter left behind. Method and numbers are in [Implementation language](https://github.com/ivanzamarro/ripple/issues/9).
+Measured on Bun 1.4.5 with the compiled binary: a 25 s `wait` completed in the 2026-07-28 era, through the SDK client at 2025-11-25, and through a raw 2025-06-18 client; a `send` from one era woke a `wait` in the other; and 12,600 `wait` calls, about 11,300 of them abandoned mid-wait, left the daemon running with no waiter left behind. Method and numbers are in Implementation language (#9).
 
 ## Considered Options
 

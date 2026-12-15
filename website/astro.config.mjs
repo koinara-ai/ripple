@@ -5,7 +5,7 @@ import starlightLinksValidator from 'starlight-links-validator';
 
 
 export default defineConfig({
-	site: 'https://ivanzamarro.github.io',
+	site: 'https://parley-io.github.io',
 	base: '/ripple',
 	trailingSlash: 'always',
 	// The removed status and alternatives pages keep their old URLs working.
@@ -23,8 +23,8 @@ export default defineConfig({
 				light: './src/assets/ripple-mark-light.svg',
 			},
 			favicon: '/favicon.svg',
-			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/ivanzamarro/ripple' }],
-			editLink: { baseUrl: 'https://github.com/ivanzamarro/ripple/edit/main/website/' },
+			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/parley-io/ripple' }],
+			editLink: { baseUrl: 'https://github.com/parley-io/ripple/edit/main/website/' },
 			lastUpdated: true,
 			customCss: ['./src/styles/theme.css'],
 			components: {

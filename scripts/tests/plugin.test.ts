@@ -73,7 +73,7 @@ describe('The marketplace', () => {
           description: expect.any(String),
           source: {
             source: 'git-subdir',
-            url: 'https://github.com/ivanzamarro/ripple.git',
+            url: 'https://github.com/parley-io/ripple.git',
             path: 'skills/ripple',
             ref: 'release',
           },

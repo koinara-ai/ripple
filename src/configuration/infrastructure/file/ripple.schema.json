@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://ivanzamarro.github.io/ripple/schemas/ripple.schema.json",
+  "$id": "https://parley-io.github.io/ripple/schemas/ripple.schema.json",
   "title": "ripple.toml",
   "description": "Ripple's configuration file: the daemon's settings, its agents with the harness configuration of each, where the agent skill is installed, and the hooks that check messages. ripple config check validates a file against this schema, and ripple apply brings the daemon and the harness configurations in line with it. It never holds a token.",
   "type": "object",

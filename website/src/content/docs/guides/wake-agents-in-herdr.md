@@ -61,7 +61,7 @@ Then start each agent's session in its own Herdr pane, for example with `herdr a
 
 - It types only when the agent has no [`wait`](/ripple/reference/tools/#wait) running and Herdr reports the pane `idle` or `done`.
 - While the agent is `working`, Ripple watches the pane and types once Herdr reports the turn over, if the agent still has news. For OMP, this is not always so, as the next bullet says.
-- With OMP 19.4.11 and Herdr 0.9.5, Herdr reports the pane `idle` even while the turn runs. So Ripple types the pointer mid-turn, and OMP queues it and handles it after the turn ends. The observation is recorded in the Decisions of [pull request #302](https://github.com/ivanzamarro/ripple/pull/302).
+- With OMP 19.4.11 and Herdr 0.9.5, Herdr reports the pane `idle` even while the turn runs. So Ripple types the pointer mid-turn, and OMP queues it and handles it after the turn ends. The observation is recorded in the Decisions of [pull request #302](https://github.com/parley-io/ripple/pull/302).
 - It never types into a `blocked` pane, which is a person's dialog or approval, or into one whose state Herdr does not know.
 - It types nothing when the agent has no news left, for example because a [`wait`](/ripple/reference/tools/#wait) that started in the meantime returned it.
 - If a status check or a prompt fails, for example because Herdr cannot be reached, Ripple logs one line on the daemon's stderr, `herdr wake for <agent> failed: <cause>`, where `<agent>` is the agent's name and `<cause>` says what went wrong. It does not repeat a line while each attempt fails with the same cause, and the next piece of news tries again. Messages are never affected: the next [`wait`](/ripple/reference/tools/#wait) finds them.
@@ -86,4 +86,4 @@ herdr wake for builder deferred: pane w1:p2 is working
 
 An agent whose [wait](/ripple/reference/tools/#wait) is running when news arrives gets no line, since Ripple does not try to wake it. The failure line, `herdr wake for <agent> failed: <cause>`, is written either way.
 
-Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the Herdr wake run](https://github.com/ivanzamarro/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/ivanzamarro/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).
+Verified with Herdr 0.9.5, an OMP coordinator and an OpenCode builder: [the Herdr wake run](https://github.com/parley-io/ripple/tree/main/docs/evidence/herdr-wake). The design is recorded in [ADR 0022](https://github.com/parley-io/ripple/blob/main/docs/adr/0022-herdr-wakes-an-idle-agent-with-a-pointer.md).

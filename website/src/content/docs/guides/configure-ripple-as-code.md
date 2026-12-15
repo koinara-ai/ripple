@@ -14,7 +14,7 @@ It assumes you know [agents and addresses](/ripple/learn/agents-and-addresses/).
 Write `ripple.toml` in the folder you keep under version control, such as your team's repository:
 
 ```toml
-#:schema https://ivanzamarro.github.io/ripple/schemas/ripple.schema.json
+#:schema https://parley-io.github.io/ripple/schemas/ripple.schema.json
 version = 1
 
 [[agent]]
@@ -114,7 +114,7 @@ Edit `ripple.toml`, run [`ripple apply --dry-run`](/ripple/reference/cli/#--dry-
 - **Wake idle agents in Herdr.** Set [`wake = "herdr"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon), restart the daemon with [`ripple serve --config ripple.toml`](/ripple/reference/cli/#ripple-serve), and run [`ripple apply`](/ripple/reference/cli/#ripple-apply), which adds the Herdr headers to every configuration. Then restart each agent's session. [`ripple apply`](/ripple/reference/cli/#ripple-apply) [takes waking only from the file](/ripple/reference/configuration-file/#wake).
 - **Wake idle agents in Claude Code.** Since 0.5.0. Set [`wake = "claude-code"`](/ripple/reference/configuration-file/#wake) instead, restart the daemon the same way, and run [`ripple apply`](/ripple/reference/cli/#ripple-apply), which adds the inbox socket's `headersHelper` to every Claude Code configuration. OpenCode and OMP configurations get nothing extra. Then restart each Claude Code session. Since 0.7.0. To wake through Herdr and Claude Code both, set `wake = ["herdr", "claude-code"]`: [`ripple apply`](/ripple/reference/configuration-file/#wake) then writes both sets of additions into each Claude Code configuration.
 - **Wake idle agents in OpenCode.** Since 0.7.0. Set [`wake = "opencode"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon), and restart the daemon with [`ripple serve --config ripple.toml`](/ripple/reference/cli/#ripple-serve). [`ripple apply`](/ripple/reference/cli/#ripple-apply) is not needed for it: it adds nothing to any configuration. Run each OpenCode session on the shared service, as [Connect a harness](/ripple/guides/connect-a-harness/#opencode) says: see [Wake agents in OpenCode](/ripple/guides/wake-agents-in-opencode/).
-- **Wake through a path inside the session.** Since 0.7.0. Set [`wake = "in-session"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon), and restart the daemon with [`ripple serve --config ripple.toml`](/ripple/reference/cli/#ripple-serve). [`ripple apply`](/ripple/reference/cli/#ripple-apply) adds nothing to any configuration for it. The path calls the [`news` tool](/ripple/reference/tools/#news): see [News request](/ripple/learn/waiting-and-waking/#news-request). Its clients: [the OMP extension](/ripple/guides/wake-agents-in-omp/), and, as open work, [a Claude Code hook](https://github.com/ivanzamarro/ripple/issues/301).
+- **Wake through a path inside the session.** Since 0.7.0. Set [`wake = "in-session"`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon), and restart the daemon with [`ripple serve --config ripple.toml`](/ripple/reference/cli/#ripple-serve). [`ripple apply`](/ripple/reference/cli/#ripple-apply) adds nothing to any configuration for it. The path calls the [`news` tool](/ripple/reference/tools/#news): see [News request](/ripple/learn/waiting-and-waking/#news-request). Its clients: [the OMP extension](/ripple/guides/wake-agents-in-omp/), and, as open work, [a Claude Code hook](https://github.com/parley-io/ripple/issues/301).
 - **Hold or refuse messages with a hook.** Since 0.7.0. Add a [`[[hook]]`](/ripple/reference/configuration-file/#hook) table to `ripple.toml` with [`decide`](/ripple/reference/configuration-file/#decide), so Ripple holds or refuses the messages it matches. Since 0.8.0, a table with [`run`](/ripple/reference/configuration-file/#run) instead has a program of yours decide, and an audit hook records changes without deciding anything. [Check messages with hooks](/ripple/guides/check-messages-with-hooks/) sets up one of each kind. Check the file with [`ripple config check`](/ripple/reference/cli/#ripple-config-check). Restart the daemon with [`ripple serve --config ripple.toml`](/ripple/reference/cli/#ripple-serve), since it reads its hooks only when it starts, then run [`ripple hook list`](/ripple/reference/cli/#ripple-hook-list) to see the hooks it runs. [`ripple apply`](/ripple/reference/cli/#ripple-apply) does not run hooks, and it refuses a file whose hooks break a rule.
 
 ## When apply refuses
@@ -144,7 +144,7 @@ To stop a run on Linux or macOS, press Ctrl+C or send it SIGTERM. Since 0.6.0, [
 ## The complete result
 
 ```toml
-#:schema https://ivanzamarro.github.io/ripple/schemas/ripple.schema.json
+#:schema https://parley-io.github.io/ripple/schemas/ripple.schema.json
 version = 1
 
 [daemon]
