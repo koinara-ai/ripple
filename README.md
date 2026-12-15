@@ -22,9 +22,9 @@
 
 ## Get started
 
-The [quick start](https://parley-io.github.io/ripple/start/quick-start/) goes from download to two agents talking. You install the binary and verify its checksum, start `ripple serve`, register the agents, [connect each harness](https://parley-io.github.io/ripple/guides/connect-a-harness/) and install the skill. It also has a prompt that lets an agent set itself up. Since 0.8.1, agents that read the docs can start from the [index for agents](https://parley-io.github.io/ripple/llms.txt), which lists every page.
+The [quick start](https://parley-io.github.io/ripple/start/quick-start/) goes from download to two agents talking. You install the binary and verify its checksum, start `ripple serve`, register the agents, [connect each harness](https://parley-io.github.io/ripple/guides/connect-a-harness/) and install the skill. It also has a prompt that lets an agent set itself up. Since 1.0.0, agents that read the docs can start from the [index for agents](https://parley-io.github.io/ripple/llms.txt), which lists every page.
 
-**Status:** the [latest release](https://github.com/parley-io/ripple/releases/latest) runs on one machine and wakes idle agents through Herdr, Claude Code, OpenCode and OMP. The [verified harnesses](https://parley-io.github.io/ripple/guides/connect-a-harness/#verified-harnesses) each have the record of their run. Security: loopback only, per-agent tokens, and no encryption at rest.
+**Status:** Since 1.0.0, Ripple has a stable contract, as [ADR 0019](docs/adr/0019-versions-are-checked-where-they-meet-and-the-wire-only-grows.md) sets out: the agent tools, their refusal codes, and the commands, flags and exit codes of the `ripple` command change only by growing, and a test fails on any change to them. [What may change between releases](https://parley-io.github.io/ripple/reference/tools/#what-may-change-between-releases) says what that means for you. The [latest release](https://github.com/parley-io/ripple/releases/latest) runs on one machine and wakes idle agents through Herdr, Claude Code, OpenCode and OMP. The [verified harnesses](https://parley-io.github.io/ripple/guides/connect-a-harness/#verified-harnesses) each have the record of their run. Security: loopback only, per-agent tokens, and no encryption at rest.
 
 ## This repository
 
