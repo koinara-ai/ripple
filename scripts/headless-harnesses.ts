@@ -210,7 +210,7 @@ export const openCodeIdentity = (installRoot: string) => ({
 });
 
 export const openCodeLoginCommand = (installRoot: string) =>
-  `env HOME=${join(installRoot, 'home')} XDG_DATA_HOME=${join(installRoot, 'data')} ${openCodeBinaryIn(installRoot)} auth login`;
+  `env HOME=${join(installRoot, 'home')} XDG_DATA_HOME=${join(installRoot, 'data')} ${openCodeBinaryIn(installRoot)} auth login --standalone`;
 
 // OpenCode reads skills from its home folder (~/.agents/skills, and ~/.claude through its Claude Code
 // compatibility, which is also off): every session uses the isolated install's HOME and data folder,

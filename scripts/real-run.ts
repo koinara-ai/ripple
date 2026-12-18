@@ -29,7 +29,7 @@
 // Usage: bun run real-run   (needs the isolated OpenCode install and the coordinator's harness, logged in)
 // OpenCode runs from an isolated install in dist/harnesses/opencode (bin/opencode, its own home/ and
 //   data/), never the operator's: the operator logs in once with
-//   env HOME=dist/harnesses/opencode/home XDG_DATA_HOME=dist/harnesses/opencode/data dist/harnesses/opencode/bin/opencode auth login
+//   env HOME=dist/harnesses/opencode/home XDG_DATA_HOME=dist/harnesses/opencode/data dist/harnesses/opencode/bin/opencode auth login --standalone
 // RIPPLE_REAL_RUN_COORDINATOR picks the coordinator's harness: claude-code (default) or omp.
 //   omp runs from an isolated install with its own HOME, never the operator's ~/.omp:
 //     mkdir -p dist/harnesses/omp && cd dist/harnesses/omp && echo '{}' > package.json

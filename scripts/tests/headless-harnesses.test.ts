@@ -312,7 +312,7 @@ describe("OpenCode's own places", () => {
   });
   it('tells the operator how to log in once inside the isolated install', () => {
     expect(openCodeLoginCommand('/h/opencode')).toBe(
-      'env HOME=/h/opencode/home XDG_DATA_HOME=/h/opencode/data /h/opencode/bin/opencode auth login',
+      'env HOME=/h/opencode/home XDG_DATA_HOME=/h/opencode/data /h/opencode/bin/opencode auth login --standalone',
     );
   });
   it("gives a session the install's HOME, so it reads none of the operator's skills or login", () => {
