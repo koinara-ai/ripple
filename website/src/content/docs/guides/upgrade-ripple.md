@@ -40,7 +40,7 @@ ripple --version
 
 ## 4. Start the daemon
 
-Start `ripple serve`, or its service, again. It migrates the store before it serves, then prints [its startup line](/ripple/reference/cli/#ripple-serve), which names the version you installed.
+Start [`ripple serve`](/ripple/reference/cli/#ripple-serve), or its service, again. It migrates the store before it serves, then prints [its startup line](/ripple/reference/cli/#ripple-serve), which names the version you installed.
 
 Run every `ripple` command with the binary you installed. An operator command of another release is refused, as the [CLI refusals](/ripple/reference/cli/#refusals) say.
 
@@ -61,4 +61,4 @@ cp -Rp ~/.local/share/ripple-backup ~/.local/share/ripple
 
 Delete `ripple-migrated` once the older binary serves.
 
-Messages sent after the upgrade are lost, since the backup was taken before them. `ripple serve` refuses a data directory that other users can open, so restore it with its mode, `700`, as `cp -Rp` keeps it.
+Messages sent after the upgrade are lost, since the backup was taken before them. [`ripple serve`](/ripple/reference/cli/#ripple-serve) refuses a data directory that other users can open, so restore it with its mode, `700`, as `cp -Rp` keeps it.

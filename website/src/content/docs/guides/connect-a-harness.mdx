@@ -36,7 +36,7 @@ omp plugin marketplace add koinara-ai/ripple
 omp plugin install ripple@ripple --scope project
 ```
 
-2. Give the session its token in `RIPPLE_TOKEN`. If you declared the agent in a `ripple.toml`, `ripple apply` has already written that token to the file that `mcp_config` names: use that file. Otherwise, save the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for the agent in a file that only its user can read, then start the session with it in `RIPPLE_TOKEN`:
+2. Give the session its token in `RIPPLE_TOKEN`. If you declared the agent in a `ripple.toml`, [`ripple apply`](/ripple/reference/cli/#ripple-apply) has already written that token to the file that `mcp_config` names: use that file. Otherwise, save the token that [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) printed for the agent in a file that only its user can read, then start the session with it in `RIPPLE_TOKEN`:
 
 ```sh
 (umask 077; ripple agent add coordinator > coordinator.token)
@@ -57,7 +57,7 @@ omp plugin upgrade ripple@ripple --scope project
 Restart a Claude Code session to apply its update. Name the plugin in OMP: `omp plugin upgrade` with no name skips Ripple, because Ripple's catalog entry declares no version. Ripple recommends no auto-update, since the plugin decides where every agent's token goes, so each update is explicit.
 
 - The plugin brings no binary. Install `ripple` and start the daemon as the [quick start](/ripple/start/quick-start/) shows.
-- Add no `ripple` server of your own (`.mcp.json`, `--mcp-config` or `.omp/mcp.json`) for a session with the plugin, or the model sees two servers. `ripple apply` writes such an entry for `claude-code` and `omp` agents, so declare a plugin agent in a `ripple.toml` with `harness = "plugin"`. `ripple apply` then writes only its token file and no `ripple` entry: see [the configuration file](/ripple/reference/configuration-file/#harness).
+- Add no `ripple` server of your own (`.mcp.json`, `--mcp-config` or `.omp/mcp.json`) for a session with the plugin, or the model sees two servers. [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes such an entry for `claude-code` and `omp` agents, so declare a plugin agent in a `ripple.toml` with `harness = "plugin"`. [`ripple apply`](/ripple/reference/cli/#ripple-apply) then writes only its token file and no `ripple` entry: see [the configuration file](/ripple/reference/configuration-file/#harness).
 - The plugin sends the two Herdr headers and the `Ripple-Claude-Code-Socket` header, so a plugin session needs no edit for [Herdr waking](/ripple/guides/wake-agents-in-herdr/) or [Claude Code waking](/ripple/guides/wake-agents-in-claude-code/).
 - While the repository is private, only people with read access and stored, non-interactive git credentials (for example `gh auth login`, then `gh auth setup-git`) can add the marketplace or install the plugin. The plugin installs from the branch `release`. The release workflow moves that branch to each published release only while a repository ruleset restricts updates to it; without one, the branch stays put. If the install fails because that branch does not exist, use the MCP configuration below.
 
@@ -175,7 +175,7 @@ To let Ripple wake this agent, or to stop it, follow [Wake agents in OMP](/rippl
 
 An agent token stops mistakes and other OS users, not a session of the same OS user that reads another agent's configuration: see [Agent token](/ripple/learn/agents-and-addresses/#agent-token). To keep agents from acting as each other:
 
-- **One OS user per agent, or per group of agents that may act as each other.** Keep each agent's harness configuration private to its own user, and run that user's harness against `http://127.0.0.1:7475/mcp` with its own agent's token. Run no agent as the user who runs the daemon: that user can read `operator.token` and act as the operator. A token file for [`ripple call --token-file`](/ripple/reference/cli/#--token-file) is private the same way: `chmod 600`, or `ripple call` refuses it. [Keep the daemon running](/ripple/guides/keep-the-daemon-running/) as a user service, which keeps its port yours while you are logged in.
+- **One OS user per agent, or per group of agents that may act as each other.** Keep each agent's harness configuration private to its own user, and run that user's harness against `http://127.0.0.1:7475/mcp` with its own agent's token. Run no agent as the user who runs the daemon: that user can read `operator.token` and act as the operator. A token file for [`ripple call --token-file`](/ripple/reference/cli/#--token-file) is private the same way: `chmod 600`, or [`ripple call`](/ripple/reference/cli/#ripple-call) refuses it. [Keep the daemon running](/ripple/guides/keep-the-daemon-running/) as a user service, which keeps its port yours while you are logged in.
 - **Where a harness can deny its session reading files,** deny it the daemon's [data directory](/ripple/reference/configuration-file/#data_dir), which holds `operator.token`, and the other agents' harness configurations.
 
 ## Verified harnesses
@@ -204,7 +204,7 @@ To call the tools from a script, a harness extension or your own orchestrator in
 | `401`, `token_missing` | No `Authorization: Bearer` header | Add the header |
 | `401`, `token_invalid` | The token was rotated, the agent removed, or the token is from another daemon | [`ripple agent rotate <name>`](/ripple/reference/cli/#ripple-agent-rotate) and update the configuration |
 | `403` | The request came from a browser, or named a host other than `127.0.0.1`, `localhost` or `[::1]` | Connect from the harness, at `http://127.0.0.1:<port>/mcp` |
-| Connection reset (`ECONNRESET`) for some agents, while `ripple serve` runs with many agents connected | The daemon is at its open-file limit and closes each new connection as it accepts it | Raise the daemon's open-file limit: see [Open files](/ripple/reference/limits/#open-files) |
+| Connection reset (`ECONNRESET`) for some agents, while [`ripple serve`](/ripple/reference/cli/#ripple-serve) runs with many agents connected | The daemon is at its open-file limit and closes each new connection as it accepts it | Raise the daemon's open-file limit: see [Open files](/ripple/reference/limits/#open-files) |
 | In a session with the plugin, the `ripple` server has no tools, and Claude Code shows it as `failed` | `RIPPLE_TOKEN` is not set, so the plugin sends the text `${RIPPLE_TOKEN}` and the daemon refuses it with `401`, `token_invalid` | Start the session with `RIPPLE_TOKEN` set to the agent's token: see [the plugin](#the-ripple-plugin-for-claude-code-and-omp) |
 
 [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists every status a request can get.

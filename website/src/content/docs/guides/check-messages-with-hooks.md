@@ -31,7 +31,7 @@ ripple config check
 ripple serve --config ripple.toml
 ```
 
-`ripple config check` prints `ripple.toml is valid.` for a valid file. `ripple serve` names the hooks of each gate, in the order they run, before it serves:
+[`ripple config check`](/ripple/reference/cli/#ripple-config-check) prints `ripple.toml is valid.` for a valid file. [`ripple serve`](/ripple/reference/cli/#ripple-serve) names the hooks of each gate, in the order they run, before it serves:
 
 ```text
 Send hooks: outside.
@@ -126,8 +126,8 @@ msg_yet6zc9371358xtyzbv3  2026-12-13T20:07:42.642Z  builder-1  coordinator  resu
 
 The operator decides each one:
 
-- `ripple hold release <id>` lets the message reach its recipient. Ripple first runs the `deliver` hooks that the message has not met. It prints `Released <id>.` when they all pass, `<id> is held again by <hook>: <reason>` when one holds it again, or `<id> was rejected by <hook>: <reason>` when one refuses it. It also refuses the release of a message that starts a conversation, and the message stays held, when the sender can no longer send to the recipient: see [`ripple hold release`](/ripple/reference/cli/#ripple-hold-release).
-- `ripple hold reject <id>` keeps the message from its recipient for good. The sender learns of the rejection from `wait`, with the state `rejected`. A rejected question comes instead as an abandoned question, with the cause `rejected`.
+- [`ripple hold release <id>`](/ripple/reference/cli/#ripple-hold-release) lets the message reach its recipient. Ripple first runs the `deliver` hooks that the message has not met. It prints `Released <id>.` when they all pass, `<id> is held again by <hook>: <reason>` when one holds it again, or `<id> was rejected by <hook>: <reason>` when one refuses it. It also refuses the release of a message that starts a conversation, and the message stays held, when the sender can no longer send to the recipient: see [`ripple hold release`](/ripple/reference/cli/#ripple-hold-release).
+- [`ripple hold reject <id>`](/ripple/reference/cli/#ripple-hold-reject) keeps the message from its recipient for good. The sender learns of the rejection from [`wait`](/ripple/reference/tools/#wait), with the state `rejected`. A rejected question comes instead as an abandoned question, with the cause `rejected`.
 
 While a hold stands, the sender cannot reply to the message. [`reply`](/ripple/reference/tools/#reply) refuses it:
 
@@ -170,7 +170,7 @@ To alert on what happens without an audit hook, watch the lines that [`ripple se
 
 ## 5. Check which hooks run
 
-`ripple hook list` shows every hook the daemon runs, in the order they run:
+[`ripple hook list`](/ripple/reference/cli/#ripple-hook-list) shows every hook the daemon runs, in the order they run:
 
 ```sh
 ripple hook list
