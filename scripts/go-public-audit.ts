@@ -21,6 +21,7 @@ import {
   type WorkflowRun,
 } from './go-public/actions';
 import { type Answer, graphqlCall, pagedRestCall, restAnswer, restCall } from './go-public/github';
+import { removeLeftovers } from './go-public/leftovers';
 import { mapWithLimit } from './go-public/pool';
 import { exitCode, type Item, renderReport, unreadLists } from './go-public/report';
 import { type Runner, runnerItem } from './go-public/runners';
@@ -738,6 +739,7 @@ const audit = async (auditDirectory: string): Promise<number> => {
 if (import.meta.main) {
   // The directory holds a mirror of the private history and every text: a signal skips the
   // finally, so it removes the directory itself, then exits as killed.
+  await removeLeftovers(tmpdir());
   const auditDirectory = await mkdtemp(join(tmpdir(), 'ripple-go-public-'));
   const remove = () => rm(auditDirectory, { recursive: true, force: true });
   const signals = [
