@@ -42,7 +42,7 @@ Two agents that answer each other can fall into a loop, and an operator who is n
 
 ### Held message
 
-A **Held message** is a message that a hook stopped when it arrived, until the operator decides it. Its recipient cannot see it, and its sender can: [Held and rejected messages](/ripple/reference/tools/#held-and-rejected-messages) lists what each tool shows. The sender cannot reply to it while it is held or after it is rejected: [`reply`](/ripple/reference/tools/#reply) refuses it with [`message_withheld`](/ripple/reference/tools/#reply), so the sender waits for news or tells its operator. A released message takes replies as any other. [`ripple hold list`](/ripple/reference/cli/#ripple-hold-list) lists the held messages for the operator.
+A **Held message** is a message that a hook stopped when it arrived, until the operator decides it. Its recipient cannot see it, and its sender can: [Held and rejected messages](/ripple/reference/tools/#held-and-rejected-messages) lists what each tool shows. The sender cannot reply to it while it is held or after it is rejected: [`reply`](/ripple/reference/tools/#reply) refuses it with [`message_withheld`](/ripple/reference/tools/#reply), so the sender waits for news or tells its operator. A released message takes replies as any other. [`ripple hold list`](/ripple/reference/cli/#ripple-hold-list) lists the held messages for the operator. An audit hook on `held` can alert the operator as each hold is stored: [Alert the operator when a message is held](/ripple/guides/check-messages-with-hooks/#5-alert-the-operator-when-a-message-is-held) sets one up.
 
 ### Release
 
@@ -62,7 +62,7 @@ An **Audit hook** is a [hook](/ripple/reference/configuration-file/#hook) that r
 
 The program never sees the body: a refused body may hold the very secret that its hook refused. The [fields of the event](/ripple/reference/configuration-file/#run) name the message and the change, but carry no text. An operator who needs the body reads the message with [`ripple inspect message`](/ripple/reference/cli/#ripple-inspect-message).
 
-Each change gives one event, at most once: a call that changes nothing, a replay included, gives none. Each audit hook has its own queue, of up to 1,000 events that wait behind the one it runs, and runs them one at a time in the order the changes happened, so a slow program delays no other hook. Delivery is best effort. A full queue drops the event, a failed run is logged and never retried, and the events still waiting when the daemon stops are dropped. [`ripple serve`](/ripple/reference/cli/#ripple-serve) writes a log line for each of these.
+Each change gives one event, at most once: a call that changes nothing, a replay included, gives none. Each audit hook has its own queue, of up to 1,000 events that wait behind the one it runs, and runs them one at a time in the order the changes happened, so a slow program delays no other hook. Delivery is best effort. A full queue drops the event, a failed run is logged and never retried, and the events still waiting when the daemon stops are dropped. [`ripple serve`](/ripple/reference/cli/#ripple-serve) writes a log line for each of these. [Check messages with hooks](/ripple/guides/check-messages-with-hooks/#4-record-every-change-with-an-audit-hook) declares one that keeps a record, and [Alert the operator when a message is held](/ripple/guides/check-messages-with-hooks/#5-alert-the-operator-when-a-message-is-held) one that alerts on a hold.
 
 ## Reading, then handling
 
