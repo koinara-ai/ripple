@@ -5,11 +5,12 @@
 // scripts/opencode-verdict.ts; its evidence is docs/evidence/opencode-wake/.
 //
 // Isolation: the install of OpenCode v2.5.1 under <harnesses>/opencode/bin, checked against the
-// release's SHA256SUMS; a run folder of mode 0700 under <harnesses>/opencode/runs with its own HOME
-// and every XDG folder, which the service, its clients and the daemon share, with git isolated and
+// release's SHA256SUMS; a run folder of mode 0700 under <harnesses>/opencode/runs with its own
+// XDG config, state and cache folders, and the install's HOME and data folder (its one login, never
+// the operator's), which the service, its clients and the daemon share, with git isolated and
 // stopped at the run folder, and no RIPPLE_* or HERDR_* variable. Each precondition is asserted
 // before anything is sent, and recorded. The run's secrets (the agents' tokens, the service's
-// password, the link to the operator's login) are removed at its end.
+// password) are removed at its end.
 
 import { createHash } from 'node:crypto';
 import { chmod, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
