@@ -51,10 +51,12 @@ export class WaitingCommandHandler {
       sent_at: message.sentAt,
       age_seconds: this.ageInSeconds(message),
       ...message.hook.fold(
+        // Stryker disable next-line ArrowFunction: spreading undefined adds no key, as {} does
         () => ({}),
         (hook) => ({ hook }),
       ),
       ...message.reason.fold(
+        // Stryker disable next-line ArrowFunction: spreading undefined adds no key, as {} does
         () => ({}),
         (reason) => ({ reason }),
       ),

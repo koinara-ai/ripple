@@ -141,4 +141,13 @@ describe('The operator listing what waits', () => {
       details: { argument: 'cursor' },
     });
   });
+
+  it('refuses a malformed cursor, naming it', async () => {
+    const { listWaiting } = createUseCases();
+
+    await expect(listWaiting.execute('builder-1')).rejects.toMatchObject({
+      code: 'invalid_argument',
+      details: { argument: 'cursor' },
+    });
+  });
 });
