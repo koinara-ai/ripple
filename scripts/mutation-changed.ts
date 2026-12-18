@@ -7,9 +7,10 @@ import { endGroup } from './headless-harnesses';
 import { LiveProcesses, stopOnInterruption } from './live-processes';
 import { runOrThrow } from './processes';
 
-// The setup decides every result, so a change to it is checked against the whole of src/: the
-// config, this script, the workflow, the files that pin Stryker, its runner, Bun and bun test, and
-// tsconfig.json, whose paths resolve @/ in the sandbox.
+// The setup decides every result: the config, this script, the workflow, the files that pin
+// Stryker, its runner, Bun and bun test, and tsconfig.json, whose paths resolve @/ in the sandbox.
+// A change to it alone gets Stryker's dry run, which proves the setup in minutes; the whole of src/
+// outlasts a hosted job and stays the release PR's run (ADR 0036).
 const mutationSetup = [
   'stryker.config.json',
   'scripts/mutation-changed.ts',
@@ -34,10 +35,12 @@ const isMutated = (path: string) =>
 export const filesToMutate = (
   changed: string[],
   exists: (path: string) => boolean,
-): string[] | 'all' =>
-  changed.some((path) => mutationSetup.includes(path))
-    ? 'all'
-    : changed.filter((path) => isMutated(path) && exists(path));
+): string[] | 'dry-run' => {
+  const sources = changed.filter((path) => isMutated(path) && exists(path));
+  return sources.length === 0 && changed.some((path) => mutationSetup.includes(path))
+    ? 'dry-run'
+    : sources;
+};
 
 // git lists paths NUL-separated (-z), each whole, since it quotes a path with special bytes otherwise.
 export const changedPaths = (diffOutput: string, untrackedOutput: string): string[] =>
@@ -65,9 +68,12 @@ export const gitCommands = {
 // character would be split or expanded; none exists under src/. Upgrade if one ever does.
 // A changed-files run judges only the changed lines (survivorsOnChangedLines), so it runs under a
 // copy of the config without thresholds.break: a changed file's old survivors are not the change's.
-export const strykerCommand = (files: string[] | 'all', configWithoutBreak: string): string[] =>
-  files === 'all'
-    ? ['bun', 'run', 'mutation']
+export const strykerCommand = (
+  files: string[] | 'dry-run',
+  configWithoutBreak: string,
+): string[] =>
+  files === 'dry-run'
+    ? ['bun', 'run', 'mutation', '--dryRunOnly']
     : ['bun', 'run', 'mutation', configWithoutBreak, '--mutate', files.join(',')];
 
 // The new-side lines of `git diff -U0` on one file. No hunk means a file git does not track yet, or a
@@ -121,7 +127,7 @@ export const survivorsOnChangedLines = (
 
 // bun scripts/mutation-changed.ts [base]: mutates the files changed since <base>, origin/main by
 // default, in committed, staged, unstaged and untracked work, and fails on a survivor on a changed
-// line. The whole of src/, when the setup changed, is judged by thresholds.break instead.
+// line. A change to the setup alone gets the dry run instead, which mutates nothing.
 if (import.meta.main) {
   try {
     const base = Bun.argv[2] ?? 'origin/main';
@@ -132,7 +138,7 @@ if (import.meta.main) {
       await read(gitCommands.untracked),
     );
     const files = filesToMutate(changed, existsSync);
-    if (files !== 'all' && files.length === 0) {
+    if (files !== 'dry-run' && files.length === 0) {
       console.log(
         `No file that stryker.config.json mutates changed since ${base}: nothing to mutate.`,
       );
@@ -162,7 +168,7 @@ if (import.meta.main) {
     live.track(() => endGroup(stryker.pid, 5000));
     const exitCode = await stryker.exited;
     await settle();
-    if (exitCode !== 0 || files === 'all') {
+    if (exitCode !== 0 || files === 'dry-run') {
       process.exit(exitCode);
     }
     const changedByFile = Object.fromEntries(
