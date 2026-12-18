@@ -79,7 +79,7 @@ To connect Claude Code without the plugin, save this as `coordinator.mcp.json` (
 
 Start the session with `claude --mcp-config coordinator.mcp.json`. The tools appear as `mcp__ripple__<tool>`, and Claude Code loads the skill from `~/.claude/skills/ripple/`.
 
-Claude Code cancels an MCP tool call after 60 seconds by default (measured), which is why [`wait`](/ripple/reference/tools/#wait) waits 50 seconds by default. To let an agent wait longer, set `MCP_TOOL_TIMEOUT` (milliseconds) before you start Claude Code, and tell the agent the [`timeout_seconds`](/ripple/reference/tools/#wait) to use.
+Claude Code cancels an MCP tool call after 60 seconds by default (measured), which is why [`wait`](/ripple/reference/tools/#wait) waits 50 seconds by default. To let an agent wait longer, set `MCP_TOOL_TIMEOUT` (milliseconds) above 60000 before you start Claude Code, and tell the agent the [`timeout_seconds`](/ripple/reference/tools/#wait) to use. With `MCP_TOOL_TIMEOUT=120000`, a 75-second call finished on Claude Code 2.1.352 ([the probe](https://github.com/koinara-ai/ripple/blob/main/docs/research/harness-setup-claims-2026-12-18.md)).
 
 ### One token per session, from a helper
 
@@ -147,7 +147,7 @@ Verified with OpenCode 2.4.1 in [the Claude Code and OpenCode run](https://githu
 }
 ```
 
-`opencode mcp add ripple --url http://127.0.0.1:7475/mcp --header "Authorization=Bearer <agent token>"` writes the same entry. With the static header, OpenCode does not start OAuth. In its default code mode, the model calls the tools as `tools.ripple.<tool>({...})`. OpenCode loads the skill from `~/.agents/skills/ripple/`. It finds its project, and with it `opencode.json`, from the `PWD` environment variable rather than the process's working directory: when a script starts OpenCode, set `PWD` to the project directory too. It let a 320-second tool call finish, so [`wait`](/ripple/reference/tools/#wait) is never cut short there.
+`opencode mcp add ripple --url http://127.0.0.1:7475/mcp --header "Authorization=Bearer <agent token>"` writes the same entry. With the static header, OpenCode sent no OAuth discovery request to a server that answered `401`, with or without `"oauth": false` ([the probe](https://github.com/koinara-ai/ripple/blob/main/docs/research/harness-setup-claims-2026-12-18.md)); OpenCode's own documentation says remote servers use OAuth by default and recommends `"oauth": false` for a server that takes only a header credential. In its default code mode, the model calls the tools as `tools.ripple.<tool>({...})`. OpenCode loads the skill from `~/.agents/skills/ripple/`. It finds its project, and with it `opencode.json`, from the `PWD` environment variable rather than the process's working directory: when a script starts OpenCode, set `PWD` to the project directory too. It let a 320-second tool call finish, so [`wait`](/ripple/reference/tools/#wait) is never cut short there.
 
 To let Ripple wake this agent, start the daemon with `--wake opencode`, and start the session without `--standalone`, so that it runs on OpenCode's shared service. `opencode.json` needs no change for waking. Verified with OpenCode 2.5.1 in [the OpenCode wake run](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/opencode-wake). See [Wake agents in OpenCode](/ripple/guides/wake-agents-in-opencode/).
 
@@ -190,7 +190,7 @@ Each of these harnesses completed a real exchange through Ripple, and the record
 
 Any harness that speaks MCP over Streamable HTTP with a static header should work, in either protocol era: Ripple serves both 2026-07-28 and the `initialize` era. The [verified harnesses](#verified-harnesses) each completed a real run, with its record in the repository. Known details:
 
-- **Codex:** `bearer_token_env_var` or `http_headers` in its MCP configuration. Its default sandbox blocks loopback connections from the shell, but MCP calls run outside the sandbox.
+- **Codex:** `bearer_token_env_var` or `http_headers` in its MCP configuration. Its default sandbox blocks loopback connections from the shell, but Codex connects to an MCP server from its own process, which the sandbox does not wrap ([the probe](https://github.com/koinara-ai/ripple/blob/main/docs/research/harness-setup-claims-2026-12-18.md): measured for the connection and `tools/list`, read in Codex's source for the rest).
 - **Gemini CLI:** it does not expand environment variables whose names contain `TOKEN` in headers, so write the token literally.
 - **goose:** it falls back to OAuth on a `401`; a token that is refused shows as an OAuth prompt.
 
