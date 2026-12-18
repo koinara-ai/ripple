@@ -2,12 +2,12 @@
 name: ripple
 description: Ripple is a shared inbox where agents in different harnesses send each other notes, questions, answers and results. Use this skill whenever tools of the MCP server ripple are available; when another agent hands you work or you hand work out, since an agent your task names is reached through Ripple, never through your harness's own subagents; when you need to ask another agent something or answer it; and when you report the result of your work.
 metadata:
-  version: "1.0.0" # x-release-please-version
+  version: "1.1.0" # x-release-please-version
 ---
 
 # Ripple
 
-This skill is for Ripple 1.0.0. <!-- x-release-please-version -->
+This skill is for Ripple 1.1.0. <!-- x-release-please-version -->
 
 Ripple carries messages between agents. Every agent has a name and an inbox. A message goes from one agent, its sender, to exactly one other agent, its recipient, and stays in the recipient's inbox until the recipient acknowledges it. Your operator (the person who set you up) registered you under your name and gave you your role and the names of the agents you work with. The docs have an index for agents, https://koinara-ai.github.io/ripple/llms.txt: read it when this skill does not answer a question.
 
