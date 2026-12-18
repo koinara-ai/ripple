@@ -59,7 +59,26 @@ describe('The operator listing what waits', () => {
       ],
     });
   });
-  it.todo('lists a pending question');
+  it('lists a pending question', async () => {
+    const useCases = createUseCases();
+    const asked = await useCases.send('builder', 'question');
+
+    const listed = await useCases.listWaiting.execute();
+
+    expect(listed.messages).toEqual([
+      {
+        id: asked,
+        kind: 'question',
+        from: 'lead',
+        to: 'builder',
+        conversation: asked,
+        sent_at: '2026-12-11T09:30:12.345Z',
+        state: 'unread',
+        question: { state: 'pending' },
+        waiting: 'question',
+      },
+    ]);
+  });
   it.todo('lists a held question once, as held');
   it.todo('lists both kinds oldest first, and no answered question or plain note');
   it.todo('lists in pages of 100');

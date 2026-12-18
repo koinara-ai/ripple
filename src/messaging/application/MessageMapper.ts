@@ -101,7 +101,9 @@ export class MessageMapper {
 
   // What waits, as the operator lists it: a held message waits on the operator, whatever its kind.
   static toWaitingSummary(message: Message): WaitingSummaryDto {
-    return { ...MessageMapper.toHoldSummary(message), waiting: 'held' };
+    return message.isHeld()
+      ? { ...MessageMapper.toHoldSummary(message), waiting: 'held' }
+      : { ...MessageMapper.toSummary(message), waiting: 'question' };
   }
 
   // The wire names the next page's cursor only when another page follows.
