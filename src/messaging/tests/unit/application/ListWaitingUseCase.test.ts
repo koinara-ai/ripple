@@ -79,8 +79,40 @@ describe('The operator listing what waits', () => {
       },
     ]);
   });
-  it.todo('lists a held question once, as held');
-  it.todo('lists both kinds oldest first, and no answered question or plain note');
+  it('lists a held question once, as held', async () => {
+    const useCases = createUseCases();
+    const held = await useCases.send('held-1', 'question');
+
+    const listed = await useCases.listWaiting.execute();
+
+    expect(listed.messages).toEqual([
+      expect.objectContaining({ id: held, question: { state: 'pending' }, waiting: 'held' }),
+    ]);
+  });
+
+  it('lists both kinds oldest first, and no answered question or plain note', async () => {
+    const useCases = createUseCases();
+    const asked = await useCases.send('builder', 'question');
+    const held = await useCases.send('held-1', 'note');
+    await useCases.send('builder', 'note');
+    const answered = await useCases.send('lead', 'question', 'builder');
+    await useCases.replyToMessage.execute({
+      replier: 'lead',
+      token: tokenOf('lead'),
+      message: answered,
+      kind: 'answer',
+      body: 'The fast one.',
+    });
+    const later = await useCases.send('lead', 'question', 'builder');
+
+    const listed = await useCases.listWaiting.execute();
+
+    expect(listed.messages.map(({ id, waiting }) => [id, waiting])).toEqual([
+      [asked, 'question'],
+      [held, 'held'],
+      [later, 'question'],
+    ]);
+  });
   it.todo('lists in pages of 100');
   it.todo('refuses a cursor no message has');
 });
