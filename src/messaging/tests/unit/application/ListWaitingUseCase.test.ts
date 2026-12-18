@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { Agent } from '@/messaging/domain/entities/Agent';
 import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
 import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
 import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
 import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
@@ -127,5 +128,17 @@ describe('The operator listing what waits', () => {
     expect(first.next_cursor).toBe(waiting[99]);
     expect(second).toEqual({ messages: [expect.objectContaining({ id: waiting[100] })] });
   });
-  it.todo('refuses a cursor no message has');
+  it('refuses a cursor no message has', async () => {
+    const { listWaiting } = createUseCases();
+
+    const listed = listWaiting.execute(MessageId.generate().value);
+
+    await expect(listed).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringMatching(
+        /^cursor must be the next_cursor of an earlier page: no message has the id msg_/,
+      ),
+      details: { argument: 'cursor' },
+    });
+  });
 });
