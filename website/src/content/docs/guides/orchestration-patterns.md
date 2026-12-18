@@ -31,7 +31,7 @@ Left to other tools: starting the workers, their worktrees, and noticing a worke
 
 Also called parallelization, scatter-gather or map-reduce. One lead sends the same kind of work to several workers, then combines their results, for example a review of one pull request from several angles.
 
-1. The lead sends each worker its `note`. Since 0.3.0, when every worker gets the same note, one [`send`](/ripple/reference/tools/#send) with the workers' names in [`to`](/ripple/reference/tools/#send) gives each its own message and conversation, under one idempotency key. Different tasks still take one [`send`](/ripple/reference/tools/#send) each, each with its own key.
+1. The lead sends each worker its `note`. When every worker gets the same note, one [`send`](/ripple/reference/tools/#send) with the workers' names in [`to`](/ripple/reference/tools/#send) gives each its own message and conversation, under one idempotency key. Different tasks still take one [`send`](/ripple/reference/tools/#send) each, each with its own key.
 2. Each worker replies to its note with a `result`, and writes long findings to a file it names.
 3. The lead calls [`wait`](/ripple/reference/tools/#wait) until it holds every result, then writes the synthesis itself.
 
@@ -66,7 +66,7 @@ Ripple has no transfer of control inside one conversation, the kind some agent f
 
 ## Ask and answer, and escalation
 
-Also called ask and reply, decision gates or human in the loop. An agent that reaches a decision that is not its own asks, and goes on with what does not depend on the answer. In Ripple a [`question`](/ripple/reference/tools/#reply) is settled by exactly one `answer`. Its asker can [`withdraw`](/ripple/reference/tools/#withdraw) it, and it is abandoned if either agent is removed or, since 0.7.0, if the operator rejects it while a hook holds it ([abandoned question](/ripple/learn/questions/#abandoned-question)). To escalate, a middle agent that cannot answer asks the agent above it, then answers the original question itself. A person takes part through an agent that speaks for them.
+Also called ask and reply, decision gates or human in the loop. An agent that reaches a decision that is not its own asks, and goes on with what does not depend on the answer. In Ripple a [`question`](/ripple/reference/tools/#reply) is settled by exactly one `answer`. Its asker can [`withdraw`](/ripple/reference/tools/#withdraw) it, and it is abandoned if either agent is removed or if the operator rejects it while a hook holds it ([abandoned question](/ripple/learn/questions/#abandoned-question)). To escalate, a middle agent that cannot answer asks the agent above it, then answers the original question itself. A person takes part through an agent that speaks for them.
 
 ```text
 Asker: You are "builder-1" in Ripple. When a decision is not yours, reply to the handover note with a question that gives the options and your recommendation, keep working on what does not depend on it, and withdraw the question if it stops mattering.
@@ -86,7 +86,7 @@ Left to other tools: running the checks between rounds, and enforcing a round li
 
 ## Routing
 
-Also called triage or dispatch. One agent receives requests and passes each to the right specialist. The routing table lives in the triage agent's prompt: [`agents`](/ripple/reference/tools/#agents) lists names, status and, since 0.3.0, presence, but not skills, and since 0.7.0 only the agents in the caller's [reach](/ripple/learn/agents-and-addresses/#reach). A question settles only with its recipient, so when triage is asked something it cannot answer, it asks the specialist its own question and answers the original itself.
+Also called triage or dispatch. One agent receives requests and passes each to the right specialist. The routing table lives in the triage agent's prompt: [`agents`](/ripple/reference/tools/#agents) lists names, status and presence, but not skills, and only the agents in the caller's [reach](/ripple/learn/agents-and-addresses/#reach). A question settles only with its recipient, so when triage is asked something it cannot answer, it asks the specialist its own question and answers the original itself.
 
 ```text
 Triage: You are "triage" in Ripple; your specialists are "backend", "frontend" and "infra". For each request in your inbox, send the right specialist a note with the request, the requester's name and the message id, and answer any question you owe yourself, after asking the specialist a question if you need to.

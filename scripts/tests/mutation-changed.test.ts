@@ -77,16 +77,25 @@ describe('The files a changed-files mutation run mutates', () => {
     'bunfig.toml',
     '.bun-version',
     'tsconfig.json',
-  ])('are the whole of src/ when the mutation setup in %s changed', (setup) => {
-    expect(
-      filesToMutate(['src/messaging/domain/entities/Message.ts', setup], everyFileExists),
-    ).toBe('all');
+  ])('are a dry run when only the mutation setup in %s changed', (setup) => {
+    expect(filesToMutate(['docs/README.md', setup], everyFileExists)).toBe('dry-run');
+  });
+
+  it('are the changed source files when the mutation setup changed beside them', () => {
+    const source = 'src/messaging/domain/entities/Message.ts';
+
+    expect(filesToMutate([source, 'package.json'], everyFileExists)).toEqual([source]);
   });
 });
 
 describe('The Stryker command of a changed-files run', () => {
-  it("runs bun run mutation on the config's files for the whole of src/", () => {
-    expect(strykerCommand('all', 'no-break.json')).toEqual(['bun', 'run', 'mutation']);
+  it('runs only the dry run, with no mutant, for a setup change', () => {
+    expect(strykerCommand('dry-run', 'no-break.json')).toEqual([
+      'bun',
+      'run',
+      'mutation',
+      '--dryRunOnly',
+    ]);
   });
 
   it('names one changed file in --mutate, under the config without a break threshold', () => {

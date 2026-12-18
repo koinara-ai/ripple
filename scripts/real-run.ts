@@ -88,23 +88,19 @@ import {
   wakeModeOf,
   withoutAppliedConfiguration,
 } from './real-run-setup';
-import { curatedTranscript, type RunPlaces, redactRun, secretOf } from './redaction';
+import { failedEvidenceIn, stageRun } from './real-run-staging';
+import { curatedTranscript, type RunPlaces, redactRun, runPlacesOf, secretOf } from './redaction';
 import { rippleEnvironment, startDaemon } from './ripple-daemon';
 import { describeEnd, type SessionEnd } from './skill-grading';
 import { renderOpenCodeTranscript } from './transcripts';
 
 const root = join(import.meta.dir, '..');
 const binary = join(root, 'dist', 'ripple');
-const runDirectory = join(root, 'dist', 'real-run', new Date().toISOString().replaceAll(':', '-'));
-const dataDirectory = join(runDirectory, 'data');
-const workspace = join(runDirectory, 'workspace');
-const harnessConfiguration = join(runDirectory, 'harness-config');
 const builderModel =
   process.env.RIPPLE_REAL_RUN_BUILDER_MODEL ?? 'github-copilot/claude-sonnet-5.5';
 const harnessesRoot = harnessesDirectory(await gitCommonDirectory(root), process.env);
 const ompRoot = join(harnessesRoot, 'omp');
 const ompBinary = ompBinaryIn(ompRoot);
-const place: Place = { workspace, runDirectory, configuration: harnessConfiguration };
 const limits = { timeoutMinutes: 25, graceMilliseconds: sessionGraceMilliseconds };
 const home = homedir();
 const builderHarness = openCode({ model: builderModel, login: openCodeLoginIn(home, process.env) });
@@ -129,6 +125,18 @@ if (wakeModeOf(process.env.RIPPLE_REAL_RUN_WAKE) === 'omp') {
   }
 }
 
+// The Herdr mode and the headless mode work in a folder outside the checkout, removed at the end and
+// on SIGINT, SIGTERM and SIGHUP; only a failed run's curated evidence stays in the checkout.
+const staged = await stageRun();
+const {
+  runDirectory,
+  workspace,
+  dataDirectory,
+  configuration: harnessConfiguration,
+} = staged.places;
+const place: Place = { workspace, runDirectory, configuration: harnessConfiguration };
+const failedEvidence = failedEvidenceIn(root, new Date().toISOString().replaceAll(':', '-'));
+
 // The Herdr mode: one top-level catch prints what failed, without a stack, and exits 1.
 if (wakeModeOf(process.env.RIPPLE_REAL_RUN_WAKE) === 'herdr') {
   try {
@@ -143,10 +151,13 @@ if (wakeModeOf(process.env.RIPPLE_REAL_RUN_WAKE) === 'herdr') {
         home,
         builder: builderHarness,
         builderModel,
+        failedEvidence,
+        removeRun: staged.remove,
       }),
     );
   } catch (error) {
     console.error(`real run failed: ${error instanceof Error ? error.message : String(error)}`);
+    await staged.remove();
     process.exit(1);
   }
 }
@@ -273,13 +284,13 @@ const composeReadme = (evidence: Evidence) =>
   ].join('\n');
 
 // The evidence names no folder of the operator's and shows neither agent's token, whole or in part.
-const places: RunPlaces = {
-  folders: [
-    { path: root, name: 'repo' },
-    { path: harnessesRoot, name: 'harnesses' },
-  ],
+const places: RunPlaces = runPlacesOf({
+  checkout: root,
+  harnesses: harnessesRoot,
   home,
-};
+  temporary: staged.temporary,
+  runFolder: runDirectory,
+});
 
 const redactionOf = (evidence: Evidence) => ({ ...places, secrets: evidence.secrets });
 
@@ -309,17 +320,25 @@ const writeEvidence = async (evidence: Evidence) => {
   }
 };
 
-const configurationFile = await prepareRun({
-  root,
-  binary,
-  layout,
-  dataDirectory,
-  configuration: harnessConfiguration,
-  coordinator: coordinatorChoice,
-});
+// A step that fails before the run's own try leaves no folder behind.
+const orRemove = <Result>(step: Promise<Result>) =>
+  step.catch(async (error: unknown) => {
+    await staged.remove();
+    throw error;
+  });
+const configurationFile = await orRemove(
+  prepareRun({
+    root,
+    binary,
+    layout,
+    dataDirectory,
+    configuration: harnessConfiguration,
+    coordinator: coordinatorChoice,
+  }),
+);
 const live = new LiveProcesses();
-const settle = stopOnInterruption(live, async () => {});
-const { port, log, stop } = await startDaemon({ binary, dataDirectory, live });
+const settle = stopOnInterruption(live, staged.remove);
+const { port, log, stop } = await orRemove(startDaemon({ binary, dataDirectory, live }));
 const sessions: Session[] = [];
 try {
   const { paths, tokens } = await applyRun({
@@ -399,7 +418,7 @@ try {
   const passed = Object.values(flow).every(Boolean);
   const coordinatorTranscript = await readTranscript(coordinator);
   await writeEvidence({
-    directory: passed ? publishedEvidence : join(runDirectory, 'evidence'),
+    directory: passed ? publishedEvidence : failedEvidence,
     passed,
     versions: {
       ripple: (await run([binary, '--version'])).stdout.trim(),
@@ -424,7 +443,7 @@ try {
   console.log(
     passed
       ? `real run passed: evidence in docs/evidence/${coordinatorHarness.evidence}`
-      : `real run failed: evidence in ${runDirectory}`,
+      : `real run failed: evidence in ${failedEvidence}`,
   );
   process.exitCode = passed ? 0 : 1;
 } finally {

@@ -5,13 +5,13 @@ sidebar:
   order: 3.5
 ---
 
-Since 0.7.0. A team needs rules that hold whatever an agent does: a secret must not leave the team, a lead reviews a result before a builder's work counts, and every change to a message leaves a record. This guide sets up one hook of each kind in [`ripple.toml`](/ripple/learn/configuration-as-code/#configuration-file), and shows what each does to a message. It assumes the daemon runs from that file, as [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) sets it up, and that you know [hooks](/ripple/learn/checking-messages/#hook).
+A team needs rules that hold whatever an agent does: a secret must not leave the team, a lead reviews a result before a builder's work counts, and every change to a message leaves a record. This guide sets up one hook of each kind in [`ripple.toml`](/ripple/learn/configuration-as-code/#configuration-file), and shows what each does to a message. It assumes the daemon runs from that file, as [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) sets it up, and that you know [hooks](/ripple/learn/checking-messages/#hook).
 
 The examples use three agents: `coordinator`, `builder-1` and `partner-1`. Every command and output below comes from a run of the daemon.
 
 ## 1. Refuse messages to an outside agent
 
-Since 0.7.0. A built-in hook decides for itself. This table refuses every send to an agent whose name starts with `partner-`, and gives the sender the reason:
+A built-in hook decides for itself. This table refuses every send to an agent whose name starts with `partner-`, and gives the sender the reason:
 
 ```toml
 version = 1
@@ -48,7 +48,7 @@ The sender sees the hook's name and reason because a `send` hook tells the sende
 
 ## 2. Check each body with a command hook
 
-Since 0.8.0. A command hook runs a program that you wrote. Ripple gives the program the message as one JSON object on standard input, and reads the decision from the program's exit status and its standard output. This program refuses a body that holds a password, and prints nothing for every other message, which allows it:
+A command hook runs a program that you wrote. Ripple gives the program the message as one JSON object on standard input, and reads the decision from the program's exit status and its standard output. This program refuses a body that holds a password, and prints nothing for every other message, which allows it:
 
 `/home/ada/hooks/no-secrets`, made executable with `chmod +x`:
 
@@ -95,7 +95,7 @@ When the program exits `1`, the sender gets `hook_failed` instead, and nothing i
 
 ## 3. Hold results for review
 
-Since 0.7.0. A `deliver` hook holds a message for the operator before its recipient can see it. This table holds every result that a builder sends:
+A `deliver` hook holds a message for the operator before its recipient can see it. This table holds every result that a builder sends:
 
 ```toml
 [[hook]]
@@ -126,7 +126,7 @@ msg_yet6zc9371358xtyzbv3  2026-12-13T20:07:42.642Z  builder-1  coordinator  resu
 
 The operator decides each one:
 
-- `ripple hold release <id>` lets the message reach its recipient. Ripple first runs the `deliver` hooks that the message has not met. It prints `Released <id>.` when they all pass, `<id> is held again by <hook>: <reason>` when one holds it again, or `<id> was rejected by <hook>: <reason>` when one refuses it. Since 1.0.0, it also refuses the release of a message that starts a conversation, and the message stays held, when the sender can no longer send to the recipient: see [`ripple hold release`](/ripple/reference/cli/#ripple-hold-release).
+- `ripple hold release <id>` lets the message reach its recipient. Ripple first runs the `deliver` hooks that the message has not met. It prints `Released <id>.` when they all pass, `<id> is held again by <hook>: <reason>` when one holds it again, or `<id> was rejected by <hook>: <reason>` when one refuses it. It also refuses the release of a message that starts a conversation, and the message stays held, when the sender can no longer send to the recipient: see [`ripple hold release`](/ripple/reference/cli/#ripple-hold-release).
 - `ripple hold reject <id>` keeps the message from its recipient for good. The sender learns of the rejection from `wait`, with the state `rejected`. A rejected question comes instead as an abandoned question, with the cause `rejected`.
 
 While a hold stands, the sender cannot reply to the message. [`reply`](/ripple/reference/tools/#reply) refuses it:
@@ -139,7 +139,7 @@ The sender waits for the operator's decision, or tells its own operator. It neve
 
 ## 4. Record every change with an audit hook
 
-Since 0.8.0. An audit hook runs after Ripple stores a change to a message, and it cannot change the message. It never receives the body, so the record holds no message text. This program appends each event to a file, one event to a line:
+An audit hook runs after Ripple stores a change to a message, and it cannot change the message. It never receives the body, so the record holds no message text. This program appends each event to a file, one event to a line:
 
 `/home/ada/hooks/ledger`, made executable with `chmod +x`:
 
@@ -187,7 +187,7 @@ ledger      sent     *          *          *       run /home/ada/hooks/ledger (5
 
 `loop-guard` is the default hook. It runs unless `ripple.toml` turns it off, as [Messages held for the operator](/ripple/learn/handling-messages/#messages-held-for-the-operator) describes.
 
-Since 0.8.0. A command hook's `ACTION` names its program and its timeout, with its [`on_failure`](/ripple/reference/configuration-file/#on_failure) at a gate, and an audit hook's row, as `ledger` has, shows no `on_failure`: see [`ripple hook list`](/ripple/reference/cli/#ripple-hook-list).
+A command hook's `ACTION` names its program and its timeout, with its [`on_failure`](/ripple/reference/configuration-file/#on_failure) at a gate, and an audit hook's row, as `ledger` has, shows no `on_failure`: see [`ripple hook list`](/ripple/reference/cli/#ripple-hook-list).
 
 ## Next
 

@@ -2,7 +2,7 @@ name: Mutation
 
 # Separate from CI, so validate never waits for it. On a pull request it mutates only the src/
 # files the pull request changes, and fails on a survivor on a changed line; a change to the setup
-# (mutationSetup in scripts/mutation-changed.ts) mutates the whole of src/ instead. Started by hand,
+# (mutationSetup in scripts/mutation-changed.ts) alone runs Stryker's dry run. Started by hand,
 # as the release workflow does on every release PR, it mutates the whole of src/, judged by
 # thresholds.break, so each release scores main once (ADR 0036). main's ruleset requires the
 # mutation check, so every pull request starts it, and the scope step ends the run green when the

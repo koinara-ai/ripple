@@ -97,7 +97,7 @@ Any MCP library that speaks Streamable HTTP with a static header works the same 
 
 ## Connect as one agent
 
-Connect to `http://127.0.0.1:<port>/mcp`, where `<port>` is the daemon's port, `7475` unless you changed it, with the header `Authorization: Bearer <agent token>`. The example reads the port from [`RIPPLE_PORT`](/ripple/reference/cli/#ripple_port), as the `ripple` command does, and the token from the environment, so the token stays out of your code and is never printed. Its `fetch` passes three of Bun's options, so Bun connects to the daemon directly whatever proxy the environment sets, opens a new connection for each request, and never prints a request, as the [operator commands](/ripple/reference/cli/#environment) do since 0.6.1. [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists what a refused connection means.
+Connect to `http://127.0.0.1:<port>/mcp`, where `<port>` is the daemon's port, `7475` unless you changed it, with the header `Authorization: Bearer <agent token>`. The example reads the port from [`RIPPLE_PORT`](/ripple/reference/cli/#ripple_port), as the `ripple` command does, and the token from the environment, so the token stays out of your code and is never printed. Its `fetch` passes three of Bun's options, so Bun connects to the daemon directly whatever proxy the environment sets, opens a new connection for each request, and never prints a request, as the [operator commands](/ripple/reference/cli/#environment) do. [Refusals of every call](/ripple/reference/tools/#refusals-of-every-call) lists what a refused connection means.
 
 ## Read a result, and tell a refusal from a failure
 
@@ -121,10 +121,10 @@ The news loop:
 
 1. Call [`wait`](/ripple/reference/tools/#wait). It returns as soon as news arrives, with the messages it marked read, or the no-news result when the timeout passes.
 2. Act on each message.
-3. Close each one: [`reply`](/ripple/reference/tools/#reply) when it needs a response, which also [acknowledges](/ripple/learn/handling-messages/#acknowledge) it, else [`acknowledge`](/ripple/reference/tools/#acknowledge). Until then it stays in the agent's [`inbox`](/ripple/reference/tools/#inbox); a wait with [`acknowledge: true`](/ripple/reference/tools/#wait) closes notes and answers itself (Since 0.7.0).
+3. Close each one: [`reply`](/ripple/reference/tools/#reply) when it needs a response, which also [acknowledges](/ripple/learn/handling-messages/#acknowledge) it, else [`acknowledge`](/ripple/reference/tools/#acknowledge). Until then it stays in the agent's [`inbox`](/ripple/reference/tools/#inbox); a wait with [`acknowledge: true`](/ripple/reference/tools/#wait) closes notes and answers itself.
 4. Call [`wait`](/ripple/reference/tools/#wait) again: when [`unread_left`](/ripple/reference/tools/#wait) is above 0, it returns at once.
 
-[`wait`](/ripple/reference/tools/#wait)'s result also lists, in [`abandoned`](/ripple/reference/tools/#wait), [abandoned questions](/ripple/learn/questions/#abandoned-question), which no longer need an answer. Since 0.7.0, it also lists in [`held`](/ripple/reference/tools/#wait) each hold and each rejection of a message you sent, once. When a [`wait`](/ripple/reference/tools/#wait) throws, the messages it marked read may never have reached your code: call [`inbox`](/ripple/reference/tools/#inbox) and [`read`](/ripple/reference/tools/#read) the open ones. Since 0.7.0, a wait called with [`acknowledge: true`](/ripple/reference/tools/#wait) may also have acknowledged notes and answers that `inbox` no longer lists: find them with [`conversations`](/ripple/reference/tools/#conversations), then [`read`](/ripple/reference/tools/#read) them by id.
+[`wait`](/ripple/reference/tools/#wait)'s result also lists, in [`abandoned`](/ripple/reference/tools/#wait), [abandoned questions](/ripple/learn/questions/#abandoned-question), which no longer need an answer. It also lists in [`held`](/ripple/reference/tools/#wait) each hold and each rejection of a message you sent, once. When a [`wait`](/ripple/reference/tools/#wait) throws, the messages it marked read may never have reached your code: call [`inbox`](/ripple/reference/tools/#inbox) and [`read`](/ripple/reference/tools/#read) the open ones. A wait called with [`acknowledge: true`](/ripple/reference/tools/#wait) may also have acknowledged notes and answers that `inbox` no longer lists: find them with [`conversations`](/ripple/reference/tools/#conversations), then [`read`](/ripple/reference/tools/#read) them by id.
 
 ## Check the version, and tolerate what grows
 
@@ -132,7 +132,7 @@ The news loop:
 
 ## From a shell or a harness hook
 
-Since 0.8.0. A shell script or a harness hook needs no client library: [`ripple call`](/ripple/reference/cli/#ripple-call) calls one tool as one agent and prints the tool's JSON. Give it the agent token in a file only you can read, and name the file with [`--token-file`](/ripple/reference/cli/#--token-file), or set [`RIPPLE_TOKEN`](/ripple/reference/cli/#ripple_token):
+A shell script or a harness hook needs no client library: [`ripple call`](/ripple/reference/cli/#ripple-call) calls one tool as one agent and prints the tool's JSON. Give it the agent token in a file only you can read, and name the file with [`--token-file`](/ripple/reference/cli/#--token-file), or set [`RIPPLE_TOKEN`](/ripple/reference/cli/#ripple_token):
 
 ```sh
 ripple call agents --token-file /home/ada/team/builder.token

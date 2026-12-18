@@ -2,7 +2,7 @@ name: Release
 
 # release-please keeps a release PR open from the conventional commits on main.
 # Merging it tags a draft release; this workflow then builds it, uploads every asset to the draft,
-# smoke-tests the same assets and publishes the draft.
+# attests and smoke-tests the same assets and publishes the draft.
 # While the repository is private, release-please, release-pr, build and draft run on the
 # self-hosted runner that the CI_RUNNER variable names, else on GitHub's (ADR 0010); smoke and
 # publish always run on GitHub's. When GitHub's runners refuse jobs, a release stays a draft with
@@ -142,6 +142,26 @@ jobs:
           path: release
       - run: gh release upload "$TAG" release/* --clobber --repo "$GITHUB_REPOSITORY"
 
+  # Signs a build provenance attestation for every asset, SHA256SUMS included, so
+  # `gh attestation verify` proves this workflow built it from this repository (#4). Only this job
+  # can mint an OIDC token: build runs the dependencies' code and never holds one.
+  attest:
+    needs: [release-please, build]
+    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - uses: actions/attest@v4
+        with:
+          subject-path: release/*
+
   smoke:
     needs: build
     if: ${{ !cancelled() && needs.build.result == 'success' }}
@@ -188,8 +208,8 @@ jobs:
           test "$actual" = "$EXPECTED"
 
   publish:
-    needs: [release-please, draft, smoke]
-    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') && needs.draft.result == 'success' && needs.smoke.result == 'success' }}
+    needs: [release-please, draft, attest, smoke]
+    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || inputs.tag != '') && needs.draft.result == 'success' && needs.attest.result == 'success' && needs.smoke.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

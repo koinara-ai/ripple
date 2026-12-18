@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { OperatorToken } from '@/shared/infrastructure/daemon/OperatorToken';
-import { tracked } from '@/shared/tests/spawnedChildren';
+import { tracked, trackedDirectory } from '@/shared/tests/spawnedChildren';
 import { version } from '../../../../package.json' with { type: 'json' };
 import { fetchDirectly } from './fetchDirectly';
 
@@ -37,7 +37,8 @@ export type StopSignal = 'SIGINT' | 'SIGTERM' | 'SIGHUP';
 
 export type ProtocolEra = 'modern' | 'legacy';
 
-export const createDataDirectory = () => mkdtemp(join(tmpdir(), 'ripple-e2e-'));
+export const createDataDirectory = async () =>
+  trackedDirectory(await mkdtemp(join(tmpdir(), 'ripple-e2e-')));
 
 // A `ripple` command still running, so a test can signal it, and its result once it ends.
 export const spawnRipple = (

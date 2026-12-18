@@ -5,7 +5,7 @@ sidebar:
   order: 5.6
 ---
 
-Since 0.7.0. The end result: when an agent that runs in an OMP session has ended its turn and [news](/ripple/learn/waiting-and-waking/#news) arrives for it, such as a message, Ripple [wakes](/ripple/learn/waiting-and-waking/#wake) it. A Ripple extension inside the session waits for the news, and when the session is idle with nothing waiting for you, it sends a one-line pointer as a user message. OMP starts a turn in which the agent calls [`wait`](/ripple/reference/tools/#wait). No terminal multiplexer is needed.
+The end result: when an agent that runs in an OMP session has ended its turn and [news](/ripple/learn/waiting-and-waking/#news) arrives for it, such as a message, Ripple [wakes](/ripple/learn/waiting-and-waking/#wake) it. A Ripple extension inside the session waits for the news, and when the session is idle with nothing waiting for you, it sends a one-line pointer as a user message. OMP starts a turn in which the agent calls [`wait`](/ripple/reference/tools/#wait). No terminal multiplexer is needed.
 
 The pointer is a [notification](/ripple/learn/waiting-and-waking/#notification), never the message, for example:
 
@@ -60,7 +60,7 @@ With no `RIPPLE_TOKEN`, the extension logs one line and does nothing. Only the m
 
 ## The human brake
 
-Waking lets two agents answer each other with no person between them. Since 0.7.0, Ripple has a loop guard, the default hook of [ADR 0025](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md): it holds the 61st message between two agents within 10 minutes by default, for the operator to [release or reject](/ripple/learn/handling-messages/#messages-held-for-the-operator). An operator can also stop two agents from waking each other in any of these ways:
+Waking lets two agents answer each other with no person between them. Ripple has a loop guard, the default hook of [ADR 0025](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0025-teams-check-messages-with-hooks-when-sent-and-when-they-arrive.md): it holds the 61st message between two agents within 10 minutes by default, for the operator to [release or reject](/ripple/learn/handling-messages/#messages-held-for-the-operator). An operator can also stop two agents from waking each other in any of these ways:
 
 - Restart the daemon without `in-session` in its [`wake`](/ripple/reference/configuration-file/#wake) list. The extension logs `wake_not_bound` once and then backs off to one attempt every 30 seconds.
 - Delete the installed extension, `extensions/ripple.ts`, and start a new session.

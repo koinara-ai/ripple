@@ -34,7 +34,7 @@ A **Pending question** is a [question](/ripple/learn/messages-and-kinds/#questio
 
 The first [answer](/ripple/learn/messages-and-kinds/#answer) settles a question: its [`state`](/ripple/reference/tools/#inbox) becomes `answered`, naming the answer, and a second answer is refused. Any other reply, a counter-question included, leaves it pending. Acknowledging a question does not settle it either: it stays owed until it is answered.
 
-Since 0.7.0. A held answer acknowledges its question, but it settles nothing until the operator releases it, and its recipient no longer owes the question while the answer is held. Another answer meanwhile is refused as [`answer_held`](/ripple/reference/tools/#reply).
+A held answer acknowledges its question, but it settles nothing until the operator releases it, and its recipient no longer owes the question while the answer is held. Another answer meanwhile is refused as [`answer_held`](/ripple/reference/tools/#reply).
 
 ## A question that will never be answered
 
@@ -42,13 +42,13 @@ The builder found the answer in the code and no longer needs the coordinator's. 
 
 ### Abandoned question
 
-An **Abandoned question** is a question that will never get an answer. It is abandoned when its sender [withdraws](#withdraw) it, or when the operator removes one of its two agents with [`ripple agent remove`](/ripple/reference/cli/#ripple-agent-remove). Since 0.7.0, it is also abandoned when the operator rejects it while a hook holds it. An answer to it is refused, and the agent that did not cause the abandonment learns of it as [news](/ripple/learn/waiting-and-waking/#news). Its state says why:
+An **Abandoned question** is a question that will never get an answer. It is abandoned when its sender [withdraws](#withdraw) it, or when the operator removes one of its two agents with [`ripple agent remove`](/ripple/reference/cli/#ripple-agent-remove). It is also abandoned when the operator rejects it while a hook holds it. An answer to it is refused, and the agent that did not cause the abandonment learns of it as [news](/ripple/learn/waiting-and-waking/#news). Its state says why:
 
 ```json
 { "state": "abandoned", "cause": "removed", "removed": "coordinator" }
 ```
 
-Since 0.7.0, a rejection has the [`cause`](/ripple/reference/tools/#inbox) `rejected`, and its asker learns of it as news, since its recipient never saw the question.
+A rejection has the [`cause`](/ripple/reference/tools/#inbox) `rejected`, and its asker learns of it as news, since its recipient never saw the question.
 
 ### Withdraw
 

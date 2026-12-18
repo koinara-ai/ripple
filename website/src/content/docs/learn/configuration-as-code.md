@@ -5,15 +5,13 @@ sidebar:
   order: 8
 ---
 
-Since 0.3.0.
-
 ## A setup you can repeat
 
 An operator who sets up a coordinator and three builders runs [`ripple agent add`](/ripple/reference/cli/#ripple-agent-add) four times, pastes four tokens into four harness files, and installs the skill. On a second machine, or after adding a fifth agent, they do it all again by hand, and nothing records what the setup should be.
 
 ### Configuration file
 
-A **Configuration file**, `ripple.toml`, is the file in which the operator declares a [daemon](/ripple/learn/agents-and-addresses/#daemon)'s settings, its [agents](/ripple/learn/agents-and-addresses/#agent) with the [harness](/ripple/learn/agents-and-addresses/#harness) and harness configuration of each, where the [skill](/ripple/learn/agents-and-addresses/#skill) is installed, and since 0.7.0 the [hooks](/ripple/reference/configuration-file/#hook) that check messages, which [`ripple serve --config`](/ripple/reference/cli/#ripple-serve) runs. It never holds an agent token, so it can be kept in version control:
+A **Configuration file**, `ripple.toml`, is the file in which the operator declares a [daemon](/ripple/learn/agents-and-addresses/#daemon)'s settings, its [agents](/ripple/learn/agents-and-addresses/#agent) with the [harness](/ripple/learn/agents-and-addresses/#harness) and harness configuration of each, where the [skill](/ripple/learn/agents-and-addresses/#skill) is installed, and the [hooks](/ripple/reference/configuration-file/#hook) that check messages, which [`ripple serve --config`](/ripple/reference/cli/#ripple-serve) runs. It never holds an agent token, so it can be kept in version control:
 
 ```toml
 version = 1
@@ -31,7 +29,7 @@ install = ["user"]
 
 ### Harness configuration
 
-A **Harness configuration** is the file a harness reads its MCP servers from, such as the file given to `claude --mcp-config` or a project's `opencode.json`. For Ripple it holds the daemon's address and one agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token), so it is private to its user and stays out of version control, unless a `headersHelper` supplies the token: see [One token per session, from a helper](/ripple/guides/connect-a-harness/#one-token-per-session-from-a-helper). Since 0.7.0, the harness configuration of a [`plugin`](/ripple/reference/configuration-file/#harness) agent is a token file instead: it holds the agent's token alone, which its session reads as `RIPPLE_TOKEN` from the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp). The configuration file names it with [`mcp_config`](/ripple/reference/configuration-file/#mcp_config), and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes it.
+A **Harness configuration** is the file a harness reads its MCP servers from, such as the file given to `claude --mcp-config` or a project's `opencode.json`. For Ripple it holds the daemon's address and one agent's [agent token](/ripple/learn/agents-and-addresses/#agent-token), so it is private to its user and stays out of version control, unless a `headersHelper` supplies the token: see [One token per session, from a helper](/ripple/guides/connect-a-harness/#one-token-per-session-from-a-helper). The harness configuration of a [`plugin`](/ripple/reference/configuration-file/#harness) agent is a token file instead: it holds the agent's token alone, which its session reads as `RIPPLE_TOKEN` from the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp). The configuration file names it with [`mcp_config`](/ripple/reference/configuration-file/#mcp_config), and [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes it.
 
 ## Bringing the daemon in line
 
@@ -45,7 +43,7 @@ Nothing to change.
 
 So the same file sets up another machine the same way, and a change to the setup is an edit to the file, reviewed like any other.
 
-Since 0.7.0, the file declares no [contacts](/ripple/learn/agents-and-addresses/#contact), and `ripple apply` never sets or clears them: after applying a hierarchy, set its contacts with [`ripple agent contacts set`](/ripple/reference/cli/#ripple-agent-contacts-set).
+The file declares no [contacts](/ripple/learn/agents-and-addresses/#contact), and `ripple apply` never sets or clears them: after applying a hierarchy, set its contacts with [`ripple agent contacts set`](/ripple/reference/cli/#ripple-agent-contacts-set).
 
 ### Plan
 
