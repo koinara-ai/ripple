@@ -46,6 +46,7 @@ const formatPath = (path: Path): string =>
     .join('');
 
 const joinAsAlternatives = (words: string[]): string =>
+  // Stryker disable next-line StringLiteral: a list of fewer than two words has no separator to show
   words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
 
 type Check = (schema: Schema, value: unknown, path: Path) => SchemaViolation[];
