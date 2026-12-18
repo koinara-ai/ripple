@@ -1,15 +1,15 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
 import {
   carryOut,
   endGroup,
-  openCodeLoginIn,
+  harnessesDirectory,
   sessionGraceMilliseconds,
 } from '../headless-harnesses';
-import { run as runCommand, runOrThrow } from '../processes';
+import { gitCommonDirectory, run as runCommand, runOrThrow } from '../processes';
 import { track } from './children';
 import { harnessSessions, placeOf, type SessionSetup } from './harness-sessions';
 import { describeSession, type Session } from './harness-transcripts';
@@ -138,7 +138,10 @@ const runSessions = async (run: LoadRun, workspace: string, folder: string) => {
     tokens: { coordinator: run.tokenOf('coordinator'), builder: run.tokenOf('builder') },
     prompts: { coordinator: coordinatorPrompt, builder: builderPrompt },
     model: builderModel,
-    login: openCodeLoginIn(homedir(), process.env),
+    installRoot: join(
+      harnessesDirectory(await gitCommonDirectory(process.cwd()), process.env),
+      'opencode',
+    ),
     place: placeOf(workspace, folder),
     parent: process.env,
   });

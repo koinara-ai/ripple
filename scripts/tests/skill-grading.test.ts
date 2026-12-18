@@ -356,7 +356,7 @@ describe('The verdict of a scenario', () => {
     ['not logged in', '{"error":{"type":"authentication_error"}}'],
     ['not logged in', 'No API key found for provider github-copilot'],
     [
-      'OpenCode found no login in auth.json for its model, or no such model',
+      'OpenCode found no login for its model in its isolated install, or no such model',
       '{"type":"error","error":{"type":"provider.no-route","message":"Model unavailable: m"}}',
     ],
   ])('reads "%s" from the harness output %s', (reason, output) => {

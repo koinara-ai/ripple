@@ -129,7 +129,7 @@ const readinessOf = (session: SessionReport): Readiness => {
     // OpenCode 2.4.1 answers provider.no-route when its data folder holds no login for the model's
     // provider, the same as for a model that does not exist.
     {
-      reason: 'OpenCode found no login in auth.json for its model, or no such model',
+      reason: 'OpenCode found no login for its model in its isolated install, or no such model',
       pattern: /"provider\.no-route"/,
     },
   ];

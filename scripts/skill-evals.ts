@@ -23,7 +23,6 @@ import {
   harnessesDirectory,
   omp,
   openCode,
-  openCodeLoginIn,
   versionEnvironment,
 } from './headless-harnesses';
 import { eachUntilStopping, LiveProcesses, removeOnce, stopOnInterruption } from './live-processes';
@@ -62,7 +61,7 @@ const openCodeModel =
   process.env.RIPPLE_SKILL_EVALS_OPENCODE_MODEL ?? 'github-copilot/claude-sonnet-5.5';
 const harnesses: Record<HarnessName, HeadlessHarness> = {
   'claude-code': claudeCode(['mcp__ripple', 'Skill', 'Read', 'Write', 'Edit', 'Glob', 'Grep']),
-  opencode: openCode({ model: openCodeModel, login: openCodeLoginIn(home, process.env) }),
+  opencode: openCode({ model: openCodeModel, installRoot: join(harnessesRoot, 'opencode') }),
   omp: omp(join(harnessesRoot, 'omp')),
 };
 

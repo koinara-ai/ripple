@@ -12,16 +12,7 @@
 // password, the link to the operator's login) are removed at its end.
 
 import { createHash } from 'node:crypto';
-import {
-  chmod,
-  mkdir,
-  readdir,
-  readFile,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { $ } from 'bun';
@@ -32,7 +23,6 @@ import { version as rippleVersion } from '../package.json' with { type: 'json' }
 import { harnessEnvironment } from './harness-environment';
 import {
   finishSession,
-  openCodeLoginIn,
   openCodeSharedEnvironment,
   openCodeSharedRunCommand,
   type Session,
@@ -137,7 +127,6 @@ const hashTree = async (folder: string): Promise<Record<string, string>> => {
 // must leave them as they were.
 const operatorOpenCode = async (home: string, environment: Record<string, string | undefined>) => {
   const { config, state } = operatorOpenCodeFolders(home, environment);
-  const login = Bun.file(openCodeLoginIn(home, environment));
   const hashes = {
     ...Object.fromEntries(
       Object.entries(await hashTree(config)).map(([path, hash]) => [`config/${path}`, hash]),
@@ -145,7 +134,6 @@ const operatorOpenCode = async (home: string, environment: Record<string, string
     ...Object.fromEntries(
       Object.entries(await hashTree(state)).map(([path, hash]) => [`state/${path}`, hash]),
     ),
-    ...((await login.exists()) ? { 'login/auth.json': sha256(await login.bytes()) } : {}),
   };
   const service = await Bun.file(join(state, 'service.json'))
     .json()
@@ -283,7 +271,7 @@ const prepare = async (options: OpenCodeRunOptions) => {
   const install = await findInstall(harnessesRoot);
   const stamp = new Date().toISOString().replaceAll(':', '-');
   const runDirectory = join(harnessesRoot, 'opencode', 'runs', `real-${stamp}`);
-  const shared = openCodeSharedEnvironment(runDirectory);
+  const shared = openCodeSharedEnvironment(runDirectory, join(harnessesRoot, 'opencode'));
   const workspaces: Agents = {
     coordinator: join(runDirectory, 'ws-coordinator'),
     builder: join(runDirectory, 'ws-builder'),
@@ -324,10 +312,6 @@ const prepare = async (options: OpenCodeRunOptions) => {
   const configurationFile = join(runDirectory, 'ripple.toml');
   await writeFile(configurationFile, configuration);
   await runOrThrow([binary, 'config', 'check', '--config', configurationFile]);
-  // Last, so a step that fails before it leaves no link to the operator's login behind.
-  const loginLink = join(shared.XDG_DATA_HOME, 'opencode', 'auth.json');
-  await mkdir(join(shared.XDG_DATA_HOME, 'opencode'), { recursive: true });
-  await symlink(openCodeLoginIn(home, process.env), loginLink);
   return {
     ...options,
     install,
@@ -572,9 +556,8 @@ const runFlow = async (
 };
 
 // The run's secrets, gone at its end, pass or fail: each agent's token in its workspace, the
-// daemon's data with the operator token, both files that hold the service's password (its state
-// file and its configuration), and OpenCode's data folder, which holds the link to the operator's
-// login and the copy OpenCode imports from it.
+// daemon's data with the operator token, and both files that hold the service's password (its state
+// file and its configuration). The isolated install's data folder and its login stay.
 const removeSecrets = async (prepared: Prepared) => {
   for (const path of [
     join(prepared.workspaces.coordinator, 'opencode.json'),
@@ -582,7 +565,6 @@ const removeSecrets = async (prepared: Prepared) => {
     prepared.dataDirectory,
     prepared.serviceFile,
     join(prepared.shared.XDG_CONFIG_HOME, 'opencode', 'service.json'),
-    join(prepared.shared.XDG_DATA_HOME, 'opencode'),
   ]) {
     await rm(path, { recursive: true, force: true });
   }

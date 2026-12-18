@@ -10,7 +10,7 @@ const sessions = harnessSessions({
   tokens: { coordinator: 'c-token', builder: 'b-token' },
   prompts: { coordinator: 'coordinate', builder: 'build' },
   model: 'p/m',
-  login: '/home/op/auth.json',
+  installRoot: '/h/opencode',
   place: placeOf(workspace, folder),
   parent: { HOME: '/home/op', PATH: '/bin', RIPPLE_TOKEN: 'secret', XDG_DATA_HOME: '/home/op/d' },
 });
@@ -30,16 +30,16 @@ describe('The load test harness sessions', () => {
   });
   it('start OpenCode as the real run does', () => {
     expect(sessions.builder.plan.command).toEqual(
-      openCodeCommand({ model: 'p/m', prompt: 'build' }),
+      openCodeCommand({ binary: '/h/opencode/bin/opencode', model: 'p/m', prompt: 'build' }),
     );
   });
-  it('give OpenCode a home and data folder of its own and no Claude Code skills', () => {
+  it('give OpenCode the home and data folder of its isolated install and no Claude Code skills', () => {
     const { environment } = sessions.builder;
 
-    expect(environment.HOME).toBe(join(folder, 'opencode-home'));
-    expect(environment.XDG_DATA_HOME).toBe(join(folder, 'opencode-data'));
+    expect(environment.HOME).toBe('/h/opencode/home');
+    expect(environment.XDG_DATA_HOME).toBe('/h/opencode/data');
     expect(environment.OPENCODE_DISABLE_CLAUDE_CODE).toBe('1');
-    expect(sessions.builder.plan.links[0]?.target).toBe('/home/op/auth.json');
+    expect(sessions.builder.plan.links).toEqual([]);
   });
   it('keep git inside the workspace and the operator out of the environment', () => {
     for (const { environment } of Object.values(sessions)) {
