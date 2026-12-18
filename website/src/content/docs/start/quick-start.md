@@ -18,7 +18,7 @@ sudo mv ripple /usr/local/bin/
 ripple --version
 ```
 
-Since 1.0.1, each asset of a release has a build attestation. To check that the archive was built by Ripple's release workflow from this repository's `main` branch, and not only that it matches `SHA256SUMS`, verify its build attestation with the [GitHub CLI](https://cli.github.com/):
+Each asset of a release has a build attestation. To check that the archive was built by Ripple's release workflow from this repository's `main` branch, and not only that it matches `SHA256SUMS`, verify its build attestation with the [GitHub CLI](https://cli.github.com/):
 
 ```sh
 gh attestation verify ripple-darwin-arm64.tar.gz --repo koinara-ai/ripple --signer-workflow koinara-ai/ripple/.github/workflows/release.yml --source-ref refs/heads/main
