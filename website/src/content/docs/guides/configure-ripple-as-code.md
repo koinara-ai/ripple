@@ -139,7 +139,7 @@ Edit `ripple.toml`, run [`ripple apply --dry-run`](/ripple/reference/cli/#--dry-
 
 If a step fails halfway, [`ripple apply`](/ripple/reference/cli/#ripple-apply) stops, lists the steps it did, and names the one that failed. Fix the cause and run it again. When a registration or a rotation may have lost the agent's token, [`ripple apply`](/ripple/reference/cli/#ripple-apply) says so and asks for [`ripple apply --rotate <name>`](/ripple/reference/cli/#--rotate), where `<name>` is the agent of that step, which gives it a new token: see [a lost token in ripple apply](/ripple/reference/cli/#ripple-apply). A configuration that is a symbolic link keeps its link: [`ripple apply`](/ripple/reference/cli/#ripple-apply) writes the file it leads to, and makes that file private.
 
-To stop a run on Linux or macOS, press Ctrl+C or send it SIGTERM. [`ripple apply`](/ripple/reference/cli/#ripple-apply) finishes the step under way, then stops before the next one and says how to finish the rest: see [an interrupted ripple apply](/ripple/reference/cli/#ripple-apply).
+To stop a run, press Ctrl+C, or on Linux and macOS send it SIGTERM. [`ripple apply`](/ripple/reference/cli/#ripple-apply) finishes the step under way, then stops before the next one and says how to finish the rest: see [an interrupted ripple apply](/ripple/reference/cli/#ripple-apply). On Windows x64, Ctrl+Break and `taskkill /F` end it at once, mid-step, and plain `taskkill` cannot end it.
 
 ## The complete result
 
