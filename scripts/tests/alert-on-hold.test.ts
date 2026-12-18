@@ -32,7 +32,7 @@ describe('The alert-on-hold example hook', () => {
   });
 
   it('runs as a program: an event on standard input, an exit 0 when nothing is held', async () => {
-    const run = Bun.spawn(['bun', 'examples/hooks/alertOnHold.ts'], {
+    const run = Bun.spawn(['bun', `${import.meta.dir}/../../examples/hooks/alertOnHold.ts`], {
       stdin: new Blob([JSON.stringify({ ...held, on: 'sent' })]),
     });
 
