@@ -28,7 +28,7 @@ In a terminal, it prints `Verification succeeded!` and exits `0`. For an archive
 
 On macOS, a binary downloaded through a browser carries a quarantine attribute; `xattr -d com.apple.quarantine /usr/local/bin/ripple` removes it. Downloads with `curl` are not quarantined.
 
-On Windows, the archives are `.zip` files: check the archive with `Get-FileHash ripple-windows-x64.zip` against its line in `SHA256SUMS`, ignoring case, since `Get-FileHash` prints the hash in uppercase and `SHA256SUMS` holds it in lowercase, extract `ripple.exe` with `Expand-Archive`, and put its folder on your `PATH`.
+On Windows, the archives are `.zip` files. Check the archive with `Get-FileHash ripple-windows-x64.zip` against its line in `SHA256SUMS`, ignoring case: `Get-FileHash` prints the hash in uppercase, and `SHA256SUMS` holds it in lowercase. Then extract `ripple.exe` with `Expand-Archive`, and put its folder on your `PATH`.
 
 ## 2. Start the daemon
 
