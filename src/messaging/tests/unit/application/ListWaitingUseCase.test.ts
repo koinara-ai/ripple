@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'bun:test';
+import { Agent } from '@/messaging/domain/entities/Agent';
+import { InMemoryAgentRepository } from '@/messaging/domain/repositories/AgentRepository';
+import { AgentName } from '@/messaging/domain/value-objects/AgentName';
+import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
+import { inMemoryUseCases } from '@/messaging/tests/unit/inMemoryUseCases';
+import { tokenHashOf, tokenOf } from '@/messaging/tests/unit/testTokens';
+
+// The lead sends; a deliver hook holds whatever goes to held-1.
+const createUseCases = () => {
+  const useCases = inMemoryUseCases({
+    agentRepository: new InMemoryAgentRepository(
+      ['lead', 'builder', 'held-1'].map((name) =>
+        Agent.register(AgentName.create(name), tokenHashOf(name)),
+      ),
+    ),
+    hookSet: hookSetOf([
+      { name: 'wait', on: 'deliver', to: 'held-1', decide: 'hold', reason: 'Check it.' },
+    ]),
+  });
+  const send = async (to: string, kind: string, from = 'lead') =>
+    (
+      await useCases.sendMessage.execute({
+        sender: from,
+        token: tokenOf(from),
+        to: [to],
+        kind,
+        body: 'Which parser?',
+      })
+    )[0].id;
+  return { ...useCases, send };
+};
+
+describe('The operator listing what waits', () => {
+  it('lists nothing when nothing waits', async () => {
+    const { listWaiting } = createUseCases();
+
+    expect(await listWaiting.execute()).toEqual({ messages: [] });
+  });
+
+  it('lists a held message with its hook and reason', async () => {
+    const useCases = createUseCases();
+    const held = await useCases.send('held-1', 'note');
+
+    const listed = await useCases.listWaiting.execute();
+
+    expect(listed).toEqual({
+      messages: [
+        expect.objectContaining({
+          id: held,
+          from: 'lead',
+          to: 'held-1',
+          kind: 'note',
+          state: 'held',
+          waiting: 'held',
+          hook: 'wait',
+          reason: 'Check it.',
+        }),
+      ],
+    });
+  });
+  it.todo('lists a pending question');
+  it.todo('lists a held question once, as held');
+  it.todo('lists both kinds oldest first, and no answered question or plain note');
+  it.todo('lists in pages of 100');
+  it.todo('refuses a cursor no message has');
+});

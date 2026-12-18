@@ -16,6 +16,7 @@ import { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
 import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
 import { ListReachableAgentsUseCase } from '@/messaging/application/ListReachableAgentsUseCase';
+import { ListWaitingUseCase } from '@/messaging/application/ListWaitingUseCase';
 import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsService } from '@/messaging/application/NewsService';
@@ -129,6 +130,7 @@ export class MessagingFactory {
         audit,
       ),
       listHeldMessages: new ListHeldMessagesUseCase(messageRepository, transaction),
+      listWaiting: new ListWaitingUseCase(messageRepository, transaction),
       listHooks: new ListHooksUseCase(hookSet),
       releaseHeldMessage: new ReleaseHeldMessageUseCase(
         heldLookup,

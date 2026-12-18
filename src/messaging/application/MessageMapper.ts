@@ -7,6 +7,7 @@ import type { HoldSummaryDto } from './HoldSummaryDto';
 import type { MessageDto } from './MessageDto';
 import type { MessageSummaryDto } from './MessageSummaryDto';
 import type { ReceiptDto } from './ReceiptDto';
+import type { WaitingSummaryDto } from './WaitingListDto';
 
 // Stryker disable next-line ArrowFunction: spreading undefined adds no key, as {} does
 const absent = () => ({});
@@ -96,6 +97,11 @@ export class MessageMapper {
       // Stryker disable next-line OptionalChaining,StringLiteral: the operator lists only held messages, which have a hold
       reason: hold?.reason ?? '',
     };
+  }
+
+  // What waits, as the operator lists it: a held message waits on the operator, whatever its kind.
+  static toWaitingSummary(message: Message): WaitingSummaryDto {
+    return { ...MessageMapper.toHoldSummary(message), waiting: 'held' };
   }
 
   // The wire names the next page's cursor only when another page follows.
