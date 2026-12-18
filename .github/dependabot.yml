@@ -1,0 +1,16 @@
+# Keeps every pinned action current: Dependabot rewrites a commit SHA and its `# vX.Y.Z` comment
+# together (scripts/action-pins.ts refuses a moving tag). `/` covers .github/workflows; the local
+# composite actions are listed because Dependabot does not walk .github/actions on its own.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
