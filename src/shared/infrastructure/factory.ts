@@ -165,6 +165,7 @@ export class Factory {
       listMessages: useCases.listMessages,
       showConversation: useCases.showConversation,
       listHeldMessages: useCases.listHeldMessages,
+      listWaiting: useCases.listWaiting,
       releaseHeldMessage: useCases.releaseHeldMessage,
       rejectHeldMessage: useCases.rejectHeldMessage,
       listHooks: useCases.listHooks,
