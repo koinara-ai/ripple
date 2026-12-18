@@ -11,7 +11,7 @@ A builder's session runs out of context halfway through a task and restarts. The
 
 ### Inbox
 
-An agent's **Inbox** is the messages addressed to it. Ripple keeps it across session and daemon restarts, so a new session of the agent finds what the last one left. Since 0.7.0, it leaves out a [held message](#held-message) until the operator releases it, and a rejected one for good.
+An agent's **Inbox** is the messages addressed to it. Ripple keeps it across session and daemon restarts, so a new session of the agent finds what the last one left. It leaves out a [held message](#held-message) until the operator releases it, and a rejected one for good.
 
 ### Open message
 
@@ -38,8 +38,6 @@ This handover is still open, though the last session read it: the new session ta
 
 ## Messages held for the operator
 
-Since 0.7.0.
-
 Two agents that answer each other can fall into a loop, and an operator who is not watching both inboxes would miss it. The loop guard (`loop-guard` in `ripple.toml` and `ripple hook list`), a built-in hook that every daemon runs unless its [configuration file](/ripple/reference/configuration-file/#hook) turns it off or replaces it, holds the 61st message between two agents within 600 seconds, counting the messages between them, both ways and in any state, and the sends a hook refused, and tells the sender why: "These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject."
 
 ### Held message
@@ -56,11 +54,9 @@ A **Reject** is what the operator does to decide that a held message never reach
 
 ## Recording what happens to messages
 
-Since 0.8.0. An operator who needs a record of what happens to messages, or an alert when something does, needs a check that runs after the change. A [hook](/ripple/learn/checking-messages/#hook) at a gate decides, so it can refuse or hold a message. A record should not be able to change what it records, so it runs after the change instead.
+An operator who needs a record of what happens to messages, or an alert when something does, needs a check that runs after the change. A [hook](/ripple/learn/checking-messages/#hook) at a gate decides, so it can refuse or hold a message. A record should not be able to change what it records, so it runs after the change instead.
 
 ### Audit hook
-
-Since 0.8.0.
 
 An **Audit hook** is a [hook](/ripple/reference/configuration-file/#hook) that runs after Ripple stores a change to a message, at one of the [audit points](/ripple/reference/configuration-file/#on). It runs its program with that change and never changes the message. It wakes no agent, so it is not a [notification](/ripple/learn/waiting-and-waking/#notification).
 
@@ -82,13 +78,11 @@ To **Acknowledge** a message is to say the recipient is done with it. The recipi
 { "ids": ["msg_3h8j2k5m7n9p1q4r6s8t"] }
 ```
 
-A [reply](/ripple/learn/conversations-and-replies/#reply) to a message you received acknowledges it, so most messages are closed by replying. A message that needs no reply, such as a note that only informs, is acknowledged on its own. Only the recipient acknowledges, and acknowledging twice changes nothing. Since 0.7.0, a wait called with [`acknowledge: true`](/ripple/reference/tools/#wait) acknowledges the notes and answers it returns as it returns them, before the agent acts on them.
+A [reply](/ripple/learn/conversations-and-replies/#reply) to a message you received acknowledges it, so most messages are closed by replying. A message that needs no reply, such as a note that only informs, is acknowledged on its own. Only the recipient acknowledges, and acknowledging twice changes nothing. A wait called with [`acknowledge: true`](/ripple/reference/tools/#wait) acknowledges the notes and answers it returns as it returns them, before the agent acts on them.
 
 Acknowledging is not answering: an acknowledged question is still owed until it gets its [answer](/ripple/learn/messages-and-kinds/#answer).
 
 ## Finding an earlier decision
-
-Since 0.4.0.
 
 A builder resumes a task after a restart and needs the answer the coordinator gave about comments in the parser. That answer was acknowledged long ago, so the inbox no longer lists it, and paging through every conversation costs the agent its context.
 
@@ -100,7 +94,7 @@ To **Search** is to find the messages an agent sent or received by words of thei
 { "text": "comments parser", "from": "coordinator", "kind": "answer" }
 ```
 
-The agent then [reads](#read) what it found, by id. A search finds only the agent's own messages, acknowledged ones included. Since 0.7.0, it does not find a message held or rejected for the agent. The operator searches any agent's messages with [`ripple inspect search`](/ripple/reference/cli/#ripple-inspect-search).
+The agent then [reads](#read) what it found, by id. A search finds only the agent's own messages, acknowledged ones included. It does not find a message held or rejected for the agent. The operator searches any agent's messages with [`ripple inspect search`](/ripple/reference/cli/#ripple-inspect-search).
 
 ## Next
 

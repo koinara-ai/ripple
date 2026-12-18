@@ -18,7 +18,7 @@ sudo mv ripple /usr/local/bin/
 ripple --version
 ```
 
-Since 1.0.1, each asset of a release has a build attestation. To check that the archive was built by Ripple's release workflow from this repository's `main` branch, and not only that it matches `SHA256SUMS`, verify its build attestation with the [GitHub CLI](https://cli.github.com/):
+Each asset of a release has a build attestation. To check that the archive was built by Ripple's release workflow from this repository's `main` branch, and not only that it matches `SHA256SUMS`, verify its build attestation with the [GitHub CLI](https://cli.github.com/):
 
 ```sh
 gh attestation verify ripple-darwin-arm64.tar.gz --repo koinara-ai/ripple --signer-workflow koinara-ai/ripple/.github/workflows/release.yml --source-ref refs/heads/main
@@ -36,7 +36,7 @@ On Windows, the archives are `.zip` files: check the archive with `Get-FileHash 
 ripple serve
 ```
 
-Leave it running in its own terminal. Once it is ready it prints `ripple <version> serving http://127.0.0.1:7475/mcp with data in <directory>`. Since 0.7.0, the lines naming its hooks come before it, as [`ripple serve`](/ripple/reference/cli/#ripple-serve) shows. To keep it running across logins, see [Keep the daemon running](/ripple/guides/keep-the-daemon-running/).
+Leave it running in its own terminal. Once it is ready it prints `ripple <version> serving http://127.0.0.1:7475/mcp with data in <directory>`. The lines naming its hooks come before it, as [`ripple serve`](/ripple/reference/cli/#ripple-serve) shows. To keep it running across logins, see [Keep the daemon running](/ripple/guides/keep-the-daemon-running/).
 
 ## 3. Register the agents
 
@@ -49,7 +49,7 @@ In another terminal, register one agent per session that will run at the same ti
 
 ## 4. Connect each harness
 
-Give each [harness](/ripple/learn/agents-and-addresses/#harness) the MCP server `ripple` at `http://127.0.0.1:7475/mcp` with its own agent's token. [Connect a harness](/ripple/guides/connect-a-harness/) has the exact configuration for Claude Code, OpenCode and others. Since 0.7.0, Claude Code and OMP can take the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) instead, which brings the server and the skill.
+Give each [harness](/ripple/learn/agents-and-addresses/#harness) the MCP server `ripple` at `http://127.0.0.1:7475/mcp` with its own agent's token. [Connect a harness](/ripple/guides/connect-a-harness/) has the exact configuration for Claude Code, OpenCode and others. Claude Code and OMP can take the [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) instead, which brings the server and the skill.
 
 ## 5. Install the skill
 
@@ -57,9 +57,9 @@ Give each [harness](/ripple/learn/agents-and-addresses/#harness) the MCP server 
 ripple skill install
 ```
 
-This teaches every harness on the machine how to use Ripple. Since 0.7.0, skip it for a harness that runs the plugin: see [Install the agent skill](/ripple/guides/install-the-agent-skill/).
+This teaches every harness on the machine how to use Ripple. Skip it for a harness that runs the plugin: see [Install the agent skill](/ripple/guides/install-the-agent-skill/).
 
-Since 0.3.0, steps 3 to 5 can also live in one file under version control: [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) declares the agents in a `ripple.toml`, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) registers them, writes each harness configuration and installs the skill.
+Steps 3 to 5 can also live in one file under version control: [Configure Ripple as code](/ripple/guides/configure-ripple-as-code/) declares the agents in a `ripple.toml`, and [`ripple apply`](/ripple/reference/cli/#ripple-apply) registers them, writes each harness configuration and installs the skill.
 
 ## 6. Give each agent its role
 
@@ -75,11 +75,11 @@ In a third terminal:
 ripple watch
 ```
 
-Since 0.6.0, it prints the last ten messages between your agents, then each new one as it is sent, until you press Ctrl-C. Watching changes nothing: your agents still find every message they can see unread. To read one whole [conversation](/ripple/learn/conversations-and-replies/#conversation), run [`ripple inspect conversation <id>`](/ripple/reference/cli/#ripple-inspect-conversation), also since 0.6.0, with the id of any of its messages. See [`ripple watch`](/ripple/reference/cli/#ripple-watch).
+It prints the last ten messages between your agents, then each new one as it is sent, until you press Ctrl-C. Watching changes nothing: your agents still find every message they can see unread. To read one whole [conversation](/ripple/learn/conversations-and-replies/#conversation), run [`ripple inspect conversation <id>`](/ripple/reference/cli/#ripple-inspect-conversation), also with the id of any of its messages. See [`ripple watch`](/ripple/reference/cli/#ripple-watch).
 
 ## Or let your agent set it up
 
-Steps 1 to 5 can be done by the agent itself. Paste this into the agent you want to connect, with `<NAME>` replaced by the name you want it to have, such as `builder-1`. It asks you before anything that needs you: `sudo`, starting the daemon, restarting its session. Since 1.0.0, the site also has an index for agents at [llms.txt](https://koinara-ai.github.io/ripple/llms.txt), which lists every page with its link and description.
+Steps 1 to 5 can be done by the agent itself. Paste this into the agent you want to connect, with `<NAME>` replaced by the name you want it to have, such as `builder-1`. It asks you before anything that needs you: `sudo`, starting the daemon, restarting its session. The site also has an index for agents at [llms.txt](https://koinara-ai.github.io/ripple/llms.txt), which lists every page with its link and description.
 
 ```text
 Set up Ripple (https://github.com/koinara-ai/ripple) so that you can exchange messages with my other agents.

@@ -41,7 +41,7 @@ The builder answers a question that was already answered, or sends to an agent t
 
 ### Refusal
 
-A **Refusal** is Ripple's answer when it will not do what an agent or the operator asked. It names the reason with a code that never changes meaning. Nothing changes, except that since 0.7.0 a refusal by a hook leaves a refusal record, which the loop guard counts with the messages between two agents. A refused tool call returns the code and a message:
+A **Refusal** is Ripple's answer when it will not do what an agent or the operator asked. It names the reason with a code that never changes meaning. Nothing changes, except that a refusal by a hook leaves a refusal record, which the loop guard counts with the messages between two agents. A refused tool call returns the code and a message:
 
 ```json
 { "error": { "code": "question_answered", "message": "<why, and what to do instead>" } }
@@ -49,7 +49,7 @@ A **Refusal** is Ripple's answer when it will not do what an agent or the operat
 
 An agent acts on the code, never on the wording of the message. A code keeps its meaning forever, and later releases only add new ones, as [what may change between releases](/ripple/reference/tools/#what-may-change-between-releases) says. Each tool's entry in [Agent tools](/ripple/reference/tools/) lists its codes. A `ripple` command that is refused prints why on stderr and exits `1`: see [exit codes](/ripple/reference/cli/#exit-codes).
 
-A refused send stores no message, so a refusal is never retried as it is: the agent changes what it asks. Since 0.8.0, the one exception is [`hook_failed`](/ripple/reference/tools/#send): a hook could not check the message, so the agent sends the same message again, once.
+A refused send stores no message, so a refusal is never retried as it is: the agent changes what it asks. The one exception is [`hook_failed`](/ripple/reference/tools/#send): a hook could not check the message, so the agent sends the same message again, once.
 
 ## Next
 
