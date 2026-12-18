@@ -4,6 +4,7 @@
 //   bun scripts/check-commits.ts --range <a>..<b>  CI: every non-merge commit of a pull request
 //   bun scripts/check-commits.ts --title <text> --diff <base>...<head>
 //                                                  CI: the pull request title, against all its files
+// --dependabot, last, lets a pull request that Dependabot opened keep the description it writes.
 import { readFile } from 'node:fs/promises';
 import { commitMessageProblems } from './commit-message';
 import { runOrThrow } from './processes';
@@ -24,7 +25,7 @@ const amendedFrom = async (): Promise<string> => {
   return parent !== '' ? parent : (await git(['hash-object', '-t', 'tree', '/dev/null'])).trim();
 };
 
-const commitsIn = async (range: string): Promise<Checked[]> => {
+const commitsIn = async (range: string, dependabot: boolean): Promise<Checked[]> => {
   // Each commit reads as \x1e, its sha, \0, its message, \0, then a newline and the paths it
   // changes, each ending in \0.
   const output = await git([
@@ -43,12 +44,15 @@ const commitsIn = async (range: string): Promise<Checked[]> => {
       const files = changes.map((path) => path.replace(/^\n/, '')).filter((path) => path !== '');
       return {
         label: `${sha} ${header}`,
-        problems: commitMessageProblems(message.trim(), { files }),
+        problems: commitMessageProblems(message.trim(), { files, dependabot }),
       };
     });
 };
 
-const check = async ([mode, value, option, range]: string[]): Promise<Checked[]> => {
+const check = async (
+  [mode, value, option, range]: string[],
+  dependabot: boolean,
+): Promise<Checked[]> => {
   if (mode === '--file' && value) {
     const message = await readFile(value, 'utf8');
     const base = option === '--amend' ? [await amendedFrom()] : [];
@@ -61,12 +65,15 @@ const check = async ([mode, value, option, range]: string[]): Promise<Checked[]>
     ];
   }
   if (mode === '--range' && value) {
-    return commitsIn(value);
+    return commitsIn(value, dependabot);
   }
   if (mode === '--title' && value !== undefined && option === '--diff' && range) {
     const files = pathsIn(await git(['diff', ...changedPathsOptions, range]));
     return [
-      { label: `title "${value}"`, problems: commitMessageProblems(value, { files, title: true }) },
+      {
+        label: `title "${value}"`,
+        problems: commitMessageProblems(value, { files, title: true, dependabot }),
+      },
     ];
   }
   console.error(
@@ -75,7 +82,9 @@ const check = async ([mode, value, option, range]: string[]): Promise<Checked[]>
   process.exit(2);
 };
 
-const results = await check(Bun.argv.slice(2));
+const args = Bun.argv.slice(2);
+const dependabot = args.at(-1) === '--dependabot';
+const results = await check(dependabot ? args.slice(0, -1) : args, dependabot);
 const failed = results.filter((result) => result.problems.length > 0);
 for (const { label, problems } of failed) {
   console.error(`${label}\n${problems.map((problem) => `  - ${problem}`).join('\n')}`);

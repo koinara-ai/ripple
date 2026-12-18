@@ -107,6 +107,16 @@ describe('commitMessageProblems', () => {
       'the header must read <type>(<scope>): <description>, as in "feat(cli): add inspect"',
     ]);
   });
+  it('lets Dependabot write its own description, with the type still checked', () => {
+    const title =
+      'ci: Bump googleapis/release-please-action from 5.0.2 to 5.0.3 in the actions group across 1 directory';
+
+    expect(commitMessageProblems(title, { dependabot: true, title: true })).toEqual([]);
+    expect(commitMessageProblems(title, { title: true })).not.toEqual([]);
+    expect(commitMessageProblems('Bump x from 1 to 2', { dependabot: true, title: true })).toEqual([
+      'the header must read <type>(<scope>): <description>, as in "feat(cli): add inspect"',
+    ]);
+  });
   it('accepts a fixup commit while autosquash is allowed', () => {
     const message = 'fixup! feat: add registration endpoint';
 
