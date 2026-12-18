@@ -7,6 +7,7 @@ import { Body } from '@/messaging/domain/value-objects/Body';
 import { HookName } from '@/messaging/domain/value-objects/HookName';
 import { Kind } from '@/messaging/domain/value-objects/Kind';
 import { MessageId } from '@/messaging/domain/value-objects/MessageId';
+import { MessageSearch } from '@/messaging/domain/value-objects/MessageSearch';
 import { Reason } from '@/messaging/domain/value-objects/Reason';
 import { SqliteAgentRepository } from '@/messaging/infrastructure/adapters/SqliteAgentRepository';
 import { SqliteMessageRepository } from '@/messaging/infrastructure/adapters/SqliteMessageRepository';
@@ -447,5 +448,72 @@ describe('The SQLite message repository', () => {
     );
 
     expect(plans.flat().filter((step) => /^SCAN messages$|TEMP B-TREE/.test(step))).toEqual([]);
+  });
+
+  it('merges the search through both agent indexes, newest first, without a sort or a scan', async () => {
+    const repository = await createRepository();
+    const search = MessageSearch.create({
+      agent: builder,
+      text: Maybe.none(),
+      sender: Maybe.none(),
+      kind: Maybe.some(Kind.create('note')),
+    });
+
+    const plans = await plansOf(() => repository.findMatchingMessages(search, Maybe.none(), 10));
+
+    expect(plans).toEqual([
+      [
+        'MERGE (UNION ALL)',
+        'LEFT',
+        'SEARCH messages USING INDEX messages_by_sender (sender=?)',
+        'RIGHT',
+        'SEARCH messages USING INDEX messages_by_recipient (recipient=?)',
+      ],
+    ]);
+  });
+
+  it('seeks the search to its cursor in both agent indexes', async () => {
+    const repository = await createRepository();
+    const first = noteTo('builder-1');
+    await repository.save(first);
+    const search = MessageSearch.create({
+      agent: builder,
+      text: Maybe.none(),
+      sender: Maybe.none(),
+      kind: Maybe.some(Kind.create('note')),
+    });
+
+    const plans = await plansOf(() =>
+      repository.findMatchingMessages(search, Maybe.some(first.id), 10),
+    );
+
+    expect(plans.flat().filter((step) => step.startsWith('SEARCH messages USING INDEX'))).toEqual([
+      'SEARCH messages USING INDEX messages_by_sender (sender=? AND sequence<?)',
+      'SEARCH messages USING INDEX messages_by_recipient (recipient=? AND sequence<?)',
+    ]);
+    expect(plans.flat().filter((step) => /^SCAN messages$|TEMP B-TREE/.test(step))).toEqual([]);
+  });
+
+  it('walks the conversations of an agent through both indexes, seeking to the cursor when given', async () => {
+    const repository = await createRepository();
+    const first = noteTo('builder-1');
+    await repository.save(first);
+    const walk = [
+      'MERGE (UNION ALL)',
+      'LEFT',
+      'SEARCH messages USING INDEX messages_by_sender (sender=? AND sequence<?)',
+      'RIGHT',
+      'SEARCH messages USING INDEX messages_by_recipient (recipient=? AND sequence<?)',
+    ];
+
+    const [withoutCursor] = await plansOf(() =>
+      repository.findConversations(builder, Maybe.none(), 10),
+    );
+    const plans = await plansOf(() =>
+      repository.findConversations(builder, Maybe.some(first.id), 10),
+    );
+
+    expect(withoutCursor).toEqual(walk);
+    expect(plans[1]).toEqual(walk);
   });
 });
