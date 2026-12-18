@@ -2,6 +2,21 @@
 
 Issue and pull request numbers from before the move to `koinara-ai/ripple` refer to the earlier tracker.
 
+## [1.1.0](https://github.com/koinara-ai/ripple/compare/v1.0.0...v1.1.0) (2026-12-18)
+
+
+### ✨ Features
+
+* **cli:** show everything waiting on a human ([#53](https://github.com/koinara-ai/ripple/issues/53)) ([49ef1b3](https://github.com/koinara-ai/ripple/commit/49ef1b30ab388a5add43c0c5a8dd21689f80df1c))
+
+
+### 📚 Documentation
+
+* **config:** record apply interrupts on Windows ([#47](https://github.com/koinara-ai/ripple/issues/47)) ([829cd93](https://github.com/koinara-ai/ripple/commit/829cd9301c4de432533a1ff749c212b52d71122d))
+* current release only, point agents at llms.txt ([#37](https://github.com/koinara-ai/ripple/issues/37)) ([ffcd297](https://github.com/koinara-ai/ripple/commit/ffcd29710a17772aa7ba70f22f77714a9c11e9e4))
+* **hooks:** recipe to alert the operator on a hold ([#51](https://github.com/koinara-ai/ripple/issues/51)) ([64b3f56](https://github.com/koinara-ai/ripple/commit/64b3f5669433a099fe717e1e5c08c6f9c6927ff4))
+* **research:** probe three harness setup claims ([#54](https://github.com/koinara-ai/ripple/issues/54)) ([ba07c8f](https://github.com/koinara-ai/ripple/commit/ba07c8f311038fb0d5e6c75202a2711e5f5686f9))
+
 ## [1.0.0](https://github.com/koinara-ai/ripple/compare/v0.8.0...v1.0.0) (2026-12-15)
 
 
