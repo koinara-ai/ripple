@@ -22,6 +22,15 @@ describe('The in-process news signal', () => {
     expect(await subscription).toBe('raised');
   });
 
+  it('ends a subscription when its agent is one of several raised', async () => {
+    const signal = createSignal();
+    const subscription = signal.next(builder, farDeadline, new AbortController().signal);
+
+    signal.raise([coordinator, builder]);
+
+    expect(await subscription).toBe('raised');
+  });
+
   it('tells whether an agent has a live subscription, which a raise ends', async () => {
     const signal = createSignal();
     const subscription = signal.next(builder, farDeadline, new AbortController().signal);
