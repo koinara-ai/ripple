@@ -39,7 +39,7 @@ const descriptionProblems = (description: string): string[] => {
 const bodyProblems = (lines: string[]): string[] =>
   lines.length > 1 && lines[1] !== '' ? ['leave a blank line between the header and the body'] : [];
 
-const headerProblems = (headerLine: string): string[] => {
+const headerProblems = (headerLine: string, dependabot = false): string[] => {
   const header = headerShape.exec(headerLine);
   if (!header) {
     return ['the header must read <type>(<scope>): <description>, as in "feat(cli): add inspect"'];
@@ -49,7 +49,7 @@ const headerProblems = (headerLine: string): string[] => {
     const list = `${types.slice(0, -1).join(', ')} or ${types.at(-1)}`;
     return [`"${type}" is not a type: use ${list}`];
   }
-  return descriptionProblems(description);
+  return dependabot ? [] : descriptionProblems(description);
 };
 
 const isTestFile = (file: string): boolean => file.includes('/tests/') || file.endsWith('.test.ts');
@@ -105,6 +105,8 @@ const productProblems = (lines: string[], files: readonly string[] | undefined):
 // A pull request title becomes the squashed header on main, which release-please must parse.
 type Options = {
   allowAutosquash?: boolean;
+  // Dependabot writes its own description ("Bump x from 1 to 2"): only its type and shape are checked.
+  dependabot?: boolean;
   files?: readonly string[] | undefined;
   title?: boolean;
 };
@@ -123,7 +125,7 @@ export const commitMessageProblems = (message: string, options: Options = {}): s
     return [];
   }
   return [
-    ...headerProblems(headerLine),
+    ...headerProblems(headerLine, options.dependabot),
     ...bodyProblems(lines),
     ...productProblems(lines, options.files),
   ];
