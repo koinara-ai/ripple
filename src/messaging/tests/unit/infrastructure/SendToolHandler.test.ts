@@ -49,6 +49,24 @@ describe('The send tool', () => {
     });
   });
 
+  it('advertises the three kinds it sends, and the two forms of its result', () => {
+    const { definition } = createHandler();
+    const input = Object(
+      definition.inputSchema['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
+    );
+    const output = Object(
+      definition.outputSchema['~standard'].jsonSchema.output({ target: 'draft-2020-12' }),
+    );
+
+    expect(input.properties.kind.description).toBe(
+      'note informs or hands over work, question owes you one answer, result reports the outcome of work with its evidence.',
+    );
+    expect(output.anyOf).toEqual([
+      { required: ['id', 'conversation', 'to', 'sent_at', 'replay'] },
+      { required: ['receipts'] },
+    ]);
+  });
+
   it('answers a send to one name with its receipt, and a send to a list with one receipt each', async () => {
     const handler = createHandler();
 

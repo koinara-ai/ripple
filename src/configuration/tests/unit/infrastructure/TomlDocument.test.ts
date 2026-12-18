@@ -40,6 +40,14 @@ describe('A TOML document', () => {
     expect(line).toBe(4);
   });
 
+  it('gives every part of a dotted key the line of the key', () => {
+    const document = documentOf('x = 1', 'a.b.c = 2');
+
+    const lines = [['a'], ['a', 'b'], ['a', 'b', 'c']].map((path) => document.lineOf(path));
+
+    expect(lines).toEqual([2, 2, 2]);
+  });
+
   it('gives the line of a dotted key and of a key in an inline table', () => {
     const document = documentOf('daemon.port = 7475', 'skill = { install = ["user"] }');
 
@@ -213,6 +221,42 @@ describe('A TOML document', () => {
       line: 2,
       message: 'Arrays and inline tables nest at most 100 deep.',
     });
+  });
+
+  it('keeps the line numbers of the lines a multi-line string spans, counting its nesting', () => {
+    const source = `a = '''\none\ntwo\n'''\nx = ${'['.repeat(101)}${']'.repeat(101)}\n`;
+
+    const reading = TomlDocument.read(source);
+
+    expect(reading).toEqual({
+      kind: 'syntaxError',
+      line: 5,
+      message: 'Arrays and inline tables nest at most 100 deep.',
+    });
+  });
+
+  it('gives a key inside an array element its own path and line', () => {
+    const document = documentOf('x = [', '  { a = 1 },', '  { b = 2 },', ']');
+
+    const lines = [document.lineOf(['x', 0, 'a']), document.lineOf(['x', 1, 'b'])];
+
+    expect(lines).toEqual([2, 3]);
+  });
+
+  it('gives an element of an array inside an array its own line', () => {
+    const document = documentOf('x = [', '  [', '    1,', '    2,', '  ],', ']');
+
+    const lines = [document.lineOf(['x', 0, 0]), document.lineOf(['x', 0, 1])];
+
+    expect(lines).toEqual([3, 4]);
+  });
+
+  it('reads an empty document, whose every path is on line 1', () => {
+    const document = documentOf();
+
+    const line = document.lineOf(['daemon', 'port']);
+
+    expect(line).toBe(1);
   });
 
   it('accepts more than 100 arrays side by side', () => {
