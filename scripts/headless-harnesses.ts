@@ -148,8 +148,8 @@ export const omp = (ompRoot: string): HeadlessHarness => {
   };
 };
 
-export const openCodeCommand = (launch: { model: string; prompt: string }) => [
-  'opencode',
+export const openCodeCommand = (launch: { binary: string; model: string; prompt: string }) => [
+  launch.binary,
   'run',
   '--standalone',
   '--auto',
@@ -191,40 +191,48 @@ export const openCodeSharedRunCommand = (launch: {
 
 // The run's own HOME and XDG folders, for the shared service and every client of it: the service
 // inherits the environment of the client that starts it, so this is the one isolation they share.
-export const openCodeSharedEnvironment = (runDirectory: string) => ({
-  HOME: join(runDirectory, 'home'),
+export const openCodeSharedEnvironment = (runDirectory: string, installRoot: string) => ({
+  ...openCodeIdentity(installRoot),
   XDG_CONFIG_HOME: join(runDirectory, 'config'),
-  XDG_DATA_HOME: join(runDirectory, 'data'),
   XDG_STATE_HOME: join(runDirectory, 'state'),
   XDG_CACHE_HOME: join(runDirectory, 'cache'),
+});
+
+// The isolated install of OpenCode (<harnesses>/opencode): its binary, and the HOME and data folder
+// the operator logged in once, with `openCodeLoginCommand`. Nothing of the operator's OpenCode is
+// read or linked, and the install's database keeps any login the provider renews.
+export const openCodeBinaryIn = (installRoot: string) => join(installRoot, 'bin', 'opencode');
+
+export const openCodeIdentity = (installRoot: string) => ({
+  HOME: join(installRoot, 'home'),
+  XDG_DATA_HOME: join(installRoot, 'data'),
   OPENCODE_DISABLE_CLAUDE_CODE: '1',
 });
 
-// Where OpenCode keeps the operator's provider login: its data folder, under XDG_DATA_HOME.
-export const openCodeLoginIn = (home: string, environment: Record<string, string | undefined>) =>
-  join(environment.XDG_DATA_HOME || join(home, '.local', 'share'), 'opencode', 'auth.json');
+export const openCodeLoginCommand = (installRoot: string) =>
+  `env HOME=${join(installRoot, 'home')} XDG_DATA_HOME=${join(installRoot, 'data')} ${openCodeBinaryIn(installRoot)} auth login --standalone`;
 
 // OpenCode reads skills from its home folder (~/.agents/skills, and ~/.claude through its Claude Code
-// compatibility, which is also off): each session gets a home of its own, and a data folder that holds
-// only a link to the operator's auth.json. OpenCode 2.4.1 keeps its login in its data folder's
-// database and imports auth.json only when it creates that database, so each session starts from the
-// operator's auth.json and any login it refreshes stays in the session's throwaway database. That
-// serves a provider whose login in auth.json lasts and does not rotate its refresh token.
-export const openCode = ({ model, login }: { model: string; login: string }): HeadlessHarness => ({
+// compatibility, which is also off): every session uses the isolated install's HOME and data folder,
+// where the operator's one login lives, so none reads the operator's skills or login. Sessions that
+// run together share its database.
+export const openCode = ({
+  model,
+  installRoot,
+}: {
+  model: string;
+  installRoot: string;
+}): HeadlessHarness => ({
   name: 'OpenCode',
-  versionCommand: ['opencode', '--version'],
-  environment: ({ runDirectory }) => ({
-    HOME: join(runDirectory, 'opencode-home'),
-    XDG_DATA_HOME: join(runDirectory, 'opencode-data'),
-    OPENCODE_DISABLE_CLAUDE_CODE: '1',
-  }),
-  plan: ({ url, token, prompt, workspace, runDirectory }) => ({
+  versionCommand: [openCodeBinaryIn(installRoot), '--version'],
+  environment: () => openCodeIdentity(installRoot),
+  plan: ({ url, token, prompt, workspace }) => ({
     files: [
       { path: join(workspace, 'opencode.json'), content: openCodeConfigurationOf(url, token) },
     ],
-    links: [{ path: join(runDirectory, 'opencode-data', 'opencode', 'auth.json'), target: login }],
-    folders: [join(runDirectory, 'opencode-home')],
-    command: openCodeCommand({ model, prompt }),
+    links: [],
+    folders: [openCodeIdentity(installRoot).HOME, openCodeIdentity(installRoot).XDG_DATA_HOME],
+    command: openCodeCommand({ binary: openCodeBinaryIn(installRoot), model, prompt }),
   }),
   render: renderOpenCodeTranscript,
 });

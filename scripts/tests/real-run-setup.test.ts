@@ -215,7 +215,7 @@ describe('A harness plan carried out after ripple apply', () => {
       omp('/opt/omp')
         .plan({ ...launch, agent: 'coordinator' })
         .files.map(({ path }) => path),
-      openCode({ model: 'm', login: '/home/ada/auth.json' })
+      openCode({ model: 'm', installRoot: '/h/opencode' })
         .plan({ ...launch, agent: 'builder' })
         .files.map(({ path }) => path),
     ];

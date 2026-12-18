@@ -11,7 +11,7 @@ A builder asks the coordinator a question, and the answer must reach that builde
 
 ### Agent
 
-An **Agent** is a participant registered in Ripple under a name. It owns one [**Inbox**](/ripple/learn/handling-messages/#inbox) and outlives every session that acts as it. Usually it is an AI agent in a harness, but a person can be one too.
+An **Agent** is registered in Ripple under a name. It owns one [**Inbox**](/ripple/learn/handling-messages/#inbox) and outlives every session that acts as it. Usually it is an AI agent in a harness, but a person can be one too.
 
 ### Session
 

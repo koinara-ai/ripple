@@ -61,6 +61,9 @@ export interface MessageRepository {
   // The messages still held, for the operator, in commit order after a given message, at most the
   // given number (ADR 0025).
   findHeld(after: Maybe<MessageId>, limit: number): Promise<Message[]>;
+  // The messages that wait on someone, for the operator: the held ones and the pending questions,
+  // in commit order after a given message, at most the given number.
+  findWaiting(after: Maybe<MessageId>, limit: number): Promise<Message[]>;
   // The messages between two agents, both ways and in any state, sent at or after a time: what
   // `rate` counts, beside the refusal records (ADR 0025).
   countMessagesBetween(one: AgentName, other: AgentName, since: Date): Promise<number>;
@@ -218,6 +221,14 @@ export class InMemoryMessageRepository implements MessageRepository {
       .slice(this.positionAfter(after))
       .map(Message.fromPrimitives)
       .filter((message) => message.isHeld())
+      .slice(0, limit);
+  }
+
+  async findWaiting(after: Maybe<MessageId>, limit: number): Promise<Message[]> {
+    return this.messages
+      .slice(this.positionAfter(after))
+      .filter((stored) => stored.hold?.state === 'held' || stored.question?.state === 'pending')
+      .map(Message.fromPrimitives)
       .slice(0, limit);
   }
 

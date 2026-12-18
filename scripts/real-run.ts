@@ -26,7 +26,10 @@
 //
 // Isolation (issue #70): see scripts/headless-harnesses.ts.
 //
-// Usage: bun run real-run   (needs `opencode` on PATH and the coordinator's harness, logged in)
+// Usage: bun run real-run   (needs the isolated OpenCode install and the coordinator's harness, logged in)
+// OpenCode runs from an isolated install in dist/harnesses/opencode (bin/opencode, its own home/ and
+//   data/), never the operator's: the operator logs in once with
+//   env HOME=dist/harnesses/opencode/home XDG_DATA_HOME=dist/harnesses/opencode/data dist/harnesses/opencode/bin/opencode auth login --standalone
 // RIPPLE_REAL_RUN_COORDINATOR picks the coordinator's harness: claude-code (default) or omp.
 //   omp runs from an isolated install with its own HOME, never the operator's ~/.omp:
 //     mkdir -p dist/harnesses/omp && cd dist/harnesses/omp && echo '{}' > package.json
@@ -41,12 +44,12 @@
 // RIPPLE_REAL_RUN_WAKE=opencode bun run real-run   (scripts/opencode-run.ts, ADR 0037)
 //   Two OpenCode sessions on one shared OpenCode service, waking through it. Needs OpenCode v2.5.1
 //   in dist/harnesses/opencode: opencode-darwin-arm64.zip and SHA256SUMS from its GitHub release in
-//   download/, the zip unpacked into bin/, and the operator's OpenCode login. Run it alone, under
+//   download/, the zip unpacked into bin/, and the install's own login (above). Run it alone, under
 //   the host lock: sh scripts/host-lock.sh "$(git rev-parse --git-common-dir)/ripple-validate.lock" bun scripts/real-run.ts
 // RIPPLE_REAL_RUN_WAKE=omp bun run real-run   (scripts/omp-run.ts, ADR 0043)
 //   Two long-lived OMP sessions (RPC mode) with Ripple's OMP extension, waking through the
 //   daemon's in-session route. Needs OMP as above (the installed version, logged in).
-// RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/claude-sonnet-5.5),
+// RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/gpt-6-luna),
 // and both agents' model in the OpenCode mode.
 // Each pair writes its evidence to its own folder under docs/evidence/.
 
@@ -62,7 +65,6 @@ import {
   omp,
   ompBinaryIn,
   openCode,
-  openCodeLoginIn,
   type Place,
   type Session,
   sessionGraceMilliseconds,
@@ -96,14 +98,16 @@ import { renderOpenCodeTranscript } from './transcripts';
 
 const root = join(import.meta.dir, '..');
 const binary = join(root, 'dist', 'ripple');
-const builderModel =
-  process.env.RIPPLE_REAL_RUN_BUILDER_MODEL ?? 'github-copilot/claude-sonnet-5.5';
+const builderModel = process.env.RIPPLE_REAL_RUN_BUILDER_MODEL ?? 'github-copilot/gpt-6-luna';
 const harnessesRoot = harnessesDirectory(await gitCommonDirectory(root), process.env);
 const ompRoot = join(harnessesRoot, 'omp');
 const ompBinary = ompBinaryIn(ompRoot);
 const limits = { timeoutMinutes: 25, graceMilliseconds: sessionGraceMilliseconds };
 const home = homedir();
-const builderHarness = openCode({ model: builderModel, login: openCodeLoginIn(home, process.env) });
+const builderHarness = openCode({
+  model: builderModel,
+  installRoot: join(harnessesRoot, 'opencode'),
+});
 
 // The OpenCode mode: one top-level catch prints what failed, without a stack, and exits 1.
 if (wakeModeOf(process.env.RIPPLE_REAL_RUN_WAKE) === 'opencode') {

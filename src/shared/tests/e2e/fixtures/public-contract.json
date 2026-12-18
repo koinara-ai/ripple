@@ -1151,6 +1151,7 @@
       "  hold release <id>                        run the message's remaining hooks and deliver it if they pass",
       "  hold reject <id>                         reject a held message for good",
       "  hook list                                list the hooks the daemon runs, in chain order",
+      "  waiting [--json]                         list the held messages and pending questions of every agent, oldest first",
       "  inspect inbox <agent>                    list an agent's open messages, without content",
       "  inspect message <id>                     show one message with its content and states",
       "  inspect conversation <id>                show every message of the conversation of a message",
@@ -1167,7 +1168,7 @@
       "  wake install omp [--dir <path>]...       install the OMP extension that wakes an idle OMP agent",
       "  --version                                print the version",
       "  --help                                   print this help",
-      "  agent, hold, hook and inspect commands take --config <path>, to reach the daemon its [daemon] table names"
+      "  agent, hold, hook, inspect and waiting commands take --config <path>, to reach the daemon its [daemon] table names"
     ],
     "usage": [
       {
@@ -1243,6 +1244,12 @@
         "exitCode": 2
       },
       {
+        "command": "ripple waiting extra",
+        "stdout": [],
+        "stderr": ["usage: ripple waiting [--json]"],
+        "exitCode": 2
+      },
+      {
         "command": "ripple call",
         "stdout": [],
         "stderr": [
@@ -1291,6 +1298,7 @@
           "  hold release <id>                        run the message's remaining hooks and deliver it if they pass",
           "  hold reject <id>                         reject a held message for good",
           "  hook list                                list the hooks the daemon runs, in chain order",
+          "  waiting [--json]                         list the held messages and pending questions of every agent, oldest first",
           "  inspect inbox <agent>                    list an agent's open messages, without content",
           "  inspect message <id>                     show one message with its content and states",
           "  inspect conversation <id>                show every message of the conversation of a message",
@@ -1307,7 +1315,7 @@
           "  wake install omp [--dir <path>]...       install the OMP extension that wakes an idle OMP agent",
           "  --version                                print the version",
           "  --help                                   print this help",
-          "  agent, hold, hook and inspect commands take --config <path>, to reach the daemon its [daemon] table names"
+          "  agent, hold, hook, inspect and waiting commands take --config <path>, to reach the daemon its [daemon] table names"
         ],
         "exitCode": 2
       }

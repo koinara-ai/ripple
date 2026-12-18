@@ -23,6 +23,22 @@ export class MessageLookupService {
     return found.getOrThrow();
   }
 
+  // A page of the operator's starts after a stored message: the last of the previous page, in
+  // whatever state it is now.
+  async checkStoredCursor(after: Maybe<MessageId>): Promise<void> {
+    if (after.isNone()) {
+      return;
+    }
+    const cursor = after.getOrThrow();
+    if ((await this.messageRepository.findById(cursor)).isNone()) {
+      throw DomainError.createValidation(
+        'invalid_argument',
+        `cursor must be the next_cursor of an earlier page: no message has the id ${cursor.value}.`,
+        { argument: 'cursor' },
+      );
+    }
+  }
+
   // A page starts after a message the agent sent or received, as the previous page ended.
   async checkCursor(agent: AgentName, after: Maybe<MessageId>): Promise<void> {
     if (after.isNone()) {

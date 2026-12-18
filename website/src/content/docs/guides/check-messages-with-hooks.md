@@ -31,7 +31,7 @@ ripple config check
 ripple serve --config ripple.toml
 ```
 
-`ripple config check` prints `ripple.toml is valid.` for a valid file. `ripple serve` names the hooks of each gate, in the order they run, before it serves:
+[`ripple config check`](/ripple/reference/cli/#ripple-config-check) prints `ripple.toml is valid.` for a valid file. [`ripple serve`](/ripple/reference/cli/#ripple-serve) names the hooks of each gate, in the order they run, before it serves:
 
 ```text
 Send hooks: outside.
@@ -126,8 +126,8 @@ msg_yet6zc9371358xtyzbv3  2026-12-13T20:07:42.642Z  builder-1  coordinator  resu
 
 The operator decides each one:
 
-- `ripple hold release <id>` lets the message reach its recipient. Ripple first runs the `deliver` hooks that the message has not met. It prints `Released <id>.` when they all pass, `<id> is held again by <hook>: <reason>` when one holds it again, or `<id> was rejected by <hook>: <reason>` when one refuses it. It also refuses the release of a message that starts a conversation, and the message stays held, when the sender can no longer send to the recipient: see [`ripple hold release`](/ripple/reference/cli/#ripple-hold-release).
-- `ripple hold reject <id>` keeps the message from its recipient for good. The sender learns of the rejection from `wait`, with the state `rejected`. A rejected question comes instead as an abandoned question, with the cause `rejected`.
+- [`ripple hold release <id>`](/ripple/reference/cli/#ripple-hold-release) lets the message reach its recipient. Ripple first runs the `deliver` hooks that the message has not met. It prints `Released <id>.` when they all pass, `<id> is held again by <hook>: <reason>` when one holds it again, or `<id> was rejected by <hook>: <reason>` when one refuses it. It also refuses the release of a message that starts a conversation, and the message stays held, when the sender can no longer send to the recipient: see [`ripple hold release`](/ripple/reference/cli/#ripple-hold-release).
+- [`ripple hold reject <id>`](/ripple/reference/cli/#ripple-hold-reject) keeps the message from its recipient for good. The sender learns of the rejection from [`wait`](/ripple/reference/tools/#wait), with the state `rejected`. A rejected question comes instead as an abandoned question, with the cause `rejected`.
 
 While a hold stands, the sender cannot reply to the message. [`reply`](/ripple/reference/tools/#reply) refuses it:
 
@@ -168,21 +168,39 @@ The `<version>` stands for the version `ripple --version` prints. The audit even
 
 To alert on what happens without an audit hook, watch the lines that [`ripple serve`](/ripple/reference/cli/#ripple-serve) writes. Each hold reads `hook <hook> held <id> from <from> to <to>: <reason>`, and a failed run names its hook.
 
-## 5. Check which hooks run
+## 5. Alert the operator when a message is held
 
-`ripple hook list` shows every hook the daemon runs, in the order they run:
+A hold that nobody sees is a silent stall: the message waits, and so does its sender. An audit hook on `held` runs right after each hold is stored, the loop guard's holds included, so it can tell you. The [example hook](https://github.com/koinara-ai/ripple/blob/main/examples/hooks/alertOnHold.ts) reads the event, builds one alert from the message's kind, id and agents, and shows it as a desktop pop-up: `osascript` on macOS, `notify-send` on Linux. Save it where your hooks live, made executable with `chmod +x`, and declare it:
+
+```toml
+[[hook]]
+name = "alert-on-hold"
+on = "held"
+run = ["/home/ada/hooks/alertOnHold.ts"]
+```
+
+Check the file and restart as in step 1. When `builder-1` sends the result of step 3, the operator's desktop shows a pop-up titled `Ripple holds a message`, with the text `Held result msg_yet6zc9371358xtyzbv3 from builder-1 to coordinator. Run: ripple hold list`. [`ripple hold list`](/ripple/reference/cli/#ripple-hold-list) gives the hook and the reason.
+
+To reach a chat or a pager instead, set `RIPPLE_ALERT_URL` to its address in the daemon's environment. The hook then posts the same text there with `curl`, and shows no desktop pop-up. The alert never holds the body, which an audit event does not carry. A daemon with no desktop session, such as one a service manager starts, cannot show a pop-up, so it needs that address.
+
+The hook exits `1` when its notification command fails, so Ripple logs the failure and never retries it, as step 4 says. An alert is best effort, and [`ripple hold list`](/ripple/reference/cli/#ripple-hold-list) stays the way to find every hold.
+
+## 6. Check which hooks run
+
+[`ripple hook list`](/ripple/reference/cli/#ripple-hook-list) shows every hook the daemon runs, in the order they run:
 
 ```sh
 ripple hook list
 ```
 
 ```text
-NAME        ON       FROM       TO         KIND    ACTION                                            TELL SENDER  DEFAULT  REASON
-outside     send     *          partner-*  *       refuse                                            yes          no       No messages leave the team.
-no-secrets  send     *          *          *       run /home/ada/hooks/no-secrets (5000 ms, closed)  yes          no
-loop-guard  deliver  *          *          *       hold at 60 in 600s                                yes          yes      These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject.
-review      deliver  builder-*  *          result  hold                                              no           no       A lead checks results first.
-ledger      sent     *          *          *       run /home/ada/hooks/ledger (5000 ms)              no           no
+NAME           ON       FROM       TO         KIND    ACTION                                            TELL SENDER  DEFAULT  REASON
+outside        send     *          partner-*  *       refuse                                            yes          no       No messages leave the team.
+no-secrets     send     *          *          *       run /home/ada/hooks/no-secrets (5000 ms, closed)  yes          no
+loop-guard     deliver  *          *          *       hold at 60 in 600s                                yes          yes      These two agents exchanged 60 messages in 10 minutes. Check for a loop, then release or reject.
+review         deliver  builder-*  *          result  hold                                              no           no       A lead checks results first.
+ledger         sent     *          *          *       run /home/ada/hooks/ledger (5000 ms)              no           no
+alert-on-hold  held     *          *          *       run /home/ada/hooks/alertOnHold.ts (5000 ms)      no           no
 ```
 
 `loop-guard` is the default hook. It runs unless `ripple.toml` turns it off, as [Messages held for the operator](/ripple/learn/handling-messages/#messages-held-for-the-operator) describes.

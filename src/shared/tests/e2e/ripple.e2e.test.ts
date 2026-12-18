@@ -68,7 +68,9 @@ describe('ripple', () => {
       'inspect search <agent> [--text <words>] [--from <agent>] [--kind <kind>]',
     );
     expect(result.stdout).toContain('inspect conversation <id>');
-    expect(result.stdout).toContain('agent, hold, hook and inspect commands take --config <path>');
+    expect(result.stdout).toContain(
+      'agent, hold, hook, inspect and waiting commands take --config <path>',
+    );
     expect(result.stdout).toContain(
       '  agent list                               list the agents with their status and presence\n',
     );

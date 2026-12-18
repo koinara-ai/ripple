@@ -14,7 +14,7 @@ import {
   openCode,
   openCodeCommand,
   openCodeConfigurationOf,
-  openCodeLoginIn,
+  openCodeLoginCommand,
   openCodeSharedEnvironment,
   openCodeSharedRunCommand,
   sessionEnvironment,
@@ -159,7 +159,11 @@ describe('The command of a harness', () => {
     expect(command).toEqual(['/h/omp/omp', '--mode', 'rpc', '--auto-approve', '--cwd', '/run/ws']);
   });
   it('runs OpenCode standalone, with the model it is given', () => {
-    const command = openCodeCommand({ model: 'github-copilot/claude-sonnet-5.5', prompt: 'Go.' });
+    const command = openCodeCommand({
+      binary: 'opencode',
+      model: 'github-copilot/claude-sonnet-5.5',
+      prompt: 'Go.',
+    });
 
     expect(command).toEqual([
       'opencode',
@@ -200,7 +204,7 @@ describe('The environment of a session', () => {
     const environment = sessionEnvironment(
       parent,
       place,
-      openCode({ model: 'm', login: '/home/ada/auth.json' }).environment(place),
+      openCode({ model: 'm', installRoot: '/h/opencode' }).environment(place),
     );
 
     expect(environment.OPENCODE_DISABLE_CLAUDE_CODE).toBe('1');
@@ -256,7 +260,7 @@ describe('The launch plan of a harness', () => {
   it("writes OpenCode's configuration in the workspace and runs the model given", () => {
     const plan = openCode({
       model: 'github-copilot/claude-sonnet-5.5',
-      login: '/home/ada/auth.json',
+      installRoot: '/h/opencode',
     }).plan(launch);
 
     expect({ files: plan.files, model: plan.command.at(-2) }).toEqual({
@@ -273,7 +277,7 @@ describe('The launch plan of a harness', () => {
 
 describe("OpenCode's own places", () => {
   const place = { workspace: '/run/ws', runDirectory: '/run', configuration: '/run/config' };
-  const harness = openCode({ model: 'm', login: '/home/ada/.local/share/opencode/auth.json' });
+  const harness = openCode({ model: 'm', installRoot: '/h/opencode' });
 
   it('starts a session on the shared service, never standalone, with the model it is given', () => {
     const command = openCodeSharedRunCommand({
@@ -296,47 +300,26 @@ describe("OpenCode's own places", () => {
       'Go.',
     ]);
   });
-  it("gives the shared service and its clients the run's HOME and every XDG folder", () => {
-    expect(openCodeSharedEnvironment('/run')).toEqual({
-      HOME: '/run/home',
+  it("gives the shared service and its clients the install's HOME and data folder and the run's other XDG folders", () => {
+    expect(openCodeSharedEnvironment('/run', '/h/opencode')).toEqual({
+      HOME: '/h/opencode/home',
       XDG_CONFIG_HOME: '/run/config',
-      XDG_DATA_HOME: '/run/data',
+      XDG_DATA_HOME: '/h/opencode/data',
       XDG_STATE_HOME: '/run/state',
       XDG_CACHE_HOME: '/run/cache',
       OPENCODE_DISABLE_CLAUDE_CODE: '1',
     });
   });
-  it("finds the operator's login in their data folder", () => {
-    const logins = [
-      openCodeLoginIn('/home/ada', {}),
-      openCodeLoginIn('/home/ada', { XDG_DATA_HOME: '/data/ada' }),
-    ];
-
-    expect(logins).toEqual([
-      '/home/ada/.local/share/opencode/auth.json',
-      '/data/ada/opencode/auth.json',
-    ]);
+  it('tells the operator how to log in once inside the isolated install', () => {
+    expect(openCodeLoginCommand('/h/opencode')).toBe(
+      'env HOME=/h/opencode/home XDG_DATA_HOME=/h/opencode/data /h/opencode/bin/opencode auth login --standalone',
+    );
   });
-  it("gives a session a HOME of its own, so it reads none of the operator's skills", () => {
-    const environment = harness.environment(place);
-
-    expect(environment).toEqual({
-      HOME: '/run/opencode-home',
-      XDG_DATA_HOME: '/run/opencode-data',
+  it("gives a session the install's HOME, so it reads none of the operator's skills or login", () => {
+    expect(harness.environment(place)).toEqual({
+      HOME: '/h/opencode/home',
+      XDG_DATA_HOME: '/h/opencode/data',
       OPENCODE_DISABLE_CLAUDE_CODE: '1',
-    });
-  });
-  it("keeps only the operator's login in the session's data folder", () => {
-    const plan = harness.plan({ ...place, url: 'u', token: 't', agent: 'builder', prompt: 'Go.' });
-
-    expect({ links: plan.links, folders: plan.folders }).toEqual({
-      links: [
-        {
-          path: '/run/opencode-data/opencode/auth.json',
-          target: '/home/ada/.local/share/opencode/auth.json',
-        },
-      ],
-      folders: ['/run/opencode-home'],
     });
   });
 });
@@ -424,8 +407,8 @@ describe('The whole launch plan of each harness', () => {
       version: ['/h/omp/node_modules/.bin/omp', '--version'],
     });
   });
-  it('runs OpenCode with its configuration, its own home and its login, with the prompt', () => {
-    const plan = openCode({ model: 'm', login: '/home/ada/auth.json' }).plan(launch);
+  it('runs OpenCode from its isolated install, with its configuration and the prompt', () => {
+    const plan = openCode({ model: 'm', installRoot: '/h/opencode' }).plan(launch);
 
     expect(plan).toEqual({
       files: [
@@ -434,10 +417,10 @@ describe('The whole launch plan of each harness', () => {
           content: openCodeConfigurationOf(launch.url, launch.token),
         },
       ],
-      links: [{ path: '/run/opencode-data/opencode/auth.json', target: '/home/ada/auth.json' }],
-      folders: ['/run/opencode-home'],
+      links: [],
+      folders: ['/h/opencode/home', '/h/opencode/data'],
       command: [
-        'opencode',
+        '/h/opencode/bin/opencode',
         'run',
         '--standalone',
         '--auto',
