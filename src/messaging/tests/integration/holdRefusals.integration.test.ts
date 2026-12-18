@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import { refusalOf, successOf } from '@/messaging/tests/e2e/toolCalls';
 import { hookSetOf } from '@/messaging/tests/unit/domain/hookSetOf';
@@ -18,7 +18,7 @@ describe.each(['modern', 'legacy'] as const)(
     let lead: Client;
     let builder: Client;
 
-    beforeAll(async () => {
+    beforeEach(async () => {
       daemon = await startInProcessDaemon(
         undefined,
         undefined,
@@ -40,7 +40,7 @@ describe.each(['modern', 'legacy'] as const)(
       await daemon.addAgent('held-1');
     });
 
-    afterAll(async () => {
+    afterEach(async () => {
       await Promise.all([lead.close(), builder.close()]);
       await daemon.stop();
     });

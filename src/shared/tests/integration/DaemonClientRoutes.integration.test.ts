@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,9 +18,8 @@ import {
   version,
 } from './inProcessDaemon';
 
-// The client against the daemon's real request handler, served in this process. The daemon is
-// shared by the whole file, so each test owns the agent names it uses. A test may put a fault
-// around the handler for itself.
+// The client against the daemon's real request handler, served in this process, one daemon per
+// test. A test may put a fault around the handler for itself.
 describe("The daemon client on the operator API's routes", () => {
   let daemon: InProcessDaemon;
   const passThrough: Around = (_request, next) => next();
@@ -39,7 +38,7 @@ describe("The daemon client on the operator API's routes", () => {
     return held.promise;
   };
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     // The listings page through more messages of one pair than loop-guard lets through (ADR 0025).
     daemon = await startInProcessDaemon(
       (request, next) => fault(request, next),
@@ -48,11 +47,8 @@ describe("The daemon client on the operator API's routes", () => {
     );
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     fault = passThrough;
-  });
-
-  afterAll(async () => {
     await daemon.stop();
   });
 
@@ -210,7 +206,8 @@ describe("The daemon client on the operator API's routes", () => {
       return Object(result.structuredContent) as { id: string; sent_at: string };
     };
 
-    beforeAll(async () => {
+    beforeEach(async () => {
+      crowded.length = 0;
       sender = await connectInProcess(daemon, await daemon.addAgent('sender'));
       await daemon.addAgent('reader');
       await daemon.addAgent('empty');
@@ -221,7 +218,7 @@ describe("The daemon client on the operator API's routes", () => {
       }
     });
 
-    afterAll(async () => {
+    afterEach(async () => {
       await sender.close();
     });
 

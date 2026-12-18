@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
 import {
   connectInProcess,
@@ -11,13 +11,13 @@ describe('The in-process daemon', () => {
   let daemon: InProcessDaemon;
   const client = () => new DaemonClient(daemon.dataDirectory, daemon.port, version);
 
-  afterAll(async () => {
+  afterEach(async () => {
     await daemon.stop();
   });
 
   // The real client asks with a budget of three operator requests.
   describe('with a budget', () => {
-    beforeAll(async () => {
+    beforeEach(async () => {
       daemon = await startInProcessDaemon(undefined, 3);
     });
 
@@ -49,11 +49,11 @@ describe('The in-process daemon, through its socketless fetch', () => {
   let daemon: InProcessDaemon;
   const client = () => new DaemonClient(daemon.dataDirectory, daemon.port, version);
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     daemon = await startInProcessDaemon();
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await daemon.stop();
   });
 

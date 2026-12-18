@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { Client } from '@modelcontextprotocol/client';
 import type { JsonSchemaType } from '@modelcontextprotocol/server';
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/server/validators/ajv';
@@ -41,7 +41,7 @@ describe('Every tool result, checked in-process against its advertised output sc
   let outputSchemas: Map<string, JsonSchemaType>;
   const checked = new Set<string>();
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     daemon = await startInProcessDaemon();
     coordinator = await connectInProcess(daemon, await daemon.addAgent('coordinator'));
     builder = await connectInProcess(daemon, await daemon.addAgent('builder-1'));
@@ -52,7 +52,7 @@ describe('Every tool result, checked in-process against its advertised output sc
     );
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await coordinator.close();
     await builder.close();
     await daemon.stop();
@@ -111,7 +111,7 @@ describe('Every tool result, checked in-process against its advertised output sc
 describe('The results that holds add, checked in-process against their advertised output schema', () => {
   let daemon: InProcessDaemon;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     daemon = await startInProcessDaemon(
       undefined,
       undefined,
@@ -128,7 +128,7 @@ describe('The results that holds add, checked in-process against their advertise
     );
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await daemon.stop();
   });
 

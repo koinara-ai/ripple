@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,7 +59,7 @@ describe.each(releases)('A store written by ripple %s', (release) => {
   const call = async (agent: Client, name: string, args: Record<string, unknown> = {}) =>
     successOf(await agent.callTool({ name, arguments: args }));
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), 'ripple-released-store-'));
     const path = join(directory, 'ripple.db');
     await copyFile(join(import.meta.dir, '../fixtures/stores', `v${release}`, 'ripple.db'), path);
@@ -78,7 +78,7 @@ describe.each(releases)('A store written by ripple %s', (release) => {
     abandoned = entries(await call(builder, 'wait', { timeout_seconds: 0 }), 'abandoned');
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await coordinator.close();
     await builder.close();
     await daemon.stop();

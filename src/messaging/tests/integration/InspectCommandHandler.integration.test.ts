@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,9 +15,8 @@ import {
 
 type Receipt = { id: string; sent_at: string };
 
-// The commands against the daemon's real request handler, served in this process. The daemon is
-// shared by the whole file, so each test owns the agents and words it inspects; the coordinator
-// asks and the builder answers.
+// The commands against the daemon's real request handler, served in this process, one daemon per
+// test; the coordinator asks and the builder answers.
 describe('The inspect commands', () => {
   let daemon: InProcessDaemon;
   let coordinator: Client;
@@ -44,13 +43,13 @@ describe('The inspect commands', () => {
     return { question, answer };
   };
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     daemon = await startInProcessDaemon();
     coordinator = await connectInProcess(daemon, await daemon.addAgent('coordinator'));
     builder = await connectInProcess(daemon, await daemon.addAgent('builder'));
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await coordinator.close();
     await builder.close();
     await daemon.stop();
@@ -219,7 +218,7 @@ describe('Inspecting a message a deliver hook rewrote', () => {
   let folder: string;
   let daemon: InProcessDaemon;
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     folder = await mkdtemp(join(tmpdir(), 'ripple-inspect-rewrite-'));
     const rewrite = join(folder, 'rewrite.sh');
     const body = ['[data] Plan:', "The sender's copy:", 'Rewritten.'].join('\n');
@@ -234,7 +233,7 @@ describe('Inspecting a message a deliver hook rewrote', () => {
     );
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await daemon.stop();
     await rm(folder, { recursive: true, force: true });
   });

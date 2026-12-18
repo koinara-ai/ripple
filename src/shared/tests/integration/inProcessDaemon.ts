@@ -67,8 +67,10 @@ const withBudget = (around: Around, budget: number): Around => {
 
 // The daemon's real request handler over a migrated store, in memory unless a path is given,
 // served in this process on a free loopback port as `ripple serve` serves it, with its operator
-// token written beside a data directory of its own. Stop it from afterAll or afterEach, so a failing test leaves nothing; a
-// test process that is killed leaves its directory.
+// token written beside a data directory of its own. Start it in beforeEach and stop it in afterEach,
+// so a failing test leaves nothing: what a beforeAll or afterAll runs falls between tests, where the
+// mutation runner cannot credit its coverage to any test (#58). A test process that is killed
+// leaves its directory.
 export const startInProcessDaemon = async (
   around = passThrough,
   budget = 200,
