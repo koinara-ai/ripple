@@ -1,11 +1,17 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { fetchDirectly } from '@/shared/tests/e2e/fetchDirectly';
-import { harnessEnvironment } from '../harness-environment';
-import { endGroup, sessionGraceMilliseconds } from '../headless-harnesses';
+import {
+  carryOut,
+  endGroup,
+  openCodeLoginIn,
+  sessionGraceMilliseconds,
+} from '../headless-harnesses';
 import { run as runCommand, runOrThrow } from '../processes';
 import { track } from './children';
+import { harnessSessions, placeOf, type SessionSetup } from './harness-sessions';
 import { describeSession, type Session } from './harness-transcripts';
 import { workersFor } from './options';
 import { agentNames, type RunSettings } from './plans';
@@ -17,8 +23,8 @@ import { steadyPlans } from './scenarios';
 // Scenario 8 of issue #52: a real Claude Code coordinator and a real OpenCode builder, both
 // headless, exchange a question, an answer and a note through a daemon that carries a steady
 // synthetic load. Their raw transcripts stay in the run folder: they hold the operator's setup.
-// Isolation follows scripts/real-run.ts: a minimal environment, Claude Code with project and local
-// settings only, OpenCode with a config folder of its own.
+// Both sessions are built by scripts/load-test/harness-sessions.ts from the real run's harnesses, so
+// they are isolated the same way, and they work in a folder outside the checkout.
 
 const builderModel =
   process.env.RIPPLE_LOAD_TEST_BUILDER_MODEL ?? 'github-copilot/claude-sonnet-5.5';
@@ -45,20 +51,17 @@ const earlyExitSeconds = 30;
 
 const runSession = async (
   run: LoadRun,
-  name: string,
-  command: string[],
+  { name, plan, environment }: SessionSetup,
   workspace: string,
   folder: string,
 ): Promise<Session> => {
+  const command = await carryOut(plan);
   const transcript = join(folder, `${name}.jsonl`);
   const started = performance.now();
   const child = track(
     Bun.spawn(command, {
       cwd: workspace,
-      env: harnessEnvironment(process.env, {
-        PWD: workspace,
-        XDG_CONFIG_HOME: join(folder, 'harness-config'),
-      }),
+      env: environment,
       stdin: 'ignore',
       stdout: Bun.file(transcript),
       stderr: Bun.file(join(folder, `${name}.stderr.log`)),
@@ -115,7 +118,6 @@ const listConversationMessageIds = async (url: string, token: string) => {
 
 const prepareWorkspace = async (run: LoadRun, folder: string, workspace: string) => {
   await mkdir(join(folder, 'harness-config'), { recursive: true });
-  await mkdir(workspace, { recursive: true });
   // Without the skill the sessions would not know Ripple, and the run would measure nothing.
   await runOrThrow([
     run.settings.options.binary,
@@ -126,36 +128,20 @@ const prepareWorkspace = async (run: LoadRun, folder: string, workspace: string)
     '--dir',
     join(workspace, '.agents', 'skills'),
   ]);
-  const header = (name: string) => ({ Authorization: `Bearer ${run.tokenOf(name)}` });
-  const coordinatorConfiguration = join(folder, 'coordinator.mcp.json');
-  await writeFile(
-    coordinatorConfiguration,
-    JSON.stringify({
-      mcpServers: { ripple: { type: 'http', url: run.mcpUrl(), headers: header('coordinator') } },
-    }),
-    { mode: 0o600 },
-  );
-  await writeFile(
-    join(workspace, 'opencode.json'),
-    JSON.stringify({
-      $schema: 'https://opencode.ai/config.json',
-      mcp: {
-        servers: { ripple: { type: 'remote', url: run.mcpUrl(), headers: header('builder') } },
-      },
-    }),
-    { mode: 0o600 },
-  );
-  return coordinatorConfiguration;
 };
 
 // Both sessions run beside each other. If one cannot run, the other is killed: it would spend
 // model calls on an exchange that cannot happen.
-const runSessions = async (
-  run: LoadRun,
-  coordinatorConfiguration: string,
-  workspace: string,
-  folder: string,
-) => {
+const runSessions = async (run: LoadRun, workspace: string, folder: string) => {
+  const sessions = harnessSessions({
+    url: run.mcpUrl(),
+    tokens: { coordinator: run.tokenOf('coordinator'), builder: run.tokenOf('builder') },
+    prompts: { coordinator: coordinatorPrompt, builder: builderPrompt },
+    model: builderModel,
+    login: openCodeLoginIn(homedir(), process.env),
+    place: placeOf(workspace, folder),
+    parent: process.env,
+  });
   // The coordinator starts 3 s after the builder: a builder that failed by then stops it starting.
   const failure = new AbortController();
   const killOthersOnFailure = (session: Promise<Session>) =>
@@ -164,50 +150,11 @@ const runSessions = async (
       run.killSessions();
       throw error;
     });
-  const builder = killOthersOnFailure(
-    runSession(
-      run,
-      'builder',
-      [
-        'opencode',
-        'run',
-        '--standalone',
-        '--auto',
-        '--format',
-        'json',
-        '--model',
-        builderModel,
-        builderPrompt,
-      ],
-      workspace,
-      folder,
-    ),
-  );
+  const builder = killOthersOnFailure(runSession(run, sessions.builder, workspace, folder));
   const coordinator = killOthersOnFailure(
     Bun.sleep(3_000).then(() => {
       failure.signal.throwIfAborted();
-      return runSession(
-        run,
-        'coordinator',
-        [
-          'claude',
-          '-p',
-          coordinatorPrompt,
-          '--mcp-config',
-          coordinatorConfiguration,
-          '--strict-mcp-config',
-          '--setting-sources',
-          'project,local',
-          '--allowedTools',
-          'mcp__ripple',
-          'Skill',
-          '--output-format',
-          'stream-json',
-          '--verbose',
-        ],
-        workspace,
-        folder,
-      );
+      return runSession(run, sessions.coordinator, workspace, folder);
     }),
   );
   const [built, coordinated] = await Promise.allSettled([builder, coordinator]);
@@ -249,7 +196,8 @@ const describeExchange = async (run: LoadRun) => {
 export const harnesses = async (settings: RunSettings): Promise<RunResult> => {
   const names = agentNames('agent', settings.agents);
   const folder = join(settings.options.out, settings.label);
-  const workspace = join(folder, 'workspace');
+  // Outside the checkout: no harness walks up into it. Removed after the run.
+  const workspace = await mkdtemp(join(tmpdir(), 'ripple-load-test-'));
   const run = await LoadRun.open(
     settings,
     [...names, 'coordinator', 'builder'],
@@ -258,12 +206,9 @@ export const harnesses = async (settings: RunSettings): Promise<RunResult> => {
   );
   await run.startWaiting();
   await run.startSending();
-  const coordinatorConfiguration = await prepareWorkspace(run, folder, workspace);
-  const [builder, coordinator] = await runSessions(
-    run,
-    coordinatorConfiguration,
-    workspace,
-    folder,
+  await prepareWorkspace(run, folder, workspace);
+  const [builder, coordinator] = await runSessions(run, workspace, folder).finally(() =>
+    rm(workspace, { recursive: true, force: true }),
   );
   const messages = await describeExchange(run);
   await run.stopSending();
