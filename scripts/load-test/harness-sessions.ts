@@ -21,8 +21,8 @@ type Setup = {
   tokens: { coordinator: string; builder: string };
   prompts: { coordinator: string; builder: string };
   model: string;
-  // The operator's OpenCode login (openCodeLoginIn), linked into the session's own data folder.
-  login: string;
+  // The isolated install of OpenCode (<harnesses>/opencode), logged in once.
+  installRoot: string;
   place: Place;
   parent: Record<string, string | undefined>;
 };
@@ -44,7 +44,11 @@ const setupOf = (
 });
 
 export const harnessSessions = (setup: Setup) => ({
-  builder: setupOf(openCode({ model: setup.model, login: setup.login }), 'builder', setup),
+  builder: setupOf(
+    openCode({ model: setup.model, installRoot: setup.installRoot }),
+    'builder',
+    setup,
+  ),
   coordinator: setupOf(claudeCode(['mcp__ripple', 'Skill']), 'coordinator', setup),
 });
 

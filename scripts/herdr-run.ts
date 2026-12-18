@@ -14,6 +14,8 @@ import {
   type HeadlessHarness,
   ompBinaryIn,
   omp as ompHarness,
+  openCodeBinaryIn,
+  openCodeLoginCommand,
   type Place,
   sessionEnvironment,
 } from './headless-harnesses';
@@ -86,16 +88,16 @@ const findHarnesses = async (harnessesRoot: string) => {
   const installSteps = `Install the harnesses of the Herdr run as the usage notes at the top of scripts/real-run.ts say:
   Herdr: the release binary for this platform from herdrdev/herdr v0.9.5, as <harnesses>/herdr/herdr
   OMP: an isolated install in <harnesses>/omp, logged in with its own HOME
-  OpenCode: \`opencode\` on PATH, logged in`;
+  OpenCode: an isolated install in <harnesses>/opencode (bin/opencode), logged in with its own HOME: \`${openCodeLoginCommand(join(harnessesRoot, 'opencode'))}\``;
   const herdr = join(harnessesRoot, 'herdr', 'herdr');
   const omp = ompBinaryIn(join(harnessesRoot, 'omp'));
-  const opencode = Bun.which('opencode');
+  const opencode = openCodeBinaryIn(join(harnessesRoot, 'opencode'));
   const missing = [
     ...((await Bun.file(herdr).exists()) ? [] : [herdr]),
     ...((await Bun.file(omp).exists()) ? [] : [omp]),
-    ...(opencode === null ? ['opencode on PATH'] : []),
+    ...((await Bun.file(opencode).exists()) ? [] : [opencode]),
   ];
-  if (missing.length > 0 || opencode === null) {
+  if (missing.length > 0) {
     throw new Error(`The Herdr run is missing ${missing.join(', ')}.\n${installSteps}`);
   }
   return { herdr, omp, opencode };
@@ -382,8 +384,7 @@ export const runHerdrMode = async (options: HerdrRunOptions): Promise<number> =>
       dataDirectory,
       port,
     });
-    // The builder's HOME and its data folder, which holds only the link to the operator's OpenCode
-    // login. Its command is not used: Herdr starts OpenCode's interface.
+    // The builder's folders. Its command is not used: Herdr starts OpenCode's interface.
     await carryOut(
       withoutAppliedConfiguration(
         builder.plan({
@@ -451,7 +452,7 @@ export const runHerdrMode = async (options: HerdrRunOptions): Promise<number> =>
           Bun: Bun.version,
           'Builder model': `${builderModel}, set in the run's own OpenCode config folder`,
           Isolation:
-            "the server and every pane with a minimal environment and no SHELL; OMP with its own HOME and a daemon folder of the run's own; OpenCode with a HOME of its own and a data folder that holds only a link to the operator's login",
+            "the server and every pane with a minimal environment and no SHELL; OMP with its own HOME and a daemon folder of the run's own; OpenCode with the HOME and data folder of its isolated install, where the operator logged in once",
         },
         headers: {
           '.omp/mcp.json': applied.herdrHeaders.coordinator,

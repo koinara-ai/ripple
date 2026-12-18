@@ -4,7 +4,7 @@
 // request.
 //
 // Usage: bun run skill-evals [claude-code|opencode|omp ...] [--scenario <id> ...]
-// RIPPLE_SKILL_EVALS_OPENCODE_MODEL picks OpenCode's model (default github-copilot/claude-sonnet-5.5).
+// RIPPLE_SKILL_EVALS_OPENCODE_MODEL picks OpenCode's model (default github-copilot/gpt-6-luna).
 // RIPPLE_HARNESSES_DIR points at the isolated harness installs (default: dist/harnesses of the main
 // checkout; scripts/real-run.ts shows how to install OMP there).
 //
@@ -23,7 +23,6 @@ import {
   harnessesDirectory,
   omp,
   openCode,
-  openCodeLoginIn,
   versionEnvironment,
 } from './headless-harnesses';
 import { eachUntilStopping, LiveProcesses, removeOnce, stopOnInterruption } from './live-processes';
@@ -58,11 +57,10 @@ const reportDirectory = join(
   new Date().toISOString().replaceAll(':', '-'),
 );
 const harnessesRoot = harnessesDirectory(await gitCommonDirectory(root), process.env);
-const openCodeModel =
-  process.env.RIPPLE_SKILL_EVALS_OPENCODE_MODEL ?? 'github-copilot/claude-sonnet-5.5';
+const openCodeModel = process.env.RIPPLE_SKILL_EVALS_OPENCODE_MODEL ?? 'github-copilot/gpt-6-luna';
 const harnesses: Record<HarnessName, HeadlessHarness> = {
   'claude-code': claudeCode(['mcp__ripple', 'Skill', 'Read', 'Write', 'Edit', 'Glob', 'Grep']),
-  opencode: openCode({ model: openCodeModel, login: openCodeLoginIn(home, process.env) }),
+  opencode: openCode({ model: openCodeModel, installRoot: join(harnessesRoot, 'opencode') }),
   omp: omp(join(harnessesRoot, 'omp')),
 };
 
