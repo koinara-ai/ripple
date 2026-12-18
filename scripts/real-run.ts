@@ -49,7 +49,7 @@
 // RIPPLE_REAL_RUN_WAKE=omp bun run real-run   (scripts/omp-run.ts, ADR 0043)
 //   Two long-lived OMP sessions (RPC mode) with Ripple's OMP extension, waking through the
 //   daemon's in-session route. Needs OMP as above (the installed version, logged in).
-// RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/claude-sonnet-5.5),
+// RIPPLE_REAL_RUN_BUILDER_MODEL picks the builder's model (default github-copilot/gpt-6-luna),
 // and both agents' model in the OpenCode mode.
 // Each pair writes its evidence to its own folder under docs/evidence/.
 
@@ -98,8 +98,7 @@ import { renderOpenCodeTranscript } from './transcripts';
 
 const root = join(import.meta.dir, '..');
 const binary = join(root, 'dist', 'ripple');
-const builderModel =
-  process.env.RIPPLE_REAL_RUN_BUILDER_MODEL ?? 'github-copilot/claude-sonnet-5.5';
+const builderModel = process.env.RIPPLE_REAL_RUN_BUILDER_MODEL ?? 'github-copilot/gpt-6-luna';
 const harnessesRoot = harnessesDirectory(await gitCommonDirectory(root), process.env);
 const ompRoot = join(harnessesRoot, 'omp');
 const ompBinary = ompBinaryIn(ompRoot);

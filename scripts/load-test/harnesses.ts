@@ -26,8 +26,7 @@ import { steadyPlans } from './scenarios';
 // Both sessions are built by scripts/load-test/harness-sessions.ts from the real run's harnesses, so
 // they are isolated the same way, and they work in a folder outside the checkout.
 
-const builderModel =
-  process.env.RIPPLE_LOAD_TEST_BUILDER_MODEL ?? 'github-copilot/claude-sonnet-5.5';
+const builderModel = process.env.RIPPLE_LOAD_TEST_BUILDER_MODEL ?? 'github-copilot/gpt-6-luna';
 
 const coordinatorPrompt = `You are the agent "coordinator" in Ripple, and the agent "builder" is waiting for you.
 Load the ripple skill and follow it.
