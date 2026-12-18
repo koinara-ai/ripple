@@ -1,18 +1,24 @@
 import { beforeAll, describe, expect, it } from 'bun:test';
 import { appendFileSync } from 'node:fs';
-import { startDaemon } from '@/shared/tests/e2e/daemonProcess';
+import { createDataDirectory, startDaemon } from '@/shared/tests/e2e/daemonProcess';
 
-// Run by stopsSpawnedChildren.e2e.test.ts as a nested `bun test`: each case starts a daemon,
-// records its pid in RIPPLE_PIDS_FILE and never stops it.
-const record = (pid: number) => appendFileSync(process.env.RIPPLE_PIDS_FILE ?? '', `${pid}\n`);
+// Run by stopsSpawnedChildren.e2e.test.ts as a nested `bun test`: each case starts a daemon with
+// the data directory it creates itself and one with a directory from createDataDirectory, records
+// the pids in RIPPLE_PIDS_FILE and the directories in RIPPLE_DIRECTORIES_FILE, and never stops or
+// removes any of them.
+const start = async () => {
+  const own = await startDaemon();
+  const given = await createDataDirectory();
+  const other = await startDaemon(given);
+  appendFileSync(process.env.RIPPLE_PIDS_FILE ?? '', `${own.pid}\n${other.pid}\n`);
+  appendFileSync(process.env.RIPPLE_DIRECTORIES_FILE ?? '', `${own.dataDirectory}\n${given}\n`);
+};
 
 describe('daemons a test never stops', () => {
-  beforeAll(async () => {
-    record((await startDaemon()).pid);
-  });
+  beforeAll(start);
 
   it('fails an assertion', async () => {
-    record((await startDaemon()).pid);
+    await start();
 
     expect('failed').toBe('passed');
   });
@@ -20,7 +26,7 @@ describe('daemons a test never stops', () => {
   it(
     'times out',
     async () => {
-      record((await startDaemon()).pid);
+      await start();
       await Bun.sleep(60_000);
     },
     { timeout: 5_000 },

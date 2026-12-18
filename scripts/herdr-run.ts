@@ -56,6 +56,9 @@ export type HerdrRunOptions = {
   home: string;
   builder: HeadlessHarness;
   builderModel: string;
+  // Where a failed run's evidence stays, and the removal of the run's folder at its end.
+  failedEvidence: string;
+  removeRun: () => Promise<void>;
 };
 
 type Panes = { coordinator: string; builder: string };
@@ -171,12 +174,6 @@ const readPanes = async (server: HerdrServer, panes: Panes): Promise<PaneTexts> 
   return { coordinator, builder };
 };
 
-// Each pane's text, for debugging, goes to the run directory and never to the repository.
-const writePaneCopies = async (runDirectory: string, texts: PaneTexts) => {
-  await writeFile(join(runDirectory, 'coordinator.pane.txt'), texts.coordinator.join('\n'));
-  await writeFile(join(runDirectory, 'builder.pane.txt'), texts.builder.join('\n'));
-};
-
 // The builder's pane learns nothing from Ripple until the builder's own first MCP request reports
 // it (ADR 0022), and a note sent before then wakes nobody, silently. So the coordinator is prompted
 // only once OpenCode's footer shows its one MCP server, Ripple, connected; without that sign the
@@ -192,7 +189,7 @@ const waitForBuilderConnection = async (server: HerdrServer, panes: Panes, live:
     await Bun.sleep(pollMilliseconds);
   }
   throw new Error(
-    `the builder's OpenCode showed no connected MCP server within ${connectionTimeoutMilliseconds / 1000} s: its pane is copied to builder.pane.txt in the run directory`,
+    `the builder's OpenCode showed no connected MCP server within ${connectionTimeoutMilliseconds / 1000} s`,
   );
 };
 
@@ -335,8 +332,18 @@ const writeEvidence = async (files: EvidenceFiles) => {
 // LiveProcesses from its spawn, which stops it at the end and on SIGINT, SIGTERM or SIGHUP: a stray
 // agent keeps spending model calls.
 export const runHerdrMode = async (options: HerdrRunOptions): Promise<number> => {
-  const { root, binary, place, dataDirectory, harnessesRoot, home, builder, builderModel } =
-    options;
+  const {
+    root,
+    binary,
+    place,
+    dataDirectory,
+    harnessesRoot,
+    home,
+    builder,
+    builderModel,
+    failedEvidence,
+    removeRun,
+  } = options;
   const { runDirectory, workspace } = place;
   const installs = await findHarnesses(harnessesRoot);
   const coordinator = ompHarness(join(harnessesRoot, 'omp'));
@@ -354,8 +361,10 @@ export const runHerdrMode = async (options: HerdrRunOptions): Promise<number> =>
   const live = new LiveProcesses();
   // OpenCode detaches a daemon (opencode-pty) that no pane's process group holds: it runs from the
   // run directory, so the last sweep finds it.
-  const settle = stopOnInterruption(live, () => stopProcessesUnder([runDirectory]));
-  let opened: { server: HerdrServer; panes: Panes } | undefined;
+  const settle = stopOnInterruption(live, async () => {
+    await stopProcessesUnder([runDirectory]);
+    await removeRun();
+  });
   try {
     const server = await HerdrServer.start({ binary: installs.herdr, live });
     const { port, log } = await startDaemon({
@@ -388,7 +397,6 @@ export const runHerdrMode = async (options: HerdrRunOptions): Promise<number> =>
       ),
     );
     const panes = await openPanes(server, { place, installs, coordinator, builder });
-    opened = { server, panes };
     console.log(
       `real run: Herdr panes ${panes.coordinator} (coordinator) and ${panes.builder} (builder), daemon on port ${port}`,
     );
@@ -413,9 +421,7 @@ export const runHerdrMode = async (options: HerdrRunOptions): Promise<number> =>
     const { summaries, messages } = await collectConversation(daemon, applied.tokens.coordinator);
     const checklist = checkHerdrRun(summaries, records, server.promptsSent());
     const passed = herdrRunPassed({ checklist, timedOut: watch.timedOut });
-    const directory = passed
-      ? join(root, 'docs', 'evidence', 'herdr-wake')
-      : join(runDirectory, 'evidence');
+    const directory = passed ? join(root, 'docs', 'evidence', 'herdr-wake') : failedEvidence;
     const temporary = { alias: tmpdir(), real: await realpath(tmpdir()) };
     const redaction = {
       ...runPlacesOf({
@@ -465,12 +471,6 @@ export const runHerdrMode = async (options: HerdrRunOptions): Promise<number> =>
     );
     return passed ? 0 : 1;
   } finally {
-    if (opened !== undefined) {
-      const { server, panes } = opened;
-      await readPanes(server, panes)
-        .then((texts) => writePaneCopies(runDirectory, texts))
-        .catch(() => undefined);
-    }
     await settle();
   }
 };
