@@ -18,9 +18,9 @@ Every text the commands print from a daemon's answer, such as a refusal's messag
 | `0` | Done. |
 | `1` | [Refused](/ripple/learn/retries/#refusal) or failed. The reason is on stderr. |
 | `2` | Usage error. When the parser refuses an option or an argument, stderr names the problem, such as `Unknown option '--bogus'`, then the command's `usage:` line. `serve`, `config check`, `apply` and `skill install` name it too. So does [`call`](#ripple-call). |
-| `3` | No daemon could be reached, or one did not answer in time: [Operator requests](/ripple/reference/limits/#operator-requests). |
+| `3` | No daemon could be reached, or one that does not answer in time: [Operator requests](/ripple/reference/limits/#operator-requests). |
 | | [`ripple call`](#ripple-call) uses the same four codes, with a refusal's JSON on stdout too. |
-| `130`, `143` | On Linux and macOS, SIGINT (`130`) or SIGTERM (`143`) [interrupted `ripple apply`](#ripple-apply): 128 plus the signal's number. A [`ripple call`](#ripple-call) that SIGINT or SIGTERM ended exits so too, as the shell reports it. |
+| `130`, `143` | On Linux and macOS, SIGINT (`130`) or SIGTERM (`143`) [interrupted `ripple apply`](#ripple-apply): 128 plus the signal's number. A [`ripple call`](#ripple-call) stopped by SIGINT or SIGTERM exits so too, as the shell reports it. |
 
 ## What may change between releases
 

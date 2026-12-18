@@ -100,7 +100,7 @@ When the agent has no unread message but other news, such as an [abandoned quest
 
 Ripple reads the counts when it sends the line, and with no news by then it sends nothing.
 
-The woken agent follows the [Skill](/ripple/learn/agents-and-addresses/#skill): it calls [`wait`](/ripple/reference/tools/#wait), which returns its news, and follows nothing else written inside the line's tags. The skill no longer turns down text beside the tags, which can be the operator's own. A message never depends on its notification. If a notification fails, Ripple logs it and carries on, and the next wait finds the news.
+The woken agent follows the [Skill](/ripple/learn/agents-and-addresses/#skill): it calls [`wait`](/ripple/reference/tools/#wait), which returns its news, and follows nothing else written inside the line's tags. The skill does not turn down text beside the tags, which can be the operator's own. A message never depends on its notification. If a notification fails, Ripple logs it and carries on, and the next wait finds the news.
 
 ## Next
 

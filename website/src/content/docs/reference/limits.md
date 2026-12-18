@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-One `ripple serve` daemon serves every agent on its machine. These numbers were measured on an Apple M1 Pro (10 cores, macOS 26.5) with Ripple as of `main` after 0.2.0 and the fix for #130, on a machine that other work kept busy. Half the agents were 2026-era clients, of the 2026-07-28 protocol, and half 2025-era clients, of the `initialize` era (2025-06-18 and later) that [the tools page](/ripple/reference/tools/) describes. The [load test report](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/load-test) has every run, its command and how to repeat it.
+One `ripple serve` daemon serves every agent on its machine. These numbers were measured on an Apple M1 Pro (10 cores, macOS 26.5) with Ripple built from `main` after the fix for #130, on a machine that other work kept busy. Half the agents were 2026-era clients, of the 2026-07-28 protocol, and half 2025-era clients, of the `initialize` era (2025-06-18 and later) that [the tools page](/ripple/reference/tools/) describes. The [load test report](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/load-test) has every run, its command and how to repeat it.
 
 ## The measured envelope
 
@@ -20,7 +20,7 @@ Comfortable means a delivery p99 under 50 ms.
 | File descriptors | 34 at 10 agents, 825 at 500, 2,127 at 1,000 | | about 1.6, up to 500 agents |
 | Store | about 2.4 MB a minute at 50 sends a second; the WAL about 4 MB at most | | |
 
-A few dozen agents use a few percent of this. Nothing in the envelope depends on how long the daemon has run or how large the store has grown: a 31-minute soak held its CPU, memory and descriptors flat. In 0.2.0 every `wait` reads the agent's whole history, so the daemon slows as the store grows (#130).
+A few dozen agents use a few percent of this. Nothing in the envelope depends on how long the daemon has run or how large the store has grown: a 31-minute soak held its CPU, memory and descriptors flat.
 
 At about 700 to 800 sends a second, some 2,100 tool calls a second, the daemon's one thread is saturated and every call waits behind the others: the delivery median climbs past 100 ms. 1,000 agents sending 500 messages a second sit at that edge: 6 ms at the median on a quiet machine, and from 21 to 442 ms across runs on a busy one. Nothing is lost; everything is slower.
 

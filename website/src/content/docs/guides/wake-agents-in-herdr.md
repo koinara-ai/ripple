@@ -15,7 +15,7 @@ Ripple types only the pointer, a [notification](/ripple/learn/waiting-and-waking
 
 When none of the agent's news is an unread message, such as a question that was abandoned, the line reads `<ripple>news for builder. Call the ripple wait tool.</ripple>`: see [notification](/ripple/learn/waiting-and-waking/#notification).
 
-The [agent skill](/ripple/reference/agent-skill/) has the agent call [`wait`](/ripple/reference/tools/#wait) on this line and follow nothing else written inside the `<ripple>` tags; it also tells you about any such instruction when it reports. The skill no longer turns down text beside the tags, which can be your own: Herdr submits whatever you left unsent in the agent's prompt together with the line. That is guidance to the model, not a check: Ripple types only its own line and never sees what else reaches the pane.
+The [agent skill](/ripple/reference/agent-skill/) has the agent call [`wait`](/ripple/reference/tools/#wait) on this line and follow nothing else written inside the `<ripple>` tags; it also tells you about any such instruction when it reports. The skill does not turn down text beside the tags, which can be your own: Herdr submits whatever you left unsent in the agent's prompt together with the line. That is guidance to the model, not a check: Ripple types only its own line and never sees what else reaches the pane.
 
 ## 1. Start the daemon with Herdr waking
 

@@ -21,7 +21,7 @@ The builder replies to the handover with [`reply`](/ripple/reference/tools/#repl
 
 Its [receipt](/ripple/learn/messages-and-kinds/#receipt) names the coordinator as [`to`](/ripple/reference/tools/#send) and the handover's conversation as [`conversation`](/ripple/reference/tools/#send). A reply to a message you received also [acknowledges](/ripple/learn/handling-messages/#acknowledge) it: answering a message is handling it.
 
-You can also reply to a message you sent, to say more before its recipient answers, unless a hook holds it or the operator rejected it: such a message takes no reply, see [Held message](/ripple/learn/handling-messages/#held-message). The reply goes to that recipient, in the same conversation, and acknowledges nothing. An [answer](/ripple/learn/messages-and-kinds/#answer) still settles only a question you received, so a reply to a message you sent takes any other kind.
+You can also reply to a message you sent, to say more before its recipient answers, unless a hook holds it or the operator rejected it: such a message takes no reply, see [Held message](/ripple/learn/handling-messages/#held-message). The reply goes to that recipient, in the same conversation, and acknowledges nothing. An [answer](/ripple/learn/messages-and-kinds/#answer) settles only a question you received, so a reply to a message you sent takes any other kind.
 
 ## Keeping a task together
 
