@@ -1,4 +1,6 @@
 import type { MessageRepository } from '@/messaging/domain/repositories/MessageRepository';
+import { pageOf, pageSize } from '@/messaging/domain/services/messagePage';
+import { MessageId } from '@/messaging/domain/value-objects/MessageId';
 import type { Transaction } from '@/shared/application/ports/Transaction';
 import { Maybe } from '@/shared/domain/Maybe';
 import { MessageMapper } from './MessageMapper';
@@ -12,10 +14,16 @@ export class ListWaitingUseCase {
     private readonly transaction: Transaction,
   ) {}
 
-  async execute(_cursor?: string): Promise<WaitingListDto> {
+  async execute(cursor?: string): Promise<WaitingListDto> {
+    const after = Maybe.fromNullable(cursor).map((id) => MessageId.create(id, 'cursor'));
     return this.transaction.run(async () => {
-      const listed = await this.messageRepository.findWaiting(Maybe.none(), 100);
-      return { messages: listed.map(MessageMapper.toWaitingSummary) };
+      // One more than a page tells whether another page follows.
+      const listed = await this.messageRepository.findWaiting(after, pageSize + 1);
+      const page = pageOf(listed, { cursorOf: (message) => message.id, pageSize });
+      return {
+        messages: page.items.map(MessageMapper.toWaitingSummary),
+        ...MessageMapper.toNextCursor(page),
+      };
     });
   }
 }

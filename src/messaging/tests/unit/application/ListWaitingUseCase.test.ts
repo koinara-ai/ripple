@@ -113,6 +113,19 @@ describe('The operator listing what waits', () => {
       [later, 'question'],
     ]);
   });
-  it.todo('lists in pages of 100');
+  it('lists in pages of 100, with a cursor only when another page follows', async () => {
+    const useCases = createUseCases();
+    const waiting = [];
+    for (const _ of Array.from({ length: 101 })) {
+      waiting.push(await useCases.send('builder', 'question'));
+    }
+
+    const first = await useCases.listWaiting.execute();
+    const second = await useCases.listWaiting.execute(first.next_cursor);
+
+    expect(first.messages.map(({ id }) => id)).toEqual(waiting.slice(0, 100));
+    expect(first.next_cursor).toBe(waiting[99]);
+    expect(second).toEqual({ messages: [expect.objectContaining({ id: waiting[100] })] });
+  });
   it.todo('refuses a cursor no message has');
 });
