@@ -25,6 +25,7 @@ import { describeHookChains } from '@/messaging/infrastructure/cli/describeHookC
 import { HoldCommandHandler } from '@/messaging/infrastructure/cli/HoldCommandHandler';
 import { HookCommandHandler } from '@/messaging/infrastructure/cli/HookCommandHandler';
 import { InspectCommandHandler } from '@/messaging/infrastructure/cli/InspectCommandHandler';
+import { WaitingCommandHandler } from '@/messaging/infrastructure/cli/WaitingCommandHandler';
 import { WatchCommandHandler } from '@/messaging/infrastructure/cli/WatchCommandHandler';
 import { MessagingFactory } from '@/messaging/infrastructure/MessagingFactory';
 import { AcknowledgeToolHandler } from '@/messaging/infrastructure/mcp/AcknowledgeToolHandler';
@@ -165,6 +166,7 @@ export class Factory {
       listMessages: useCases.listMessages,
       showConversation: useCases.showConversation,
       listHeldMessages: useCases.listHeldMessages,
+      listWaiting: useCases.listWaiting,
       releaseHeldMessage: useCases.releaseHeldMessage,
       rejectHeldMessage: useCases.rejectHeldMessage,
       listHooks: useCases.listHooks,
@@ -203,6 +205,17 @@ export class Factory {
     version: string,
   ): HoldCommandHandler {
     return new HoldCommandHandler(new DaemonClient(dataDirectory, port, version));
+  }
+
+  static createWaitingCommandHandler(
+    dataDirectory: string,
+    port: number,
+    version: string,
+  ): WaitingCommandHandler {
+    return new WaitingCommandHandler(
+      new DaemonClient(dataDirectory, port, version),
+      new SystemClock(),
+    );
   }
 
   static createHookCommandHandler(

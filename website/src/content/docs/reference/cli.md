@@ -9,7 +9,7 @@ One `ripple` binary is both the daemon and the operator's command line. One comm
 
 ## Printed text
 
-Every text the commands print from a daemon's answer, such as a refusal's message, a name, a hook's reason or a message body, and every text `ripple call` prints from its answer, is printed with each control character (C0, DEL and C1), each bidi control (U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069), and U+2028 and U+2029 written as its `\uXXXX` escape. So a line stays one line, and a tab in a body prints as `\u0009`. A line feed still starts a new line. This covers the output of [`ripple watch`](#ripple-watch), [`ripple inspect`](#ripple-inspect-message), the refusals of each command, and the JSON of [`ripple call`](#ripple-call).
+Every text the commands print from a daemon's answer, such as a refusal's message, a name, a hook's reason or a message body, and every text `ripple call` prints from its answer, is printed with each control character (C0, DEL and C1), each bidi control (U+061C, U+200E, U+200F, U+202A to U+202E and U+2066 to U+2069), and U+2028 and U+2029 written as its `\uXXXX` escape. So a line stays one line, and a tab in a body prints as `\u0009`. A line feed still starts a new line. This covers the output of [`ripple watch`](#ripple-watch), [`ripple inspect`](#ripple-inspect-message), [`ripple waiting`](#ripple-waiting), the refusals of each command, and the JSON of [`ripple call`](#ripple-call).
 
 ## Exit codes
 
@@ -37,15 +37,15 @@ The agent tools follow the same rule: [What may change between releases](/ripple
 
 An empty `RIPPLE_DATA_DIR`, `RIPPLE_PORT`, `XDG_DATA_HOME` or `LOCALAPPDATA` counts as unset. `ripple config check`, `ripple skill`, `ripple --version` and `ripple --help` read none of them.
 
-`ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set. `ripple hold` and `ripple hook` do the same. [`ripple call`](#ripple-call) does the same, and never follows a redirect.
+`ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` connect to `127.0.0.1` directly, ignoring any proxy environment variable (`HTTP_PROXY`, `http_proxy`, `ALL_PROXY`, `all_proxy`). They open a new connection for each request, and print no request, even with `BUN_CONFIG_VERBOSE_FETCH` set. `ripple hold`, `ripple hook` and `ripple waiting` do the same. [`ripple call`](#ripple-call) does the same, and never follows a redirect.
 
 ### `RIPPLE_DATA_DIR`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch`, `ripple hold` and `ripple hook`. The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, when [`--data-dir`](#--data-dir) is not given. It wins over the [configuration file](/ripple/reference/configuration-file/#daemon).
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch`, `ripple hold`, `ripple hook` and `ripple waiting`. The [daemon](/ripple/learn/agents-and-addresses/#daemon)'s data directory, when [`--data-dir`](#--data-dir) is not given. It wins over the [configuration file](/ripple/reference/configuration-file/#daemon).
 
 ### `RIPPLE_PORT`
 
-Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch`, `ripple hold` and `ripple hook`. The daemon's port, when [`--port`](#--port) is not given. It wins over the configuration file. [`ripple call`](#ripple-call) reads it too, and reads no configuration file. Default `7475`. For these commands, a value that is not a number from `1` to `65535` is a usage error, exit `2`. `0` is one too: no client can reach a daemon that took a free port, so only [`--port 0`](#--port) asks for one. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too, and so does the [OMP extension](/ripple/guides/wake-agents-in-omp/).
+Used by `ripple serve`, `ripple agent`, `ripple inspect`, `ripple apply`, `ripple watch`, `ripple hold`, `ripple hook` and `ripple waiting`. The daemon's port, when [`--port`](#--port) is not given. It wins over the configuration file. [`ripple call`](#ripple-call) reads it too, and reads no configuration file. Default `7475`. For these commands, a value that is not a number from `1` to `65535` is a usage error, exit `2`. `0` is one too: no client can reach a daemon that took a free port, so only [`--port 0`](#--port) asks for one. The [Ripple plugin](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp)'s server reads it for its URL too, and so does the [OMP extension](/ripple/guides/wake-agents-in-omp/).
 
 ### `RIPPLE_TOKEN`
 
@@ -115,7 +115,7 @@ Reads the `body` argument of [`ripple call`](#ripple-call) from stdin, verbatim,
 
 Names a [configuration file](/ripple/learn/configuration-as-code/#configuration-file). [`ripple serve`](#ripple-serve), [`ripple config check`](#ripple-config-check) and [`ripple apply`](#ripple-apply) take it, and each section below says what it reads from the file.
 
-[`ripple agent`](#ripple-agent-add), [`ripple hold`](#ripple-hold-list), [`ripple hook`](#ripple-hook-list) and [`ripple inspect`](#ripple-inspect-inbox) take it too, as `--config <path>` or `--config=<path>`, anywhere among their arguments. [`ripple watch`](#ripple-watch) does not. They reach the daemon at the port and data directory of the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) table, after [`RIPPLE_PORT`](#ripple_port) and [`RIPPLE_DATA_DIR`](#ripple_data_dir), as [`ripple apply`](#ripple-apply) does. Without `--config`, they read no file. A file that is missing or has errors stops them with exit `1`, as [`ripple config check`](#ripple-config-check) reports it. They do not check that a hook's [`run`](/ripple/reference/configuration-file/#run) names a program, so they still reach a daemon whose hook cannot start. A `--config` with no path, or an empty one, exits `2` with `Option '--config <path>' argument missing` and its usage line on stderr. Given twice, the last path wins.
+[`ripple agent`](#ripple-agent-add), [`ripple hold`](#ripple-hold-list), [`ripple hook`](#ripple-hook-list), [`ripple inspect`](#ripple-inspect-inbox) and [`ripple waiting`](#ripple-waiting) take it too, as `--config <path>` or `--config=<path>`, anywhere among their arguments. [`ripple watch`](#ripple-watch) does not. They reach the daemon at the port and data directory of the file's [`[daemon]`](/ripple/reference/configuration-file/#daemon) table, after [`RIPPLE_PORT`](#ripple_port) and [`RIPPLE_DATA_DIR`](#ripple_data_dir), as [`ripple apply`](#ripple-apply) does. Without `--config`, they read no file. A file that is missing or has errors stops them with exit `1`, as [`ripple config check`](#ripple-config-check) reports it. They do not check that a hook's [`run`](/ripple/reference/configuration-file/#run) names a program, so they still reach a daemon whose hook cannot start. A `--config` with no path, or an empty one, exits `2` with `Option '--config <path>' argument missing` and its usage line on stderr. Given twice, the last path wins.
 
 ### `--data-dir`
 
@@ -165,7 +165,7 @@ Takes `herdr`, `claude-code`, `opencode` or `in-session`: a way the daemon wakes
 
 A [refusal](/ripple/learn/retries/#refusal) is one line on stderr, with exit `1`, except [`ripple apply`](#ripple-apply)'s, which prints one line for each reason. A command that names an agent no one registered gets `No agent is named "<name>". ripple agent list shows the agents.` `ripple inspect search` checks its options first, so with none it gets the message listed below instead.
 
-Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. `ripple hold` and `ripple hook` do too. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. `ripple agent`, `ripple hold`, `ripple hook` and `ripple inspect` take their port from the file too when given [`--config`](#--config). Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
+Before each request, `ripple agent`, `ripple inspect`, `ripple watch` and `ripple apply` read [`operator.token`](#ripple-serve) and check the port it names. `ripple hold`, `ripple hook` and `ripple waiting` do too. They send nothing unless it is the port they are about to reach: `RIPPLE_PORT`, else for `ripple apply` the [`[daemon]`](/ripple/reference/configuration-file/#daemon) port of its file, else `7475`. `ripple agent`, `ripple hold`, `ripple hook`, `ripple inspect` and `ripple waiting` take their port from the file too when given [`--config`](#--config). Otherwise they refuse, where `<data dir>` is the data directory, `<recorded>` the port the file names and `<port>` the one they would reach:
 
 - the file names another port: `The Ripple daemon on <data dir> started on port <recorded>, not <port>: nothing was sent. Set RIPPLE_PORT=<recorded>, or restart the daemon on port <port>.`
 - the file names no port, as a daemon of an earlier release writes it: `The Ripple daemon on <data dir> did not record its port: nothing was sent. Restart the daemon with this binary: stop ripple serve, then start it again.`
@@ -419,6 +419,33 @@ ledger      sent     *          *           *       run /home/ada/hooks/ledger (
 ```
 
 With no hook loaded, as when the file turns `loop-guard` off and declares no other, it prints nothing on stdout and says `No hooks are loaded.` on stderr. Any other argument exits `2` with `usage: ripple hook list`.
+
+## `ripple waiting`
+
+```sh
+ripple waiting [--json]
+```
+
+Lists what waits on someone, across every agent, oldest first: each [held message](/ripple/learn/handling-messages/#held-message) and each [pending question](/ripple/learn/questions/#pending-question). A held question is listed once, as held. `AGE` is the time since the message was sent, in its largest whole unit: `42s`, `5m`, `3h` or `2d`. It changes nothing, and it shows every page:
+
+```text
+AGE  WAITS FOR  ID                        FROM         TO           KIND      HOOK              REASON
+0s   release    msg_zzs4dkee35hsbxkdwpmy  coordinator  builder-1    note      hold-coordinator  Check the coordinator's messages first.
+0s   release    msg_e21dmg9mstwkhjzvg306  coordinator  builder-1    question  hold-coordinator  Check the coordinator's messages first.
+0s   answer     msg_bnb8x7y3623p1det7zyt  builder-1    coordinator  question
+```
+
+`WAITS FOR` is `release` for a held message: the operator [releases](#ripple-hold-release) it or [rejects](#ripple-hold-reject) it. It is `answer` for a pending question, which waits for its recipient's answer. `HOOK` and `REASON` name the hook that holds a message and why, and stay empty for a question.
+
+With `--json`, it prints the same list as one line of JSON, for scripts:
+
+```json
+{"waiting":[{"id":"msg_zzs4dkee35hsbxkdwpmy","waits_for":"release","kind":"note","from":"coordinator","to":"builder-1","conversation":"msg_zzs4dkee35hsbxkdwpmy","sent_at":"2026-12-18T18:07:46.707Z","age_seconds":0,"hook":"hold-coordinator","reason":"Check the coordinator's messages first."},{"id":"msg_e21dmg9mstwkhjzvg306","waits_for":"release","kind":"question","from":"coordinator","to":"builder-1","conversation":"msg_e21dmg9mstwkhjzvg306","sent_at":"2026-12-18T18:07:46.796Z","age_seconds":0,"hook":"hold-coordinator","reason":"Check the coordinator's messages first."},{"id":"msg_bnb8x7y3623p1det7zyt","waits_for":"answer","kind":"question","from":"builder-1","to":"coordinator","conversation":"msg_bnb8x7y3623p1det7zyt","sent_at":"2026-12-18T18:07:46.883Z","age_seconds":0}]}
+```
+
+Each entry has `id`, `waits_for` (`release` or `answer`), `kind`, `from`, `to`, `conversation`, `sent_at` and `age_seconds`. `hook` and `reason` are there only for `release`. With nothing waiting, `--json` prints `{"waiting":[]}`.
+
+With nothing waiting, the table prints nothing on stdout and says `Nothing is waiting.` on stderr. It takes [`--config`](#--config) too. Its refusals are those listed under [Refusals](#refusals), and any other argument exits `2` with `usage: ripple waiting [--json]`. It is an operator command: no [agent tool](/ripple/reference/tools/) lists what waits.
 
 ## `ripple inspect inbox`
 

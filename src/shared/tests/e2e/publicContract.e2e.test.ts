@@ -43,6 +43,7 @@ const usageInvocations = [
   ['config'],
   ['apply', '--bogus'],
   ['watch', 'extra'],
+  ['waiting', 'extra'],
   ['call'],
   ['skill'],
   ['wake'],

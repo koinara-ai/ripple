@@ -111,6 +111,10 @@ export class FakeFailingMessageRepository implements MessageRepository {
     return this.store.findHeld(after, limit);
   }
 
+  findWaiting(after: Maybe<MessageId>, limit: number): Promise<Message[]> {
+    return this.store.findWaiting(after, limit);
+  }
+
   findHeldFor(recipient: AgentName): Promise<Message[]> {
     return this.store.findHeldFor(recipient);
   }

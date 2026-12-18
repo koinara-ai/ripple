@@ -435,6 +435,27 @@ export class SqliteMessageRepository implements MessageRepository {
       .map((row) => this.toMessage(row));
   }
 
+  // shortcut: no index covers both states, so a page scans the messages after the cursor in
+  // commit order; add a partial index once an operator's store makes the command slow.
+  async findWaiting(after: Maybe<MessageId>, limit: number): Promise<Message[]> {
+    return this.database
+      .query<MessageRow, { after: string | null; limit: number }>(
+        `select ${columns} from messages
+         where (hold_state = 'held' or question_state = 'pending')
+           and sequence > coalesce((select sequence from messages where id = $after), 0)
+         order by sequence limit $limit`,
+      )
+      .all({
+        after: after.fold(
+          // Stryker disable next-line ArrowFunction: bun:sqlite binds undefined as NULL, as null
+          () => null,
+          (id) => id.value,
+        ),
+        limit,
+      })
+      .map((row) => this.toMessage(row));
+  }
+
   // Through the recipient's index: removal, the only reader, is rare.
   async findHeldFor(recipient: AgentName): Promise<Message[]> {
     return this.database

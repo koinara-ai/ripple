@@ -6,12 +6,14 @@ import type { Transaction } from '@/shared/application/ports/Transaction';
 import { DomainError } from '@/shared/domain/DomainError';
 import { Maybe } from '@/shared/domain/Maybe';
 import type { MessageListDto } from './MessageListDto';
+import type { MessageLookupService } from './MessageLookupService';
 import { MessageMapper } from './MessageMapper';
 
 // The operator's view of every message the daemon holds, between any agents, removed ones
 // included. It changes nothing (ADRs 0004 and 0029).
 export class ListMessagesUseCase {
   constructor(
+    private readonly messageLookup: MessageLookupService,
     private readonly messageRepository: MessageRepository,
     private readonly transaction: Transaction,
   ) {}
@@ -30,7 +32,7 @@ export class ListMessagesUseCase {
 
   private listPage(after: Maybe<MessageId>): Promise<MessageListDto> {
     return this.transaction.run(async () => {
-      await this.checkCursor(after);
+      await this.messageLookup.checkStoredCursor(after);
       // One more than a page tells whether another page follows.
       const listed = await this.messageRepository.findMessages(after, pageSize + 1);
       const page = pageOf(listed, { cursorOf: (message) => message.id, pageSize });
@@ -39,21 +41,6 @@ export class ListMessagesUseCase {
         ...MessageMapper.toNextCursor(page),
       };
     });
-  }
-
-  // A page starts after a message the daemon holds, as the previous page ended.
-  private async checkCursor(after: Maybe<MessageId>): Promise<void> {
-    if (after.isNone()) {
-      return;
-    }
-    const cursor = after.getOrThrow();
-    if ((await this.messageRepository.findById(cursor)).isNone()) {
-      throw DomainError.createValidation(
-        'invalid_argument',
-        `cursor must be the next_cursor of an earlier page: no message has the id ${cursor.value}.`,
-        { argument: 'cursor' },
-      );
-    }
   }
 
   private listLatest(count: LatestCount): Promise<MessageListDto> {

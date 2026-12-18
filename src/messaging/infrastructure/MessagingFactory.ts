@@ -16,6 +16,7 @@ import { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
 import { ListQuestionsUseCase } from '@/messaging/application/ListQuestionsUseCase';
 import { ListReachableAgentsUseCase } from '@/messaging/application/ListReachableAgentsUseCase';
+import { ListWaitingUseCase } from '@/messaging/application/ListWaitingUseCase';
 import { MarkAgentSeenUseCase } from '@/messaging/application/MarkAgentSeenUseCase';
 import { MessageLookupService } from '@/messaging/application/MessageLookupService';
 import { NewsService } from '@/messaging/application/NewsService';
@@ -128,7 +129,8 @@ export class MessagingFactory {
         news,
         audit,
       ),
-      listHeldMessages: new ListHeldMessagesUseCase(messageRepository, transaction),
+      listHeldMessages: new ListHeldMessagesUseCase(messageLookup, messageRepository, transaction),
+      listWaiting: new ListWaitingUseCase(messageLookup, messageRepository, transaction),
       listHooks: new ListHooksUseCase(hookSet),
       releaseHeldMessage: new ReleaseHeldMessageUseCase(
         heldLookup,
@@ -212,7 +214,7 @@ export class MessagingFactory {
       ),
       waitForNews: new WaitForNewsUseCase(agentLookup, news, transaction, clock, audit),
       showMessage: new ShowMessageUseCase(messageRepository, transaction),
-      listMessages: new ListMessagesUseCase(messageRepository, transaction),
+      listMessages: new ListMessagesUseCase(messageLookup, messageRepository, transaction),
       showConversation: new ShowConversationUseCase(messageRepository, transaction),
     };
   }

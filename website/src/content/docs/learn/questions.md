@@ -11,7 +11,7 @@ A builder asks the coordinator which parser to use, then goes on with work that 
 
 ### Pending question
 
-A **Pending question** is a [question](/ripple/learn/messages-and-kinds/#question) that has no answer and has not been abandoned. [`questions`](/ripple/reference/tools/#questions) lists an agent's pending questions both ways: those it owes and those it asked.
+A **Pending question** is a [question](/ripple/learn/messages-and-kinds/#question) that has no answer and has not been abandoned. [`questions`](/ripple/reference/tools/#questions) lists an agent's pending questions both ways: those it owes and those it asked. The operator sees the pending questions of every agent with [`ripple waiting`](/ripple/reference/cli/#ripple-waiting), next to the held messages.
 
 ```json
 {

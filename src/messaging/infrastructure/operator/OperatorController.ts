@@ -4,6 +4,7 @@ import type { ListHeldMessagesUseCase } from '@/messaging/application/ListHeldMe
 import type { ListHooksUseCase } from '@/messaging/application/ListHooksUseCase';
 import type { ListInboxUseCase } from '@/messaging/application/ListInboxUseCase';
 import type { ListMessagesUseCase } from '@/messaging/application/ListMessagesUseCase';
+import type { ListWaitingUseCase } from '@/messaging/application/ListWaitingUseCase';
 import type { RejectHeldMessageUseCase } from '@/messaging/application/RejectHeldMessageUseCase';
 import type { ReleaseHeldMessageUseCase } from '@/messaging/application/ReleaseHeldMessageUseCase';
 import type { RemoveAgentUseCase } from '@/messaging/application/RemoveAgentUseCase';
@@ -42,6 +43,7 @@ export type OperatorUseCases = {
   releaseHeldMessage: ReleaseHeldMessageUseCase;
   rejectHeldMessage: RejectHeldMessageUseCase;
   listHooks: ListHooksUseCase;
+  listWaiting: ListWaitingUseCase;
 };
 
 type Route = {
@@ -147,6 +149,16 @@ export class OperatorController {
       path: /^\/operator\/holds\/([^/]+)\/reject$/,
       answer: async (_request, [id = '']) =>
         Response.json(await this.useCases.rejectHeldMessage.execute(id)),
+    },
+    {
+      method: 'GET',
+      path: /^\/operator\/waiting$/,
+      answer: async (request) =>
+        Response.json(
+          await this.useCases.listWaiting.execute(
+            new URL(request.url).searchParams.get('cursor') ?? undefined,
+          ),
+        ),
     },
     {
       method: 'GET',

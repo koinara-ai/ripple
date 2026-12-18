@@ -74,6 +74,15 @@ export type InspectedMessage = MessageEntry & {
 // A held message as the operator lists it, with the hook that held it and why (ADR 0025).
 export type HeldMessage = MessageSummary & { to: string; hook: string; reason: string };
 
+// A message that waits on someone: for `release`, held, with the hook that held it and why, or
+// for its `answer`, a pending question (ADRs 0006, 0025).
+export type WaitingMessage = MessageSummary & {
+  to: string;
+  waitsFor: string;
+  hook: Maybe<string>;
+  reason: Maybe<string>;
+};
+
 // A hook the daemon runs, as the operator lists it (ADR 0025).
 export type HookEntry = {
   name: string;
@@ -120,6 +129,14 @@ const heldMessageOf = (message: DaemonAnswer): HeldMessage => ({
   to: message.readText('to'),
   hook: message.readText('hook'),
   reason: message.readText('reason'),
+});
+
+const waitingMessageOf = (message: DaemonAnswer): WaitingMessage => ({
+  ...summaryOf(message),
+  to: message.readText('to'),
+  waitsFor: message.readText('waits_for'),
+  hook: message.readOptionalText('hook'),
+  reason: message.readOptionalText('reason'),
 });
 
 const holdDecisionOf = (answer: DaemonAnswer): HoldDecision => ({
@@ -263,6 +280,11 @@ export class DaemonClient {
   // Every held message, oldest first, as the daemon pages them (ADR 0025).
   listHolds(): Promise<HeldMessage[]> {
     return this.readEveryPage('/operator/holds', heldMessageOf);
+  }
+
+  // Every held message and pending question, oldest first, as the daemon pages them.
+  listWaiting(): Promise<WaitingMessage[]> {
+    return this.readEveryPage('/operator/waiting', waitingMessageOf);
   }
 
   async releaseHold(id: string): Promise<HoldDecision> {

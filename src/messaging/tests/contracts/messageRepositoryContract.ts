@@ -1033,4 +1033,30 @@ export const messageRepositoryContract = (create: () => Promise<MessageRepositor
 
     expect(held.map(({ id }) => id.value)).toEqual([first.id.value, second.id.value]);
   });
+
+  it('lists the held messages and pending questions in commit order after a given message, at most the given number', async () => {
+    const repository = await create();
+    const held = heldTo('builder-1', 'held');
+    const asked = question('coordinator', 'builder-1', 'Which parser?');
+    const answered = question('coordinator', 'builder-1', 'Which lexer?');
+    const later = question('builder-2', 'coordinator', 'Which tests?');
+    for (const message of [
+      held,
+      noteTo('builder-1'),
+      heldTo('builder-1', 'released'),
+      asked,
+      heldTo('builder-2', 'rejected'),
+      later,
+    ]) {
+      await repository.save(message);
+    }
+    await repository.save(answered);
+    await answerAndSave(repository, answered);
+
+    const firstPage = await repository.findWaiting(Maybe.none(), 2);
+    const afterAsked = await repository.findWaiting(Maybe.some(asked.id), 10);
+
+    expect(firstPage.map(({ id }) => id.value)).toEqual([held.id.value, asked.id.value]);
+    expect(afterAsked.map(({ id }) => id.value)).toEqual([later.id.value]);
+  });
 };
