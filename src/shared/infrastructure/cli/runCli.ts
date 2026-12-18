@@ -174,7 +174,7 @@ const daemonAddressFrom = async (
   });
   if (typeof values.config === 'boolean' || values.config === '') {
     throw new CommandFailure(
-      "Option '--config <path>' argument missing\nusage: ripple agent|hold|hook|inspect <command> --config <path>",
+      "Option '--config <path>' argument missing\nusage: ripple agent|hold|hook|inspect <command> --config <path>\n       ripple waiting [--json] --config <path>",
       2,
     );
   }
