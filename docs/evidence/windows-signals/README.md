@@ -34,9 +34,9 @@ The console events came from a helper process, `sendConsoleEvent.ts`. The helper
 
 The Ctrl+C row is the clean stop that the command line reference describes for SIGINT on Linux and macOS. The step under way, the registration of `ctrl-c-1`, finished, and its token reached its file. The run stopped before `ctrl-c-2`.
 
-Bun's `subprocess.kill` sends no signal on Windows: it ends the process at once, whatever signal it names. `apply` printed nothing and wrote no file, yet it exited `130` or `143`, the same codes as a clean stop. On Windows, only the stderr shows which of the two happened.
+On Windows, Bun's `subprocess.kill` ended `apply` at once, whatever signal it named: `apply` printed nothing and wrote no file, yet it exited `130` or `143`, the same codes as a clean stop. On Windows, only the stderr shows which of the two happened.
 
-The daemon side of a hard kill was not measured. The proxy forwarded no held request after its client was killed: neither the `taskkill` run nor the daemon's agent list shows any of the killed runs' agents. Inference: without the proxy, the daemon receives the registration at once, as in the clean runs, registers the agent and issues a token that never reaches its file. A later `ripple apply` reports that agent as not declared or, when it is declared, needs `--rotate` for it. This matches the lost-token case that the reference describes for a request that gives up.
+The daemon side of a hard kill was not measured. The proxy did not forward a held request after its client was killed: the `taskkill` run, which came after the Ctrl+Break run, reports `ctrl-c-1`, `none-1` and `none-2` as not declared, and not `ctrl-break-1`. The other killed runs' agent lists were read before the 4 s hold ended, so they show nothing either way. Inference: without the proxy, the daemon receives the registration at once, as in the clean runs, registers the agent and issues a token that never reaches its file. A later `ripple apply` reports that agent as not declared or, when it is declared, needs `--rotate` for it. This matches the lost-token case that the reference describes for a request that gives up.
 
 Not run: closing the console window (`CTRL_CLOSE_EVENT`), and the `windows-arm64` binary.
 
