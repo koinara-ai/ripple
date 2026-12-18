@@ -1,4 +1,4 @@
-// Refuses a third-party action on a moving tag in any workflow or local action (rules in
+// Refuses an action on a moving tag in any workflow or local action (rules in
 // ./action-pins.ts). Offline, and part of `bun run validate`.
 //   bun scripts/check-action-pins.ts
 import { readFile } from 'node:fs/promises';
@@ -20,4 +20,4 @@ for (const problem of problems) {
 if (problems.length > 0) {
   process.exit(1);
 }
-console.log(`action pins: every third-party action in ${paths.length} files names a commit`);
+console.log(`action pins: every action in ${paths.length} files names a commit`);
