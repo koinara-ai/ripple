@@ -19,7 +19,7 @@ It needs an agent connected as in [Connect a harness](/ripple/guides/connect-a-h
 
 ## 1. Start the daemon with in-session waking
 
-Add `in-session` to [`wake`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon), alone or in a list with the other wake paths, and start the daemon with `ripple serve --config ripple.toml`:
+Add `in-session` to [`wake`](/ripple/reference/configuration-file/#wake) in [`[daemon]`](/ripple/reference/configuration-file/#daemon), alone or in a list with the other wake paths, and start the daemon with [`ripple serve --config ripple.toml`](/ripple/reference/cli/#ripple-serve):
 
 ```toml
 [daemon]
@@ -34,7 +34,7 @@ Without it, the extension's request is refused, and the extension logs `wake_not
 ripple wake install omp
 ```
 
-It writes the extension embedded in your `ripple` binary to `extensions/ripple.ts` in OMP's user agent folder, `~/.omp/agent` unless [`PI_CODING_AGENT_DIR`](/ripple/reference/cli/#pi_coding_agent_dir) names another. For a named OMP profile, or for one project, name the folder that holds `extensions/`: `ripple wake install omp --dir ~/.omp/profiles/<name>/agent`, or `--dir .omp` in the project. See [`ripple wake install omp`](/ripple/reference/cli/#ripple-wake-install-omp). Run it again after each upgrade of `ripple`.
+It writes the extension embedded in your `ripple` binary to `extensions/ripple.ts` in OMP's user agent folder, `~/.omp/agent` unless [`PI_CODING_AGENT_DIR`](/ripple/reference/cli/#pi_coding_agent_dir) names another. For a named OMP profile, or for one project, name the folder that holds `extensions/`: [`ripple wake install omp --dir ~/.omp/profiles/<name>/agent`](/ripple/reference/cli/#ripple-wake-install-omp), or `--dir .omp` in the project. See [`ripple wake install omp`](/ripple/reference/cli/#ripple-wake-install-omp). Run it again after each upgrade of `ripple`.
 
 ## 3. Start a new session with the agent's token
 
@@ -53,7 +53,7 @@ With no `RIPPLE_TOKEN`, the extension logs one line and does nothing. Only the m
 - It waits for news while no turn runs: from the session's start and each end of a turn, until the next turn starts.
 - It sends the pointer only when the session is idle and no tool approval or plan review waits for you. Otherwise it keeps the count and sends it once, at the next end of a turn, or the next moment between turns, when nothing waits.
 - It sends one pointer for each batch of news. Messages that arrive while a turn runs share one pointer, whose count covers them. A pointer the agent ignores is not repeated until more news arrives.
-- A count it keeps can be out of date by the time it sends: if a [`wait`](/ripple/reference/tools/#wait) took the news meanwhile, the agent's next `wait` finds nothing, and nothing is lost.
+- A count it keeps can be out of date by the time it sends: if a [`wait`](/ripple/reference/tools/#wait) took the news meanwhile, the agent's next [`wait`](/ripple/reference/tools/#wait) finds nothing, and nothing is lost.
 - It marks nothing read. Messages are never affected: the next [`wait`](/ripple/reference/tools/#wait) finds them.
 - If the daemon cannot be reached, refuses the token, or answers in a way it cannot read, it logs one fixed line for that cause and asks again after 1, 2, 4, 8, 16, then 30 seconds. It logs again once the daemon answers. No line names the token or the daemon's text. A restart of [`ripple serve`](/ripple/reference/cli/#ripple-serve) loses the daemon's pending marks, so news that waited before the restart is announced only with the next news.
 - Its lines go to OMP's log file, under `~/.omp/logs/`, not to the session's screen.
@@ -69,7 +69,7 @@ Waking lets two agents answer each other with no person between them. Ripple has
 
 ## Trust
 
-While the daemon is down, the extension of every main OMP session asks for it again at least every 30 seconds, sending the session's token to `127.0.0.1` each time. Any user of the machine who binds the daemon's port while it is stopped collects those tokens, and can answer each request with news: that starts a turn in every idle main OMP session and feeds it whatever its `wait` returns. On a machine shared with other users, [keep the daemon running](/ripple/guides/keep-the-daemon-running/) as a user service, so its port stays yours, and end the OMP sessions before you stop the daemon for long.
+While the daemon is down, the extension of every main OMP session asks for it again at least every 30 seconds, sending the session's token to `127.0.0.1` each time. Any user of the machine who binds the daemon's port while it is stopped collects those tokens, and can answer each request with news: that starts a turn in every idle main OMP session and feeds it whatever its [`wait`](/ripple/reference/tools/#wait) returns. On a machine shared with other users, [keep the daemon running](/ripple/guides/keep-the-daemon-running/) as a user service, so its port stays yours, and end the OMP sessions before you stop the daemon for long.
 
 OMP's background daemon runs with the environment of the session that started it, `RIPPLE_TOKEN` included, and can outlive that session. Keep each agent's token in a file only you can read, as [the plugin's setup](/ripple/guides/connect-a-harness/#the-ripple-plugin-for-claude-code-and-omp) writes it with `umask 077`. [ADR 0043](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0043-omp-wakes-an-idle-agent-through-an-extension.md) records this.
 
