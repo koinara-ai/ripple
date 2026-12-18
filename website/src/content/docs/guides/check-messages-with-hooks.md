@@ -168,7 +168,24 @@ The `<version>` stands for the version `ripple --version` prints. The audit even
 
 To alert on what happens without an audit hook, watch the lines that [`ripple serve`](/ripple/reference/cli/#ripple-serve) writes. Each hold reads `hook <hook> held <id> from <from> to <to>: <reason>`, and a failed run names its hook.
 
-## 5. Check which hooks run
+## 5. Alert the operator when a message is held
+
+A hold that nobody sees is a silent stall: the message waits, and so does its sender. An audit hook on `held` runs the moment a hold is stored, so it can tell you. The [example hook](https://github.com/koinara-ai/ripple/blob/main/examples/hooks/alertOnHold.ts) reads the event, builds one alert from the message's kind, id and agents, and runs a desktop notification: `osascript` on macOS, `notify-send` on Linux. Save it where your hooks live, made executable with `chmod +x`, and declare it:
+
+```toml
+[[hook]]
+name = "alert-on-hold"
+on = "held"
+run = ["/home/ada/hooks/alertOnHold.ts"]
+```
+
+Check the file and restart as in step 1. When `builder-1` sends the result of step 3, the operator's desktop shows `Held result msg_yet6zc9371358xtyzbv3 from builder-1 to coordinator. Run: ripple hold list`, and [`ripple hold list`](/ripple/reference/cli/#ripple-hold-list) gives the hook and the reason.
+
+To reach a chat or a pager instead, set `RIPPLE_ALERT_URL` to its address in the daemon's environment. The hook then posts the same text there with `curl`, and runs no desktop notification. The alert never holds the body, which an audit event does not carry. A daemon with no desktop session, as a service has, needs that address.
+
+The hook exits `1` when its notification command fails, so Ripple logs the failure and never retries it, as step 4 says. An alert is best effort, and [`ripple hold list`](/ripple/reference/cli/#ripple-hold-list) stays the way to find every hold.
+
+## 6. Check which hooks run
 
 [`ripple hook list`](/ripple/reference/cli/#ripple-hook-list) shows every hook the daemon runs, in the order they run:
 
