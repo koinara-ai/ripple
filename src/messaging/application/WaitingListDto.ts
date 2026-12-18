@@ -1,9 +1,10 @@
 import type { MessageSummaryDto } from './MessageSummaryDto';
 
-// A message that waits on someone, as the operator lists it (overview, Operator API): `held`, with
-// the hook and reason the operator always sees (ADR 0025), or a pending `question` (ADR 0006).
+// A message that waits on someone, as the operator lists it (overview, Operator API): a held one waits
+// for `release`, with the hook and reason the operator always sees (ADR 0025), and a pending
+// question for its `answer` (ADR 0006).
 export type WaitingSummaryDto = MessageSummaryDto & {
-  waiting: 'held' | 'question';
+  waits_for: 'release' | 'answer';
   hook?: string;
   reason?: string;
 };

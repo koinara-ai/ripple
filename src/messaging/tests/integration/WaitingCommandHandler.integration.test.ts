@@ -57,10 +57,10 @@ describe('The command of what waits', () => {
 
     expect(listed.stderr).toBe('');
     expect(listed.stdout.split('\n')).toEqual([
-      expect.stringMatching(/^AGE +WAITING +ID +FROM +TO +KIND +HOOK +REASON$/),
-      expect.stringMatching(new RegExp(`^1m +question +${asked.id} +lead +builder +question$`)),
+      expect.stringMatching(/^AGE +WAITS FOR +ID +FROM +TO +KIND +HOOK +REASON$/),
+      expect.stringMatching(new RegExp(`^1m +answer +${asked.id} +lead +builder +question$`)),
       expect.stringMatching(
-        new RegExp(`^1m +held +${held.id} +lead +held-1 +note +wait +Check it\\.$`),
+        new RegExp(`^1m +release +${held.id} +lead +held-1 +note +wait +Check it\\.$`),
       ),
       '',
     ]);
@@ -80,7 +80,7 @@ describe('The command of what waits', () => {
       waiting: [
         {
           id: asked.id,
-          waiting: 'question',
+          waits_for: 'answer',
           kind: 'question',
           from: 'lead',
           to: 'builder',
@@ -90,7 +90,7 @@ describe('The command of what waits', () => {
         },
         {
           id: held.id,
-          waiting: 'held',
+          waits_for: 'release',
           kind: 'note',
           from: 'lead',
           to: 'held-1',

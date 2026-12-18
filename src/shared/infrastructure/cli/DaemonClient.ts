@@ -74,11 +74,11 @@ export type InspectedMessage = MessageEntry & {
 // A held message as the operator lists it, with the hook that held it and why (ADR 0025).
 export type HeldMessage = MessageSummary & { to: string; hook: string; reason: string };
 
-// A message that waits on someone: `held`, with the hook that held it and why, or a pending
-// `question` (ADRs 0006, 0025).
+// A message that waits on someone: for `release`, held, with the hook that held it and why, or
+// for its `answer`, a pending question (ADRs 0006, 0025).
 export type WaitingMessage = MessageSummary & {
   to: string;
-  waiting: string;
+  waitsFor: string;
   hook: Maybe<string>;
   reason: Maybe<string>;
 };
@@ -134,7 +134,7 @@ const heldMessageOf = (message: DaemonAnswer): HeldMessage => ({
 const waitingMessageOf = (message: DaemonAnswer): WaitingMessage => ({
   ...summaryOf(message),
   to: message.readText('to'),
-  waiting: message.readText('waiting'),
+  waitsFor: message.readText('waits_for'),
   hook: message.readOptionalText('hook'),
   reason: message.readOptionalText('reason'),
 });

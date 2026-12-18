@@ -53,7 +53,7 @@ describe('The operator listing what waits', () => {
           to: 'held-1',
           kind: 'note',
           state: 'held',
-          waiting: 'held',
+          waits_for: 'release',
           hook: 'wait',
           reason: 'Check it.',
         }),
@@ -76,7 +76,7 @@ describe('The operator listing what waits', () => {
         sent_at: '2026-12-11T09:30:12.345Z',
         state: 'unread',
         question: { state: 'pending' },
-        waiting: 'question',
+        waits_for: 'answer',
       },
     ]);
   });
@@ -87,7 +87,7 @@ describe('The operator listing what waits', () => {
     const listed = await useCases.listWaiting.execute();
 
     expect(listed.messages).toEqual([
-      expect.objectContaining({ id: held, question: { state: 'pending' }, waiting: 'held' }),
+      expect.objectContaining({ id: held, question: { state: 'pending' }, waits_for: 'release' }),
     ]);
   });
 
@@ -108,10 +108,10 @@ describe('The operator listing what waits', () => {
 
     const listed = await useCases.listWaiting.execute();
 
-    expect(listed.messages.map(({ id, waiting }) => [id, waiting])).toEqual([
-      [asked, 'question'],
-      [held, 'held'],
-      [later, 'question'],
+    expect(listed.messages.map(({ id, waits_for }) => [id, waits_for])).toEqual([
+      [asked, 'answer'],
+      [held, 'release'],
+      [later, 'answer'],
     ]);
   });
   it('lists in pages of 100, with a cursor only when another page follows', async () => {

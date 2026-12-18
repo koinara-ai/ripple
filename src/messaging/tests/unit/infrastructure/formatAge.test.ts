@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { formatAge } from '@/messaging/infrastructure/cli/WaitingCommandHandler';
+import { formatAge } from '@/messaging/infrastructure/cli/formatAge';
 
 describe('The age of what waits', () => {
   it.each([

@@ -47,11 +47,11 @@ describe('ripple waiting', () => {
 
     expect(table).toMatchObject({ exitCode: 0, stderr: '' });
     expect(table.stdout).toMatch(
-      new RegExp(`\\n\\d+s +question +${id} +lead +builder +question\\n$`),
+      new RegExp(`\\n\\d+s +answer +${id} +lead +builder +question\\n$`),
     );
     expect(json.exitCode).toBe(0);
     expect(JSON.parse(json.stdout).waiting).toEqual([
-      expect.objectContaining({ id, waiting: 'question', from: 'lead', to: 'builder' }),
+      expect.objectContaining({ id, waits_for: 'answer', from: 'lead', to: 'builder' }),
     ]);
     expect(extra).toMatchObject({ exitCode: 2, stderr: 'usage: ripple waiting [--json]\n' });
   });
