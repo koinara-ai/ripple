@@ -35,6 +35,7 @@ Commands:
   hold release <id>                        run the message's remaining hooks and deliver it if they pass
   hold reject <id>                         reject a held message for good
   hook list                                list the hooks the daemon runs, in chain order
+  waiting [--json]                         list the held messages and pending questions of every agent, oldest first
   inspect inbox <agent>                    list an agent's open messages, without content
   inspect message <id>                     show one message with its content and states
   inspect conversation <id>                show every message of the conversation of a message
@@ -51,7 +52,7 @@ Commands:
   wake install omp [--dir <path>]...       install the OMP extension that wakes an idle OMP agent
   --version                                print the version
   --help                                   print this help
-  agent, hold, hook and inspect commands take --config <path>, to reach the daemon its [daemon] table names
+  agent, hold, hook, inspect and waiting commands take --config <path>, to reach the daemon its [daemon] table names
 `;
 
 const usageFailure = (commandUsage: string) =>
@@ -247,6 +248,19 @@ const hook = async (commandArgs: string[]): Promise<CommandOutput> => {
     return Factory.createHookCommandHandler(dataDirectory, port, version).list();
   }
   throw usageFailure('hook list');
+};
+
+// The table for the operator, or with --json the same list for scripts.
+const waiting = async (commandArgs: string[]): Promise<CommandOutput> => {
+  const { args, dataDirectory, port } = await daemonAddressFrom(commandArgs);
+  const commands = Factory.createWaitingCommandHandler(dataDirectory, port, version);
+  if (args.length === 0) {
+    return commands.list();
+  }
+  if (args.length === 1 && args[0] === '--json') {
+    return commands.listAsJson();
+  }
+  throw usageFailure('waiting [--json]');
 };
 
 const holdUsage = new Map([
@@ -636,6 +650,8 @@ const runCommand = (args: string[]): Promise<CommandOutput> => {
       return hold(rest);
     case 'hook':
       return hook(rest);
+    case 'waiting':
+      return waiting(rest);
     case 'config':
       return config(rest);
     case 'apply':
