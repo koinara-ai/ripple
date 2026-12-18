@@ -1,6 +1,6 @@
 import type { Clock } from '@/shared/application/ports/Clock';
 import type { CommandOutput } from '@/shared/infrastructure/cli/CommandFailure';
-import type { DaemonClient } from '@/shared/infrastructure/cli/DaemonClient';
+import type { DaemonClient, WaitingMessage } from '@/shared/infrastructure/cli/DaemonClient';
 import { formatTable } from '@/shared/infrastructure/cli/formatTable';
 
 // An age in its largest whole unit: 42s, 5m, 3h or 2d. A clock behind the daemon's reads 0s.
@@ -27,9 +27,8 @@ export class WaitingCommandHandler {
     if (waiting.length === 0) {
       return { stdout: '', stderr: 'Nothing is waiting.\n' };
     }
-    const now = this.clock.now().getTime();
     const rows = waiting.map((message) => [
-      formatAge(Math.floor((now - Date.parse(message.sentAt)) / 1000)),
+      formatAge(this.ageInSeconds(message)),
       message.waiting,
       message.id,
       message.from,
@@ -48,5 +47,32 @@ export class WaitingCommandHandler {
       stdout: formatTable(['AGE', 'WAITING', 'ID', 'FROM', 'TO', 'KIND', 'HOOK', 'REASON'], rows),
       stderr: '',
     };
+  }
+
+  // For scripts: the CLI's own names, which hold across releases as the commands do (ADR 0019).
+  async listAsJson(): Promise<CommandOutput> {
+    const waiting = (await this.daemonClient.listWaiting()).map((message) => ({
+      id: message.id,
+      waiting: message.waiting,
+      kind: message.kind,
+      from: message.from,
+      to: message.to,
+      conversation: message.conversation,
+      sent_at: message.sentAt,
+      age_seconds: this.ageInSeconds(message),
+      ...message.hook.fold(
+        () => ({}),
+        (hook) => ({ hook }),
+      ),
+      ...message.reason.fold(
+        () => ({}),
+        (reason) => ({ reason }),
+      ),
+    }));
+    return { stdout: `${JSON.stringify({ waiting })}\n`, stderr: '' };
+  }
+
+  private ageInSeconds(message: WaitingMessage): number {
+    return Math.floor((this.clock.now().getTime() - Date.parse(message.sentAt)) / 1000);
   }
 }

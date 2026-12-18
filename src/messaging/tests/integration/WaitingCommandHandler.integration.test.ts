@@ -65,5 +65,46 @@ describe('The command of what waits', () => {
       '',
     ]);
   });
-  it.todo('prints the same list as JSON');
+
+  it('prints the same list as JSON, with each age in seconds', async () => {
+    await daemon.addAgent('builder');
+    await daemon.addAgent('held-1');
+    const asked = await send('builder', 'question');
+    const held = await send('held-1', 'note');
+    const now = Date.parse(asked.sent_at) + 90_000;
+
+    const listed = await waiting(new Date(now)).listAsJson();
+
+    expect(listed.stderr).toBe('');
+    expect(JSON.parse(listed.stdout)).toEqual({
+      waiting: [
+        {
+          id: asked.id,
+          waiting: 'question',
+          kind: 'question',
+          from: 'lead',
+          to: 'builder',
+          conversation: asked.id,
+          sent_at: asked.sent_at,
+          age_seconds: 90,
+        },
+        {
+          id: held.id,
+          waiting: 'held',
+          kind: 'note',
+          from: 'lead',
+          to: 'held-1',
+          conversation: held.id,
+          sent_at: held.sent_at,
+          age_seconds: Math.floor((now - Date.parse(held.sent_at)) / 1000),
+          hook: 'wait',
+          reason: 'Check it.',
+        },
+      ],
+    });
+  });
+
+  it('prints an empty JSON list when nothing waits', async () => {
+    expect(await waiting().listAsJson()).toEqual({ stdout: '{"waiting":[]}\n', stderr: '' });
+  });
 });
