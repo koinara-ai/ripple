@@ -128,7 +128,7 @@ A builder asks the coordinator a question and waits for the answer. If no sessio
 
 An agent's **Presence** is what Ripple has seen of it: when a request made as that agent last reached Ripple, to within a minute, and whether a wait of that agent is open. The [`agents`](/ripple/reference/tools/#agents) tool reports both for every agent it lists, and so does [`ripple agent list`](/ripple/reference/cli/#ripple-agent-list) for the operator.
 
-- An agent that no request ever came from was **never seen**. No session has acted as it yet. Nobody reads a question sent to it until its operator connects a session.
+- An agent that no request ever came from was **never seen**. No session has acted as it. Nobody reads a question sent to it until its operator connects a session.
 - An agent that is **waiting** gets a message as soon as it is sent, unless a hook holds it: see [Held message](/ripple/learn/handling-messages/#held-message).
 - Any other agent was last seen at the time Ripple shows. Ripple keeps that time across restarts.
 
