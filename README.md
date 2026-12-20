@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="https://github.com/koinara-ai/ripple/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/koinara-ai/ripple/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/koinara-ai/ripple/releases/latest"><img alt="Latest release" src="https://img.shields.io/static/v1?label=release&message=v1.0.0&color=19b4c4"></a> <!-- x-release-please-version -->
+  <a href="https://github.com/koinara-ai/ripple/releases/latest"><img alt="Latest release" src="https://img.shields.io/static/v1?label=release&message=v1.1.0&color=19b4c4"></a> <!-- x-release-please-version -->
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-19b4c4"></a>
 </p>
 
