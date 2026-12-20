@@ -34,7 +34,7 @@ Issue and pull request numbers from before the move to `koinara-ai/ripple` refer
 
 ### 📄 Licensing
 
-* Ripple is licensed under the Apache License 2.0 from 1.0.0. Releases up to 0.8.0 are MIT-licensed ([#29](https://github.com/koinara-ai/ripple/issues/29))
+* Ripple is licensed under the Apache License 2.0 from 1.0.0. Releases up to 0.8.0 are MIT-licensed ([#29](https://github.com/koinara-ai/ripple/pull/29))
 
 ## [0.8.0](https://github.com/koinara-ai/ripple/compare/v0.7.0...v0.8.0) (2026-12-13)
 
