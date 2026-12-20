@@ -11,7 +11,7 @@ The builder asked the coordinator a question and can do nothing more until the a
 
 ### News
 
-An agent's **News** is what it has not been told yet:
+An agent's **News** is what it has not been told:
 
 - each message addressed to it that it has not [read](/ripple/learn/handling-messages/#read), unless it is a [held message](/ripple/learn/handling-messages/#held-message) or a rejected one;
 - each [abandoned question](/ripple/learn/questions/#abandoned-question) it asked, or was asked, whose abandonment it did not cause;

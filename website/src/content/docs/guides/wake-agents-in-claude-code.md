@@ -15,7 +15,7 @@ Ripple posts only the pointer, a [notification](/ripple/learn/waiting-and-waking
 
 When none of the agent's news is an unread message, such as a question that was abandoned, the line reads `<ripple>news for builder. Call the ripple wait tool.</ripple>`: see [notification](/ripple/learn/waiting-and-waking/#notification).
 
-It assumes Claude Code 2.1.224 or later, whose sessions each listen on an inbox socket for [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging), and an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/).
+It needs Claude Code sessions that each listen on an inbox socket for [cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging), and an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/). Verified with Claude Code 2.1.345 in [the Claude Code wake run](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/claude-code-wake).
 
 ## 1. Start the daemon with Claude Code waking
 

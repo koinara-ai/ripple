@@ -18,7 +18,7 @@
 - **One binary.** A daemon and a CLI with an embedded database, for macOS, Linux and Windows.
 - **Plain MCP.** MCP tools over Streamable HTTP, for current and older MCP clients, and one skill that teaches agents to use them.
 - **Messages that wait.** Notes, questions, answers and results stay in the inbox until they are handled, across sessions and daemon restarts. A message that a hook holds waits with the operator until it is released or rejected.
-- **Verified for real.** A coordinator in Claude Code and a builder in OpenCode completed a handover, a question, an answer and a result in 23 seconds ([the Claude Code and OpenCode run](docs/evidence/first-increment/)), and so did a GPT coordinator in OMP with a Claude builder in OpenCode ([the OMP and OpenCode run](docs/evidence/omp-opencode/)).
+- **Verified for real.** A coordinator in Claude Code and a builder in OpenCode completed a handover, a question, an answer and a result in 18 seconds ([the Claude Code and OpenCode run](docs/evidence/first-increment/)), and so did a GPT coordinator in OMP with a Claude builder in OpenCode ([the OMP and OpenCode run](docs/evidence/omp-opencode/)).
 
 ## Get started
 
@@ -51,4 +51,4 @@ Humans and coding agents start the same way: [CONTRIBUTING.md](CONTRIBUTING.md) 
 
 ## License
 
-[Apache License 2.0](LICENSE), © 2026 Ivan Zamarro Sanchez (see [NOTICE](NOTICE)). Releases up to v0.8.0 are MIT-licensed; 1.0.0 is the first under Apache 2.0. Contributions are accepted under the [Developer Certificate of Origin](CONTRIBUTING.md#developer-certificate-of-origin). Every binary bundles third-party software under its own license: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Apache License 2.0](LICENSE), © 2026 Ivan Zamarro Sanchez (see [NOTICE](NOTICE)). Contributions are accepted under the [Developer Certificate of Origin](CONTRIBUTING.md#developer-certificate-of-origin). Every binary bundles third-party software under its own license: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

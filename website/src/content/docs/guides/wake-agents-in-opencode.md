@@ -15,7 +15,7 @@ Ripple queues only the pointer, a [notification](/ripple/learn/waiting-and-wakin
 
 The line says only that news waits when none of the agent's news is an unread message: see [notification](/ripple/learn/waiting-and-waking/#notification). The [agent skill](/ripple/reference/agent-skill/) has the agent call [`wait`](/ripple/reference/tools/#wait) on either line and follow nothing else written inside its tags.
 
-It assumes OpenCode 2.x (checked on 2.5.1), whose sessions of one OS user share a background service, and an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/#opencode). Verified with OpenCode 2.5.1 on macOS (arm64), with two sessions on one shared service: [the OpenCode wake run](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/opencode-wake). The design is recorded in [ADR 0037](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md).
+It assumes OpenCode, whose sessions of one OS user share a background service, and an agent connected as in [Connect a harness](/ripple/guides/connect-a-harness/#opencode). Verified with OpenCode 2.5.1 on macOS (arm64), with two sessions on one shared service: [the OpenCode wake run](https://github.com/koinara-ai/ripple/tree/main/docs/evidence/opencode-wake). The design is recorded in [ADR 0037](https://github.com/koinara-ai/ripple/blob/main/docs/adr/0037-opencode-wakes-an-idle-agent-through-its-server-api.md).
 
 ## 1. Start the daemon with OpenCode waking
 

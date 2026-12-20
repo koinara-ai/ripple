@@ -31,6 +31,11 @@ Issue and pull request numbers from before the move to `koinara-ai/ripple` refer
 * say what 1.0.0 means ([#25](https://github.com/koinara-ai/ripple/issues/25)) ([da535a8](https://github.com/koinara-ai/ripple/commit/da535a892586bb1bf18e48603055ff95a332ef3c))
 * **site:** serve llms.txt for agents ([#512](https://github.com/koinara-ai/ripple/issues/512)) ([dffb02f](https://github.com/koinara-ai/ripple/commit/dffb02f323baf203ba3174facf273f70ace1a556))
 
+
+### 📄 Licensing
+
+* Ripple is licensed under the Apache License 2.0 from 1.0.0. Releases up to 0.8.0 are MIT-licensed ([#29](https://github.com/koinara-ai/ripple/pull/29))
+
 ## [0.8.0](https://github.com/koinara-ai/ripple/compare/v0.7.0...v0.8.0) (2026-12-13)
 
 
