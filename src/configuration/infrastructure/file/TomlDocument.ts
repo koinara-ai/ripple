@@ -26,6 +26,7 @@ const textPattern =
 
 // Each string and comment is replaced by its line breaks, so every line keeps its number.
 const withoutText = (source: string): string =>
+  // Stryker disable next-line StringLiteral: the filler of each character holds no bracket, so only the line breaks count
   source.replaceAll(textPattern, (text) => text.replaceAll(/[^\n]/g, ''));
 
 const nesting: Record<string, number> = { '[': 1, '{': 1, ']': -1, '}': -1 };
@@ -127,7 +128,12 @@ const topLevelLines = (node: AST.TOMLKeyValue | AST.TOMLTable): KeyLine[] => {
 // [[agent]] table's path ends in its index, as the value's does. A path that appears twice, as
 // `agent` does in every [[agent]] header, keeps its first line.
 const keyLinesOf = (program: AST.TOMLProgram): KeyLines =>
-  new Map((program.body[0]?.body ?? []).flatMap(topLevelLines).toReversed());
+  new Map(
+    program.body
+      .flatMap((table) => table.body)
+      .flatMap(topLevelLines)
+      .toReversed(),
+  );
 
 export class TomlDocument {
   private constructor(

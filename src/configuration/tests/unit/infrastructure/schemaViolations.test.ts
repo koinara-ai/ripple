@@ -370,4 +370,57 @@ describe('The violations of a JSON Schema', () => {
 
     expect(violations).toEqual([]);
   });
+
+  it.each([null, undefined])('says that %p is not a table', (value) => {
+    const violations = findSchemaViolations({ type: 'object' }, value);
+
+    expect(violations).toEqual([{ path: [], message: ' must be a table.' }]);
+  });
+
+  it('checks a bound only on a number', () => {
+    const violations = findSchemaViolations({ minimum: 5, maximum: 2 }, '3');
+
+    expect(violations).toEqual([]);
+  });
+
+  it('checks the minimum length only of a string', () => {
+    const violations = findSchemaViolations({ minLength: 1 }, []);
+
+    expect(violations).toEqual([]);
+  });
+
+  it('checks a string against no minimum length when the schema has none', () => {
+    const violations = findSchemaViolations({ type: 'string' }, 'a');
+
+    expect(violations).toEqual([]);
+  });
+
+  it('checks a pattern only on a string, and a string only against a pattern', () => {
+    const numberValue = findSchemaViolations({ pattern: '^a', patternErrorMessage: 'is wrong' }, 5);
+    const noPattern = findSchemaViolations({ type: 'string' }, 'a');
+
+    expect([...numberValue, ...noPattern]).toEqual([]);
+  });
+
+  it('reads a pattern as a Unicode regular expression', () => {
+    const schema = { pattern: '^\\p{L}+$', patternErrorMessage: 'is wrong' };
+
+    const violations = findSchemaViolations(schema, 'ab');
+
+    expect(violations).toEqual([]);
+  });
+
+  it('refuses an unknown keyword inside a negated schema', () => {
+    const schema = { not: { frobnicate: true } };
+
+    expect(() => findSchemaViolations(schema, 1)).toThrow('frobnicate');
+  });
+
+  it('ignores a bound, a minimum length and a pattern that are not of their type', () => {
+    const bounds = findSchemaViolations({ minimum: '5', maximum: '1' }, 3);
+    const length = findSchemaViolations({ minLength: '3' }, 'ab');
+    const pattern = findSchemaViolations({ pattern: 5, patternErrorMessage: 'is wrong' }, 'a');
+
+    expect([...bounds, ...length, ...pattern]).toEqual([]);
+  });
 });

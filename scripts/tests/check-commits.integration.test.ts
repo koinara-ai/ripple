@@ -199,6 +199,20 @@ describe('The commit check', () => {
     expect(result.exitCode).toBe(1);
     expect(result.stderr).toContain(`title "feat: add label script"\n${productHint}\n`);
   });
+  it('lets --dependabot keep the description of a range and a title, and nothing else', async () => {
+    const base = git('rev-parse', 'HEAD');
+    await commitChange('.github/dependabot.yml', 'ci: Bump an action from 1 to 2');
+
+    expect(check('--range', `${base}..HEAD`).exitCode).toBe(1);
+    expect(check('--range', `${base}..HEAD`, '--dependabot').exitCode).toBe(0);
+    expect(check('--title', 'ci: Bump an action', '--diff', `${base}...HEAD`).exitCode).toBe(1);
+    expect(
+      check('--title', 'ci: Bump an action', '--diff', `${base}...HEAD`, '--dependabot').exitCode,
+    ).toBe(0);
+    expect(
+      check('--title', 'feat: Bump an action', '--diff', `${base}...HEAD`, '--dependabot').exitCode,
+    ).toBe(1);
+  });
   it('refuses a title in the revert header git writes', async () => {
     git('switch', '--quiet', '--create', 'pull-request');
     await commitChange(productFile, 'revert: feat(messaging): add a reply');

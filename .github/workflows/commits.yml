@@ -45,6 +45,9 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           TITLE: ${{ github.event.pull_request.title }}
+          # Dependabot's own title and commits say "Bump x": the one author whose description is not checked.
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          FORK: ${{ github.event.pull_request.head.repo.fork }}
         run: |
           if [ "$EVENT" != "pull_request" ]; then
             HEAD="$(git rev-parse HEAD)"
@@ -61,8 +64,12 @@ jobs:
             # From the event file, not env: a step's env is printed in its log, public once the repository is.
             BODY="$(jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH")"
           fi
-          bun scripts/check-commits.ts --range "$BASE..$HEAD"
-          bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD"
+          LENIENT=()
+          if [ "$EVENT" = "pull_request" ] && [ "$AUTHOR" = "dependabot[bot]" ] && [ "$FORK" != "true" ]; then
+            LENIENT=(--dependabot)
+          fi
+          bun scripts/check-commits.ts --range "$BASE..$HEAD" "${LENIENT[@]}"
+          bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD" "${LENIENT[@]}"
           bun scripts/pull-request-body.ts --body "$BODY"
 
   # Only a pull request from a fork: a branch of this repository is the maintainer's own, and
