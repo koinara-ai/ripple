@@ -2,6 +2,13 @@
 
 Issue and pull request numbers from before the move to `koinara-ai/ripple` refer to the earlier tracker.
 
+## [1.1.1](https://github.com/koinara-ai/ripple/compare/v1.1.0...v1.1.1) (2026-12-20)
+
+
+### 📚 Documentation
+
+* **site:** fix five claims that break the site premises ([#63](https://github.com/koinara-ai/ripple/issues/63)) ([88467b9](https://github.com/koinara-ai/ripple/commit/88467b9458d3c93a6d86b7e88bf3245a3b21ed4f))
+
 ## [1.1.0](https://github.com/koinara-ai/ripple/compare/v1.0.0...v1.1.0) (2026-12-18)
 
 
