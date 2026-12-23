@@ -51,8 +51,8 @@ export type Checks = {
 
 export type Verdict =
   | { state: 'passed' }
-  // `awaiting` names the runs awaiting approval on the first poll that saw only them.
-  | { state: 'pending'; checks: string[]; awaiting?: WorkflowRun[] }
+  // `awaiting` names the runs awaiting approval, and how many polls in a row saw only them.
+  | { state: 'pending'; checks: string[]; awaiting?: { runs: WorkflowRun[]; polls: number } }
   | { state: 'failed'; checks: string[] }
   | { state: 'awaiting approval'; runs: WorkflowRun[]; checks: string[] }
   | { state: 'conflicting' }
@@ -128,6 +128,9 @@ const judge = (
     : ((['failed', 'pending'] as const).find((j) => judgements.includes(j)) ?? 'passed');
 };
 
+// Two minutes of ./pr-checks.ts's 10-second polls.
+const approvalPolls = 12;
+
 const awaitsApproval = (run: WorkflowRun): boolean =>
   run.conclusion === 'action_required' || run.status === 'action_required';
 
@@ -138,8 +141,9 @@ const running = (run: WorkflowRun): boolean => run.status !== 'completed' && !aw
 // say a push replaced the head the checks belong to: they are superseded (a newer push cancels
 // them, #430), and even a pass on them is not the new head's (#438), so nothing is judged until the
 // next poll. A missing check with a run awaiting approval and none queued or running will never
-// come by waiting, but a run just dispatched may not be listed yet: that holds only when the
-// previous poll saw it too.
+// come by waiting, but a run about to be dispatched may not be listed yet: release-please's push
+// reaches the release-pr job's dispatch in up to about two minutes, so it holds only after
+// `approvalPolls` polls in a row saw it.
 export const requiredChecksVerdict = (
   required: RequiredCheck[],
   {
@@ -178,9 +182,10 @@ export const requiredChecksVerdict = (
   }
   const approvals = workflowRuns.filter(awaitsApproval);
   if (named('missing').length > 0 && approvals.length > 0 && !workflowRuns.some(running)) {
-    return previous?.state === 'pending' && previous.awaiting !== undefined
+    const polls = previous?.state === 'pending' ? (previous.awaiting?.polls ?? 0) : 0;
+    return polls >= approvalPolls
       ? { state: 'awaiting approval', runs: approvals, checks: named('missing') }
-      : { state: 'pending', checks: waiting, awaiting: approvals };
+      : { state: 'pending', checks: waiting, awaiting: { runs: approvals, polls: polls + 1 } };
   }
   return { state: 'pending', checks: waiting };
 };

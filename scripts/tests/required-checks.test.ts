@@ -70,8 +70,13 @@ const checks = (given: Partial<Checks>): Checks => ({
 });
 const verdict = (required: RequiredCheck[], given: Partial<Checks>) =>
   requiredChecksVerdict(required, checks(given));
-// A poll that already saw only runs awaiting approval.
-const sawAwaiting = { state: 'pending' as const, checks: ['validate'], awaiting: [awaiting('CI')] };
+// A poll that saw only runs awaiting approval, on `polls` polls in a row; 12 makes the next final.
+const sawAwaitingFor = (polls: number) => ({
+  state: 'pending' as const,
+  checks: ['validate'],
+  awaiting: { runs: [awaiting('CI')], polls },
+});
+const sawAwaiting = sawAwaitingFor(12);
 
 describe('requiredChecks', () => {
   it('reads the checks main ruleset requires', () => {
@@ -320,11 +325,33 @@ describe('requiredChecksVerdict', () => {
     expect(verdict(required, { contexts: [run('secrets', 'SUCCESS')], workflowRuns })).toEqual({
       state: 'pending',
       checks: ['validate'],
-      awaiting: [awaiting('CI')],
+      awaiting: { runs: [awaiting('CI')], polls: 1 },
     });
   });
 
-  it('names the runs awaiting approval when the previous poll saw them too (#65)', () => {
+  it.each([
+    [1, 2],
+    [11, 12],
+  ])(
+    'keeps waiting after %i polls that saw only runs awaiting approval, counting %i',
+    (before, now) => {
+      const contexts = [run('secrets', 'SUCCESS')];
+
+      expect(
+        verdict(required, {
+          contexts,
+          workflowRuns: [awaiting('CI')],
+          previous: sawAwaitingFor(before),
+        }),
+      ).toEqual({
+        state: 'pending',
+        checks: ['validate'],
+        awaiting: { runs: [awaiting('CI')], polls: now },
+      });
+    },
+  );
+
+  it('names the runs awaiting approval once 12 polls in a row, two minutes, saw them (#65)', () => {
     const workflowRuns = [awaiting('CI'), workflow('Commits', 'completed', 'success')];
 
     expect(
@@ -339,12 +366,16 @@ describe('requiredChecksVerdict', () => {
   it.each([
     ['nothing', null],
     ['a plain wait', { state: 'pending' as const, checks: ['validate'] }],
-  ])('waits when the previous poll saw %s', (_case, previous) => {
+  ])('starts counting again when the previous poll saw %s', (_case, previous) => {
     const workflowRuns = [awaiting('CI')];
 
     expect(
-      verdict(required, { contexts: [run('secrets', 'SUCCESS')], workflowRuns, previous }).state,
-    ).toBe('pending');
+      verdict(required, { contexts: [run('secrets', 'SUCCESS')], workflowRuns, previous }),
+    ).toEqual({
+      state: 'pending',
+      checks: ['validate'],
+      awaiting: { runs: [awaiting('CI')], polls: 1 },
+    });
   });
 
   it('names a run whose status, not its conclusion, says it awaits approval', () => {
@@ -507,9 +538,18 @@ describe('requiredChecksVerdict', () => {
     const workflowRuns: WorkflowRun[] = releasePrRuns.flatMap((page) => page.workflow_runs);
     const approvals = workflowRuns.filter((run) => run.conclusion === 'action_required');
     const everyCheck = ['validate', 'secrets', 'conventional', 'mutation'];
-    const first = verdict(requiredChecks(ruleset), { workflowRuns });
+    const polls = [verdict(requiredChecks(ruleset), { workflowRuns })];
+    while (polls.length < 13) {
+      polls.push(
+        verdict(requiredChecks(ruleset), { workflowRuns, previous: polls.at(-1) ?? null }),
+      );
+    }
 
-    expect(verdict(requiredChecks(ruleset), { workflowRuns, previous: first })).toEqual({
+    expect(polls.map(({ state }) => state)).toEqual([
+      ...Array(12).fill('pending'),
+      'awaiting approval',
+    ]);
+    expect(polls.at(-1)).toEqual({
       state: 'awaiting approval',
       runs: approvals,
       checks: everyCheck,
