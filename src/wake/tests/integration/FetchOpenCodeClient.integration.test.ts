@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -300,6 +300,52 @@ describe("The OpenCode client's service file", () => {
 
     expect([first, second]).toEqual([refusedPid, refusedPid]);
     expect(openCode.requests).toEqual([]);
+  });
+  const refusedStart = 'opencode service file names a pid whose process started after the file';
+  it('sends nothing, password included, to a live process of ours started after the file', async () => {
+    const openCode = scripted(healthy());
+    const later = Bun.spawn(['sleep', '30']);
+    const path = await writeServiceFile(stateHome, { url: openCode.url, pid: later.pid, password });
+    // The file was written a minute before the process started: a dead service's pid reused.
+    const written = new Date(Date.now() - 60_000);
+    await utimes(path, written, written);
+    const client = new FetchOpenCodeClient(path);
+
+    const failure = await failureOf(client.service()).finally(() => later.kill());
+
+    expect(failure).toBe(refusedStart);
+    expect(openCode.requests).toEqual([]);
+  });
+  it('sends nothing to a live process of ours whose start time is unknown', async () => {
+    const openCode = scripted(healthy());
+    const client = await clientFor(openCode, undefined, { startedAt: async () => undefined });
+
+    const failure = await failureOf(client.service());
+
+    expect(failure).toBe(refusedStart);
+    expect(openCode.requests).toEqual([]);
+  });
+  it('never trusts a file again once its process started after it', async () => {
+    const openCode = scripted(healthy());
+    let started = Date.now() + 60_000;
+    const client = await clientFor(openCode, undefined, { startedAt: async () => started });
+    const first = await failureOf(client.service());
+
+    started = 0;
+    const second = await failureOf(client.service());
+
+    expect([first, second]).toEqual([refusedStart, refusedPid]);
+    expect(openCode.requests).toEqual([]);
+  });
+  it('reaches a service whose process started in the second the file was written', async () => {
+    const openCode = scripted(healthy());
+    const path = await writeServiceFile(stateHome, { url: openCode.url, pid, password });
+    const written = Bun.file(path).lastModified;
+    const client = new FetchOpenCodeClient(path, { startedAt: async () => written });
+
+    await client.service();
+
+    expect(openCode.requests.map((request) => request.path)).toEqual(['/api/info']);
   });
   it('reaches a service whose pid is 1 when it is a live process of ours', async () => {
     const openCode = scripted(healthy(1));

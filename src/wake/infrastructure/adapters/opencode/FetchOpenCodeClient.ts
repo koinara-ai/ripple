@@ -22,6 +22,8 @@ export type FetchOpenCodeClientOptions = {
   schedule?: (step: () => void, waitMs: number) => () => void;
   // Whether a pid is a live process of this OS user.
   isOwnProcess?: (pid: number) => boolean;
+  // When a pid's process started, in milliseconds since the epoch, or undefined when unknown.
+  startedAt?: (pid: number) => Promise<number | undefined>;
 };
 
 // A service file holds five short fields: anything larger is refused unread.
@@ -51,6 +53,34 @@ const isOwnLiveProcess = (pid: number): boolean => {
     return false;
   }
   return true;
+};
+
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// ps's lstart under LC_ALL=C and TZ=UTC, on macOS and Linux alike: "Wed Dec 23 22:27:49 2026".
+const lstartForm = /^\w{3} (\w{3}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/;
+
+// The start of a process, to the second, from ps; undefined when ps names none or fails.
+const startedAtByPs = async (pid: number): Promise<number | undefined> => {
+  const ps = Bun.spawn(['ps', '-o', 'lstart=', '-p', String(pid)], {
+    env: { PATH: process.env.PATH, LC_ALL: 'C', TZ: 'UTC' },
+    stdin: 'ignore',
+    stderr: 'ignore',
+    timeout: 5_000,
+  });
+  const [text, code] = await Promise.all([new Response(ps.stdout).text(), ps.exited]);
+  const match = lstartForm.exec(text.trim());
+  if (code !== 0 || match === null) {
+    return undefined;
+  }
+  const [, month, day, hours, minutes, seconds, year] = match;
+  return Date.UTC(
+    Number(year),
+    months.indexOf(month as string),
+    Number(day),
+    Number(hours),
+    Number(minutes),
+    Number(seconds),
+  );
 };
 
 // One server-sent event of OpenCode's stream: its JSON object, an empty one for a comment such as
@@ -131,8 +161,8 @@ const loopbackUrl = (text: string): URL => {
 
 // OpenCode 2.x's server API over HTTP (ADR 0037): the service named by its service file, read at
 // each wake, Basic authentication with the file's password, and every call bounded in time and
-// size. The password goes only to a service whose recorded pid is a live process of this user, and
-// only after that. Every fetch sends it, so none follows a redirect or takes a proxy (the proxy
+// size. The password goes only to a service whose recorded pid is a live process of this user that
+// started no later than the file, and only after that. Every fetch sends it, so none follows a redirect or takes a proxy (the proxy
 // variables route even 127.0.0.1), none reuses a connection (one is kept per host and port, whoever
 // holds the port now), and none prints itself (a verbose fetch prints every header). No error
 // names the password or the header.
@@ -144,6 +174,7 @@ export class FetchOpenCodeClient implements OpenCodeClient {
   private readonly maxBytes: number;
   private readonly schedule: (step: () => void, waitMs: number) => () => void;
   private readonly isOwnProcess: (pid: number) => boolean;
+  private readonly startedAt: (pid: number) => Promise<number | undefined>;
   // The texts of service files found stale, never trusted again (a crashed service leaves its file).
   private readonly staleServiceFiles = new Set<string>();
   private closed = false;
@@ -157,6 +188,7 @@ export class FetchOpenCodeClient implements OpenCodeClient {
     this.maxBytes = options.maxBytes ?? 1_048_576;
     this.schedule = options.schedule ?? scheduleWithTimer;
     this.isOwnProcess = options.isOwnProcess ?? isOwnLiveProcess;
+    this.startedAt = options.startedAt ?? startedAtByPs;
   }
 
   async service(): Promise<OpenCodeService> {
@@ -167,6 +199,8 @@ export class FetchOpenCodeClient implements OpenCodeClient {
     if (file.size > serviceFileMaxBytes) {
       throw new Error(`opencode service file is over ${serviceFileMaxBytes} bytes`);
     }
+    // Taken before the text: a rewrite in between can only make the start-time check stricter.
+    const written = file.lastModified;
     const text = await file.text();
     const serviceFile = parseServiceFile(text);
     const url = loopbackUrl(serviceFile.url);
@@ -174,6 +208,13 @@ export class FetchOpenCodeClient implements OpenCodeClient {
     if (this.staleServiceFiles.has(text) || !this.isOwnProcess(serviceFile.pid)) {
       this.staleServiceFiles.add(text);
       throw new Error('opencode service file names a pid that is not a live process of this user');
+    }
+    // The service writes its file after it starts: a process that started later reuses a dead
+    // service's pid. ps gives whole seconds, so a start in the file's own second passes.
+    const started = await this.startedAt(serviceFile.pid);
+    if (started === undefined || started > written) {
+      this.staleServiceFiles.add(text);
+      throw new Error('opencode service file names a pid whose process started after the file');
     }
     const service = {
       url,
