@@ -1,0 +1,80 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "e5b352b6f335cc9ac7fdcce4ba7f235c4b8ab072",
+                "statusCheckRollup": {
+                  "contexts": {
+                    "pageInfo": {
+                      "hasNextPage": false
+                    },
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "conventional",
+                        "databaseId": 159013534564,
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "checkSuite": {
+                          "app": {
+                            "databaseId": 15368
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "mutation",
+                        "databaseId": 159013532167,
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "checkSuite": {
+                          "app": {
+                            "databaseId": 15368
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "dco",
+                        "databaseId": 159013536921,
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED",
+                        "checkSuite": {
+                          "app": {
+                            "databaseId": 15368
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "StatusContext",
+                        "context": "secrets",
+                        "state": "SUCCESS",
+                        "createdAt": "2026-12-23T22:53:14Z",
+                        "creator": {
+                          "login": "github-actions"
+                        }
+                      },
+                      {
+                        "__typename": "StatusContext",
+                        "context": "validate",
+                        "state": "SUCCESS",
+                        "createdAt": "2026-12-23T22:53:03Z",
+                        "creator": {
+                          "login": "github-actions"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

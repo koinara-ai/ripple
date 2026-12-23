@@ -1,0 +1,48 @@
+[
+  {
+    "workflow_runs": [
+      {
+        "conclusion": "action_required",
+        "html_url": "https://github.com/koinara-ai/ripple/actions/runs/50630833736",
+        "name": "CI",
+        "status": "completed"
+      },
+      {
+        "conclusion": "action_required",
+        "html_url": "https://github.com/koinara-ai/ripple/actions/runs/50630833661",
+        "name": "Docs site",
+        "status": "completed"
+      },
+      {
+        "conclusion": "action_required",
+        "html_url": "https://github.com/koinara-ai/ripple/actions/runs/50630833636",
+        "name": "Commits",
+        "status": "completed"
+      },
+      {
+        "conclusion": "action_required",
+        "html_url": "https://github.com/koinara-ai/ripple/actions/runs/50630833726",
+        "name": "Mutation",
+        "status": "completed"
+      },
+      {
+        "conclusion": "success",
+        "html_url": "https://github.com/koinara-ai/ripple/actions/runs/50630856913",
+        "name": "Mutation",
+        "status": "completed"
+      },
+      {
+        "conclusion": "success",
+        "html_url": "https://github.com/koinara-ai/ripple/actions/runs/50630854619",
+        "name": "Commits",
+        "status": "completed"
+      },
+      {
+        "conclusion": "success",
+        "html_url": "https://github.com/koinara-ai/ripple/actions/runs/50630852340",
+        "name": "CI",
+        "status": "completed"
+      }
+    ]
+  }
+]

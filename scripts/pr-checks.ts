@@ -1,12 +1,22 @@
 // The merge gate for any pull request, release PRs included: waits until the checks main's ruleset
-// requires have finished on the pull request's head commit, then exits 0 when they all passed and
-// 1 when one failed, `gh` kept failing, or the pull request conflicts with main (rules in ./required-checks.ts). Read-only; needs `gh` logged in.
+// requires have finished in the pull request's status rollup, the check runs GitHub links to it and
+// its head's commit statuses, then exits 0 when they all passed, and 1 when one failed, a run
+// awaits a person's approval, `gh` kept failing, or the pull request conflicts with main (rules in
+// ./required-checks.ts). Read-only; needs `gh` logged in.
 //   bun run pr:checks <number> && gh pr merge <number> --squash
-// `gh pr checks` lists no check on a release PR, whose checks are dispatched runs (#319, ADR 0034).
+// A dispatched run's check runs are linked to no pull request: the ruleset counts only what the
+// rollup holds, so the gate reads that, never the head's raw check runs (#65, ADR 0034).
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runOrThrow } from './processes';
-import { type CheckRun, requiredChecks, requiredChecksVerdict, retrying } from './required-checks';
+import {
+  requiredChecks,
+  requiredChecksVerdict,
+  retrying,
+  rollupOf,
+  verdictLine,
+  type WorkflowRun,
+} from './required-checks';
 
 // A transient error is retried with a growing pause; one that persists ends the gate with exit 1 (#480).
 const gh = (args: string[]) =>
@@ -17,6 +27,30 @@ if (!/^\d+$/.test(pr)) {
   console.error('usage: bun run pr:checks <pull request number>');
   process.exit(2);
 }
+
+const rollupQuery = `query($owner: String!, $repo: String!, $pr: Int!) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $pr) {
+      commits(last: 1) {
+        nodes {
+          commit {
+            oid
+            statusCheckRollup {
+              contexts(first: 100) {
+                pageInfo { hasNextPage }
+                nodes {
+                  __typename
+                  ... on CheckRun { name databaseId status conclusion checkSuite { app { databaseId } } }
+                  ... on StatusContext { context state createdAt creator { login } }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}`;
 
 const ruleset = JSON.parse(
   await readFile(join(import.meta.dir, '..', '.github', 'rulesets', 'main.json'), 'utf8'),
@@ -33,29 +67,41 @@ try {
   for (;;) {
     // The head is read on every poll: a push during the wait replaces it (#430, #438).
     const { head } = await view();
+    const rollup = rollupOf(
+      JSON.parse(
+        await gh([
+          'api',
+          'graphql',
+          '-F',
+          'owner={owner}',
+          '-F',
+          'repo={repo}',
+          '-F',
+          `pr=${pr}`,
+          '-f',
+          `query=${rollupQuery}`,
+        ]),
+      ),
+    );
     // --slurp gathers every page into one array of pages.
-    const pages: { check_runs: CheckRun[] }[] = JSON.parse(
+    const runs: { workflow_runs: WorkflowRun[] }[] = JSON.parse(
       await gh([
         'api',
         '--paginate',
         '--slurp',
-        `repos/{owner}/{repo}/commits/${head}/check-runs?per_page=100`,
+        `repos/{owner}/{repo}/actions/runs?head_sha=${head}&per_page=100`,
       ]),
     );
-    // Read after the runs: a head that differs now means the runs fetched are of a replaced head.
+    // Read after the checks: a head that differs now means the checks fetched are of a replaced head.
     const after = await view();
-    const verdict = requiredChecksVerdict(
-      required,
-      pages.flatMap((page) => page.check_runs),
-      after.mergeable,
-      after.head !== head,
-    );
-    const line =
-      verdict.state === 'passed'
-        ? `pull request #${pr}: every required check passed on ${head}`
-        : verdict.state === 'conflicting'
-          ? `pull request #${pr}: conflicts with main: rebase it on origin/main, then run the gate again`
-          : `pull request #${pr}: ${verdict.state}: ${verdict.checks.join(', ')}`;
+    const verdict = requiredChecksVerdict(required, {
+      contexts: rollup.contexts,
+      truncated: rollup.truncated,
+      workflowRuns: runs.flatMap((page) => page.workflow_runs),
+      mergeable: after.mergeable,
+      headMoved: after.head !== head || rollup.oid !== head,
+    });
+    const line = verdictLine(pr, head, verdict);
     if (line !== shown) {
       console.log(line);
       shown = line;
