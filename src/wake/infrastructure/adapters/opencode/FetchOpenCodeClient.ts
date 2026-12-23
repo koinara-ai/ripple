@@ -1,4 +1,5 @@
 import { Maybe } from '@/shared/domain/Maybe';
+import { lstartTime } from './lstartTime';
 import {
   type OpenCodeClient,
   type OpenCodeService,
@@ -55,32 +56,17 @@ const isOwnLiveProcess = (pid: number): boolean => {
   return true;
 };
 
-const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-// ps's lstart under LC_ALL=C and TZ=UTC, on macOS and Linux alike: "Wed Dec 23 22:27:49 2026".
-const lstartForm = /^\w{3} (\w{3}) +(\d{1,2}) (\d{2}):(\d{2}):(\d{2}) (\d{4})$/;
-
 // The start of a process, to the second, from ps; undefined when ps names none or fails.
 const startedAtByPs = async (pid: number): Promise<number | undefined> => {
   const ps = Bun.spawn(['ps', '-o', 'lstart=', '-p', String(pid)], {
+    // Stryker disable next-line ObjectLiteral,StringLiteral: an empty env, TZ or LC_ALL reads as C and UTC on a UTC host such as CI; the zone test kills them on any other
     env: { PATH: process.env.PATH, LC_ALL: 'C', TZ: 'UTC' },
     stdin: 'ignore',
     stderr: 'ignore',
     timeout: 5_000,
   });
-  const [text, code] = await Promise.all([new Response(ps.stdout).text(), ps.exited]);
-  const match = lstartForm.exec(text.trim());
-  if (code !== 0 || match === null) {
-    return undefined;
-  }
-  const [, month, day, hours, minutes, seconds, year] = match;
-  return Date.UTC(
-    Number(year),
-    months.indexOf(month as string),
-    Number(day),
-    Number(hours),
-    Number(minutes),
-    Number(seconds),
-  );
+  const [text] = await Promise.all([new Response(ps.stdout).text(), ps.exited]);
+  return lstartTime(text);
 };
 
 // One server-sent event of OpenCode's stream: its JSON object, an empty one for a comment such as

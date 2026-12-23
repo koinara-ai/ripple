@@ -337,6 +337,25 @@ describe("The OpenCode client's service file", () => {
     expect([first, second]).toEqual([refusedStart, refusedPid]);
     expect(openCode.requests).toEqual([]);
   });
+  it("reaches a service whose process ps dates, whatever the daemon's own zone and locale", async () => {
+    const openCode = scripted(healthy());
+    const client = await clientFor(openCode);
+    const own = { TZ: process.env.TZ, LC_ALL: process.env.LC_ALL };
+    // Fourteen hours ahead of UTC: a start read in this zone would come after the file.
+    Object.assign(process.env, { TZ: 'Pacific/Kiritimati', LC_ALL: 'de_DE.UTF-8' });
+
+    await client.service().finally(() => {
+      for (const [name, value] of Object.entries(own)) {
+        if (value === undefined) {
+          delete process.env[name];
+        } else {
+          process.env[name] = value;
+        }
+      }
+    });
+
+    expect(openCode.requests.map((request) => request.path)).toEqual(['/api/info']);
+  });
   it('reaches a service whose process started in the second the file was written', async () => {
     const openCode = scripted(healthy());
     const path = await writeServiceFile(stateHome, { url: openCode.url, pid, password });
