@@ -9,7 +9,8 @@ name: Commits
 # main's ruleset requires its conventional check. The release workflow dispatches it on a release
 # PR's branch, because a pull_request run on a PR that GITHUB_TOKEN opened waits for a person to
 # approve it (ADR 0034). Dispatched, it checks the branch's commits since its merge base with
-# main, and the title and body of the branch's open PR.
+# main, and the title and body of the branch's open PR, and its statuses job mirrors conventional
+# as a commit status: the dispatched check run is linked to no pull request (#65).
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
