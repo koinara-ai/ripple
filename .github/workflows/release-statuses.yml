@@ -37,6 +37,9 @@ jobs:
       # gate, which waits on it. Dispatched runs' check runs are not counted, so a re-dispatch after
       # a fix is not blocked by the failure it fixes.
       - name: Mirror each required job as a commit status
+        # Named, so GitHub adds pipefail: a failed gh read before a pipe then fails the step instead
+        # of reaching jq as an empty list that would post success.
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           RESULTS: ${{ inputs.results }}

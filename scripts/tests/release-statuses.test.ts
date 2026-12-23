@@ -12,7 +12,7 @@ type Job = {
   uses?: string;
   with?: Record<string, string>;
   permissions?: Record<string, string>;
-  steps?: { run?: string }[];
+  steps?: { run?: string; shell?: string }[];
 };
 type Workflow = { permissions?: Record<string, string>; jobs: Record<string, Job> };
 
@@ -26,7 +26,13 @@ const callers = ['ci.yml', 'commits.yml', 'mutation.yml'];
 const expression = (body: string): string => `\${{ ${body} }}`;
 const reusable = workflow('release-statuses.yml');
 const post = reusable.jobs.post as Job;
-const script = post.steps?.find((step) => step.run !== undefined)?.run ?? '';
+const mirrorStep = post.steps?.find((step) => step.run !== undefined);
+const script = mirrorStep?.run ?? '';
+// The command GitHub runs a step's script with: `shell: bash` adds pipefail, the default does not.
+const shell =
+  mirrorStep?.shell === 'bash'
+    ? ['bash', '--noprofile', '--norc', '-eo', 'pipefail']
+    : ['bash', '-e'];
 
 const scratch = mkdtempSync(join(tmpdir(), 'release-statuses-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -38,6 +44,7 @@ writeFileSync(
   [
     '#!/usr/bin/env bash',
     'printf "%s\\n" "$*" >> "$GH_LOG"',
+    'if [ -n "$FAKE_FAIL" ] && [[ "$3" == *"$FAKE_FAIL"* ]]; then exit 1; fi',
     '[ "$2" = --paginate ] || exit 0',
     'case "$3" in *actions/runs*) pages=$FAKE_RUN_PAGES ;; *) pages=$FAKE_CHECK_RUN_PAGES ;; esac',
     'for expression; do :; done',
@@ -56,52 +63,57 @@ type CheckRun = {
 };
 
 // The commit's pull_request runs' check suites, and the check runs of the job's name, each in pages.
-type Commit = { pullRequestSuites?: number[][]; checkRuns?: CheckRun[][] };
+// `failing` names a read whose gh call fails, by a part of its URL.
+type Commit = { pullRequestSuites?: number[][]; checkRuns?: CheckRun[][]; failing?: string };
 
 let nextLog = 0;
-// Runs the step as GitHub runs a bash step, and gives back every gh call it made.
-const ghCalls = (
+// Runs the step as GitHub runs it, and gives back its exit code and every gh call it made.
+const runStep = (
   results: Record<string, string>,
-  { pullRequestSuites = [[]], checkRuns = [[]] }: Commit = {},
-): string[] => {
+  { pullRequestSuites = [[]], checkRuns = [[]], failing = '' }: Commit = {},
+): { exitCode: number; calls: string[] } => {
   const log = join(scratch, `gh-${nextLog++}.log`);
   writeFileSync(log, '');
-  const step = Bun.spawnSync(
-    ['bash', '--noprofile', '--norc', '-eo', 'pipefail', join(scratch, 'step.sh')],
-    {
-      env: {
-        PATH: `${scratch}:${process.env.PATH}`,
-        GH_LOG: log,
-        FAKE_RUN_PAGES: JSON.stringify(
-          pullRequestSuites.map((page) => ({
-            workflow_runs: page.map((id) => ({ check_suite_id: id })),
+  const step = Bun.spawnSync([...shell, join(scratch, 'step.sh')], {
+    env: {
+      PATH: `${scratch}:${process.env.PATH}`,
+      GH_LOG: log,
+      FAKE_FAIL: failing,
+      FAKE_RUN_PAGES: JSON.stringify(
+        pullRequestSuites.map((page) => ({
+          workflow_runs: page.map((id) => ({ check_suite_id: id })),
+        })),
+      ),
+      FAKE_CHECK_RUN_PAGES: JSON.stringify(
+        checkRuns.map((page) => ({
+          check_runs: page.map((run) => ({
+            ...run,
+            html_url: `https://github.com/koinara-ai/ripple/runs/${run.id}`,
           })),
-        ),
-        FAKE_CHECK_RUN_PAGES: JSON.stringify(
-          checkRuns.map((page) => ({
-            check_runs: page.map((run) => ({
-              ...run,
-              html_url: `https://github.com/koinara-ai/ripple/runs/${run.id}`,
-            })),
-          })),
-        ),
-        RESULTS: JSON.stringify(
-          Object.fromEntries(Object.entries(results).map(([job, result]) => [job, { result }])),
-        ),
-        RUN_URL: 'https://github.com/koinara-ai/ripple/actions/runs/1',
-        GITHUB_REPOSITORY: 'koinara-ai/ripple',
-        GITHUB_SHA: 'abc',
-      },
+        })),
+      ),
+      RESULTS: JSON.stringify(
+        Object.fromEntries(Object.entries(results).map(([job, result]) => [job, { result }])),
+      ),
+      RUN_URL: 'https://github.com/koinara-ai/ripple/actions/runs/1',
+      GITHUB_REPOSITORY: 'koinara-ai/ripple',
+      GITHUB_SHA: 'abc',
     },
-  );
-  expect(step.exitCode).toBe(0);
-  return readFileSync(log, 'utf8').split('\n').filter(Boolean);
+  });
+  return { exitCode: step.exitCode, calls: readFileSync(log, 'utf8').split('\n').filter(Boolean) };
+};
+
+const isStatus = (call: string): boolean =>
+  call.startsWith('api repos/koinara-ai/ripple/statuses/');
+
+const ghCalls = (results: Record<string, string>, commit: Commit = {}): string[] => {
+  const { exitCode, calls } = runStep(results, commit);
+  expect(exitCode).toBe(0);
+  return calls;
 };
 
 const mirror = (results: Record<string, string>, commit: Commit = {}): string[] =>
-  ghCalls(results, commit).filter((call) =>
-    call.startsWith('api repos/koinara-ai/ripple/statuses/'),
-  );
+  ghCalls(results, commit).filter(isStatus);
 
 const posted = (context: string, state: string, description: string): string =>
   `api repos/koinara-ai/ripple/statuses/abc -f state=${state} -f context=${context} -f target_url=https://github.com/koinara-ai/ripple/actions/runs/1 -f description=${description}`;
@@ -224,6 +236,16 @@ describe('the status a dispatched release PR run posts for a required job', () =
     };
 
     expect(mirror({ validate: 'success' }, commit)).toEqual([failedOn(1)]);
+  });
+
+  it.each([
+    ['the pull_request runs', 'actions/runs'],
+    ['the check runs', 'check-runs'],
+  ])('fails and posts nothing when gh cannot read %s', (_read, failing) => {
+    const { exitCode, calls } = runStep({ validate: 'success' }, { failing });
+
+    expect(exitCode).not.toBe(0);
+    expect(calls.filter(isStatus)).toEqual([]);
   });
 
   it('reads the pull_request runs of the commit, and the Actions app check runs of the job name', () => {
