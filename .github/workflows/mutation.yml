@@ -59,3 +59,15 @@ jobs:
           name: mutation-report
           path: reports/mutation/
           if-no-files-found: ignore
+
+  # A dispatched run, as the release workflow starts on release-please's PR, mirrors its required
+  # jobs as commit statuses: GitHub links its check runs to no pull request (#65, ADR 0034).
+  statuses:
+    needs: [mutation]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    permissions:
+      statuses: write
+      checks: read
+    uses: ./.github/workflows/release-statuses.yml
+    with:
+      results: ${{ toJSON(needs) }}

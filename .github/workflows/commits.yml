@@ -72,6 +72,18 @@ jobs:
           bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD" "${LENIENT[@]}"
           bun scripts/pull-request-body.ts --body "$BODY"
 
+  # A dispatched run, as the release workflow starts on release-please's PR, mirrors its required
+  # jobs as commit statuses: GitHub links its check runs to no pull request (#65, ADR 0034).
+  statuses:
+    needs: [conventional]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    permissions:
+      statuses: write
+      checks: read
+    uses: ./.github/workflows/release-statuses.yml
+    with:
+      results: ${{ toJSON(needs) }}
+
   # Only a pull request from a fork: a branch of this repository is the maintainer's own, and
   # needs no sign-off (scripts/dco.ts).
   dco:
