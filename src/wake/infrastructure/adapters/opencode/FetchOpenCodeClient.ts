@@ -58,6 +58,7 @@ const isOwnLiveProcess = (pid: number): boolean => {
 
 // The start of a process, to the second, from ps; undefined when ps names none or fails.
 const startedAtByPs = async (pid: number): Promise<number | undefined> => {
+  // Stryker disable next-line ObjectLiteral: no options at all reads as C and UTC on a UTC host such as CI, as an empty env does below
   const ps = Bun.spawn(['ps', '-o', 'lstart=', '-p', String(pid)], {
     // Stryker disable next-line ObjectLiteral,StringLiteral: an empty env, TZ or LC_ALL reads as C and UTC on a UTC host such as CI; the zone test kills them on any other
     env: { PATH: process.env.PATH, LC_ALL: 'C', TZ: 'UTC' },
