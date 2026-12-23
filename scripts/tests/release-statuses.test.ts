@@ -17,7 +17,9 @@ type Job = {
 type Workflow = { permissions?: Record<string, string>; jobs: Record<string, Job> };
 
 const workflow = (file: string): Workflow =>
-  Bun.YAML.parse(readFileSync(`.github/workflows/${file}`, 'utf8')) as Workflow;
+  Bun.YAML.parse(
+    readFileSync(join(import.meta.dir, '..', '..', '.github', 'workflows', file), 'utf8'),
+  ) as Workflow;
 
 const callers = ['ci.yml', 'commits.yml', 'mutation.yml'];
 // A workflow expression as the YAML holds it.
@@ -29,18 +31,39 @@ const script = post.steps?.find((step) => step.run !== undefined)?.run ?? '';
 const scratch = mkdtempSync(join(tmpdir(), 'release-statuses-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-// A stand-in for gh: logs each call, and answers a check-runs read through the step's own --jq.
-const fakeGh = join(scratch, 'gh');
+// A stand-in for gh: logs each call, and answers a paginated read page by page through the step's
+// own --jq, its last argument, as gh does.
 writeFileSync(
-  fakeGh,
-  '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$GH_LOG"\nif [[ "$2" == *check-runs* ]]; then jq -r "$4" <<<"$FAKE_CHECK_RUNS"; fi\n',
+  join(scratch, 'gh'),
+  [
+    '#!/usr/bin/env bash',
+    'printf "%s\\n" "$*" >> "$GH_LOG"',
+    '[ "$2" = --paginate ] || exit 0',
+    'case "$3" in *actions/runs*) pages=$FAKE_RUN_PAGES ;; *) pages=$FAKE_CHECK_RUN_PAGES ;; esac',
+    'for expression; do :; done',
+    'jq -c \'.[]\' <<<"$pages" | while read -r page; do jq -r "$expression" <<<"$page"; done',
+    '',
+  ].join('\n'),
   { mode: 0o755 },
 );
 writeFileSync(join(scratch, 'step.sh'), script);
 
+type CheckRun = {
+  id: number;
+  status: string;
+  conclusion: string | null;
+  check_suite: { id: number };
+};
+
+// The commit's pull_request runs' check suites, and the check runs of the job's name, each in pages.
+type Commit = { pullRequestSuites?: number[][]; checkRuns?: CheckRun[][] };
+
 let nextLog = 0;
 // Runs the step as GitHub runs a bash step, and gives back every gh call it made.
-const ghCalls = (results: Record<string, string>, checkRuns: object[] = []): string[] => {
+const ghCalls = (
+  results: Record<string, string>,
+  { pullRequestSuites = [[]], checkRuns = [[]] }: Commit = {},
+): string[] => {
   const log = join(scratch, `gh-${nextLog++}.log`);
   writeFileSync(log, '');
   const step = Bun.spawnSync(
@@ -49,7 +72,19 @@ const ghCalls = (results: Record<string, string>, checkRuns: object[] = []): str
       env: {
         PATH: `${scratch}:${process.env.PATH}`,
         GH_LOG: log,
-        FAKE_CHECK_RUNS: JSON.stringify({ check_runs: checkRuns }),
+        FAKE_RUN_PAGES: JSON.stringify(
+          pullRequestSuites.map((page) => ({
+            workflow_runs: page.map((id) => ({ check_suite_id: id })),
+          })),
+        ),
+        FAKE_CHECK_RUN_PAGES: JSON.stringify(
+          checkRuns.map((page) => ({
+            check_runs: page.map((run) => ({
+              ...run,
+              html_url: `https://github.com/koinara-ai/ripple/runs/${run.id}`,
+            })),
+          })),
+        ),
         RESULTS: JSON.stringify(
           Object.fromEntries(Object.entries(results).map(([job, result]) => [job, { result }])),
         ),
@@ -63,30 +98,46 @@ const ghCalls = (results: Record<string, string>, checkRuns: object[] = []): str
   return readFileSync(log, 'utf8').split('\n').filter(Boolean);
 };
 
-const mirror = (results: Record<string, string>, checkRuns: object[] = []): string[] =>
-  ghCalls(results, checkRuns).filter((call) =>
+const mirror = (results: Record<string, string>, commit: Commit = {}): string[] =>
+  ghCalls(results, commit).filter((call) =>
     call.startsWith('api repos/koinara-ai/ripple/statuses/'),
   );
 
 const posted = (context: string, state: string, description: string): string =>
   `api repos/koinara-ai/ripple/statuses/abc -f state=${state} -f context=${context} -f target_url=https://github.com/koinara-ai/ripple/actions/runs/1 -f description=${description}`;
 
-const checkRun = (id: number, conclusion: string | null) => ({
+const failedOn = (id: number): string =>
+  posted(
+    'validate',
+    'failure',
+    `a pull_request validate check run failed: https://github.com/koinara-ai/ripple/runs/${id}`,
+  );
+const passed = posted('validate', 'success', 'validate: success');
+
+const checkRun = (id: number, conclusion: string | null, suite: number): CheckRun => ({
   id,
   status: conclusion === null ? 'in_progress' : 'completed',
   conclusion,
-  html_url: `https://github.com/koinara-ai/ripple/runs/${id}`,
+  check_suite: { id: suite },
 });
+
+// Suite 10 is a pull_request run's; suites 20 and 30 are dispatched runs', this one's last.
+const pullRequest = 10;
 
 describe('the status a dispatched release PR run posts for a required job', () => {
   it.each([
     ['success', 'success'],
-    ['cancelled', 'error'],
     ['failure', 'failure'],
     ['skipped', 'failure'],
   ])('mirrors a %s job as %s', (result, state) => {
     expect(mirror({ validate: result })).toEqual([
       posted('validate', state, `validate: ${result}`),
+    ]);
+  });
+
+  it('posts nothing for a cancelled job, so a run a newer dispatch cancelled paints nothing', () => {
+    expect(mirror({ validate: 'cancelled', secrets: 'success' })).toEqual([
+      posted('secrets', 'success', 'secrets: success'),
     ]);
   });
 
@@ -97,35 +148,82 @@ describe('the status a dispatched release PR run posts for a required job', () =
     ]);
   });
 
-  it('posts failure for a successful job when the latest completed check run of its name failed', () => {
-    const runs = [checkRun(1, 'success'), checkRun(3, null), checkRun(2, 'failure')];
+  it('posts failure when an older pull_request check run of the name failed', () => {
+    const commit = {
+      pullRequestSuites: [[pullRequest]],
+      checkRuns: [[checkRun(1, 'failure', pullRequest), checkRun(2, 'success', 30)]],
+    };
 
-    expect(mirror({ validate: 'success' }, runs)).toEqual([
-      posted(
-        'validate',
-        'failure',
-        'the latest validate check run failed: https://github.com/koinara-ai/ripple/runs/2',
-      ),
-    ]);
+    expect(mirror({ validate: 'success' }, commit)).toEqual([failedOn(1)]);
   });
 
-  it.each(['success', 'neutral', 'skipped'])(
-    'posts success when the latest completed check run of its name is %s',
-    (conclusion) => {
-      const runs = [checkRun(1, 'failure'), checkRun(2, conclusion)];
+  it('posts success over an older dispatched run that failed, so a re-dispatch after a fix passes', () => {
+    const commit = { checkRuns: [[checkRun(1, 'failure', 20), checkRun(2, 'success', 30)]] };
 
-      expect(mirror({ validate: 'success' }, runs)).toEqual([
-        posted('validate', 'success', 'validate: success'),
-      ]);
+    expect(mirror({ validate: 'success' }, commit)).toEqual([passed]);
+  });
+
+  it.each([
+    ['in order', [checkRun(1, 'failure', pullRequest), checkRun(2, 'success', pullRequest)]],
+    ['newest first', [checkRun(2, 'success', pullRequest), checkRun(1, 'failure', pullRequest)]],
+  ])(
+    'posts success when a passing re-run attempt superseded a failed one, listed %s',
+    (_order, runs) => {
+      expect(
+        mirror({ validate: 'success' }, { pullRequestSuites: [[pullRequest]], checkRuns: [runs] }),
+      ).toEqual([passed]);
     },
   );
 
-  it('reads only the check runs of the Actions app, by the job name, on the run commit', () => {
+  it.each([
+    ['in order', [checkRun(1, 'success', pullRequest), checkRun(2, 'failure', pullRequest)]],
+    ['newest first', [checkRun(2, 'failure', pullRequest), checkRun(1, 'success', pullRequest)]],
+  ])(
+    'posts failure when a failed re-run attempt superseded a passing one, listed %s',
+    (_order, runs) => {
+      expect(
+        mirror({ validate: 'success' }, { pullRequestSuites: [[pullRequest]], checkRuns: [runs] }),
+      ).toEqual([failedOn(2)]);
+    },
+  );
+
+  it.each(['success', 'neutral', 'skipped'])(
+    'posts success when the pull_request check run of the name is %s',
+    (conclusion) => {
+      const commit = {
+        pullRequestSuites: [[pullRequest]],
+        checkRuns: [[checkRun(1, conclusion, pullRequest)]],
+      };
+
+      expect(mirror({ validate: 'success' }, commit)).toEqual([passed]);
+    },
+  );
+
+  it('leaves a pull_request check run still in progress to the merge gate', () => {
+    const commit = {
+      pullRequestSuites: [[pullRequest]],
+      checkRuns: [[checkRun(1, null, pullRequest)]],
+    };
+
+    expect(mirror({ validate: 'success' }, commit)).toEqual([passed]);
+  });
+
+  it('reads every page of the pull_request runs and of the check runs', () => {
+    const commit = {
+      pullRequestSuites: [[40], [pullRequest]],
+      checkRuns: [[checkRun(2, 'success', 30)], [checkRun(1, 'failure', pullRequest)]],
+    };
+
+    expect(mirror({ validate: 'success' }, commit)).toEqual([failedOn(1)]);
+  });
+
+  it('reads the pull_request runs of the commit, and the Actions app check runs of the job name', () => {
     const calls = ghCalls({ validate: 'success' });
 
-    expect(calls[0]).toStartWith(
-      'api repos/koinara-ai/ripple/commits/abc/check-runs?check_name=validate&app_id=15368&filter=all&per_page=100 --jq ',
-    );
+    expect(calls.slice(0, 2).map((call) => call.split(' --jq ')[0])).toEqual([
+      'api --paginate repos/koinara-ai/ripple/actions/runs?head_sha=abc&event=pull_request&per_page=100',
+      'api --paginate repos/koinara-ai/ripple/commits/abc/check-runs?check_name=validate&app_id=15368&filter=all&per_page=100',
+    ]);
   });
 });
 
@@ -140,7 +238,7 @@ describe('who posts a release PR status', () => {
 
   it('holds the statuses permission on the posting job alone', () => {
     expect(reusable.permissions).toEqual({});
-    expect(post.permissions).toEqual({ statuses: 'write', checks: 'read' });
+    expect(post.permissions).toEqual({ statuses: 'write', checks: 'read', actions: 'read' });
   });
 
   it.each(callers)('%s calls it after every required job it owns, on a dispatch only', (file) => {
@@ -153,7 +251,7 @@ describe('who posts a release PR status', () => {
     expect(jobs.statuses).toEqual({
       needs: owned,
       if: expression("always() && github.event_name == 'workflow_dispatch'"),
-      permissions: { statuses: 'write', checks: 'read' },
+      permissions: { statuses: 'write', checks: 'read', actions: 'read' },
       uses: './.github/workflows/release-statuses.yml',
       with: { results: expression('toJSON(needs)') },
     });

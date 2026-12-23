@@ -69,6 +69,7 @@ jobs:
     permissions:
       statuses: write
       checks: read
+      actions: read
     uses: ./.github/workflows/release-statuses.yml
     with:
       results: ${{ toJSON(needs) }}

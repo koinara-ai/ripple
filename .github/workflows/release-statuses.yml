@@ -26,29 +26,36 @@ jobs:
     permissions:
       statuses: write
       checks: read
+      actions: read
     steps:
-      # Fails closed: only a successful job posts success, a cancelled one error, anything else
-      # (failure, skipped; a timed-out job's result is failure) failure. A status never hides a failed
-      # check run of the same name on the commit, such as an approved pull_request run's.
+      # Fails closed: only a successful job posts success, anything else but a cancel (failure,
+      # skipped; a timed-out job's result is failure) failure. A cancelled job posts nothing, so a
+      # run cancelled by a newer dispatch never paints the commit red; its check stays missing until
+      # a run posts it. A status never hides a failed check run the ruleset sees: those of the
+      # commit's pull_request runs, each suite judged by its latest completed run of the name (a
+      # re-run attempt supersedes it). A pull_request run still in progress is left to the merge
+      # gate, which waits on it. Dispatched runs' check runs are not counted, so a re-dispatch after
+      # a fix is not blocked by the failure it fixes.
       - name: Mirror each required job as a commit status
         env:
           GH_TOKEN: ${{ github.token }}
           RESULTS: ${{ inputs.results }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          suites="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=pull_request&per_page=100" --jq '.workflow_runs[].check_suite_id' | jq -s -c .)"
           for job in $(jq -r 'keys[]' <<<"$RESULTS"); do
             result="$(jq -r --arg job "$job" '.[$job].result' <<<"$RESULTS")"
             case "$result" in
               success) state=success ;;
-              cancelled) state=error ;;
+              cancelled) continue ;;
               *) state=failure ;;
             esac
             description="$job: $result"
             if [ "$state" = success ]; then
-              failed="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=$job&app_id=15368&filter=all&per_page=100" --jq '[.check_runs[] | select(.status == "completed")] | max_by(.id) // empty | select(.conclusion as $c | ["success", "neutral", "skipped"] | index($c) | not) | .html_url')"
+              failed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=$job&app_id=15368&filter=all&per_page=100" --jq '.check_runs[]' | jq -r -s --argjson suites "$suites" '[.[] | select(.status == "completed" and (.check_suite.id as $id | $suites | index($id)))] | group_by(.check_suite.id) | map(max_by(.id) | select(.conclusion as $c | ["success", "neutral", "skipped"] | index($c) | not)) | first // empty | .html_url')"
               if [ -n "$failed" ]; then
                 state=failure
-                description="the latest $job check run failed: $failed"
+                description="a pull_request $job check run failed: $failed"
               fi
             fi
             gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context="$job" -f target_url="$RUN_URL" -f description="$description"
