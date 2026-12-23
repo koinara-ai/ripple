@@ -1,8 +1,7 @@
 name: CI
 
-# Probe for #65: does a commit status from GITHUB_TOKEN satisfy main's ruleset? Never merge.
-# The job ids keep scripts/tests/release-pr-dispatch.test.ts green; the names keep the check runs
-# apart from the statuses the probe measures.
+# Probe for #65, never merge: the branch's statuses job and release-statuses.yml (its branch set to
+# this probe's), behind a validate that passes and a secrets that fails.
 on:
   workflow_dispatch:
 
@@ -11,23 +10,21 @@ permissions:
 
 jobs:
   validate:
-    name: probe-validate
     runs-on: ubuntu-latest
-    permissions:
-      statuses: write
     steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=validate -f target_url="$URL" -f description=probe
+      - run: "true"
 
   secrets:
-    name: probe-secrets
     runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+
+  statuses:
+    needs: [validate, secrets]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
     permissions:
       statuses: write
-    steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=secrets -f target_url="$URL" -f description=probe
+      checks: read
+    uses: ./.github/workflows/release-statuses.yml
+    with:
+      results: ${{ toJSON(needs) }}
