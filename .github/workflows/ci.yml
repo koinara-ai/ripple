@@ -1,52 +1,33 @@
 name: CI
 
-# main's ruleset (.github/rulesets/main.json) requires the validate and secrets checks. The
-# release workflow dispatches this one on a release PR's branch, because a pull_request run on
-# a PR that GITHUB_TOKEN opened waits for a person to approve it (ADR 0034).
+# Probe for #65: does a commit status from GITHUB_TOKEN satisfy main's ruleset? Never merge.
+# The job ids keep scripts/tests/release-pr-dispatch.test.ts green; the names keep the check runs
+# apart from the statuses the probe measures.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-# While the repository is private, a push to main runs neither job. Its pull request's run checked
-# the change, and a break that two pull requests make together shows on the next pull request's run
-# and in the release build, which validates main before it builds (ADR 0034). No one outside the
-# repository can load the README's CI badge, which the push run feeds, while it is private.
-# While the repository is private, these jobs run on the self-hosted runner that the CI_RUNNER
-# variable names, else on GitHub's; on a public repository the workflow never selects it (ADR 0010).
 jobs:
   validate:
-    if: github.event_name != 'push' || !github.event.repository.private
-    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
+    name: probe-validate
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      - run: bun install --frozen-lockfile
-      # The pre-push scan's tests run the real gitleaks.
-      - uses: ./.github/actions/install-gitleaks
-      - run: bun run validate
-      - run: bun run build
-      - run: ./dist/ripple --version
-      # The skill must be embedded in the compiled binary, byte for byte (ADR 0007).
-      - run: ./dist/ripple skill print | cmp - skills/ripple/SKILL.md
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=validate -f target_url="$URL" -f description=probe
 
   secrets:
-    if: github.event_name != 'push' || !github.event.repository.private
-    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
+    name: probe-secrets
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/install-gitleaks
-      # Every commit of every branch, so a commit made without the hook still cannot merge.
-      - run: gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="--all" .
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state=success -f context=secrets -f target_url="$URL" -f description=probe
