@@ -200,6 +200,29 @@ describe('requiredChecksVerdict', () => {
     });
   });
 
+  it('fails closed on a failed status beside a check run still running', () => {
+    const contexts = [
+      run('validate', null),
+      status('validate', 'FAILURE'),
+      run('secrets', 'SUCCESS'),
+    ];
+
+    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+      state: 'failed',
+      checks: ['validate'],
+    });
+  });
+
+  it('counts no status without a creator for an integration that has no status bot', () => {
+    const other = [{ context: 'validate', integration_id: 1 }];
+    const orphan = { ...status('validate', 'SUCCESS'), creator: null };
+
+    expect(requiredChecksVerdict(other, { contexts: [orphan] })).toEqual({
+      state: 'pending',
+      checks: ['validate'],
+    });
+  });
+
   it('judges only the latest status of a context, so a later success replaces a failure', () => {
     const contexts = [
       status('validate', 'FAILURE'),
