@@ -187,6 +187,15 @@ describe('the status a dispatched release PR run posts for a required job', () =
     },
   );
 
+  it('judges each pull_request run on its own, so a later run of another suite hides no failure', () => {
+    const commit = {
+      pullRequestSuites: [[pullRequest, 11]],
+      checkRuns: [[checkRun(1, 'failure', pullRequest), checkRun(2, 'success', 11)]],
+    };
+
+    expect(mirror({ validate: 'success' }, commit)).toEqual([failedOn(1)]);
+  });
+
   it.each(['success', 'neutral', 'skipped'])(
     'posts success when the pull_request check run of the name is %s',
     (conclusion) => {
