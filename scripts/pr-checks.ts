@@ -14,6 +14,7 @@ import {
   requiredChecksVerdict,
   retrying,
   rollupOf,
+  type Verdict,
   verdictLine,
   type WorkflowRun,
 } from './required-checks';
@@ -31,6 +32,8 @@ if (!/^\d+$/.test(pr)) {
 const rollupQuery = `query($owner: String!, $repo: String!, $pr: Int!) {
   repository(owner: $owner, name: $repo) {
     pullRequest(number: $pr) {
+      headRefName
+      isCrossRepository
       commits(last: 1) {
         nodes {
           commit {
@@ -41,7 +44,7 @@ const rollupQuery = `query($owner: String!, $repo: String!, $pr: Int!) {
                 nodes {
                   __typename
                   ... on CheckRun { name databaseId status conclusion checkSuite { app { databaseId } } }
-                  ... on StatusContext { context state createdAt creator { login } }
+                  ... on StatusContext { context state createdAt creator { __typename login } }
                 }
               }
             }
@@ -64,6 +67,7 @@ const view = async (): Promise<{ head: string; mergeable: string }> => {
 };
 try {
   let shown = '';
+  let previous: Verdict | null = null;
   for (;;) {
     // The head is read on every poll: a push during the wait replaces it (#430, #438).
     const { head } = await view();
@@ -94,13 +98,15 @@ try {
     );
     // Read after the checks: a head that differs now means the checks fetched are of a replaced head.
     const after = await view();
+    const { oid, ...rest } = rollup;
     const verdict = requiredChecksVerdict(required, {
-      contexts: rollup.contexts,
-      truncated: rollup.truncated,
+      ...rest,
+      heads: { before: head, after: after.head, rollup: oid },
       workflowRuns: runs.flatMap((page) => page.workflow_runs),
+      previous,
       mergeable: after.mergeable,
-      headMoved: after.head !== head || rollup.oid !== head,
     });
+    previous = verdict;
     const line = verdictLine(pr, head, verdict);
     if (line !== shown) {
       console.log(line);

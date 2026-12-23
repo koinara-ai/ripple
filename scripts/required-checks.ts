@@ -21,7 +21,7 @@ export type RollupStatus = {
   context: string;
   state: string;
   createdAt: string;
-  creator: { login: string } | null;
+  creator: { __typename: string; login: string } | null;
 };
 
 export type RollupContext = RollupCheckRun | RollupStatus;
@@ -35,17 +35,24 @@ export type WorkflowRun = {
 };
 
 export type Checks = {
+  // The pull request's head read before and after the other reads, and the commit the rollup is of.
+  heads: { before: string; after: string; rollup: string };
+  // The pull request's head branch, and whether it comes from another repository.
+  branch: string;
+  crossRepository: boolean;
   contexts: RollupContext[];
   // The rollup has more contexts than the one page read.
-  truncated?: boolean;
-  workflowRuns?: WorkflowRun[];
+  truncated: boolean;
+  workflowRuns: WorkflowRun[];
+  // The previous poll's verdict, null on the first.
+  previous: Verdict | null;
   mergeable?: string;
-  headMoved?: boolean;
 };
 
 export type Verdict =
   | { state: 'passed' }
-  | { state: 'pending'; checks: string[] }
+  // `awaiting` names the runs awaiting approval on the first poll that saw only them.
+  | { state: 'pending'; checks: string[]; awaiting?: WorkflowRun[] }
   | { state: 'failed'; checks: string[] }
   | { state: 'awaiting approval'; runs: WorkflowRun[]; checks: string[] }
   | { state: 'conflicting' }
@@ -60,9 +67,15 @@ export const requiredChecks = (ruleset: Ruleset): RequiredCheck[] =>
       : [],
   );
 
-// The bot whose commit statuses come from an integration, as GraphQL names a status's creator
-// (measured on #67: REST says github-actions[bot]). Any other integration counts check runs only.
-const statusCreators = new Map([[15368, 'github-actions']]);
+// release-please's branch for this repository's one package, the only head whose mirrored
+// statuses count without a check run (.github/workflows/release-statuses.yml posts them).
+export const releaseBranch = 'release-please--branches--main--components--ripple';
+
+// The GitHub Actions app, whose statuses GraphQL says a Bot named github-actions created (measured
+// on #67; REST says github-actions[bot]). Any other integration counts check runs only.
+const actionsApp = 15368;
+const fromActionsBot = (status: RollupStatus): boolean =>
+  status.creator?.__typename === 'Bot' && status.creator.login === 'github-actions';
 
 // The conclusions a required check passes with.
 const passing = new Set(['SUCCESS', 'NEUTRAL', 'SKIPPED']);
@@ -81,8 +94,14 @@ const judgeStatus = (status: RollupStatus): Judgement =>
 
 // Each source of a context, a check run from the integration and a status from its bot, counts by
 // its latest entry (a re-run adds a newer one); the context passes only when every source present
-// passed, so a status never hides a failed check run of the same name.
-const judge = (check: RequiredCheck, contexts: RollupContext[]): Judgement => {
+// passed, so a status never hides a failed check run of the same name. Statuses belong to a commit,
+// not a pull request: one alone counts only on release-please's own PR, never on a fork's PR or
+// another branch opened at the same commit.
+const judge = (
+  check: RequiredCheck,
+  contexts: RollupContext[],
+  releasePullRequest: boolean,
+): Judgement => {
   const run = contexts
     .filter(
       (c): c is RollupCheckRun =>
@@ -91,14 +110,14 @@ const judge = (check: RequiredCheck, contexts: RollupContext[]): Judgement => {
         c.checkSuite?.app?.databaseId === check.integration_id,
     )
     .sort((a, b) => b.databaseId - a.databaseId)[0];
-  const creator = statusCreators.get(check.integration_id);
   const status = contexts
     .filter(
       (c): c is RollupStatus =>
         c.__typename === 'StatusContext' &&
         c.context === check.context &&
-        creator !== undefined &&
-        c.creator?.login === creator,
+        check.integration_id === actionsApp &&
+        fromActionsBot(c) &&
+        (run !== undefined || releasePullRequest),
     )
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   const judgements = [run && judgeRun(run), status && judgeStatus(status)].filter(
@@ -115,15 +134,26 @@ const awaitsApproval = (run: WorkflowRun): boolean =>
 const running = (run: WorkflowRun): boolean => run.status !== 'completed' && !awaitsApproval(run);
 
 // `mergeable` is the pull request's, as `gh pr view --json mergeable` gives it: a conflict needs a
-// rebase, which reruns every check, so waiting for the current ones is wasted. `headMoved` says a push
-// replaced the head the checks belong to: they are superseded (a newer push cancels them, #430), and
-// even a pass on them is not the new head's (#438), so nothing is judged until the next poll. A
-// missing check with a run awaiting approval and none queued or running will never come by waiting.
+// rebase, which reruns every check, so waiting for the current ones is wasted. Heads that differ
+// say a push replaced the head the checks belong to: they are superseded (a newer push cancels
+// them, #430), and even a pass on them is not the new head's (#438), so nothing is judged until the
+// next poll. A missing check with a run awaiting approval and none queued or running will never
+// come by waiting, but a run just dispatched may not be listed yet: that holds only when the
+// previous poll saw it too.
 export const requiredChecksVerdict = (
   required: RequiredCheck[],
-  { contexts, truncated = false, workflowRuns = [], mergeable, headMoved = false }: Checks,
+  {
+    heads,
+    branch,
+    crossRepository,
+    contexts,
+    truncated,
+    workflowRuns,
+    previous,
+    mergeable,
+  }: Checks,
 ): Verdict => {
-  if (headMoved) {
+  if (heads.after !== heads.before || heads.rollup !== heads.before) {
     return { state: 'pending', checks: required.map(({ context }) => context) };
   }
   if (mergeable === 'CONFLICTING') {
@@ -134,7 +164,7 @@ export const requiredChecksVerdict = (
   }
   const judged = required.map((check) => ({
     name: check.context,
-    judgement: judge(check, contexts),
+    judgement: judge(check, contexts, branch === releaseBranch && !crossRepository),
   }));
   const named = (...states: Judgement[]) =>
     judged.filter(({ judgement }) => states.includes(judgement)).map(({ name }) => name);
@@ -148,7 +178,9 @@ export const requiredChecksVerdict = (
   }
   const approvals = workflowRuns.filter(awaitsApproval);
   if (named('missing').length > 0 && approvals.length > 0 && !workflowRuns.some(running)) {
-    return { state: 'awaiting approval', runs: approvals, checks: named('missing') };
+    return previous?.state === 'pending' && previous.awaiting !== undefined
+      ? { state: 'awaiting approval', runs: approvals, checks: named('missing') }
+      : { state: 'pending', checks: waiting, awaiting: approvals };
   }
   return { state: 'pending', checks: waiting };
 };
@@ -169,12 +201,15 @@ export const verdictLine = (pr: number | string, head: string, verdict: Verdict)
   }
 };
 
+// The GraphQL answer ./pr-checks.ts reads, every level optional: a missing one is refused by name.
 type RollupResponse = {
-  data: {
-    repository: {
-      pullRequest: {
-        commits: {
-          nodes: {
+  data?: {
+    repository?: {
+      pullRequest?: {
+        headRefName: string;
+        isCrossRepository: boolean;
+        commits?: {
+          nodes?: {
             commit: {
               oid: string;
               statusCheckRollup: {
@@ -183,22 +218,30 @@ type RollupResponse = {
             };
           }[];
         };
-      };
-    };
+      } | null;
+    } | null;
   };
 };
 
-// The pull request's last commit and its rollup, from the GraphQL query ./pr-checks.ts sends.
-export const rollupOf = (
-  response: unknown,
-): { oid: string; contexts: RollupContext[]; truncated: boolean } => {
-  const commit = (response as RollupResponse).data.repository.pullRequest.commits.nodes[0]?.commit;
+export type Rollup = Pick<Checks, 'branch' | 'crossRepository' | 'contexts' | 'truncated'> & {
+  oid: string;
+};
+
+// The pull request's head branch, its last commit and that commit's rollup.
+export const rollupOf = (response: RollupResponse): Rollup => {
+  const pullRequest = response.data?.repository?.pullRequest;
+  if (!pullRequest) {
+    throw new Error('the answer holds no pull request');
+  }
+  const commit = pullRequest.commits?.nodes?.[0]?.commit;
   if (commit === undefined) {
     throw new Error('the pull request has no commit');
   }
   const contexts = commit.statusCheckRollup?.contexts;
   return {
     oid: commit.oid,
+    branch: pullRequest.headRefName,
+    crossRepository: pullRequest.isCrossRepository,
     contexts: contexts?.nodes ?? [],
     truncated: contexts?.pageInfo.hasNextPage ?? false,
   };

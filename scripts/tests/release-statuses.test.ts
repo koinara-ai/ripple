@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ruleset from '../../.github/rulesets/main.json';
 import releasePlease from '../../release-please-config.json';
-import { requiredChecks } from '../required-checks';
+import { releaseBranch, requiredChecks } from '../required-checks';
 
 type Job = {
   if?: string;
@@ -237,11 +237,15 @@ describe('the status a dispatched release PR run posts for a required job', () =
 });
 
 describe('who posts a release PR status', () => {
-  it('posts only from a dispatch on release-please branch', () => {
+  it('names release-please branch as release-please names it for this repository package', () => {
     const component = releasePlease.packages['.']['package-name'];
 
+    expect(releaseBranch).toBe(`release-please--branches--main--components--${component}`);
+  });
+
+  it('posts only from a dispatch on release-please branch', () => {
     expect(post.if).toBe(
-      `github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release-please--branches--main--components--${component}'`,
+      `github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/${releaseBranch}'`,
     );
   });
 

@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import ruleset from '../../.github/rulesets/main.json';
 import {
+  type Checks,
+  type RequiredCheck,
   type RollupCheckRun,
   type RollupStatus,
+  releaseBranch,
   requiredChecks,
   requiredChecksVerdict,
   retrying,
@@ -10,8 +15,14 @@ import {
   verdictLine,
   type WorkflowRun,
 } from '../required-checks';
-import probeRollup from './fixtures/probe-pr-67-rollup.json';
-import releasePrRuns from './fixtures/release-pr-64-runs-attempt-1.json';
+
+// Read as the gate reads gh's output, untyped JSON.
+const fixture = (name: string) =>
+  JSON.parse(readFileSync(join(import.meta.dir, 'fixtures', name), 'utf8'));
+const probeRollup = fixture('probe-pr-67-rollup.json');
+const releasePrRuns: { workflow_runs: WorkflowRun[] }[] = fixture(
+  'release-pr-64-runs-attempt-1.json',
+);
 
 const actions = 15368;
 const required = [
@@ -35,7 +46,7 @@ const status = (context: string, state: string, creator = 'github-actions'): Rol
   context,
   state,
   createdAt: `2026-12-23T22:53:${nextSecond++}Z`,
-  creator: { login: creator },
+  creator: { __typename: 'Bot', login: creator },
 });
 
 const workflow = (name: string, state: string, conclusion: string | null): WorkflowRun => ({
@@ -45,6 +56,22 @@ const workflow = (name: string, state: string, conclusion: string | null): Workf
   conclusion,
 });
 const awaiting = (name: string): WorkflowRun => workflow(name, 'completed', 'action_required');
+
+// One poll's inputs: release-please's own PR, its head unmoved, nothing else unless given.
+const checks = (given: Partial<Checks>): Checks => ({
+  heads: { before: 'abc', after: 'abc', rollup: 'abc' },
+  branch: releaseBranch,
+  crossRepository: false,
+  contexts: [],
+  truncated: false,
+  workflowRuns: [],
+  previous: null,
+  ...given,
+});
+const verdict = (required: RequiredCheck[], given: Partial<Checks>) =>
+  requiredChecksVerdict(required, checks(given));
+// A poll that already saw only runs awaiting approval.
+const sawAwaiting = { state: 'pending' as const, checks: ['validate'], awaiting: [awaiting('CI')] };
 
 describe('requiredChecks', () => {
   it('reads the checks main ruleset requires', () => {
@@ -59,7 +86,7 @@ describe('requiredChecks', () => {
 
 describe('requiredChecksVerdict', () => {
   it('waits for a required check that has no run yet', () => {
-    expect(requiredChecksVerdict(required, { contexts: [run('validate', 'SUCCESS')] })).toEqual({
+    expect(verdict(required, { contexts: [run('validate', 'SUCCESS')] })).toEqual({
       state: 'pending',
       checks: ['secrets'],
     });
@@ -68,13 +95,13 @@ describe('requiredChecksVerdict', () => {
   it('passes when every required check succeeded', () => {
     const contexts = [run('validate', 'SUCCESS'), run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({ state: 'passed' });
+    expect(verdict(required, { contexts })).toEqual({ state: 'passed' });
   });
 
   it('waits for a required check still running', () => {
     const contexts = [run('validate', null), run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'pending',
       checks: ['validate'],
     });
@@ -83,7 +110,7 @@ describe('requiredChecksVerdict', () => {
   it('fails on a failed required check, even while another still runs', () => {
     const contexts = [run('validate', null), run('secrets', 'FAILURE')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'failed',
       checks: ['secrets'],
     });
@@ -96,13 +123,13 @@ describe('requiredChecksVerdict', () => {
       run('secrets', 'SUCCESS'),
     ];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({ state: 'passed' });
+    expect(verdict(required, { contexts })).toEqual({ state: 'passed' });
   });
 
   it('ignores a run of the same name from another app', () => {
     const contexts = [run('validate', 'SUCCESS', 1), run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'pending',
       checks: ['validate'],
     });
@@ -115,19 +142,19 @@ describe('requiredChecksVerdict', () => {
       run('mutation', 'FAILURE'),
     ];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({ state: 'passed' });
+    expect(verdict(required, { contexts })).toEqual({ state: 'passed' });
   });
 
   it('passes a required check present only as a status from the Actions app (#65)', () => {
     const contexts = [status('validate', 'SUCCESS'), run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({ state: 'passed' });
+    expect(verdict(required, { contexts })).toEqual({ state: 'passed' });
   });
 
   it('does not count a status of that name from another creator', () => {
     const contexts = [status('validate', 'SUCCESS', 'ivanzamarro'), run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'pending',
       checks: ['validate'],
     });
@@ -136,7 +163,7 @@ describe('requiredChecksVerdict', () => {
   it('counts no status for an integration other than the Actions app', () => {
     const other = [{ context: 'validate', integration_id: 1 }];
 
-    expect(requiredChecksVerdict(other, { contexts: [status('validate', 'SUCCESS')] })).toEqual({
+    expect(verdict(other, { contexts: [status('validate', 'SUCCESS')] })).toEqual({
       state: 'pending',
       checks: ['validate'],
     });
@@ -145,7 +172,7 @@ describe('requiredChecksVerdict', () => {
   it.each(['FAILURE', 'ERROR'])('fails on a %s status from the Actions app', (state) => {
     const contexts = [status('validate', state), run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'failed',
       checks: ['validate'],
     });
@@ -154,7 +181,7 @@ describe('requiredChecksVerdict', () => {
   it.each(['PENDING', 'EXPECTED'])('waits on a %s status from the Actions app', (state) => {
     const contexts = [status('validate', state), run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'pending',
       checks: ['validate'],
     });
@@ -174,7 +201,7 @@ describe('requiredChecksVerdict', () => {
   ])('fails closed on %s', (_case, first, second) => {
     const contexts = [first, second, run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'failed',
       checks: ['validate'],
     });
@@ -194,8 +221,52 @@ describe('requiredChecksVerdict', () => {
   ])('waits on %s', (_case, first, second) => {
     const contexts = [first, second, run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'pending',
+      checks: ['validate'],
+    });
+  });
+
+  it('judges only the latest run of a check, whatever order the rollup lists them in', () => {
+    const older = run('validate', 'SUCCESS');
+    const contexts = [run('validate', 'FAILURE'), older, run('secrets', 'SUCCESS')];
+
+    expect(verdict(required, { contexts })).toEqual({ state: 'failed', checks: ['validate'] });
+  });
+
+  it('counts no status from a user that a bot of that name would have posted', () => {
+    const impostor = {
+      ...status('validate', 'SUCCESS'),
+      creator: { __typename: 'User', login: 'github-actions' },
+    };
+
+    expect(verdict(required, { contexts: [impostor, run('secrets', 'SUCCESS')] })).toEqual({
+      state: 'pending',
+      checks: ['validate'],
+    });
+  });
+
+  it.each([
+    ['a fork pull request at the release head', { crossRepository: true }],
+    ['another branch at the release head', { branch: 'feature/x' }],
+  ])('counts no status alone on %s', (_case, pullRequest) => {
+    const contexts = [status('validate', 'SUCCESS'), run('secrets', 'SUCCESS')];
+
+    expect(verdict(required, { contexts, ...pullRequest })).toEqual({
+      state: 'pending',
+      checks: ['validate'],
+    });
+  });
+
+  it('still fails on a status beside a check run on another branch', () => {
+    const contexts = [
+      run('validate', 'SUCCESS'),
+      status('validate', 'FAILURE'),
+      run('secrets', 'SUCCESS'),
+    ];
+
+    expect(verdict(required, { contexts, branch: 'feature/x' })).toEqual({
+      state: 'failed',
       checks: ['validate'],
     });
   });
@@ -207,7 +278,7 @@ describe('requiredChecksVerdict', () => {
       run('secrets', 'SUCCESS'),
     ];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'failed',
       checks: ['validate'],
     });
@@ -217,7 +288,7 @@ describe('requiredChecksVerdict', () => {
     const other = [{ context: 'validate', integration_id: 1 }];
     const orphan = { ...status('validate', 'SUCCESS'), creator: null };
 
-    expect(requiredChecksVerdict(other, { contexts: [orphan] })).toEqual({
+    expect(verdict(other, { contexts: [orphan] })).toEqual({
       state: 'pending',
       checks: ['validate'],
     });
@@ -230,40 +301,70 @@ describe('requiredChecksVerdict', () => {
       run('secrets', 'SUCCESS'),
     ];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({ state: 'passed' });
+    expect(verdict(required, { contexts })).toEqual({ state: 'passed' });
   });
 
   it('judges only the latest status of a context, whatever order the rollup lists them in', () => {
     const earlier = status('validate', 'SUCCESS');
     const contexts = [status('validate', 'FAILURE'), earlier, run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts })).toEqual({
+    expect(verdict(required, { contexts })).toEqual({
       state: 'failed',
       checks: ['validate'],
     });
   });
 
-  it('names the runs awaiting approval when a check is missing and nothing else runs (#65)', () => {
+  it('waits on the first poll that sees only runs awaiting approval: a dispatch may not be listed yet', () => {
+    const workflowRuns = [awaiting('CI'), workflow('Commits', 'completed', 'success')];
+
+    expect(verdict(required, { contexts: [run('secrets', 'SUCCESS')], workflowRuns })).toEqual({
+      state: 'pending',
+      checks: ['validate'],
+      awaiting: [awaiting('CI')],
+    });
+  });
+
+  it('names the runs awaiting approval when the previous poll saw them too (#65)', () => {
     const workflowRuns = [awaiting('CI'), workflow('Commits', 'completed', 'success')];
 
     expect(
-      requiredChecksVerdict(required, { contexts: [run('secrets', 'SUCCESS')], workflowRuns }),
-    ).toEqual({
-      state: 'awaiting approval',
-      runs: [awaiting('CI')],
-      checks: ['validate'],
-    });
+      verdict(required, {
+        contexts: [run('secrets', 'SUCCESS')],
+        workflowRuns,
+        previous: sawAwaiting,
+      }),
+    ).toEqual({ state: 'awaiting approval', runs: [awaiting('CI')], checks: ['validate'] });
+  });
+
+  it.each([
+    ['nothing', null],
+    ['a plain wait', { state: 'pending' as const, checks: ['validate'] }],
+  ])('waits when the previous poll saw %s', (_case, previous) => {
+    const workflowRuns = [awaiting('CI')];
+
+    expect(
+      verdict(required, { contexts: [run('secrets', 'SUCCESS')], workflowRuns, previous }).state,
+    ).toBe('pending');
   });
 
   it('names a run whose status, not its conclusion, says it awaits approval', () => {
     const waiting = workflow('CI', 'action_required', null);
 
     expect(
-      requiredChecksVerdict(required, {
+      verdict(required, {
         contexts: [run('secrets', 'SUCCESS')],
         workflowRuns: [waiting],
+        previous: sawAwaiting,
       }),
     ).toEqual({ state: 'awaiting approval', runs: [waiting], checks: ['validate'] });
+  });
+
+  it('names only the missing checks as awaiting approval, not a pending one', () => {
+    const contexts = [status('secrets', 'PENDING')];
+
+    expect(
+      verdict(required, { contexts, workflowRuns: [awaiting('CI')], previous: sawAwaiting }),
+    ).toEqual({ state: 'awaiting approval', runs: [awaiting('CI')], checks: ['validate'] });
   });
 
   it.each(['queued', 'in_progress'])(
@@ -272,11 +373,12 @@ describe('requiredChecksVerdict', () => {
       const workflowRuns = [awaiting('CI'), workflow('Commits', state, null)];
 
       expect(
-        requiredChecksVerdict(required, { contexts: [run('secrets', 'SUCCESS')], workflowRuns }),
-      ).toEqual({
-        state: 'pending',
-        checks: ['validate'],
-      });
+        verdict(required, {
+          contexts: [run('secrets', 'SUCCESS')],
+          workflowRuns,
+          previous: sawAwaiting,
+        }),
+      ).toEqual({ state: 'pending', checks: ['validate'] });
     },
   );
 
@@ -284,28 +386,26 @@ describe('requiredChecksVerdict', () => {
     const workflowRuns = [workflow('CI', 'completed', 'success')];
 
     expect(
-      requiredChecksVerdict(required, { contexts: [run('secrets', 'SUCCESS')], workflowRuns }),
-    ).toEqual({
-      state: 'pending',
-      checks: ['validate'],
-    });
+      verdict(required, {
+        contexts: [run('secrets', 'SUCCESS')],
+        workflowRuns,
+        previous: sawAwaiting,
+      }),
+    ).toEqual({ state: 'pending', checks: ['validate'] });
   });
 
   it('waits on a running check rather than call it awaiting approval', () => {
     const contexts = [run('validate', null), run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts, workflowRuns: [awaiting('CI')] })).toEqual({
-      state: 'pending',
-      checks: ['validate'],
-    });
+    expect(
+      verdict(required, { contexts, workflowRuns: [awaiting('CI')], previous: sawAwaiting }),
+    ).toEqual({ state: 'pending', checks: ['validate'] });
   });
 
   it('passes while a run awaits approval, when every required check passed', () => {
     const contexts = [run('validate', 'SUCCESS'), status('secrets', 'SUCCESS')];
 
-    expect(
-      requiredChecksVerdict(required, { contexts, workflowRuns: [awaiting('Docs site')] }),
-    ).toEqual({
+    expect(verdict(required, { contexts, workflowRuns: [awaiting('Docs site')] })).toEqual({
       state: 'passed',
     });
   });
@@ -313,14 +413,14 @@ describe('requiredChecksVerdict', () => {
   it('cannot judge a head whose checks fill more than one page', () => {
     const contexts = [run('validate', 'SUCCESS'), run('secrets', 'SUCCESS')];
 
-    expect(requiredChecksVerdict(required, { contexts, truncated: true })).toEqual({
+    expect(verdict(required, { contexts, truncated: true })).toEqual({
       state: 'truncated',
     });
   });
 
   it('ends at once when the pull request conflicts with main, while checks still run', () => {
     expect(
-      requiredChecksVerdict(required, {
+      verdict(required, {
         contexts: [run('validate', null)],
         mergeable: 'CONFLICTING',
       }),
@@ -328,9 +428,7 @@ describe('requiredChecksVerdict', () => {
   });
 
   it.each(['MERGEABLE', 'UNKNOWN'])('keeps waiting while the pull request is %s', (mergeable) => {
-    expect(
-      requiredChecksVerdict(required, { contexts: [run('validate', null)], mergeable }),
-    ).toEqual({
+    expect(verdict(required, { contexts: [run('validate', null)], mergeable })).toEqual({
       state: 'pending',
       checks: ['validate', 'secrets'],
     });
@@ -340,7 +438,7 @@ describe('requiredChecksVerdict', () => {
     const everyCheck = requiredChecks(ruleset);
     const contexts = ['validate', 'secrets', 'conventional'].map((name) => run(name, 'SUCCESS'));
 
-    expect(requiredChecksVerdict(everyCheck, { contexts })).toEqual({
+    expect(verdict(everyCheck, { contexts })).toEqual({
       state: 'pending',
       checks: ['mutation'],
     });
@@ -348,10 +446,9 @@ describe('requiredChecksVerdict', () => {
 
   it('judges no run while the head moved on: its cancelled runs are superseded (#430)', () => {
     const contexts = [run('validate', 'CANCELLED'), run('secrets', 'CANCELLED')];
+    const heads = { before: 'abc', after: 'def', rollup: 'abc' };
 
-    expect(
-      requiredChecksVerdict(required, { contexts, mergeable: 'MERGEABLE', headMoved: true }),
-    ).toEqual({
+    expect(verdict(required, { contexts, mergeable: 'MERGEABLE', heads })).toEqual({
       state: 'pending',
       checks: ['validate', 'secrets'],
     });
@@ -359,7 +456,7 @@ describe('requiredChecksVerdict', () => {
 
   it('judges a run cancelled on the head that stayed as failed', () => {
     expect(
-      requiredChecksVerdict(required, {
+      verdict(required, {
         contexts: [run('validate', 'CANCELLED')],
         mergeable: 'MERGEABLE',
       }),
@@ -368,41 +465,66 @@ describe('requiredChecksVerdict', () => {
 
   it('does not pass on a stale head whose checks all passed', () => {
     const contexts = [run('validate', 'SUCCESS'), run('secrets', 'SUCCESS')];
+    const heads = { before: 'abc', after: 'def', rollup: 'abc' };
 
-    expect(requiredChecksVerdict(required, { contexts, headMoved: true }).state).toBe('pending');
+    expect(verdict(required, { contexts, heads })).toEqual({
+      state: 'pending',
+      checks: ['validate', 'secrets'],
+    });
   });
 
-  it('passes the probe pull request, whose CI checks are statuses of a dispatched run (#65)', () => {
-    const { contexts, truncated } = rollupOf(probeRollup);
+  it('waits while the rollup belongs to another commit than the head', () => {
+    const contexts = [run('validate', 'SUCCESS'), run('secrets', 'SUCCESS')];
+    const heads = { before: 'abc', after: 'abc', rollup: 'old' };
 
-    expect(requiredChecksVerdict(requiredChecks(ruleset), { contexts, truncated })).toEqual({
-      state: 'passed',
+    expect(verdict(required, { contexts, heads })).toEqual({
+      state: 'pending',
+      checks: ['validate', 'secrets'],
+    });
+  });
+
+  it('judges the probe pull request by the statuses its dispatched run posted, had it been the release PR', () => {
+    const { oid, ...rollup } = rollupOf(probeRollup);
+    const heads = { before: oid, after: oid, rollup: oid };
+
+    expect(verdict(requiredChecks(ruleset), { ...rollup, heads, branch: releaseBranch })).toEqual({
+      state: 'failed',
+      checks: ['secrets'],
+    });
+  });
+
+  it('counts no status alone on the probe pull request itself, whose branch is not release-please branch', () => {
+    const { oid, ...rollup } = rollupOf(probeRollup);
+    const heads = { before: oid, after: oid, rollup: oid };
+
+    expect(verdict(requiredChecks(ruleset), { ...rollup, heads })).toEqual({
+      state: 'pending',
+      checks: ['validate', 'secrets'],
     });
   });
 
   it('names the runs release PR #64 waited on before anyone approved them', () => {
-    const workflowRuns = releasePrRuns.flatMap((page) => page.workflow_runs);
+    const workflowRuns: WorkflowRun[] = releasePrRuns.flatMap((page) => page.workflow_runs);
+    const approvals = workflowRuns.filter((run) => run.conclusion === 'action_required');
+    const everyCheck = ['validate', 'secrets', 'conventional', 'mutation'];
+    const first = verdict(requiredChecks(ruleset), { workflowRuns });
 
-    const verdict = requiredChecksVerdict(requiredChecks(ruleset), { contexts: [], workflowRuns });
-
-    expect(verdict).toMatchObject({
+    expect(verdict(requiredChecks(ruleset), { workflowRuns, previous: first })).toEqual({
       state: 'awaiting approval',
-      checks: ['validate', 'secrets', 'conventional', 'mutation'],
+      runs: approvals,
+      checks: everyCheck,
     });
-    expect(verdict.state === 'awaiting approval' && verdict.runs.map(({ name }) => name)).toEqual([
-      'CI',
-      'Docs site',
-      'Commits',
-      'Mutation',
-    ]);
+    expect(approvals.map(({ name }) => name)).toEqual(['CI', 'Docs site', 'Commits', 'Mutation']);
   });
 });
 
 describe('rollupOf', () => {
-  it('reads the head commit, its checks and whether more pages follow', () => {
+  it('reads the head branch, its commit, its checks and whether more pages follow', () => {
     const rollup = rollupOf(probeRollup);
 
-    expect(rollup.oid).toBe('e5b352b6f335cc9ac7fdcce4ba7f235c4b8ab072');
+    expect(rollup.oid).toBe('4745d2d966d7d5c450a885096bddf8c7e8011598');
+    expect(rollup.branch).toBe('ci/GH-65-probe');
+    expect(rollup.crossRepository).toBe(false);
     expect(rollup.truncated).toBe(false);
     expect(rollup.contexts.map((context) => context.__typename)).toEqual([
       'CheckRun',
@@ -413,24 +535,55 @@ describe('rollupOf', () => {
     ]);
   });
 
-  it('reads a commit with no checks yet as an empty rollup', () => {
-    const empty = {
-      data: {
-        repository: {
-          pullRequest: {
-            commits: { nodes: [{ commit: { oid: 'abc', statusCheckRollup: null } }] },
-          },
+  type Commit = {
+    commit: {
+      oid: string;
+      statusCheckRollup: {
+        contexts: { pageInfo: { hasNextPage: boolean }; nodes: never[] };
+      } | null;
+    };
+  };
+  const answer = (commits: Commit[]) => ({
+    data: {
+      repository: {
+        pullRequest: {
+          headRefName: releaseBranch,
+          isCrossRepository: true,
+          commits: { nodes: commits },
         },
       },
-    };
+    },
+  });
 
-    expect(rollupOf(empty)).toEqual({ oid: 'abc', contexts: [], truncated: false });
+  it('reads a commit with no checks yet as an empty rollup', () => {
+    const empty = answer([{ commit: { oid: 'abc', statusCheckRollup: null } }]);
+
+    expect(rollupOf(empty)).toEqual({
+      oid: 'abc',
+      branch: releaseBranch,
+      crossRepository: true,
+      contexts: [],
+      truncated: false,
+    });
+  });
+
+  it('says when the rollup has more pages than the one read', () => {
+    const contexts = { pageInfo: { hasNextPage: true }, nodes: [] };
+    const long = answer([{ commit: { oid: 'abc', statusCheckRollup: { contexts } } }]);
+
+    expect(rollupOf(long).truncated).toBe(true);
   });
 
   it('refuses a pull request with no commit rather than judge nothing', () => {
-    const none = { data: { repository: { pullRequest: { commits: { nodes: [] } } } } };
+    expect(() => rollupOf(answer([]))).toThrow('the pull request has no commit');
+  });
 
-    expect(() => rollupOf(none)).toThrow('the pull request has no commit');
+  it.each([
+    ['no data', {}],
+    ['no repository', { data: { repository: null } }],
+    ['no pull request', { data: { repository: { pullRequest: null } } }],
+  ])('refuses an answer with %s', (_case, response) => {
+    expect(() => rollupOf(response)).toThrow('the answer holds no pull request');
   });
 });
 
