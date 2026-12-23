@@ -4,9 +4,10 @@ name: Mutation
 # files the pull request changes, and fails on a survivor on a changed line; a change to the setup
 # (mutationSetup in scripts/mutation-changed.ts) alone runs Stryker's dry run. Started by hand,
 # as the release workflow does on every release PR, it mutates the whole of src/, judged by
-# thresholds.break, so each release scores main once (ADR 0036). main's ruleset requires the
-# mutation check, so every pull request starts it, and the scope step ends the run green when the
-# pull request changes neither src/ nor the setup.
+# thresholds.break, so each release scores main once (ADR 0036); its statuses job mirrors the
+# mutation job as a commit status, since the dispatched check run is linked to no pull request
+# (#65). main's ruleset requires the mutation check, so every pull request starts it, and the scope
+# step ends the run green when the pull request changes neither src/ nor the setup.
 on:
   pull_request:
   workflow_dispatch:
@@ -59,3 +60,16 @@ jobs:
           name: mutation-report
           path: reports/mutation/
           if-no-files-found: ignore
+
+  # A dispatched run, as the release workflow starts on release-please's PR, mirrors its required
+  # jobs as commit statuses: GitHub links its check runs to no pull request (#65, ADR 0034).
+  statuses:
+    needs: [mutation]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    permissions:
+      statuses: write
+      checks: read
+      actions: read
+    uses: ./.github/workflows/release-statuses.yml
+    with:
+      results: ${{ toJSON(needs) }}

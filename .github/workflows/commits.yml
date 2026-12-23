@@ -9,7 +9,8 @@ name: Commits
 # main's ruleset requires its conventional check. The release workflow dispatches it on a release
 # PR's branch, because a pull_request run on a PR that GITHUB_TOKEN opened waits for a person to
 # approve it (ADR 0034). Dispatched, it checks the branch's commits since its merge base with
-# main, and the title and body of the branch's open PR.
+# main, and the title and body of the branch's open PR, and its statuses job mirrors conventional
+# as a commit status: the dispatched check run is linked to no pull request (#65).
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
@@ -71,6 +72,19 @@ jobs:
           bun scripts/check-commits.ts --range "$BASE..$HEAD" "${LENIENT[@]}"
           bun scripts/check-commits.ts --title "$TITLE" --diff "$BASE...$HEAD" "${LENIENT[@]}"
           bun scripts/pull-request-body.ts --body "$BODY"
+
+  # A dispatched run, as the release workflow starts on release-please's PR, mirrors its required
+  # jobs as commit statuses: GitHub links its check runs to no pull request (#65, ADR 0034).
+  statuses:
+    needs: [conventional]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    permissions:
+      statuses: write
+      checks: read
+      actions: read
+    uses: ./.github/workflows/release-statuses.yml
+    with:
+      results: ${{ toJSON(needs) }}
 
   # Only a pull request from a fork: a branch of this repository is the maintainer's own, and
   # needs no sign-off (scripts/dco.ts).

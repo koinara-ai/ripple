@@ -1,0 +1,65 @@
+name: Release PR statuses
+
+# GitHub links a workflow_dispatch run's check runs to no pull request, so main's ruleset never
+# counts the checks the release workflow dispatches on release-please's PR (#65). CI, Commits and
+# Mutation call this at the end of such a run: it posts one commit status per required job, named
+# as the job, on the commit the run checked. GITHUB_TOKEN makes it the GitHub Actions app's status,
+# the integration the ruleset requires (ADR 0034).
+on:
+  workflow_call:
+    inputs:
+      results:
+        description: "The calling run's needs context, as JSON: each required job and its result."
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  post:
+    # Only a dispatch on release-please's branch, its fixed name for this repository's one package
+    # (release-please-config.json names no other): never a pull_request, push or fork run, nor a
+    # dispatch on any other branch.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release-please--branches--main--components--ripple'
+    # While the repository is private, the self-hosted runner that CI_RUNNER names, as the callers (ADR 0010).
+    runs-on: ${{ github.event.repository.private && vars.CI_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      statuses: write
+      checks: read
+      actions: read
+    steps:
+      # Fails closed: only a successful job posts success, anything else but a cancel (failure,
+      # skipped; a timed-out job's result is failure) failure. A cancelled job posts nothing, so a
+      # run cancelled by a newer dispatch never paints the commit red; its check stays missing until
+      # a run posts it. A status never hides a failed check run the ruleset sees: those of the
+      # commit's pull_request runs, each suite judged by its latest completed run of the name (a
+      # re-run attempt supersedes it). A pull_request run still in progress is left to the merge
+      # gate, which waits on it. Dispatched runs' check runs are not counted, so a re-dispatch after
+      # a fix is not blocked by the failure it fixes.
+      - name: Mirror each required job as a commit status
+        # Named, so GitHub adds pipefail: a failed gh read before a pipe then fails the step instead
+        # of reaching jq as an empty list that would post success.
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULTS: ${{ inputs.results }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          suites="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=pull_request&per_page=100" --jq '.workflow_runs[].check_suite_id' | jq -s -c .)"
+          for job in $(jq -r 'keys[]' <<<"$RESULTS"); do
+            result="$(jq -r --arg job "$job" '.[$job].result' <<<"$RESULTS")"
+            case "$result" in
+              success) state=success ;;
+              cancelled) continue ;;
+              *) state=failure ;;
+            esac
+            description="$job: $result"
+            if [ "$state" = success ]; then
+              failed="$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=$job&app_id=15368&filter=all&per_page=100" --jq '.check_runs[]' | jq -r -s --argjson suites "$suites" '[.[] | select(.status == "completed" and (.check_suite.id as $id | $suites | index($id)))] | group_by(.check_suite.id) | map(max_by(.id) | select(.conclusion as $c | ["success", "neutral", "skipped"] | index($c) | not)) | first // empty | .html_url')"
+              if [ -n "$failed" ]; then
+                state=failure
+                description="a pull_request $job check run failed: $failed"
+              fi
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context="$job" -f target_url="$RUN_URL" -f description="$description"
+          done

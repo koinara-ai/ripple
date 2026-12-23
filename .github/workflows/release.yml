@@ -14,7 +14,9 @@ name: Release
 # release-please opens its PR with GITHUB_TOKEN, and a pull_request run on such a PR waits for a
 # person to approve it. Whenever release-please creates or updates that PR, the release-pr job
 # dispatches CI, Commits and Mutation on its branch, so the checks main's ruleset requires
-# (validate, secrets, conventional, mutation) run on its head (ADR 0034). Dispatched, Mutation runs
+# (validate, secrets, conventional, mutation) run on its head. GitHub links a dispatched run's check
+# runs to no pull request, so each of those runs mirrors its required jobs as commit statuses,
+# which the ruleset counts (#65, ADR 0034). Dispatched, Mutation runs
 # the whole of src/: the once-per-release run that gates the release (ADR 0036).
 # Starting the workflow by hand with an empty tag dispatches them again on the open release PR,
 # e.g. right after a workflow fix (#211).

@@ -2,7 +2,9 @@ name: CI
 
 # main's ruleset (.github/rulesets/main.json) requires the validate and secrets checks. The
 # release workflow dispatches this one on a release PR's branch, because a pull_request run on
-# a PR that GITHUB_TOKEN opened waits for a person to approve it (ADR 0034).
+# a PR that GITHUB_TOKEN opened waits for a person to approve it; the dispatched run's check runs
+# are linked to no pull request, so its statuses job mirrors validate and secrets as commit
+# statuses, which the ruleset counts (#65, ADR 0034).
 on:
   pull_request:
   push:
@@ -50,3 +52,16 @@ jobs:
       - uses: ./.github/actions/install-gitleaks
       # Every commit of every branch, so a commit made without the hook still cannot merge.
       - run: gitleaks git --config .gitleaks.toml --redact --no-banner --log-opts="--all" .
+
+  # A dispatched run, as the release workflow starts on release-please's PR, mirrors its required
+  # jobs as commit statuses: GitHub links its check runs to no pull request (#65, ADR 0034).
+  statuses:
+    needs: [validate, secrets]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    permissions:
+      statuses: write
+      checks: read
+      actions: read
+    uses: ./.github/workflows/release-statuses.yml
+    with:
+      results: ${{ toJSON(needs) }}

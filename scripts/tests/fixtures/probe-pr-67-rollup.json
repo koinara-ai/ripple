@@ -1,0 +1,84 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "headRefName": "ci/GH-65-probe",
+        "isCrossRepository": false,
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "4745d2d966d7d5c450a885096bddf8c7e8011598",
+                "statusCheckRollup": {
+                  "contexts": {
+                    "pageInfo": {
+                      "hasNextPage": false
+                    },
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "conventional",
+                        "databaseId": 159023194583,
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "checkSuite": {
+                          "app": {
+                            "databaseId": 15368
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "mutation",
+                        "databaseId": 159023194136,
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "checkSuite": {
+                          "app": {
+                            "databaseId": 15368
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "dco",
+                        "databaseId": 159023197401,
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED",
+                        "checkSuite": {
+                          "app": {
+                            "databaseId": 15368
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "StatusContext",
+                        "context": "secrets",
+                        "state": "FAILURE",
+                        "createdAt": "2026-12-23T23:08:27Z",
+                        "creator": {
+                          "__typename": "Bot",
+                          "login": "github-actions"
+                        }
+                      },
+                      {
+                        "__typename": "StatusContext",
+                        "context": "validate",
+                        "state": "SUCCESS",
+                        "createdAt": "2026-12-23T23:08:28Z",
+                        "creator": {
+                          "__typename": "Bot",
+                          "login": "github-actions"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}
