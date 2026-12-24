@@ -2,6 +2,13 @@
 
 Issue and pull request numbers from before the move to `koinara-ai/ripple` refer to the earlier tracker.
 
+## [1.1.2](https://github.com/koinara-ai/ripple/compare/v1.1.1...v1.1.2) (2026-12-23)
+
+
+### 🐛 Bug fixes
+
+* **wake:** check the OpenCode service's start time ([#66](https://github.com/koinara-ai/ripple/issues/66)) ([6b74882](https://github.com/koinara-ai/ripple/commit/6b74882989330af46c414c08a3d557c01c33a2fb))
+
 ## [1.1.1](https://github.com/koinara-ai/ripple/compare/v1.1.0...v1.1.1) (2026-12-20)
 
 
